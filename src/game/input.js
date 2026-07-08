@@ -1,0 +1,71 @@
+// Keyboard state -> analog-ish input object the physics consumes.
+// Steering ramps rather than snapping so keyboard play feels progressive.
+
+export class Input {
+  constructor() {
+    this.keys = new Set();
+    this.state = { throttle: 0, brake: 0, steer: 0, rear: false, reset: false, oneHanded: false };
+    this.mouse = { x: 0, y: 0 };
+    this.onLeftClick = null;  // fire
+    this.onRightClick = null; // draw / holster
+    this._down = (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+      this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    };
+    this._up = (e) => {
+      this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    };
+    this._mm = (e) => {
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+    };
+    this._md = (e) => {
+      if (e.button === 2) this.onRightClick && this.onRightClick();
+      else if (e.button === 0) this.onLeftClick && this.onLeftClick();
+    };
+    this._ctx = (e) => e.preventDefault(); // right-click is a game button now
+  }
+
+  attach() {
+    window.addEventListener('keydown', this._down);
+    window.addEventListener('keyup', this._up);
+    window.addEventListener('mousemove', this._mm);
+    window.addEventListener('mousedown', this._md);
+    window.addEventListener('contextmenu', this._ctx);
+    window.addEventListener('blur', this._blur = () => this.keys.clear());
+  }
+
+  detach() {
+    window.removeEventListener('keydown', this._down);
+    window.removeEventListener('keyup', this._up);
+    window.removeEventListener('mousemove', this._mm);
+    window.removeEventListener('mousedown', this._md);
+    window.removeEventListener('contextmenu', this._ctx);
+    window.removeEventListener('blur', this._blur);
+  }
+
+  has(...ks) {
+    return ks.some((k) => this.keys.has(k));
+  }
+
+  update(dt) {
+    const s = this.state;
+    const throttleOn = this.has('ArrowUp', 'w');
+    const brakeOn = this.has('ArrowDown', 's');
+    s.throttle = throttleOn ? Math.min(1, s.throttle + dt * 5) : 0;
+    s.brake = brakeOn ? Math.min(1, s.brake + dt * 6) : 0;
+    // steer: +1 is LEFT (positive yaw in our convention)
+    const dir = (this.has('ArrowLeft', 'a') ? 1 : 0) + (this.has('ArrowRight', 'd') ? -1 : 0);
+    if (dir !== 0) {
+      s.steer += dir * dt * 4.5;
+      if (Math.sign(s.steer) !== Math.sign(dir)) s.steer += dir * dt * 6; // faster crossover
+    } else {
+      const back = dt * 6;
+      s.steer = Math.abs(s.steer) <= back ? 0 : s.steer - Math.sign(s.steer) * back;
+    }
+    s.steer = Math.max(-1, Math.min(1, s.steer));
+    s.rear = this.has(' ');
+    s.reset = this.has('r');
+    return s;
+  }
+}

@@ -1,0 +1,1767 @@
+import * as THREE from 'three';
+import { Track } from './track.js';
+import { BikePhysics } from './physics.js';
+import { AIRider } from './ai.js';
+import { createBikeMesh, createBlobShadow } from './bikeMesh.js';
+import { Input } from './input.js';
+import { GameAudio } from './audio.js';
+import { getBike, BIKES } from './bikes.js';
+import { getTrack } from './tracks.js';
+import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
+import { PostFX, ExplosionFX } from './fx.js';
+import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
+
+const PHYS_DT = 1 / 120;
+const AI_NAMES = [
+  'K. BLAZE', 'R. TORQUE', 'M. SLIDER', 'J. APEX', 'D. NITRO', 'T. VULTURE',
+  'A. RAPTOR', 'S. COBRA', 'L. DUSTER', 'P. HAIRPIN', 'G. CHICANE', 'B. WOBBLE',
+];
+const AI_COUNT = 12;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const _fwd = new THREE.Vector3();
+const _tail = new THREE.Vector3();
+// leg-IK scratch vectors
+const _ikF = new THREE.Vector3(), _ikF2 = new THREE.Vector3();
+const _ikHip = new THREE.Vector3(), _ikD = new THREE.Vector3();
+const _ikDir = new THREE.Vector3(), _ikPole = new THREE.Vector3();
+const _ikKnee = new THREE.Vector3(), _ikTmp = new THREE.Vector3();
+const _ikTmp2 = new THREE.Vector3(), _ikQi = new THREE.Quaternion();
+const _DOWN = new THREE.Vector3(0, -1, 0);
+// rider pose response rates (1/s): heavy mass shifts are slow, limbs quick
+const POSE_RATES = {
+  roll: 4.5, offX: 4.2, offY: 5.5, headRoll: 5,
+  stand: 7, tuck: 4, legL: 8, legR: 8, kneeL: 6, kneeR: 6, legDown: 5,
+};
+
+export class Game {
+  constructor(container, { bikeId, trackId, mode = 'race' }) {
+    this.container = container;
+    this.mode = mode; // 'race' | 'knockout'
+    // career upgrades tune the player's machine, armour, pistol and focus
+    this.career = loadCareer();
+    const up = this.career.upgrades;
+    this.bikeDef = applyUpgrades(getBike(bikeId), up);
+    this.gunCd = 0.35 * Math.pow(0.8, up.gun);
+    this.gunStun = 1.8 + 0.25 * up.gun;
+    this.armourScale = 1 - 0.18 * up.armour;
+    this.immunTime = 5 + up.armour;
+    this.focusMul = 1 + 0.3 * up.focus;
+    this.trackDef = getTrack(trackId);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    // far plane hugs the fog: everything past full fog saturation is culled,
+    // so only a ~1 km bubble of the stage is ever processed
+    this.camera = new THREE.PerspectiveCamera(
+      64, container.clientWidth / container.clientHeight, 0.1,
+      Math.max(750, this.trackDef.fogDist * 1.45));
+
+    this.track = new Track(this.trackDef);
+    this.track.build(this.scene);
+
+    // post pass (heat haze, blast shockwave ripples, grade/vignette) and
+    // pooled world-space explosion detail (shader fireballs + ground rings)
+    this.fx = new PostFX(this.renderer, container.clientWidth, container.clientHeight,
+      { night: !!this.trackDef.night });
+    this.boomFx = new ExplosionFX(this.scene);
+
+    // player
+    this.player = new BikePhysics(this.bikeDef, this.track);
+    const pm = createBikeMesh(this.bikeDef.colors, this.bikeDef.style || this.bikeDef.type, 7);
+    this.playerMesh = pm.group;
+    this.playerWheels = pm.wheels;
+    this.playerRider = pm.rider;
+    this.playerTailOff = pm.tailOffset;
+    this.scene.add(this.playerMesh);
+    this.playerShadow = createBlobShadow();
+    this.scene.add(this.playerShadow);
+
+    // AI pack, paced off a simulated ideal lap: rank 0 runs ~2% off the
+    // theoretical best (a real fight for the win), the tail ~21% off (fair
+    // game on lap one). Track-favoured machinery fills the front ranks so
+    // the surface modifiers can't scramble the intended spread.
+    this.ais = [];
+    this.aiMeshes = [];
+    this.aiMatLists = [];
+    this.aiColors = [];
+    const cal = this.calibrateSkills();
+    const favored = this.trackDef.bikeMods.sport.topSpeed >= this.trackDef.bikeMods.cross.topSpeed
+      ? 'sport' : 'cross';
+    const other = favored === 'sport' ? 'cross' : 'sport';
+    for (let i = 0; i < AI_COUNT; i++) {
+      const type = i < 4 ? favored : i % 2 === 0 ? favored : other;
+      const bike = BIKES.find((b) => b.type === type);
+      const c = cal[type];
+      // target lap time for this rank, inverted through T(s) = A + B/s
+      const target = this.idealLap * (1.018 + (i / (AI_COUNT - 1)) * 0.19);
+      const skill = clamp(c.B / Math.max(1, target - c.A), 0.68, 0.995);
+      const slot = this.gridSlot(i);
+      const ai = new AIRider(this.track, bike, { skill, startS: slot.s, startLat: slot.lat * 0.4 });
+      ai.lateral = slot.lat;
+      this.ais.push(ai);
+
+      const hue = (i * 0.31) % 1;
+      const body = new THREE.Color().setHSL(hue, 0.72, 0.42);
+      const accent = new THREE.Color().setHSL((hue + 0.5) % 1, 0.35, i % 2 ? 0.82 : 0.22);
+      const colors = {
+        body: body.getHex(), accent: accent.getHex(), rider: 0x222228,
+        helmet: i % 3 === 0 ? 0xeeeeee : body.getHex(),
+      };
+      this.aiColors.push('#' + body.getHexString());
+      const mesh = createBikeMesh(colors, bike.style || bike.type, i + 2);
+      this.aiMeshes.push(mesh);
+      this.scene.add(mesh.group);
+      const mats = [];
+      mesh.group.traverse((o) => {
+        const m = o.material;
+        if (m && m.emissive && !mats.includes(m)) mats.push(m);
+      });
+      this.aiMatLists.push(mats);
+      const p = ai.pose();
+      mesh.group.position.set(p.x, p.y, p.z);
+      mesh.group.rotation.y = p.heading;
+    }
+
+    this.dust = new DustParticles(this.scene, this.trackDef.surface === 'dirt' ? 0xc9a86a : 0x9a9a9a);
+
+    // hazards: fuel tankers that go up after three hits, and attack
+    // helicopters that hunt the pack from the air (twelve hits to down one)
+    this.tankers = new TankerFleet(this.scene, this.track, 3);
+    this.gunships = new GunshipSquad(this.scene, this.track, 2);
+    // static roadside rocket emplacements: slow lead-aimed rockets you dodge
+    // by turning; two pistol hits kill one for the rest of the stage
+    this.launchers = new LauncherBattery(this.scene, this.track);
+
+    // taillight streaks — long and bright at night, subtle by day
+    const nightTrack = !!this.trackDef.night;
+    this.trailLife = nightTrack ? 0.85 : 0.4;
+    this.trailBoost = nightTrack ? 1.5 : 0.75;
+    this.trailClock = 0;
+    this.playerTrail = new LightTrail(this.scene, 0xff2a1a, this.trailLife);
+    this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
+    this.sparks = new DustParticles(this.scene, 0xffcc55, { size: 0.3, opacity: 0.95, additive: true, count: 120 });
+
+    // gunfire effects: muzzle flash + impact flash spheres
+    const flashMat = () => new THREE.MeshBasicMaterial({
+      color: 0xffeeaa, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), flashMat());
+    this.impactFlash = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 5), flashMat());
+    this.muzzleFlash.visible = this.impactFlash.visible = false;
+    this.scene.add(this.muzzleFlash, this.impactFlash);
+    this.muzzleT = 0;
+    this.impactT = 0;
+    this.shake = 0;
+
+    // hit-flash timers (material lists are collected in the AI build loop)
+    this.aiFlash = this.ais.map(() => 0);
+    // AI combat state: everyone is armed and wants to win
+    this.combat = this.ais.map((_, i) => ({
+      cd: 6 + i * 0.8 + Math.random() * 3, aimT: 0, hideT: 0, target: null,
+    }));
+    this.playerImmunT = 0;
+
+    this.input = new Input();
+    this.input.attach();
+    this.input.mouse.x = container.clientWidth / 2;
+    this.input.mouse.y = container.clientHeight / 2;
+    this.gunOut = false;
+    this.shootCd = 0;
+    this.tracers = [];
+    this.drawT = 0;   // arm-reach animation / not-ready-yet window
+    this.btMeter = 1; // bullet-time resource
+    this.btActive = false;
+    this.input.onRightClick = () => {
+      if (this.paused || this.hud.finished) return;
+      this.gunOut = !this.gunOut;
+      if (this.gunOut) this.drawT = 0.35; // reaching for the holster
+      this.audio.ensure();
+      this.audio.beep(this.gunOut ? 700 : 500, 0.06);
+    };
+    this.input.onLeftClick = () => this.tryShoot();
+    this.audio = new GameAudio(this.bikeDef.style || this.bikeDef.type);
+    this._gesture = () => this.audio.ensure();
+    window.addEventListener('keydown', this._gesture);
+    window.addEventListener('pointerdown', this._gesture);
+    this._keydown = (e) => {
+      if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
+    };
+    window.addEventListener('keydown', this._keydown);
+
+    this._resize = () => {
+      const w = container.clientWidth, h = container.clientHeight;
+      if (!w || !h) return;
+      this.renderer.setSize(w, h);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.fx.resize(w, h);
+    };
+    window.addEventListener('resize', this._resize);
+
+    this.paused = false;
+    this.hud = {
+      mode: 'countdown', countdown: 3, speedKmh: 0, gear: 1, rpm: 0,
+      distKm: 0, remainKm: 0, totalKm: this.track.finishS / 1000,
+      position: 1, racers: this.ais.length + 1,
+      time: 0, lastLap: null, bestLap: null,
+      message: '', messageT: 0, finished: false, results: null,
+      lapTimes: [], airborne: false, wheelie: 0,
+      gunOut: false, hitT: 0, mouseX: 0, mouseY: 0,
+      mini: { player: [0, 0], ais: this.ais.map(() => [0, 0]) },
+      aiColors: this.aiColors,
+    };
+    // minimap path, normalized to a 100x100 box (computed once for React)
+    this.miniPath = this.computeMiniPath();
+
+    this.initRace();
+
+    this._acc = 0;
+    this._last = performance.now();
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  // Offline stage simulation: run the AI corner-speed model at full
+  // commitment (no rubber band) to find the ideal A->B time per bike type,
+  // plus a second point at lower skill so time inverts as T(s) = A + B/s.
+  calibrateSkills() {
+    const simLap = (bike, skill) => {
+      const a = new AIRider(this.track, bike, { skill, startS: 0 });
+      a.progress = 0;
+      a.speed = 15;
+      const dt = 1 / 60;
+      let t = 0;
+      while (a.progress < this.track.finishS && t < 600) {
+        a.step(dt, a.progress, 0); // leader = itself: rubber band neutral
+        t += dt;
+      }
+      return t;
+    };
+    const cal = {};
+    for (const bike of BIKES) {
+      if (cal[bike.type]) continue;
+      const t1 = simLap(bike, 1.0);
+      const t2 = simLap(bike, 0.85);
+      const B = (t2 - t1) / (1 / 0.85 - 1);
+      cal[bike.type] = { A: t1 - B, B, ideal: t1 };
+    }
+    this.idealLap = Math.min(...Object.values(cal).map((c) => c.ideal));
+    return cal;
+  }
+
+  // 13-bike grid at the start of the stage, two per row; slot 0 is pole
+  // (front row, just behind the start line at s=88), slot 12 (the player)
+  // sits at the very back
+  gridSlot(i) {
+    return {
+      s: 24 + (6 - Math.floor(i / 2)) * 8,
+      lat: i === AI_COUNT ? 0 : i % 2 === 0 ? -2.8 : 2.8,
+    };
+  }
+
+  initRace() {
+    const pSlot = this.gridSlot(AI_COUNT); // back of the grid
+    this.player.placeAt(pSlot.s, pSlot.lat);
+    this.playerProgress = pSlot.s;
+    this.prevS = this.player.info.s;
+    this.raceT = -3.7; // countdown
+    this.lastBeep = 4;
+    this._lastGear = 1;
+    this.gunOut = false;
+    this.shootCd = 0;
+    this.hud.hitT = 0;
+    this.shake = 0;
+    this.playerImmunT = 0;
+    this.drawT = 0;
+    this.btMeter = 1;
+    this.btActive = false;
+    this.statHits = 0;
+    this.statBikeHits = 0;
+    this.statTankers = 0;
+    this.statGunships = 0;
+    this.statLaunchers = 0;
+    this.hud.earned = null;
+    this.hud.gunshipInfo = null;
+    this.hud.launcherInfo = null;
+    if (this.gunships) this.gunships.resetAll();
+    if (this.launchers) this.launchers.resetAll();
+    // knockout: last place eliminated every 15 s (first cut 20 s after GO)
+    this.elimT = 20;
+    this.elimOrder = [];
+    for (const ai of this.ais || []) ai.eliminated = false;
+    this.hud.knockout = this.mode === 'knockout'
+      ? { nextIn: 20, remaining: (this.ais ? this.ais.length : AI_COUNT) + 1 }
+      : null;
+    if (this.tankers) this.tankers.resetAll();
+    if (this.playerTrail) {
+      this.playerTrail.clear();
+      for (const tr of this.aiTrails) tr.clear();
+    }
+    for (const ai of this.ais || []) { ai.stunTimer = 0; ai.aiming = false; }
+    if (this.combat) {
+      for (let i = 0; i < this.combat.length; i++) {
+        this.combat[i] = { cd: 6 + i * 0.8 + Math.random() * 3, aimT: 0, hideT: 0, target: null };
+        const rider = this.aiMeshes[i].rider;
+        rider.gunArm.visible = false;
+        rider.armR.visible = true;
+      }
+    }
+    if (this.aiMatLists) {
+      this.aiFlash = this.aiFlash.map(() => 0);
+      for (const mats of this.aiMatLists) for (const m of mats) m.emissive.setRGB(0, 0, 0);
+    }
+    this.prevReset = false;
+    this.hud.finished = false;
+    this.hud.results = null;
+    this.hud.lapTimes = [];
+    this.hud.lastLap = null;
+    this.hud.bestLap = null;
+    this.hud.mode = 'countdown';
+    this.hud.message = '';
+    for (let i = 0; i < this.ais.length; i++) {
+      const ai = this.ais[i];
+      const slot = this.gridSlot(i);
+      ai.s = slot.s;
+      ai.progress = ai.s;
+      ai.speed = 0;
+      ai.airborne = false;
+      ai.prevGy = null;
+      ai.vy = 0;
+      ai.lateral = slot.lat;
+      ai.finishTime = null;
+    }
+    this.snapCamera();
+  }
+
+  restart() {
+    this.initRace();
+    this.paused = false;
+  }
+
+  frame() {
+    const now = performance.now();
+    let dt = Math.min((now - this._last) / 1000, 0.05);
+    this._last = now;
+    if (this.paused) {
+      this.audio.setEngine(0, 0, 1);
+      this.audio.setSlide(0);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    const rawInput = this.input.update(dt);
+    rawInput.oneHanded = this.gunOut; // pistol drawn = one hand on the bars
+    this.shootCd = Math.max(0, this.shootCd - dt);
+    this.drawT = Math.max(0, this.drawT - dt);
+    const racing = this.raceT >= 0 && !this.hud.finished;
+
+    // bullet time: hold SHIFT with the pistol out — the world slows and the
+    // camera swings round so you can shoot at whoever's chasing you
+    const btWant = racing && this.gunOut && this.input.has('Shift') &&
+      this.btMeter > 0.02 && !this.player.crashed;
+    this.btActive = btWant;
+    if (btWant) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
+    else this.btMeter = Math.min(1, this.btMeter + (dt / 9) * this.focusMul);
+    const simDt = dt * (this.btActive ? 0.35 : 1);
+    this.trailClock += simDt;
+    // pre-race: no inputs at all; post-race: gentle brake (< 0.5 so the
+    // reverse-crawl logic never kicks in)
+    const inp = racing
+      ? rawInput
+      : { throttle: 0, brake: this.hud.finished ? 0.45 : 0, steer: 0, rear: false, reset: false };
+
+    // reset key (edge-triggered)
+    if (rawInput.reset && !this.prevReset && racing) this.player.respawn();
+    this.prevReset = rawInput.reset;
+
+    this._acc += simDt;
+    let steps = 0;
+    while (this._acc >= PHYS_DT && steps < 10) {
+      this.raceT += PHYS_DT;
+      this.player.step(inp, PHYS_DT);
+      if (this.raceT >= 0) {
+        const leader = Math.max(this.playerProgress,
+          ...this.ais.filter((a) => !a.eliminated).map((a) => a.progress));
+        for (const ai of this.ais) {
+          if (ai.eliminated) this.pullOver(ai);
+          else ai.step(PHYS_DT, leader, this.raceT);
+        }
+      }
+      this.trackProgress();
+      this._acc -= PHYS_DT;
+      steps++;
+    }
+
+    // knockout clock
+    if (racing && this.mode === 'knockout' && this.raceT > 0) {
+      this.elimT -= simDt;
+      if (this.elimT <= 0 && !this.hud.finished) {
+        this.doElimination();
+        this.elimT = 15;
+      }
+    }
+
+    this.updateTankers(simDt, racing);
+    this.pushApart(simDt);
+    this.updateVisuals(simDt);
+    if (racing && this.raceT > 2) this.updateCombat(simDt);
+    if (this.track.skyDome) this.track.skyDome.position.copy(this.camera.position);
+    this.updateHud(dt);
+    this.updateAudio();
+    this.boomFx.update(simDt);
+    this.fx.render(this.scene, this.camera, dt);
+  }
+
+  // every explosion goes through here: fireball + ground shockwave ring in
+  // the world, plus a radial distortion ripple on the screen
+  boom(p, scale = 1) {
+    this.boomFx.spawn(p, scale);
+    this.fx.rippleAt(p, this.camera, Math.min(1.4, scale));
+  }
+
+  trackProgress() {
+    const s = this.player.info.s;
+    // A->B stage: standings run on the furthest point reached down the road
+    this.playerProgress = Math.max(this.playerProgress, s);
+    this.prevS = s;
+    if (s >= this.track.finishS) this.finishRace();
+  }
+
+  // eliminated riders coast to the barrier and park (the foot-down pose
+  // comes free from the low-speed animation)
+  pullOver(ai) {
+    ai.speed = Math.max(0, ai.speed - 10 * PHYS_DT);
+    const sm = this.track.interpAt(ai.s);
+    const lim = ((sm.wallD || this.track.wallDist) - 1.6) * (ai.lateral >= 0 ? 1 : -1);
+    ai.lateral += clamp(lim - ai.lateral, -3 * PHYS_DT, 3 * PHYS_DT);
+    const dp = ai.speed * PHYS_DT;
+    ai.s = Math.min(ai.s + dp, this.track.length - 4);
+    ai.progress += dp;
+    ai.lean *= 0.97;
+    ai.latVel = (ai.latVel || 0) * 0.95; // don't freeze a stale heading offset
+    ai.airborne = false; // parked riders sit on the ground
+    ai.stunTimer = 0;
+    ai.aiming = false;
+  }
+
+  doElimination() {
+    const actives = this.ais.filter((a) => !a.eliminated);
+    let lastAi = null, lastP = this.playerProgress;
+    for (const ai of actives) {
+      if (ai.progress < lastP) { lastP = ai.progress; lastAi = ai; }
+    }
+    if (lastAi) {
+      lastAi.eliminated = true;
+      this.elimOrder.push(lastAi);
+      this.flash(`${AI_NAMES[this.ais.indexOf(lastAi)]} OUT!`);
+      this.audio.beep(300, 0.25);
+      if (this.ais.every((a) => a.eliminated)) this.knockoutOver(true);
+    } else {
+      this.knockoutOver(false); // the player was last
+    }
+  }
+
+  knockoutOver(won) {
+    if (this.hud.finished) return;
+    this.hud.finished = true;
+    this.hud.mode = 'finished';
+    const actives = this.ais
+      .filter((a) => !a.eliminated)
+      .sort((a, b) => b.progress - a.progress);
+    const name = (ai) => AI_NAMES[this.ais.indexOf(ai)];
+    const entries = won
+      ? [{ name: 'YOU', isPlayer: true }]
+      : [...actives.map((a) => ({ name: name(a), isPlayer: false })),
+         { name: 'YOU', isPlayer: true }];
+    for (const ai of [...this.elimOrder].reverse()) {
+      entries.push({ name: name(ai), isPlayer: false });
+    }
+    this.hud.results = entries.map((e, i) => ({
+      pos: i + 1, name: e.name, isPlayer: !!e.isPlayer, time: '—',
+    }));
+    this.awardEarnings(won ? 1 : actives.length + 1);
+    this.audio.beep(won ? 880 : 300, 0.4);
+  }
+
+  awardEarnings(pos) {
+    const earned = racePayout(pos) + 15 * this.statHits +
+      5 * this.statBikeHits + 40 * this.statTankers + 120 * this.statGunships +
+      30 * this.statLaunchers;
+    const bank = addPoints(earned);
+    this.hud.earned = {
+      total: earned,
+      purse: racePayout(pos),
+      hits: this.statHits,
+      bikeHits: this.statBikeHits,
+      tankers: this.statTankers,
+      gunships: this.statGunships,
+      launchers: this.statLaunchers,
+      balance: bank.points,
+    };
+  }
+
+  finishRace() {
+    if (this.hud.finished) return;
+    this.hud.finished = true;
+    this.hud.mode = 'finished';
+    const playerTime = this.raceT;
+    const entries = [
+      { name: 'YOU', isPlayer: true, progress: this.playerProgress, time: playerTime },
+      ...this.ais.map((ai, i) => ({
+        name: AI_NAMES[i], isPlayer: false, progress: ai.progress, time: ai.finishTime,
+      })),
+    ];
+    entries.sort((a, b) => {
+      if (a.time !== null && b.time !== null) return a.time - b.time;
+      if (a.time !== null) return -1;
+      if (b.time !== null) return 1;
+      return b.progress - a.progress;
+    });
+    this.hud.results = entries.map((e, i) => ({
+      pos: i + 1, name: e.name, isPlayer: e.isPlayer,
+      time: e.time !== null ? formatTime(e.time) : '—',
+    }));
+    // pay the rider: position purse + combat bonuses, banked to the career
+    const me = this.hud.results.find((r) => r.isPlayer);
+    this.awardEarnings(me.pos);
+    this.audio.beep(880, 0.4);
+  }
+
+  // ray from the camera through the mouse — matches the on-screen reticle
+  aimRay() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    const v = new THREE.Vector3(
+      (this.input.mouse.x / w) * 2 - 1,
+      -(this.input.mouse.y / h) * 2 + 1,
+      0.5);
+    v.unproject(this.camera);
+    const dir = v.sub(this.camera.position).normalize();
+    return { origin: this.camera.position, dir };
+  }
+
+  tryShoot() {
+    if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
+        this.hud.finished || this.raceT < 0 || this.player.crashed) return;
+    this.shootCd = this.gunCd;
+    this.audio.gunshot();
+    const { origin, dir } = this.aimRay();
+    const RANGE = 160;
+    const LAUNCHER_RANGE = 320; // towers are engageable before they can fire
+    // hit zones: opponent RIDER (stun), opponent MACHINE (sparks), or a
+    // TANKER (chip its hit points until it goes up)
+    let best = null, bestT = LAUNCHER_RANGE, bestZone = null;
+    const hitSphere = (px, py, pz, r, maxT = RANGE) => {
+      const to = new THREE.Vector3(px - origin.x, py - origin.y, pz - origin.z);
+      const t = to.dot(dir);
+      if (t < 3 || t > maxT) return null;
+      const closest = Math.sqrt(Math.max(0, to.lengthSq() - t * t));
+      return closest < r ? t : null;
+    };
+    for (const ai of this.ais) {
+      if (ai.eliminated) continue; // no shooting parked riders
+      const p = ai.pose();
+      const tRider = hitSphere(p.x, p.y + 1.15, p.z, 0.65);
+      const tBike = hitSphere(p.x, p.y + 0.45, p.z, 1.35);
+      const t = tRider !== null ? tRider : tBike;
+      if (t !== null && t < bestT) {
+        best = ai;
+        bestT = t;
+        bestZone = tRider !== null ? 'rider' : 'bike';
+      }
+    }
+    for (const v of this.tankers.list) {
+      if (v.dead) continue;
+      const t = hitSphere(v.mesh.position.x, v.mesh.position.y + 1.6, v.mesh.position.z, 2.6);
+      if (t !== null && t < bestT) {
+        best = v;
+        bestT = t;
+        bestZone = 'tanker';
+      }
+    }
+    for (const v of this.gunships.list) {
+      if (v.dead || v.falling) continue;
+      const t = hitSphere(v.mesh.position.x, v.mesh.position.y, v.mesh.position.z, 3.2);
+      if (t !== null && t < bestT) {
+        best = v;
+        bestT = t;
+        bestZone = 'gunship';
+      }
+    }
+    for (const v of this.launchers.list) {
+      if (v.dead) continue;
+      // generous sphere + extended range: a tower is a big, fair target
+      const t = hitSphere(v.headPos.x, v.headPos.y, v.headPos.z, 3.0, LAUNCHER_RANGE);
+      if (t !== null && t < bestT) {
+        best = v;
+        bestT = t;
+        bestZone = 'launcher';
+      }
+    }
+    const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
+    this.playerMesh.updateWorldMatrix(true, true);
+    const muzzle = new THREE.Vector3();
+    this.playerRider.muzzle.getWorldPosition(muzzle);
+    this.spawnTracer(muzzle, end);
+
+    // muzzle flash + recoil kick
+    this.muzzleFlash.position.copy(muzzle);
+    this.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.5);
+    this.muzzleFlash.visible = true;
+    this.muzzleT = 0.06;
+    this.shake = Math.max(this.shake, 0.25);
+
+    if (best) {
+      this.impactFlash.position.copy(end);
+      this.impactFlash.scale.setScalar(0.8 + Math.random() * 0.6);
+      this.impactFlash.visible = true;
+      this.impactT = 0.12;
+      if (bestZone === 'rider') {
+        best.stun(this.gunStun);
+        best.speed *= 0.7; // the hit itself costs them pace
+        const idx = this.ais.indexOf(best);
+        if (idx >= 0) this.aiFlash[idx] = 0.45;
+        this.sparks.burst(end, 24, 7);
+        this.hud.hitT = 0.4;
+        this.shake = Math.max(this.shake, 0.4);
+        this.audio.beep(1250, 0.07);
+        this.statHits++;
+      } else if (bestZone === 'tanker') {
+        best.hp--;
+        this.sparks.burst(end, 16, 7);
+        this.hud.hitT = 0.25;
+        this.audio.beep(620, 0.06);
+        if (best.hp <= 0) this.explodeTanker(best, true);
+      } else if (bestZone === 'gunship') {
+        best.hp--;
+        this.sparks.burst(end, 18, 8);
+        this.hud.hitT = 0.25;
+        this.hud.gunshipInfo = { hp: Math.max(0, best.hp), max: best.maxHp, t: 1.4 };
+        this.audio.beep(480, 0.06); // armour clank
+        if (best.hp <= 0) this.downGunship(best, true);
+      } else if (bestZone === 'launcher') {
+        best.hp--;
+        this.sparks.burst(end, 16, 7);
+        this.hud.hitT = 0.25;
+        this.hud.launcherInfo = { hp: Math.max(0, best.hp), max: best.maxHp, t: 1.4 };
+        this.audio.beep(560, 0.06);
+        if (best.hp <= 0) this.destroyLauncher(best);
+      } else {
+        // machine hit: metal sparks and a ping, rider keeps control
+        this.sparks.burst(end, 14, 6);
+        this.hud.hitT = 0.2;
+        this.audio.beep(760, 0.06);
+        this.statBikeHits++;
+      }
+    } else {
+      this.sparks.burst(end, 6, 4); // dirt kick where the shot lands
+    }
+  }
+
+  spawnTracer(a, b) {
+    let tr = this.tracers.find((t) => t.t <= 0);
+    if (!tr) {
+      if (this.tracers.length >= 6) return;
+      const geo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5, 1, true);
+      geo.translate(0, 0.5, 0); // base at origin, extends +Y
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffee99, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      tr = { mesh: new THREE.Mesh(geo, mat), t: 0 };
+      tr.mesh.frustumCulled = false;
+      this.scene.add(tr.mesh);
+      this.tracers.push(tr);
+    }
+    const d = new THREE.Vector3().subVectors(b, a);
+    const len = d.length();
+    tr.mesh.position.copy(a);
+    tr.mesh.scale.set(1, len, 1);
+    tr.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    tr.mesh.visible = true;
+    tr.mesh.material.opacity = 0.9;
+    tr.t = 0.09;
+  }
+
+  updateTankers(dt, racing) {
+    const L = this.track.length;
+    this.tankers.update(dt, this.player.info.s);
+    this.gunships.update(dt, this.player.info.s);
+    this.updateGunships(dt, racing);
+    this.updateLaunchers(dt, racing);
+    for (const v of [...this.tankers.list, ...this.gunships.list, ...this.launchers.list]) {
+      // a gunship that just hit the ground detonates
+      if (v.justCrashed) {
+        v.justCrashed = false;
+        this.blastGunship(v);
+      }
+      // burning wrecks smoke for a while
+      if (v.burnT > 0) {
+        v.burnT -= dt;
+        if (Math.random() < dt * 14) {
+          this.dust.spawn({
+            x: v.mesh.position.x, y: v.mesh.position.y + 2.6, z: v.mesh.position.z,
+          }, 1);
+        }
+      }
+      if (!racing) continue;
+      // ground-level obstacles only: airborne gunships aren't rammable, but
+      // their burning wrecks on the road are
+      const grounded = v.flying !== true;
+      if (!grounded) continue;
+      const P = this.player;
+      if (!P.crashed) {
+        const dx = P.x - v.mesh.position.x, dz = P.z - v.mesh.position.z;
+        if (dx * dx + dz * dz < 2.4 * 2.4 &&
+            Math.abs(P.y - v.mesh.position.y) < 3.5) P.crash();
+      }
+      // AI: swerve around it, or scrub off hard if they clip it
+      for (const ai of this.ais) {
+        const ds = v.s - ai.s;
+        if (ds > 0 && ds < 28 && Math.abs(v.lateral - ai.lateral) < 3) {
+          ai.lateral += (ai.lateral > v.lateral ? 1 : -1) * 9 * dt;
+        }
+        if (Math.abs(ds) < 4 && Math.abs(v.lateral - ai.lateral) < 2.2 && ai.stunTimer <= 0) {
+          ai.stun(0.9);
+          ai.speed *= 0.5;
+        }
+      }
+    }
+  }
+
+  // gunships: acquire the nearest rider below, track with the chin turret
+  // and fire the same slow lead-aimed rockets as the roadside towers —
+  // physical, visible, and dodged the same way (turn after the warning).
+  updateGunships(dt, racing) {
+    for (const v of this.gunships.list) {
+      if (v.dead || v.falling) continue;
+      // targets: player + active AI within 130 m horizontally (it's overhead,
+      // so vertical distance is ignored)
+      let best = null, bestD = 130;
+      const vp = v.mesh.position;
+      if (!this.player.crashed && this.playerImmunT <= 0 && this.player.stunTimer <= 0) {
+        const d = Math.hypot(this.player.x - vp.x, this.player.z - vp.z);
+        if (d < bestD) { best = { isPlayer: true }; bestD = d; }
+      }
+      for (const ai of this.ais) {
+        if (ai.eliminated || ai.stunTimer > 0) continue;
+        const p = ai.pose();
+        const d = Math.hypot(p.x - vp.x, p.z - vp.z);
+        if (d < bestD) { best = { ai }; bestD = d; }
+      }
+      v.target = best;
+      if (!best) continue;
+      const tp = best.isPlayer
+        ? { x: this.player.x, y: this.player.y + 0.9, z: this.player.z }
+        : (() => { const p = best.ai.pose(); return { x: p.x, y: p.y + 0.9, z: p.z }; })();
+      // yaw the chin gun toward the target (relative to the fuselage)
+      const want = Math.atan2(tp.x - vp.x, tp.z - vp.z) - v.mesh.rotation.y;
+      let dy = want - v.turret.rotation.y;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      v.turret.rotation.y += clamp(dy, -3 * dt, 3 * dt);
+
+      if (racing && this.raceT > 2) {
+        v.gunCd -= dt;
+        // minimum firing distance, same idea as the towers: a rocket needs
+        // >= ~1.4 s of flight or it's an unavoidable point-blank hit. The
+        // turret keeps tracking inside 45 m, it just holds fire.
+        if (v.gunCd <= 0 && bestD > 45) {
+          // same slow, straight, lead-aimed rockets as the roadside towers —
+          // physical and dodgeable, fired from the chin turret
+          v.gunCd = 3.5 + Math.random() * 1.5;
+          v.mesh.updateWorldMatrix(true, true);
+          const muzzle = new THREE.Vector3();
+          v.muzzle.getWorldPosition(muzzle);
+          let tgt;
+          if (best.isPlayer) {
+            const P = this.player;
+            tgt = {
+              x: P.x, y: P.y, z: P.z,
+              vx: Math.sin(P.heading) * P.speed,
+              vz: Math.cos(P.heading) * P.speed,
+              atPlayer: true,
+            };
+          } else {
+            const p = best.ai.pose();
+            tgt = {
+              x: p.x, y: p.y, z: p.z,
+              vx: Math.sin(p.heading) * best.ai.speed,
+              vz: Math.cos(p.heading) * best.ai.speed,
+              atPlayer: false,
+            };
+          }
+          this.launchers.fireRocket(muzzle, tgt);
+        }
+      }
+    }
+  }
+
+  // roadside rocket emplacements: feed them the player's position and
+  // velocity for lead-aiming, then turn their events into warnings/blasts
+  updateLaunchers(dt, racing) {
+    const P = this.player;
+    const target = {
+      x: P.x, y: P.y, z: P.z,
+      vx: Math.sin(P.heading) * P.speed,
+      vz: Math.cos(P.heading) * P.speed,
+      valid: !P.crashed && P.stunTimer <= 0,
+    };
+    // every live bike, for the rockets' lazy homing + proximity fuses
+    const riders = [];
+    if (!P.crashed) riders.push({ x: P.x, y: P.y, z: P.z });
+    for (const ai of this.ais) {
+      if (ai.eliminated) continue;
+      const p = ai.pose();
+      riders.push({ x: p.x, y: p.y, z: p.z });
+    }
+    this.launchers.update(dt, target, racing && this.raceT > 2 && !this.hud.finished, riders);
+
+    // smoke trail behind every rocket in flight
+    for (const r of this.launchers.rockets) {
+      if (Math.random() < dt * 26) {
+        this.dust.spawn({
+          x: r.pos.x - r.vel.x * 0.02,
+          y: r.pos.y - r.vel.y * 0.02,
+          z: r.pos.z - r.vel.z * 0.02,
+        }, 1);
+      }
+    }
+
+    for (const ev of this.launchers.events) {
+      if (ev.type === 'launch') {
+        if (ev.atPlayer) {
+          this.flash('ROCKET! TURN!');
+          this.audio.beep(190, 0.22);
+        }
+        this.audio.gunshot(0.7, new THREE.Vector3(ev.x, ev.y, ev.z));
+      } else {
+        this.rocketBlast(ev);
+      }
+    }
+    this.launchers.events.length = 0;
+  }
+
+  rocketBlast(p) {
+    this.impactFlash.position.set(p.x, p.y, p.z);
+    this.impactFlash.scale.setScalar(2.6);
+    this.impactFlash.visible = true;
+    this.impactT = 0.28;
+    this.sparks.burst(p, 50, 13);
+    this.dust.burst({ x: p.x, y: p.y + 1, z: p.z }, 26, 7);
+    this.boom(p, 0.8);
+    this.audio.explosion();
+    // tight blast: a near-miss you steered away from stays a miss
+    const P = this.player;
+    const pd = Math.hypot(P.x - p.x, P.y + 0.8 - p.y, P.z - p.z);
+    if (!P.crashed) {
+      if (pd < 1.4) P.crash();
+      else if (pd < 3.0) {
+        P.stun(1.2 * this.armourScale);
+        P.speed *= 0.6;
+        this.flash('BLAST!');
+      }
+    }
+    this.shake = Math.max(this.shake, clamp(1.8 - pd / 12, 0.3, 1.2));
+    // a rocket that lands in the pack is everyone's problem
+    for (const ai of this.ais) {
+      const pose = ai.pose();
+      const d = Math.hypot(pose.x - p.x, pose.z - p.z);
+      if (d < 1.4) { ai.stun(2.0); ai.speed *= 0.35; }
+      else if (d < 3.0) { ai.stun(1.1); ai.speed *= 0.65; }
+    }
+  }
+
+  // second pistol hit: the emplacement cooks off and stays dead all stage
+  destroyLauncher(v) {
+    this.launchers.wreck(v);
+    const p = v.headPos;
+    this.impactFlash.position.copy(p);
+    this.impactFlash.scale.setScalar(3.4);
+    this.impactFlash.visible = true;
+    this.impactT = 0.32;
+    this.sparks.burst({ x: p.x, y: p.y, z: p.z }, 60, 14);
+    this.dust.burst({ x: p.x, y: p.y + 1.5, z: p.z }, 30, 7);
+    this.boom({ x: p.x, y: p.y - 1.5, z: p.z }, 1.1);
+    this.audio.explosion();
+    this.shake = Math.max(this.shake, 0.5);
+    this.statLaunchers++;
+    this.hud.launcherInfo = null;
+    this.flash('+30 LAUNCHER DESTROYED!');
+  }
+
+  // 12th hit lands: send it into the death plunge (blast comes on impact)
+  downGunship(v, byPlayer) {
+    this.gunships.startFalling(v);
+    v.downedByPlayer = byPlayer;
+    this.audio.beep(180, 0.5);
+    this.flash('GUNSHIP DOWN!');
+  }
+
+  // ground impact: the actual explosion, blast damage and bounty
+  blastGunship(v) {
+    const p = v.mesh.position;
+    this.impactFlash.position.set(p.x, p.y + 1.2, p.z);
+    this.impactFlash.scale.setScalar(5.5);
+    this.impactFlash.visible = true;
+    this.impactT = 0.4;
+    this.sparks.burst({ x: p.x, y: p.y + 1.2, z: p.z }, 110, 19);
+    this.dust.burst({ x: p.x, y: p.y + 2, z: p.z }, 70, 10);
+    this.boom({ x: p.x, y: p.y + 1.2, z: p.z }, 2.0);
+    this.audio.explosion();
+    this.audio.thud();
+    const P = this.player;
+    const pd = Math.hypot(P.x - p.x, P.z - p.z);
+    if (!P.crashed) {
+      if (pd < 8) P.crash();
+      else if (pd < 18) {
+        P.stun(1.3 * this.armourScale);
+        P.speed *= 0.55;
+        this.flash('BLAST!');
+      }
+    }
+    this.shake = Math.max(this.shake, clamp(2.4 - pd / 18, 0.5, 1.6));
+    for (const ai of this.ais) {
+      const pose = ai.pose();
+      const d = Math.hypot(pose.x - p.x, pose.z - p.z);
+      if (d < 8) { ai.stun(2.8); ai.speed = 4; }
+      else if (d < 18) { ai.stun(1.6); ai.speed *= 0.5; }
+    }
+    if (v.downedByPlayer) {
+      this.statGunships++;
+      this.flash('+120 GUNSHIP DESTROYED!');
+    }
+  }
+
+  explodeTanker(v, byPlayer) {
+    const p = v.mesh.position;
+    this.tankers.wreck(v);
+    this.impactFlash.position.set(p.x, p.y + 2, p.z);
+    this.impactFlash.scale.setScalar(3.2);
+    this.impactFlash.visible = true;
+    this.impactT = 0.3;
+    this.sparks.burst({ x: p.x, y: p.y + 2, z: p.z }, 70, 15);
+    this.dust.burst({ x: p.x, y: p.y + 3, z: p.z }, 40, 8);
+    this.boom({ x: p.x, y: p.y + 1.5, z: p.z }, 1.5);
+    this.audio.explosion();
+    // blast radius: crash up close, stun further out — riders AND player
+    const P = this.player;
+    const pd = Math.hypot(P.x - p.x, P.z - p.z);
+    if (!P.crashed) {
+      if (pd < 6) P.crash();
+      else if (pd < 14) {
+        P.stun(1.3 * this.armourScale);
+        P.speed *= 0.55;
+        this.flash('BLAST!');
+      }
+    }
+    this.shake = Math.max(this.shake, clamp(2 - pd / 20, 0.4, 1.3));
+    for (const ai of this.ais) {
+      const pose = ai.pose();
+      const d = Math.hypot(pose.x - p.x, pose.z - p.z);
+      if (d < 6) { ai.stun(2.6); ai.speed = 4; }
+      else if (d < 14) { ai.stun(1.5); ai.speed *= 0.5; }
+    }
+    if (byPlayer) {
+      this.statTankers++;
+      this.flash('+40 TANKER!');
+    }
+  }
+
+  // Every AI wants the position ahead — clean if they're faster, dirty if
+  // there's a pistol handy. Each rider periodically picks the nearest rival
+  // ahead (player included), visibly aims for half a second, then fires with
+  // distance-based accuracy.
+  updateCombat(dt) {
+    this.playerImmunT = Math.max(0, this.playerImmunT - dt);
+    const racers = this.ais
+      .map((a, i) => ({ progress: a.progress, ref: a, isPlayer: false, idx: i }))
+      .filter((r) => !r.ref.eliminated);
+    racers.push({ progress: this.playerProgress, ref: this.player, isPlayer: true, idx: -1 });
+
+    for (let i = 0; i < this.ais.length; i++) {
+      const ai = this.ais[i];
+      if (ai.eliminated) continue;
+      const c = this.combat[i];
+      const rider = this.aiMeshes[i].rider;
+      c.cd -= dt;
+      if (c.hideT > 0) {
+        c.hideT -= dt;
+        if (c.hideT <= 0 && !c.target) {
+          rider.gunArm.visible = false;
+          rider.armR.visible = true;
+        }
+      }
+      if (ai.stunTimer > 0) {
+        c.target = null;
+        ai.aiming = false;
+        rider.gunArm.visible = false;
+        rider.armR.visible = true;
+        c.cd = Math.max(c.cd, 1.5);
+        continue;
+      }
+      if (!c.target && c.cd <= 0) {
+        let best = null, bestDp = 60;
+        for (const r of racers) {
+          if (r.ref === ai) continue;
+          if (r.isPlayer && (this.playerImmunT > 0 || this.player.crashed || this.player.stunTimer > 0)) continue;
+          if (!r.isPlayer && r.ref.stunTimer > 0) continue;
+          const dp = r.progress - ai.progress;
+          if (dp > 3 && dp < bestDp) { best = r; bestDp = dp; }
+        }
+        if (best) {
+          c.target = best;
+          c.aimT = 0.7; // draw + raise + settle before the shot
+          ai.aiming = true;
+          rider.gunArm.visible = true;
+          rider.armR.visible = false;
+        }
+      }
+      if (c.target) {
+        const tp = c.target.isPlayer
+          ? { x: this.player.x, y: this.player.y + 0.8, z: this.player.z }
+          : (() => { const p = c.target.ref.pose(); return { x: p.x, y: p.y + 0.8, z: p.z }; })();
+        const mp = this.aiMeshes[i].group.position;
+        const dist = Math.hypot(tp.x - mp.x, tp.y - mp.y, tp.z - mp.z);
+        if (dist > 80 || (c.target.isPlayer && this.playerImmunT > 0)) {
+          c.target = null;
+          ai.aiming = false;
+          c.hideT = 0.3;
+          continue;
+        }
+        rider.gunArm.lookAt(tp.x, tp.y, tp.z);
+        // arm sweeps up from the holster over the first ~0.3 s of the aim
+        const raise = clamp((0.7 - c.aimT) / 0.3, 0, 1);
+        if (raise < 1) rider.gunArm.rotateX((1 - raise) * 1.2);
+        c.aimT -= dt;
+        if (c.aimT <= 0) this.aiFire(i, c, tp, dist);
+      }
+    }
+  }
+
+  aiFire(i, c, tp, dist) {
+    const mesh = this.aiMeshes[i];
+    mesh.group.updateWorldMatrix(true, true);
+    const muzzle = new THREE.Vector3();
+    mesh.rider.muzzle.getWorldPosition(muzzle);
+    const hit = Math.random() < 0.6 * clamp(1.25 - dist / 75, 0.25, 1);
+    const end = new THREE.Vector3(tp.x, tp.y, tp.z);
+    if (!hit) {
+      end.x += (Math.random() - 0.5) * 6;
+      end.y += Math.random() * 1.5;
+      end.z += (Math.random() - 0.5) * 6;
+    }
+    this.spawnTracer(muzzle, end);
+    // positional: the panner gives AI gunfire stereo direction + distance
+    this.audio.gunshot(0.9, muzzle);
+    if (hit) {
+      this.impactFlash.position.copy(end);
+      this.impactFlash.scale.setScalar(0.8 + Math.random() * 0.6);
+      this.impactFlash.visible = true;
+      this.impactT = 0.12;
+      // where did it land? ~40% rider (stun), else the machine (sparks only)
+      const riderHit = Math.random() < 0.42;
+      if (!riderHit) {
+        this.sparks.burst(end, 12, 6);
+        if (c.target.isPlayer) this.audio.beep(760, 0.06);
+      } else if (c.target.isPlayer) {
+        this.player.stun(1.15 * this.armourScale);
+        this.playerImmunT = this.immunTime; // no chain-stuns
+        this.sparks.burst(end, 16, 6);
+        this.shake = Math.max(this.shake, 0.55);
+        this.flash('SHOT!');
+        this.audio.thud();
+      } else {
+        c.target.ref.stun(1.2);
+        c.target.ref.speed *= 0.8;
+        this.sparks.burst(end, 16, 6);
+        this.aiFlash[c.target.idx] = 0.45;
+      }
+    } else {
+      this.sparks.burst(end, 5, 4);
+    }
+    const ai = this.ais[i];
+    ai.aiming = false;
+    c.target = null;
+    c.cd = 3 + Math.random() * 3.5;
+    c.hideT = 0.35;
+  }
+
+  pushApart(dt) {
+    // soft anti-overlap between player and AI bikes (same road level only —
+    // riders on a flyover don't shoulder riders passing underneath)
+    for (const ai of this.ais) {
+      const p = ai.pose();
+      if (Math.abs(this.player.y - p.y) > 3.5) continue;
+      const dx = this.player.x - p.x, dz = this.player.z - p.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 4 && d2 > 0.0001) {
+        const d = Math.sqrt(d2);
+        this.player.x += (dx / d) * 4 * dt;
+        this.player.z += (dz / d) * 4 * dt;
+        ai.lateral -= ((dx * -Math.sin(p.heading + Math.PI / 2)) > 0 ? 1 : -1) * 2 * dt;
+      }
+    }
+    // and between AI riders — with 12 on the same racing line they'd stack
+    const L = this.track.length;
+    for (let i = 0; i < this.ais.length; i++) {
+      for (let j = i + 1; j < this.ais.length; j++) {
+        const a = this.ais[i], b = this.ais[j];
+        const ds = a.s - b.s;
+        if (Math.abs(ds) < 3.5 && Math.abs(a.lateral - b.lateral) < 1.4) {
+          const dir = a.lateral >= b.lateral ? 1 : -1;
+          a.lateral += dir * 2.5 * dt;
+          b.lateral -= dir * 2.5 * dt;
+        }
+      }
+    }
+  }
+
+  updateVisuals(dt) {
+    const P = this.player;
+    const m = this.playerMesh;
+    m.position.set(P.x, P.y, P.z);
+    if (P.crashed) {
+      const t = 1 - Math.max(0, P.crashTimer / 1.7);
+      m.rotation.y += dt * 6 * (1 - t);
+      m.rotation.z = -Math.PI / 2 * Math.min(1, t * 3);
+      m.rotation.x = 0;
+    } else {
+      m.rotation.y = P.heading;
+      m.rotation.x = P.pitch;
+      m.rotation.z = -P.visLean;
+    }
+    const spin = (P.speed / 0.32) * dt;
+    this.playerWheels[0].rotation.x += spin;
+    this.playerWheels[1].rotation.x += spin;
+    this.posePlayerRider(dt);
+
+    // taillight streak (flares under braking)
+    if (!P.crashed && Math.abs(P.speed) > 8) {
+      m.updateMatrixWorld();
+      _tail.copy(this.playerTailOff).applyMatrix4(m.matrixWorld);
+      const braking = this.input.state.brake > 0.3;
+      this.playerTrail.push(_tail.x, _tail.y, _tail.z, this.trailClock,
+        this.trailBoost * (0.5 + 0.5 * clamp(Math.abs(P.speed) / P.spec.topSpeed, 0, 1)) *
+        (braking ? 1.7 : 1));
+    }
+    this.playerTrail.update(this.trailClock);
+
+    // gun arm: swap with the resting arm and track the mouse
+    const rider = this.playerRider;
+    const showGun = this.gunOut && !P.crashed;
+    rider.armR.visible = !showGun;
+    rider.gunArm.visible = showGun;
+    if (showGun) {
+      const { origin, dir } = this.aimRay();
+      rider.gunArm.lookAt(
+        origin.x + dir.x * 50, origin.y + dir.y * 50, origin.z + dir.z * 50);
+      // arm sweeps up from the holster while drawing — can't fire until set
+      if (this.drawT > 0) rider.gunArm.rotateX((this.drawT / 0.35) * 1.2);
+    }
+    for (const tr of this.tracers) {
+      if (tr.t > 0) {
+        tr.t -= dt;
+        tr.mesh.material.opacity = Math.max(0, tr.t / 0.09);
+        if (tr.t <= 0) tr.mesh.visible = false;
+      }
+    }
+    if (this.muzzleT > 0) {
+      this.muzzleT -= dt;
+      this.muzzleFlash.material.opacity = Math.max(0, this.muzzleT / 0.06);
+      if (this.muzzleT <= 0) this.muzzleFlash.visible = false;
+    }
+    if (this.impactT > 0) {
+      this.impactT -= dt;
+      this.impactFlash.material.opacity = Math.max(0, this.impactT / 0.12);
+      this.impactFlash.scale.multiplyScalar(1 + dt * 10); // bloom outward
+      if (this.impactT <= 0) this.impactFlash.visible = false;
+    }
+    this.sparks.update(dt);
+    // shot victims glow red for a moment
+    for (let i = 0; i < this.ais.length; i++) {
+      if (this.aiFlash[i] > 0) {
+        this.aiFlash[i] -= dt;
+        const e = Math.max(0, this.aiFlash[i]) / 0.45;
+        for (const m of this.aiMatLists[i]) m.emissive.setRGB(e * 0.9, e * 0.08, e * 0.04);
+      }
+    }
+
+    this.playerShadow.position.set(P.x, this.groundYAt(P) + 0.03, P.z);
+    this.playerShadow.rotation.z = P.heading;
+    const air = clamp((P.y - this.groundYAt(P)) / 4, 0, 1);
+    this.playerShadow.scale.setScalar(1 - air * 0.5);
+    this.playerShadow.material.opacity = 1 - air * 0.6;
+
+    const dirt = this.trackDef.surface === 'dirt';
+    for (let i = 0; i < this.ais.length; i++) {
+      const p = this.ais[i].pose();
+      const g = this.aiMeshes[i].group;
+      g.position.set(p.x, p.y, p.z);
+      g.rotation.y = p.heading;
+      g.rotation.z = -p.lean;
+      const ws = (this.ais[i].speed / 0.32) * dt;
+      this.aiMeshes[i].wheels[0].rotation.x += ws;
+      this.aiMeshes[i].wheels[1].rotation.x += ws;
+      if (this.ais[i].speed > 8) {
+        g.updateMatrixWorld();
+        _tail.set(0, 0.92, -0.88).applyMatrix4(g.matrixWorld);
+        this.aiTrails[i].push(_tail.x, _tail.y, _tail.z, this.trailClock,
+          this.trailBoost * (0.4 + 0.6 * clamp(this.ais[i].speed / this.ais[i].vmax, 0, 1)));
+      }
+      this.aiTrails[i].update(this.trailClock);
+      const aiLegDown = 1 - clamp((this.ais[i].speed - 1.2) / 2.2, 0, 1);
+      let aiPose;
+      if (dirt) {
+        aiPose = {
+          roll: 0.5 * p.lean, offX: 0, offY: 0, headRoll: 0, stand: 0.2, tuck: 0,
+          legL: p.lean > 0.3 ? 1 : 0, legR: p.lean < -0.3 ? 1 : 0, kneeL: 0, kneeR: 0,
+          legDown: aiLegDown,
+        };
+      } else {
+        const ln = clamp(Math.abs(p.lean) / 0.85, 0, 1);
+        const deep = ln * ln;
+        aiPose = {
+          roll: -p.lean * (0.1 + 0.08 * ln),
+          offX: 0.22 * Math.sign(p.lean) * Math.pow(ln, 1.4),
+          offY: 0.045 * deep,
+          headRoll: 0.24 * p.lean,
+          stand: 0, tuck: 0.4 * (1 - ln), legL: 0, legR: 0,
+          kneeL: p.lean > 0.25 ? deep : 0,
+          kneeR: p.lean < -0.25 ? deep : 0,
+          legDown: aiLegDown,
+        };
+      }
+      this.applyRiderPose(this.aiMeshes[i].rider, aiPose, dt);
+    }
+
+    // dust: sliding, offroad, or dirt surface at speed
+    const info = P.info;
+    const dusty = !P.crashed && !P.airborne &&
+      (info.sliding > 0.25 || !info.onRoad || (this.trackDef.surface === 'dirt' && Math.abs(P.speed) > 18));
+    if (dusty && Math.abs(P.speed) > 4) {
+      const back = { x: P.x - Math.sin(P.heading) * 0.8, y: P.y + 0.15, z: P.z - Math.cos(P.heading) * 0.8 };
+      this.dust.spawn(back, Math.max(info.sliding, info.onRoad ? 0.3 : 0.7));
+    }
+    this.dust.update(dt);
+
+    // dip the lights while the player is inside a tunnel
+    const inTunnel = this.track.isInTunnel(P.info.s) ? 1 : 0;
+    if (this._tunnelDim === undefined) this._tunnelDim = 0;
+    this._tunnelDim += (inTunnel - this._tunnelDim) * Math.min(1, dt * 5);
+    this.track.setLightDim(this._tunnelDim);
+
+    this.updateCamera(dt);
+  }
+
+  groundYAt(P) {
+    return this.track.samples[P.hintIdx ?? 0].y;
+  }
+
+  // Rider body language — the Moto Racer touch. Asphalt: hang off the inside
+  // of the corner and tuck on the straights. Dirt: stay upright while the
+  // bike leans (leg out toward the apex) and stand on the pegs over
+  // whoops and jumps.
+  posePlayerRider(dt) {
+    const P = this.player;
+    const dirt = this.trackDef.surface === 'dirt';
+    const lean = P.visLean;
+    // below walking pace the left foot comes down for balance; it lifts
+    // back to the peg once there's enough speed to stay upright
+    const legDown = !P.airborne && !P.crashed
+      ? 1 - clamp((Math.abs(P.speed) - 1.2) / 2.2, 0, 1)
+      : 0;
+    let t;
+    if (dirt) {
+      t = {
+        roll: 0.5 * lean, // counter-lean: rider stays more upright than the bike
+        offX: 0.05 * clamp(lean / 0.8, -1, 1),
+        offY: 0,
+        headRoll: 0,
+        stand: P.airborne ? 1 : Math.abs(P.vy) > 0.7 ? 0.55 : 0.15,
+        tuck: 0,
+        legL: lean > 0.28 ? 1 : 0, // inside leg out, motocross style
+        legR: lean < -0.28 ? 1 : 0,
+        kneeL: 0,
+        kneeR: 0,
+        legDown,
+      };
+    } else {
+      // road-race hang-off, Moto Racer style: the commitment grows
+      // nonlinearly with lean — at full angle the rider is off the seat,
+      // dropped beside the tank, inside knee out, head held level-ish
+      const ln = clamp(Math.abs(lean) / 0.85, 0, 1);
+      const deep = ln * ln;
+      t = {
+        roll: -lean * (0.1 + 0.08 * ln),
+        offX: 0.24 * Math.sign(lean) * Math.pow(ln, 1.4), // a real slide off the seat
+        offY: 0.045 * deep, // cheek lifts off the seat edge — NOT a drop:
+        // any downward pelvis shift at 53° of lean puts the hip in the road
+        headRoll: 0.24 * lean, // head counters the roll to stay level
+        stand: P.airborne ? 0.35 : 0,
+        tuck: clamp(Math.abs(P.speed) / P.spec.topSpeed, 0, 1) * (1 - ln),
+        legL: 0,
+        legR: 0,
+        kneeL: lean > 0.25 ? deep : 0, // knee-down on the inside
+        kneeR: lean < -0.25 ? deep : 0,
+        legDown,
+      };
+    }
+    if (P.crashed) {
+      t.roll = 0; t.offX = 0; t.offY = 0; t.headRoll = 0;
+      t.stand = 0; t.legL = 0; t.legR = 0; t.kneeL = 0; t.kneeR = 0;
+      t.legDown = 0;
+    }
+    this.applyRiderPose(this.playerRider, t, dt);
+  }
+
+  applyRiderPose(rider, targets, dt) {
+    const p = rider.pose;
+    // per-channel response: the big mass shifts (roll, slide across the
+    // seat) lag the bike — that lag is what reads as body WEIGHT
+    for (const key in targets) {
+      const rate = POSE_RATES[key] || 6;
+      p[key] += (targets[key] - p[key]) * (1 - Math.exp(-dt * rate));
+    }
+    const baseY = rider.baseY ?? 0.8;
+    rider.group.rotation.z = p.roll;
+    // planting the foot pulls the body over it and dips it off the seat —
+    // that dip is also what lets the boot actually reach the tarmac
+    rider.group.position.x = p.offX + p.legDown * 0.08;
+    rider.group.position.y = baseY + p.stand * 0.14 + p.offY - p.legDown * 0.12;
+    rider.upper.rotation.x = p.tuck * 0.18 - p.stand * 0.5;
+    rider.upper.rotation.z = p.headRoll;
+    // legs: two-bone IK with the feet PINNED to the pegs. Standing, hanging
+    // off, knee-down, foot-down-at-rest — the articulation emerges from the
+    // constraint instead of baked angles, so nothing can clip the road.
+    const bikeQ = rider.group.parent.quaternion;
+    this.solveLegIK(rider, 1, p.legL, p.kneeL, bikeQ, p.legDown);
+    this.solveLegIK(rider, -1, p.legR, p.kneeR, bikeQ, 0);
+    // arms: same treatment — gloves pinned to the handlebar grips
+    this.solveArmIK(rider, 1);
+    this.solveArmIK(rider, -1);
+  }
+
+  // Two-bone arm IK: the shoulder anchor rides the torso's rotations, the
+  // glove is pinned to the grip, the elbow hangs out-and-down. However far
+  // the body hangs off, the hands stay on the bars.
+  solveArmIK(rider, side) {
+    const arm = side === 1 ? rider.armL : rider.armR;
+    const elbow = side === 1 ? rider.elbowL : rider.elbowR;
+    if (!arm || !elbow) return;
+    const L1 = rider.armL1, L2 = rider.armL2;
+    // shoulder anchor in rider space, following tuck/stand/head-counter
+    _ikHip.copy(side === 1 ? rider.shoulderL : rider.shoulderR)
+      .applyQuaternion(rider.upper.quaternion);
+    arm.position.copy(_ikHip);
+    // grip target: bike space → rider-local (undo hang-off slide/roll)
+    _ikF.copy(side === 1 ? rider.gripL : rider.gripR);
+    _ikQi.copy(rider.group.quaternion).invert();
+    _ikF.sub(rider.group.position).applyQuaternion(_ikQi);
+    // elbows point outward, down and slightly back
+    _ikPole.set(side * 0.9, -0.45, -0.2);
+    this.ikSolve(_ikHip, _ikF, _ikPole, L1, L2, _ikKnee, _ikF2);
+    _ikTmp.subVectors(_ikKnee, _ikHip).normalize();
+    arm.quaternion.setFromUnitVectors(_DOWN, _ikTmp);
+    _ikTmp.subVectors(_ikF2, _ikKnee).normalize();
+    _ikQi.copy(arm.quaternion).invert();
+    _ikTmp.applyQuaternion(_ikQi);
+    elbow.quaternion.setFromUnitVectors(_DOWN, _ikTmp);
+  }
+
+  // MotoGP-style leg solve. `outAmt` throws the foot forward-out (MX
+  // leg-out); `kneeAmt` swings the knee's pole vector outward (knee-down).
+  // The pole backs off automatically if the knee would touch the road.
+  solveLegIK(rider, side, outAmt, kneeAmt, bikeQ, downAmt = 0) {
+    const leg = side === 1 ? rider.legL : rider.legR;
+    const shin = side === 1 ? rider.shinL : rider.shinR;
+    if (!shin) return;
+    const L1 = 0.3, L2 = 0.3;
+
+    // foot target in bike space
+    _ikF.copy(side === 1 ? rider.footL : rider.footR);
+    if (outAmt > 0.01) _ikF.lerp(_ikTmp.set(0.5 * side, 0.45, 0.55), outAmt);
+    // stopped: the left boot reaches down to the tarmac for balance
+    if (downAmt > 0.01) _ikF.lerp(rider.footDownL, downAmt);
+    // hard rule: the foot never dips into the road (a deliberately planted
+    // foot is allowed right down to the tarmac)
+    const floorY = 0.07 - downAmt * 0.05;
+    _ikTmp.copy(_ikF).applyQuaternion(bikeQ);
+    if (_ikTmp.y < floorY) {
+      const upY = Math.max(0.35, _ikTmp2.set(0, 1, 0).applyQuaternion(bikeQ).y);
+      _ikF.y += (floorY - _ikTmp.y) / upY;
+    }
+    // into rider-local space (undo the hang-off roll/slide)
+    _ikQi.copy(rider.group.quaternion).invert();
+    _ikF.sub(rider.group.position).applyQuaternion(_ikQi);
+    _ikHip.set(0.17 * side, -0.02, 0);
+
+    // pole vector: knee forward at rest, swinging outward for knee-down;
+    // retry with less swing while the knee would clip the ground
+    let amt = kneeAmt;
+    for (let iter = 0; iter < 4; iter++) {
+      _ikPole.set(side * (0.15 + 0.9 * amt), 0.25 - 0.35 * amt, 1 - 0.8 * amt);
+      this.ikSolve(_ikHip, _ikF, _ikPole, L1, L2, _ikKnee, _ikF2);
+      _ikTmp.copy(_ikKnee).applyQuaternion(rider.group.quaternion)
+        .add(rider.group.position).applyQuaternion(bikeQ);
+      if (_ikTmp.y > 0.04 || amt < 0.03) break;
+      amt *= 0.5;
+    }
+
+    // orient the bones (local -Y is the bone axis)
+    _ikTmp.subVectors(_ikKnee, _ikHip).normalize();
+    leg.quaternion.setFromUnitVectors(_DOWN, _ikTmp);
+    _ikTmp.subVectors(_ikF2, _ikKnee).normalize();
+    _ikQi.copy(leg.quaternion).invert();
+    _ikTmp.applyQuaternion(_ikQi);
+    shin.quaternion.setFromUnitVectors(_DOWN, _ikTmp);
+  }
+
+  // classic two-bone solve: knee on the reach circle, placed toward `pole`.
+  // outFoot gets the (possibly clamped-to-reach) effective foot position.
+  ikSolve(H, F, pole, L1, L2, outKnee, outFoot) {
+    _ikD.subVectors(F, H);
+    const dRaw = _ikD.length();
+    const d = clamp(dRaw, 0.08, L1 + L2 - 0.015);
+    _ikDir.copy(_ikD).normalize();
+    outFoot.copy(H).addScaledVector(_ikDir, d);
+    const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const a = Math.acos(cosA);
+    _ikTmp2.copy(pole).addScaledVector(_ikDir, -pole.dot(_ikDir));
+    if (_ikTmp2.lengthSq() < 1e-5) _ikTmp2.set(0, 0, 1);
+    _ikTmp2.normalize();
+    outKnee.copy(H).addScaledVector(_ikDir, Math.cos(a) * L1)
+      .addScaledVector(_ikTmp2, Math.sin(a) * L1);
+  }
+
+  snapCamera() {
+    const P = this.player;
+    this.camera.position.set(
+      P.x - Math.sin(P.heading) * 8, P.y + 3.4, P.z - Math.cos(P.heading) * 8);
+    this.camera.lookAt(P.x, P.y + 1.2, P.z);
+  }
+
+  updateCamera(dt) {
+    const P = this.player;
+
+    // bullet time: camera whips round to the front, facing back down the road
+    if (this.btActive) {
+      const tx = P.x + Math.sin(P.heading) * 6.0;
+      const tz = P.z + Math.cos(P.heading) * 6.0;
+      const ty = P.y + 2.3;
+      const k = 1 - Math.exp(-dt * 26); // dt is slowed — snap around fast
+      this.camera.position.x += (tx - this.camera.position.x) * k;
+      this.camera.position.z += (tz - this.camera.position.z) * k;
+      this.camera.position.y += (ty - this.camera.position.y) * k;
+      this.camera.lookAt(P.x - Math.sin(P.heading) * 8, P.y + 1.0, P.z - Math.cos(P.heading) * 8);
+      if (Math.abs(this.camera.fov - 58) > 0.2) {
+        this.camera.fov = 58;
+        this.camera.updateProjectionMatrix();
+      }
+      return;
+    }
+
+    // low and close, pulling back and widening with speed — this is where
+    // most of the sensation of speed comes from
+    const frac = clamp(Math.abs(P.speed) / this.player.spec.topSpeed, 0, 1);
+    const dist = 6.4 + 1.4 * frac;
+    const height = 2.45 + 0.5 * frac;
+    const tx = P.x - Math.sin(P.heading) * dist;
+    const tz = P.z - Math.cos(P.heading) * dist;
+    const ty = P.y + height;
+    const k = 1 - Math.exp(-dt * 6);
+    this.camera.position.x += (tx - this.camera.position.x) * k;
+    this.camera.position.z += (tz - this.camera.position.z) * k;
+    this.camera.position.y += (ty - this.camera.position.y) * (1 - Math.exp(-dt * 4));
+    this.camera.lookAt(
+      P.x + Math.sin(P.heading) * 9,
+      P.y + 1.0 + P.vy * 0.05,
+      P.z + Math.cos(P.heading) * 9);
+    this.camera.rotation.z += P.visLean * 0.12; // subtle roll with the bike
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 2.2);
+      this.camera.rotation.z += (Math.random() - 0.5) * this.shake * 0.12;
+      this.camera.rotation.x += (Math.random() - 0.5) * this.shake * 0.05;
+    }
+    const fov = 60 + 26 * frac;
+    if (Math.abs(fov - this.camera.fov) > 0.2) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  updateHud(dt) {
+    const h = this.hud;
+    const P = this.player;
+    if (this.raceT < 0) {
+      h.mode = 'countdown';
+      const c = Math.ceil(-this.raceT);
+      h.countdown = c;
+      if (c < this.lastBeep && c > 0) { this.audio.beep(440); this.lastBeep = c; }
+    } else if (!h.finished) {
+      if (h.mode === 'countdown') { this.audio.beep(880, 0.3); }
+      h.mode = 'race';
+      h.time = this.raceT;
+    }
+    h.speedKmh = Math.round(Math.abs(P.speed) * 3.6);
+    h.gear = P.info.gear;
+    h.rpm = P.info.rpm;
+    h.distKm = Math.min(this.playerProgress, this.track.finishS) / 1000;
+    h.remainKm = Math.max(0, this.track.finishS - this.playerProgress) / 1000;
+    h.airborne = P.airborne;
+    h.wheelie = P.wheelie;
+
+    let pos = 1;
+    let remaining = 1;
+    for (const ai of this.ais) {
+      if (ai.eliminated) continue;
+      remaining++;
+      if (ai.progress > this.playerProgress) pos++;
+    }
+    h.position = pos;
+    if (h.knockout) {
+      h.knockout.nextIn = Math.max(0, Math.ceil(this.elimT));
+      h.knockout.remaining = remaining;
+      h.racers = remaining;
+    }
+
+    if (P.info.crashedNow) { this.flash('CRASHED!'); this.audio.thud(); }
+    else if (P.info.landed > 7) { this.flash('HARD LANDING'); this.audio.thud(); }
+    if (h.messageT > 0) {
+      h.messageT -= dt;
+      if (h.messageT <= 0) h.message = '';
+    }
+    h.gunOut = this.gunOut;
+    h.mouseX = this.input.mouse.x;
+    h.mouseY = this.input.mouse.y;
+    if (h.hitT > 0) h.hitT -= dt;
+    if (h.gunshipInfo && h.gunshipInfo.t > 0) {
+      h.gunshipInfo.t -= dt;
+      if (h.gunshipInfo.t <= 0) h.gunshipInfo = null;
+    }
+    if (h.launcherInfo && h.launcherInfo.t > 0) {
+      h.launcherInfo.t -= dt;
+      if (h.launcherInfo.t <= 0) h.launcherInfo = null;
+    }
+    h.stunT = this.player.stunTimer;
+    h.bt = this.btActive;
+    h.btMeter = this.btMeter;
+
+    h.mini.player[0] = P.x; h.mini.player[1] = P.z;
+    for (let i = 0; i < this.ais.length; i++) {
+      const p = this.ais[i].pose();
+      h.mini.ais[i][0] = p.x; h.mini.ais[i][1] = p.z;
+    }
+  }
+
+  flash(msg) {
+    this.hud.message = msg;
+    this.hud.messageT = 2.2;
+  }
+
+  updateAudio() {
+    const P = this.player;
+    // quickshifter blip on upshifts under power
+    if (P.info.gear > this._lastGear && this.input.state.throttle > 0.5 && !P.crashed) {
+      this.audio.shiftCut();
+    }
+    this._lastGear = P.info.gear;
+    this.audio.setEngine(P.info.rpm, this.input.state.throttle, P.info.gear);
+
+    // spatial: listener rides the camera; every AI bike is a positional drone
+    this.camera.getWorldDirection(_fwd);
+    this.audio.updateListener(this.camera.position, _fwd);
+    this.audio.ensureAIEngines(this.ais.length);
+    for (let i = 0; i < this.ais.length; i++) {
+      const p = this.ais[i].pose();
+      const d = Math.hypot(p.x - this.player.x, p.z - this.player.z);
+      this.audio.setAIEngine(
+        i, p.x, p.y, p.z,
+        clamp(this.ais[i].speed / this.ais[i].vmax, 0, 1),
+        d < 180);
+    }
+    const slide = P.crashed ? 0 : Math.max(P.info.sliding, P.info.onRoad || P.airborne ? 0 : 0.6);
+    this.audio.setSlide(Math.abs(P.speed) > 3 ? slide : 0);
+  }
+
+  computeMiniPath() {
+    const pts = [];
+    const step = Math.max(3, Math.round(this.track.N / 360));
+    for (let i = 0; i < this.track.N; i += step) {
+      pts.push([this.track.samples[i].x, this.track.samples[i].z]);
+    }
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of pts) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ);
+    const scale = 92 / span;
+    const ox = (100 - (maxX - minX) * scale) / 2 - minX * scale;
+    const oz = (100 - (maxZ - minZ) * scale) / 2 - minZ * scale;
+    this.miniTransform = ([x, z]) => [x * scale + ox, z * scale + oz];
+    return pts.map(this.miniTransform);
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null);
+    this.input.detach();
+    this.audio.dispose();
+    window.removeEventListener('resize', this._resize);
+    window.removeEventListener('keydown', this._keydown);
+    window.removeEventListener('keydown', this._gesture);
+    window.removeEventListener('pointerdown', this._gesture);
+    this.track.dispose();
+    this.scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
+      }
+    });
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode) {
+      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
+    }
+  }
+}
+
+// -------------------------------------------------------------- light trails
+
+// Akira streak: a ribbon of recent taillight positions, additive-blended,
+// fading by age via vertex COLOR (darker = more transparent under additive
+// blending, so no shader needed). Runs on game-time, so bullet time leaves
+// the streaks hanging in the air.
+class LightTrail {
+  constructor(scene, color, life) {
+    this.life = life;
+    this.max = 26;
+    this.pts = [];
+    this.color = new THREE.Color(color);
+    this.posArr = new Float32Array(this.max * 6);
+    this.colArr = new Float32Array(this.max * 6);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.posArr, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.colArr, 3));
+    const idx = [];
+    for (let i = 0; i < this.max - 1; i++) {
+      const a = i * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    geo.setIndex(idx);
+    geo.setDrawRange(0, 0);
+    this.geo = geo;
+    this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+
+  clear() {
+    this.pts.length = 0;
+    this.geo.setDrawRange(0, 0);
+  }
+
+  push(x, y, z, t, intensity) {
+    this.pts.push({ x, y, z, t, i: intensity });
+    if (this.pts.length > this.max) this.pts.shift();
+  }
+
+  update(now) {
+    while (this.pts.length && now - this.pts[0].t > this.life) this.pts.shift();
+    const n = this.pts.length;
+    if (n < 2) { this.geo.setDrawRange(0, 0); return; }
+    for (let k = 0; k < n; k++) {
+      const p = this.pts[k];
+      const fade = Math.pow(Math.max(0, 1 - (now - p.t) / this.life), 1.6) * p.i;
+      const o = k * 6;
+      this.posArr[o] = p.x; this.posArr[o + 1] = p.y + 0.09; this.posArr[o + 2] = p.z;
+      this.posArr[o + 3] = p.x; this.posArr[o + 4] = p.y - 0.09; this.posArr[o + 5] = p.z;
+      const r = this.color.r * fade, g = this.color.g * fade, b = this.color.b * fade;
+      this.colArr[o] = r; this.colArr[o + 1] = g; this.colArr[o + 2] = b;
+      this.colArr[o + 3] = r; this.colArr[o + 4] = g; this.colArr[o + 5] = b;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.color.needsUpdate = true;
+    this.geo.setDrawRange(0, (n - 1) * 6);
+  }
+}
+
+// -------------------------------------------------------------- dust
+
+class DustParticles {
+  constructor(scene, color, opts = {}) {
+    this.count = opts.count || 180;
+    this.geo = new THREE.BufferGeometry();
+    this.pos = new Float32Array(this.count * 3);
+    this.vel = new Float32Array(this.count * 3);
+    this.life = new Float32Array(this.count);
+    for (let i = 0; i < this.count; i++) this.pos[i * 3 + 1] = -999;
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.mat = new THREE.PointsMaterial({
+      color, size: opts.size || 0.55, transparent: true,
+      opacity: opts.opacity || 0.55, depthWrite: false,
+      blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    this.points = new THREE.Points(this.geo, this.mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+    this.next = 0;
+  }
+
+  // radial explosion (bullet impacts): particles fly out in a sphere
+  burst(at, n, speed) {
+    for (let k = 0; k < n; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % this.count;
+      this.pos[i * 3] = at.x;
+      this.pos[i * 3 + 1] = at.y;
+      this.pos[i * 3 + 2] = at.z;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const v = speed * (0.4 + Math.random() * 0.6);
+      this.vel[i * 3] = Math.sin(ph) * Math.cos(th) * v;
+      this.vel[i * 3 + 1] = Math.abs(Math.cos(ph)) * v;
+      this.vel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * v;
+      this.life[i] = 0.3 + Math.random() * 0.3;
+    }
+  }
+
+  spawn(at, intensity) {
+    const n = Math.ceil(intensity * 3);
+    for (let k = 0; k < n; k++) {
+      const i = this.next;
+      this.next = (this.next + 1) % this.count;
+      this.pos[i * 3] = at.x + (Math.random() - 0.5) * 0.5;
+      this.pos[i * 3 + 1] = at.y;
+      this.pos[i * 3 + 2] = at.z + (Math.random() - 0.5) * 0.5;
+      this.vel[i * 3] = (Math.random() - 0.5) * 2.5;
+      this.vel[i * 3 + 1] = 1.2 + Math.random() * 2;
+      this.vel[i * 3 + 2] = (Math.random() - 0.5) * 2.5;
+      this.life[i] = 0.7 + Math.random() * 0.5;
+    }
+  }
+
+  update(dt) {
+    for (let i = 0; i < this.count; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; continue; }
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      this.vel[i * 3 + 1] -= 2.5 * dt;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+  }
+}
+
+export function formatTime(t) {
+  if (t == null) return '—';
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}'${s.toFixed(2).padStart(5, '0')}"`;
+}

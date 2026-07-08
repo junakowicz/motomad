@@ -1,0 +1,1323 @@
+import * as THREE from 'three';
+import { makeTile, makeSky, makeConcrete, makeGlow } from './textures.js';
+
+// Track: an OPEN A->B Catmull-Rom spline sampled every ~3 m into a lookup
+// table. Everything queries this table: physics (nearest centreline point,
+// lateral offset, ground height), AI (curvature lookahead), rendering (road
+// ribbon), and the React minimap. `s` clamps to [0, length] — no wrapping.
+
+export class Track {
+  constructor(def) {
+    this.def = def;
+    this.halfWidth = def.width / 2;
+    this.wallDist = def.width / 2 + def.margin;
+
+    const pts = def.points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+    this.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.length = this.curve.getLength();
+    this.finishS = this.length - 60; // the finish line, shy of the very end
+
+    const N = (this.N = Math.max(400, Math.round(this.length / 3)));
+    this.ds = this.length / (N - 1);
+    this.samples = [];
+    const tans = [];
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1);
+      const p = this.curve.getPointAt(u);
+      const t = this.curve.getTangentAt(u);
+      t.y = 0;
+      t.normalize();
+      tans.push(t);
+      this.samples.push({
+        x: p.x, y: p.y + this.bump(u * this.length), z: p.z,
+        tx: t.x, tz: t.z,
+        nx: t.z, nz: -t.x, // left normal = up x tangent
+        s: i * this.ds,
+        angle: Math.atan2(t.x, t.z),
+        curv: 0,
+      });
+    }
+    // signed curvature from tangent rotation between neighbours, lightly
+    // smoothed; the open ends just copy their neighbour
+    const raw = [];
+    for (let i = 0; i < N - 1; i++) {
+      const a = tans[i], b = tans[i + 1];
+      raw.push((a.x * b.z - a.z * b.x) / this.ds);
+    }
+    raw.push(raw[raw.length - 1]);
+    for (let i = 0; i < N; i++) {
+      const im = Math.max(0, i - 1), ip = Math.min(N - 1, i + 1);
+      this.samples[i].curv = (raw[im] + raw[i] + raw[ip]) / 3;
+    }
+
+    // per-sample barrier distance: tunnels and bridges narrow the corridor
+    // so physics can't clip through tunnel walls or off a bridge deck
+    for (let i = 0; i < N; i++) {
+      const s = i * this.ds;
+      let wd = this.wallDist;
+      if (this.isInTunnel(s)) wd = this.halfWidth + 1.6;
+      else if (this.isOnBridge(s)) wd = this.halfWidth + 0.9;
+      this.samples[i].wallD = wd;
+    }
+
+    this.disposables = [];
+  }
+
+  inRanges(s, ranges) {
+    const f = s / this.length;
+    return (ranges || []).some((r) => f >= r.from && f <= r.to);
+  }
+
+  isInTunnel(s) {
+    return this.inRanges(s, this.def.tunnels);
+  }
+
+  isOnBridge(s) {
+    return this.inRanges(s, this.def.bridges);
+  }
+
+  // Extra elevation on top of the spline: whoop rollers + tabletop jumps.
+  // Used both by physics (ground height) and mesh building so they agree.
+  bump(s) {
+    const d = this.def;
+    let h = 0;
+    if (d.bumps) {
+      // fade the whoops out near the start line so the grid sits flat
+      const distFromStart = Math.min(s, this.length - s);
+      const env = Math.min(1, Math.max(0, (distFromStart - 30) / 50));
+      h += d.bumps.amp * env * Math.sin((s * Math.PI * 2) / d.bumps.wavelength);
+    }
+    for (const j of d.jumps || []) {
+      const c = j.sFrac * this.length;
+      const dx = Math.abs(s - c); // open track: no wraparound distance
+      h += j.height * Math.exp(-(dx * dx) / (j.width * j.width));
+    }
+    return h;
+  }
+
+  // Nearest centreline sample to (x, z). `hint` is the previous result index;
+  // we only search a window around it so nearby-but-separate track sections
+  // can't steal the query (and it's cheap).
+  nearest(x, z, hint = null) {
+    const N = this.N;
+    let best = -1, bestD = Infinity;
+    const scan = (i) => {
+      const sm = this.samples[i];
+      const dx = x - sm.x, dz = z - sm.z;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = i; }
+    };
+    if (hint == null) {
+      for (let i = 0; i < N; i++) scan(i);
+    } else {
+      const lo = Math.max(0, hint - 30), hi = Math.min(N - 1, hint + 30);
+      for (let i = lo; i <= hi; i++) scan(i);
+    }
+    const sm = this.samples[best];
+    const dx = x - sm.x, dz = z - sm.z;
+    const lateral = dx * sm.nx + dz * sm.nz;
+    const along = dx * sm.tx + dz * sm.tz;
+    const s = Math.min(Math.max(sm.s + along, 0), this.length);
+    return { index: best, sample: sm, lateral, s };
+  }
+
+  clampS(s) {
+    return Math.min(Math.max(s, 0), this.length);
+  }
+
+  sampleAt(s) {
+    s = this.clampS(s);
+    return this.samples[Math.min(this.N - 1, Math.round(s / this.ds))];
+  }
+
+  // Smoothly interpolated point on the centreline. Anything that PLACES an
+  // object by s must use this, not sampleAt — nearest-sample rounding
+  // quantizes positions to the 3 m grid and moving objects visibly jump.
+  interpAt(s) {
+    s = this.clampS(s);
+    const f = s / this.ds;
+    const i = Math.min(this.N - 2, Math.floor(f));
+    const t = f - i;
+    const a = this.samples[i], b = this.samples[i + 1];
+    let tx = a.tx + (b.tx - a.tx) * t;
+    let tz = a.tz + (b.tz - a.tz) * t;
+    const inv = 1 / (Math.hypot(tx, tz) || 1);
+    tx *= inv; tz *= inv;
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t,
+      tx, tz, nx: tz, nz: -tx,
+      angle: Math.atan2(tx, tz),
+      curv: a.curv + (b.curv - a.curv) * t,
+      wallD: a.wallD,
+    };
+  }
+
+  // Continuous ground height along the stage. Physics divides height deltas
+  // by dt to follow terrain, so this MUST interpolate — snapping to the
+  // nearest 3 m sample turns every slope into velocity spikes.
+  heightAt(s) {
+    s = this.clampS(s);
+    const f = s / this.ds;
+    const i = Math.min(this.N - 2, Math.floor(f));
+    const t = f - i;
+    const a = this.samples[i], b = this.samples[i + 1];
+    return a.y + (b.y - a.y) * t;
+  }
+
+  // ---------------------------------------------------------------- visuals
+
+  build(scene) {
+    const c = this.def.colors;
+    scene.background = new THREE.Color(c.sky);
+    scene.fog = new THREE.Fog(c.fog, 60, this.def.fogDist);
+
+    // route bounding box — long A->B stages are nowhere near the origin,
+    // so ground/sea/sky all centre on the route, and the sky dome follows
+    // the camera (Game re-centres it each frame)
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const sm of this.samples) {
+      minX = Math.min(minX, sm.x); maxX = Math.max(maxX, sm.x);
+      minZ = Math.min(minZ, sm.z); maxZ = Math.max(maxZ, sm.z);
+    }
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    const bboxR = Math.hypot(maxX - minX, maxZ - minZ) / 2;
+    this.center = { x: cx, z: cz, r: bboxR };
+
+    // gradient sky dome, sized to sit inside the fog-tied far plane
+    const domeR = Math.max(600, this.def.fogDist * 1.15);
+    const skyGeo = new THREE.SphereGeometry(domeR, 24, 12);
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: makeSky({ horizon: c.fog, zenith: c.sky, night: !!this.def.night }),
+      side: THREE.BackSide, fog: false, depthWrite: false,
+    });
+    const dome = new THREE.Mesh(skyGeo, skyMat);
+    dome.renderOrder = -1;
+    dome.frustumCulled = false;
+    this.skyDome = dome; // Game keeps it centred on the camera
+    scene.add(dome);
+    this.disposables.push(skyGeo, skyMat);
+
+    // night tracks run dim, moon-blue lighting; the city glows on its own
+    const night = this.def.night;
+    this.baseHemi = night ? night.hemi : 0.95;
+    this.baseSun = night ? night.sun : 1.5; // lower sun angle needs more punch
+    const hemi = new THREE.HemisphereLight(
+      night ? 0xaabbee : 0xffffff, night ? 0x222236 : 0x777766, this.baseHemi);
+    scene.add(hemi);
+    const sun = new THREE.DirectionalLight(night ? night.sunColor : 0xfff2dd, this.baseSun);
+    // day: ~30 degrees up so the disc sits IN the view down the road and
+    // the glossy asphalt has something visible to glint back at
+    if (night) sun.position.set(-200, 300, 150);
+    else sun.position.set(-200, 108, 150);
+    scene.add(sun);
+    this.lights = { hemi, sun };
+
+    // the visible sun disc, riding the camera-following sky dome — placed
+    // along the SAME direction as the directional light, so the specular
+    // glints on the asphalt actually point back at it
+    if (!night) {
+      const sunMat = new THREE.SpriteMaterial({
+        map: makeGlow(), blending: THREE.AdditiveBlending,
+        fog: false, depthWrite: false, transparent: true,
+      });
+      const sunSprite = new THREE.Sprite(sunMat);
+      const sunDir = sun.position.clone().normalize();
+      const sunR = domeR * 0.88;
+      sunSprite.position.copy(sunDir).multiplyScalar(sunR);
+      sunSprite.scale.setScalar(sunR * 0.34);
+      dome.add(sunSprite);
+      this.disposables.push(sunMat, sunMat.map);
+    }
+
+    // ground plane centred on the route — on island tracks the land ends
+    // just past the road corridor and everything beyond is open sea
+    let groundR = bboxR + Math.max(600, this.def.fogDist);
+    if (this.def.island) {
+      groundR = bboxR + this.def.island.margin;
+      const seaMat = new THREE.MeshPhongMaterial({
+        color: 0x1f6f9f, shininess: 110, specular: 0x88aabb,
+      });
+      const seaGeo = new THREE.CircleGeometry(bboxR + this.def.fogDist * 2, 32);
+      const sea = new THREE.Mesh(seaGeo, seaMat);
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.set(cx, -4, cz); // small cliff drop from the land edge
+      scene.add(sea);
+      this.disposables.push(seaGeo, seaMat);
+    }
+    const groundGeo = new THREE.CircleGeometry(groundR, 48);
+    const groundTex = makeTile(c.ground);
+    groundTex.repeat.set(groundR / 4, groundR / 4); // ~8 m tiles
+    const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
+    this.applyWear(groundMat);
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(cx, -0.35, cz);
+    scene.add(ground);
+    this.disposables.push(groundGeo, groundMat);
+
+    // shoulder skips bridge spans (no grass floating over water)
+    const shoulderMat = new THREE.MeshLambertMaterial({ map: makeTile(c.shoulder) });
+    this.applyWear(shoulderMat);
+    this.buildRibbon(scene, this.wallDist + 26, -0.12, shoulderMat, false,
+      (i) => this.isOnBridge(i * this.ds), true);
+    // glossy asphalt: phong speculars plus a grazing-angle fresnel sheen —
+    // the road reads matte underfoot and glossy toward the horizon, like
+    // real tarmac (and like wet tarmac at night, where the sheen is boosted)
+    const night2 = !!this.def.night;
+    const roadMat = new THREE.MeshPhongMaterial({
+      map: this.makeRoadTexture(),
+      shininess: night2 ? 160 : 55,
+      specular: new THREE.Color(night2 ? 0x7f90b0 : 0x505050),
+    });
+    roadMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSheen = { value: night2 ? 0.34 : 0.16 };
+      // wet night tarmac is smoother; dry day chip-seal is rougher
+      sh.uniforms.uBump = { value: night2 ? 0.0015 : 0.003 };
+      sh.uniforms.uHalfW = { value: this.halfWidth };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vGrainPos;')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nvGrainPos = (modelMatrix * vec4(position, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>',
+          '#include <common>\n' +
+          'uniform float uSheen;\n' +
+          'uniform float uBump;\n' +
+          'uniform float uHalfW;\n' +
+          'varying vec2 vGrainPos;\n' +
+          'float rhash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
+          // smooth value noise — continuous, so it can drive bump derivatives
+          'float rnoise(vec2 p) {\n' +
+          '  vec2 i = floor(p), f = fract(p);\n' +
+          '  vec2 u = f * f * (3.0 - 2.0 * f);\n' +
+          '  return mix(mix(rhash(i), rhash(i + vec2(1.0, 0.0)), u.x),\n' +
+          '             mix(rhash(i + vec2(0.0, 1.0)), rhash(i + vec2(1.0, 1.0)), u.x), u.y);\n' +
+          '}\n' +
+          // fine pepper grain on a JITTERED lattice: each ~2 cm cell is
+          // shifted by low-frequency noise, so cells never line up into a
+          // regular grid and can\'t alias into interference rings
+          'float rgrain(vec2 p) {\n' +
+          '  vec2 j = vec2(rnoise(p * 3.1), rnoise(p * 2.7 + 9.0)) * 2.0;\n' +
+          '  return rhash(floor(p * 45.0 + j));\n' +
+          '}\n' +
+          // gentle large-scale undulation for the bump normal (continuous,
+          // so its screen-space derivatives are meaningful)
+          'float rrelief(vec2 p) {\n' +
+          '  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;\n' +
+          '  return rnoise(p * 22.0) * 0.7 + rnoise(q * 43.0 + 31.7) * 0.3;\n' +
+          '}\n' +
+          // metre-scale patchiness: wear bands, repair seams, aggregate
+          // density — smooth + low-frequency, so it stays visible (and
+          // alias-free) all the way down the road
+          'float rpatch(vec2 p) {\n' +
+          '  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p;\n' +
+          '  return rnoise(p * 0.9) * 0.6 + rnoise(q * 2.1 + 17.0) * 0.4;\n' +
+          '}')
+        .replace('#include <specularmap_fragment>',
+          '#include <specularmap_fragment>\n' +
+          // resolution-aware fade (mipmap logic): once a pixel\'s ground
+          // footprint spans a sizeable fraction of a grain cell — far away
+          // OR at grazing angles — dissolve the grain to its average BEFORE
+          // undersampling can alias it into interference patterns
+          'float cellPix = max(fwidth(vGrainPos.x), fwidth(vGrainPos.y)) * 45.0;\n' +
+          'float aFade = clamp(1.3 - 2.2 * cellPix, 0.0, 1.0);\n' +
+          'float gFade = clamp(1.0 - length(vViewPosition) / 45.0, 0.0, 1.0) * aFade;\n' +
+          'float gMottle = rgrain(vGrainPos);\n' +
+          // only a minority of aggregate faces are glossy — most grains go
+          // matte, the top ~30% carry the glint. Far-field settles on the
+          // same average so distance doesn\'t look shinier than near.
+          'float gGloss = smoothstep(0.6, 0.78, gMottle);\n' +
+          'float gPatch = rpatch(vGrainPos);\n' +
+          // --- ragged broken edges: the damage band width wanders along the
+          // road (mostly a sliver, occasionally a deep bite), and inside it
+          // the asphalt crumbles: darker, browner, chunky, matte
+          'float edgeM = (0.5 - abs(vMapUv.x - 0.5)) * 2.0 * uHalfW;\n' +
+          'float rag = rnoise(vGrainPos * 1.7) * 0.55 + rnoise(vGrainPos * 6.3 + 4.2) * 0.45;\n' +
+          'float wEdge = 0.06 + 1.3 * rag * rag * rag;\n' +
+          'float brk = smoothstep(wEdge, wEdge * 0.3, edgeM);\n' +
+          'diffuseColor.rgb = mix(diffuseColor.rgb,\n' +
+          '  diffuseColor.rgb * vec3(0.62, 0.56, 0.50) * (0.7 + 0.6 * gMottle), brk);\n' +
+          // --- cracks: ridged-noise lines gated to random patches (denser
+          // near the edges). Analytic AA: the line WIDTH grows with the
+          // pixel footprint while the darkness fades gently, so cracks stay
+          // visible deep ahead as faint veins instead of popping in nearby
+          'float crFw = max(fwidth(vGrainPos.x), fwidth(vGrainPos.y));\n' +
+          'float crackPix = clamp(1.15 - 4.5 * crFw, 0.0, 1.0);\n' +
+          'float crGate = smoothstep(0.56, 0.78, rnoise(vGrainPos * 0.21 + 3.1));\n' +
+          'crGate = min(1.0, crGate + smoothstep(1.4, 0.2, edgeM) * 0.7);\n' +
+          'float crRidge = abs(rnoise(vGrainPos * 1.15 + 7.7) * 2.0 - 1.0);\n' +
+          'float crack = (1.0 - smoothstep(0.03, 0.10 + crFw * 2.3, crRidge)) * crGate * crackPix;\n' +
+          // MAJOR fracture seams -- a coarser crack scale (lines metres
+          // apart, wandering across the road). Energy-conserving AA: as a
+          // pixel footprint outgrows the line, the line widens and fades in
+          // proportion instead of disappearing -- so seams stay visible as
+          // soft dark veins at 100 m and beyond
+          'float mjRidge = abs(rnoise(vGrainPos * 0.33 + 41.0) * 2.0 - 1.0);\n' +
+          'float mjAA = crFw * 0.53;\n' +
+          'float mjGate = smoothstep(0.42, 0.66, rnoise(vGrainPos * 0.09 + 9.0));\n' +
+          // compressed distance ramp: a seam is barely darker up close than
+          // at 100 m, so it reads as a fixed feature you approach, not one
+          // that develops under the wheel
+          'float mjF = 0.06 / (0.06 + mjAA * 0.6);\n' +
+          'float mj = (1.0 - smoothstep(0.05, 0.11 + mjAA, mjRidge))\n' +
+          '  * (0.55 + 0.45 * mjF) * mjGate;\n' +
+          'diffuseColor.rgb *= (1.0 - crack * 0.16) * (1.0 - mj * 0.22);\n' +
+          'crack = max(crack, mj);\n' +
+          'specularStrength *= mix(0.55, 0.08 + 1.9 * gGloss, gFade) * (0.7 + 0.6 * gPatch)\n' +
+          '  * (1.0 - brk * 0.85) * (1.0 - crack * 0.3);')
+        // bump roughness: tilt the shading normal by the grain field's
+        // screen-space gradient (three's perturbNormalArb, inlined) so the
+        // aggregate actually catches and sheds light. Fades with distance.
+        .replace('#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\n' +
+          // NO branch here: dFdx/dFdy are undefined across divergent control
+          // flow, which drew a glitch line at the fade boundary. The amount
+          // just scales to zero smoothly instead.
+          'float bAmt = uBump * clamp(1.0 - length(vViewPosition) / 16.0, 0.0, 1.0) * aFade;\n' +
+          'float bh = rrelief(vGrainPos);\n' +
+          'vec3 bsx = dFdx(-vViewPosition);\n' +
+          'vec3 bsy = dFdy(-vViewPosition);\n' +
+          'vec3 br1 = cross(bsy, normal);\n' +
+          'vec3 br2 = cross(normal, bsx);\n' +
+          'float bdet = dot(bsx, br1);\n' +
+          'vec3 bgrad = sign(bdet) * (dFdx(bh) * bAmt * br1 + dFdy(bh) * bAmt * br2);\n' +
+          'normal = normalize(abs(bdet) * normal - bgrad);')
+        .replace('#include <opaque_fragment>',
+          // fresnel off the BUMPED normal, so the sheen itself is rough
+          'float roadFres = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 5.0);\n' +
+          'outgoingLight += vec3(0.72, 0.78, 0.92) * uSheen * roadFres *\n' +
+          '  mix(0.75, 0.22 + 1.7 * gGloss, gFade) * (0.62 + 0.76 * gPatch) *\n' +
+          '  (1.0 - brk) * (1.0 - crack * 0.3);\n' +
+          // sparkles on a noise-jittered lattice — irregular, like stone chips
+          'vec2 sp = vGrainPos + vec2(rnoise(vGrainPos * 13.0), rnoise(vGrainPos * 17.0 + 5.0)) * 0.05;\n' +
+          'outgoingLight += vec3(1.0, 0.98, 0.9) *\n' +
+          '  step(0.984, rhash(floor(sp * 40.0))) * roadFres * uSheen * 4.6 * aFade *\n' +
+          '  clamp(1.0 - length(vViewPosition) / 130.0, 0.0, 1.0);\n' +
+          // coarser glint tier that CROSS-FADES in where the fine grain has
+          // mipped away, so the glossy band ahead still twinkles
+          'float farPix = max(fwidth(vGrainPos.x), fwidth(vGrainPos.y)) * 5.0;\n' +
+          'float farFade = clamp(1.3 - 2.2 * farPix, 0.0, 1.0);\n' +
+          'outgoingLight += vec3(1.0, 0.98, 0.9) *\n' +
+          '  step(0.978, rhash(floor(sp * 5.0 + 3.7))) * roadFres * uSheen * 2.0 *\n' +
+          '  farFade * (1.0 - gFade);\n' +
+          '#include <opaque_fragment>');
+    };
+    this.buildRibbon(scene, this.halfWidth, 0.02, roadMat, true);
+    // start furniture near A, finish furniture near B
+    const startIdx = Math.round(88 / this.ds);
+    const finishIdx = Math.min(this.N - 3, Math.round(this.finishS / this.ds));
+    this.buildLineAt(scene, startIdx);
+    this.buildLineAt(scene, finishIdx);
+    this.buildArch(scene, startIdx + 2, 'MOTOMAD');
+    this.buildArch(scene, finishIdx + 2, 'FINISH');
+    this.buildWalls(scene);
+    this.buildPosts(scene);
+    this.buildScenery(scene);
+    this.buildValleyWalls(scene);
+    this.buildTunnels(scene);
+    this.buildBridges(scene);
+  }
+
+  // rising ridges along both sides of the road — the "you're in a valley"
+  // enclosure. Interrupted around bridges so the ravine reads as a real gap.
+  buildValleyWalls(scene) {
+    const v = this.def.valley;
+    if (!v) return;
+    const mat = new THREE.MeshLambertMaterial({ color: v.color, side: THREE.DoubleSide });
+    this.disposables.push(mat);
+    const nearBridge = (i) => {
+      const fr = ((i % this.N) * this.ds) / this.length;
+      return (this.def.bridges || []).some((b) => fr >= b.from - 0.015 && fr <= b.to + 0.015);
+    };
+    const runs = [];
+    let start = null;
+    for (let i = 0; i <= this.N; i++) {
+      const skip = i === this.N ? true : nearBridge(i);
+      if (!skip && start === null) start = i;
+      if (skip && start !== null) {
+        if (i - start > 5) runs.push([start, i - 1]);
+        start = null;
+      }
+    }
+    const wd = this.wallDist;
+    for (const side of [1, -1]) {
+      for (const [a, b] of runs) {
+        this.buildStrip(scene, a, b,
+          (sm) => [sm.x + sm.nx * (wd + 24) * side, sm.y - 0.2, sm.z + sm.nz * (wd + 24) * side],
+          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y + 10, sm.z + sm.nz * (wd + 52) * side],
+          mat);
+        this.buildStrip(scene, a, b,
+          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y + 10, sm.z + sm.nz * (wd + 52) * side],
+          (sm) => [sm.x + sm.nx * (wd + 110) * side, sm.y + 34, sm.z + sm.nz * (wd + 110) * side],
+          mat);
+      }
+    }
+  }
+
+  // ground height for scenery at lateral distance `dd` beyond the barrier:
+  // valley tracks climb the ridge profile, open tracks fall away to the plain
+  sceneryGroundY(sm, dd) {
+    if (!this.def.valley) {
+      return sm.y * Math.max(0, 1 - dd / 35) - 0.3;
+    }
+    if (dd < 24) return sm.y - 0.25;
+    if (dd < 52) return sm.y - 0.2 + ((dd - 24) / 28) * 10;
+    return sm.y + 9.8 + Math.min(1, (dd - 52) / 58) * 24;
+  }
+
+  // dense instanced pine forest (two draw calls for hundreds of trees)
+  buildForest(scene) {
+    const f = this.def.forest;
+    const rng = mulberry32(9001);
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 2.2, 5);
+    trunkGeo.translate(0, 1.1, 0);
+    const leafGeo = new THREE.ConeGeometry(1.8, 4.8, 6);
+    leafGeo.translate(0, 4.5, 0);
+    const trunkMat = new THREE.MeshLambertMaterial({ color: f.trunkColor || 0x5a3d24 });
+    const leafMat = new THREE.MeshLambertMaterial({ color: f.leafColor || 0x22491f });
+    this.disposables.push(trunkGeo, leafGeo, trunkMat, leafMat);
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, f.count);
+    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, f.count);
+    const m4 = new THREE.Matrix4();
+    const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    const icol = new THREE.Color();
+    let placed = 0, guard = 0;
+    while (placed < f.count && guard++ < f.count * 10) {
+      const si = Math.floor(rng() * this.N);
+      const sm = this.samples[si];
+      if (this.isOnBridge(sm.s)) continue;
+      const side = rng() > 0.5 ? 1 : -1;
+      const dd = f.minDist + rng() * f.spread;
+      const x = sm.x + sm.nx * (this.wallDist + dd) * side;
+      const z = sm.z + sm.nz * (this.wallDist + dd) * side;
+      // clearance: fine check near the source sample, coarse everywhere else
+      let ok = true;
+      const lo = Math.max(0, si - 60), hi = Math.min(this.N - 1, si + 60);
+      for (let j = lo; j <= hi; j += 3) {
+        const qs = this.samples[j];
+        const dx = x - qs.x, dz = z - qs.z;
+        if (dx * dx + dz * dz < (this.wallDist + 2.5) ** 2) { ok = false; break; }
+      }
+      if (ok) {
+        for (let j = 0; j < this.N; j += 24) {
+          const qs = this.samples[j];
+          const dx = x - qs.x, dz = z - qs.z;
+          if (dx * dx + dz * dz < (this.wallDist + 2.5) ** 2) { ok = false; break; }
+        }
+      }
+      if (!ok) continue;
+      const s = f.minScale + rng() * (f.maxScale - f.minScale);
+      pos.set(x, this.sceneryGroundY(sm, dd), z);
+      e.set(0, rng() * Math.PI * 2, 0);
+      q.setFromEuler(e);
+      sc.setScalar(s);
+      m4.compose(pos, q, sc);
+      trunks.setMatrixAt(placed, m4);
+      leaves.setMatrixAt(placed, m4);
+      // worn woodland: every tree its own shade, the odd one dying brown
+      const dry = rng() < 0.16;
+      const br = 0.7 + rng() * 0.55;
+      if (dry) icol.setRGB(br * 1.12, br * 0.82, br * 0.42);
+      else icol.setRGB(br * (0.82 + rng() * 0.3), br, br * (0.78 + rng() * 0.25));
+      leaves.setColorAt(placed, icol);
+      icol.setScalar(0.7 + rng() * 0.55);
+      trunks.setColorAt(placed, icol);
+      placed++;
+    }
+    trunks.count = placed;
+    leaves.count = placed;
+    scene.add(trunks, leaves);
+  }
+
+  // fade the scene when the player is inside a tunnel (Game drives this)
+  setLightDim(d) {
+    if (!this.lights) return;
+    this.lights.hemi.intensity = this.baseHemi * (1 - 0.55 * d);
+    this.lights.sun.intensity = this.baseSun * (1 - 0.75 * d);
+  }
+
+  // marker posts just behind the barriers — near-field objects whipping past
+  // are the strongest speed cue the scene has
+  buildPosts(scene) {
+    const step = Math.max(2, Math.round(30 / this.ds)); // one every ~30 m per side
+    const count = Math.floor(this.N / step) * 2;
+    const geo = new THREE.BoxGeometry(0.16, 2.1, 0.16); // tall enough to clear the 1 m wall
+    // weathered marker posts: faded red, dirt-stained white
+    const colA = this.def.surface === 'asphalt' ? 0xa8402c : 0x7d5226;
+    const colB = 0xc9c0ae;
+    // night city: the delineators GLOW (cyan one side of alternation, pink
+    // the other) — the Akira lane-light look
+    const matA = this.def.neon
+      ? new THREE.MeshBasicMaterial({ color: 0x5ae8ff })
+      : new THREE.MeshLambertMaterial({ color: colA });
+    const matB = this.def.neon
+      ? new THREE.MeshBasicMaterial({ color: 0xff4a88 })
+      : new THREE.MeshLambertMaterial({ color: colB });
+    const meshA = new THREE.InstancedMesh(geo, matA, Math.ceil(count / 2) + 2);
+    const meshB = new THREE.InstancedMesh(geo, matB, Math.ceil(count / 2) + 2);
+    const m4 = new THREE.Matrix4();
+    let a = 0, b = 0, n = 0;
+    for (let i = 0; i < this.N; i += step) {
+      const sm = this.samples[i];
+      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+      for (const side of [1, -1]) {
+        const d = this.wallDist + 0.7;
+        m4.makeTranslation(sm.x + sm.nx * d * side, sm.y + 0.95, sm.z + sm.nz * d * side);
+        if (n % 2 === 0) meshA.setMatrixAt(a++, m4);
+        else meshB.setMatrixAt(b++, m4);
+        n++;
+      }
+    }
+    meshA.count = a;
+    meshB.count = b;
+    scene.add(meshA, meshB);
+    this.disposables.push(geo, matA, matB);
+  }
+
+  // Ribbons are built in ~450 m chunks so three.js frustum-culls the road
+  // piecewise — with the camera far plane tied to the fog distance, only
+  // the chunks around the rider are ever processed.
+  buildRibbon(scene, halfW, yOff, material, withUVs = false, skipFn = null, tileUV = false) {
+    const N = this.N;
+    // road textures span the width exactly (u 0..1 keeps the edge lines);
+    // tiled surfaces (grass shoulder) get square ~8 m tiles instead
+    const uMax = tileUV ? (halfW * 2) / 8 : 1;
+    const vTile = tileUV ? 8 : 9;
+    const CHUNK = 150; // samples per chunk (~450 m)
+    for (let c0 = 0; c0 < N - 1; c0 += CHUNK) {
+      const c1 = Math.min(c0 + CHUNK, N - 1);
+      const rows = c1 - c0 + 1;
+      const pos = new Float32Array(rows * 2 * 3);
+      const uv = new Float32Array(rows * 2 * 2);
+      for (let i = c0; i <= c1; i++) {
+        const sm = this.samples[i];
+        const r = i - c0;
+        const o = r * 6;
+        pos[o + 0] = sm.x + sm.nx * halfW; pos[o + 1] = sm.y + yOff; pos[o + 2] = sm.z + sm.nz * halfW;
+        pos[o + 3] = sm.x - sm.nx * halfW; pos[o + 4] = sm.y + yOff; pos[o + 5] = sm.z - sm.nz * halfW;
+        const v = (i * this.ds) / vTile;
+        uv[r * 4 + 0] = 0; uv[r * 4 + 1] = v;
+        uv[r * 4 + 2] = uMax; uv[r * 4 + 3] = v;
+      }
+      const idx = [];
+      for (let i = c0; i < c1; i++) {
+        if (skipFn && skipFn(i)) continue;
+        const r = i - c0;
+        const a = r * 2, b = r * 2 + 1, d = r * 2 + 2, e = r * 2 + 3;
+        idx.push(a, b, d, b, e, d);
+      }
+      if (!idx.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      if (withUVs || tileUV) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      scene.add(new THREE.Mesh(geo, material));
+      this.disposables.push(geo);
+    }
+    this.disposables.push(material);
+  }
+
+  makeRoadTexture() {
+    const c = this.def.colors;
+    const cv = document.createElement('canvas');
+    cv.width = 256; cv.height = 256;
+    const g = cv.getContext('2d');
+    g.fillStyle = c.road;
+    g.fillRect(0, 0, 256, 256);
+    // surface noise
+    for (let i = 0; i < 900; i++) {
+      const v = Math.random();
+      g.fillStyle = `rgba(${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},0.05)`;
+      g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+    }
+    // edge lines
+    g.fillStyle = c.roadEdge;
+    g.fillRect(4, 0, 6, 256);
+    g.fillRect(246, 0, 6, 256);
+    if (this.def.surface === 'asphalt') {
+      // dashed centre line
+      g.fillStyle = '#d8d8d8';
+      for (let y = 0; y < 256; y += 64) g.fillRect(125, y, 6, 32);
+    } else {
+      // tyre ruts on dirt
+      g.fillStyle = 'rgba(0,0,0,0.13)';
+      g.fillRect(60, 0, 26, 256);
+      g.fillRect(170, 0, 26, 256);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  // checkered line across the road at the given sample (start + finish)
+  buildLineAt(scene, sIdx) {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 32;
+    const g = cv.getContext('2d');
+    for (let x = 0; x < 8; x++)
+      for (let y = 0; y < 2; y++) {
+        g.fillStyle = (x + y) % 2 ? '#111' : '#fff';
+        g.fillRect(x * 16, y * 16, 16, 16);
+      }
+    const tex = new THREE.CanvasTexture(cv);
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
+    const a = this.samples[Math.max(0, sIdx)];
+    const b = this.samples[Math.min(this.N - 1, sIdx + 1)];
+    const hw = this.halfWidth;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+      a.x + a.nx * hw, a.y + 0.06, a.z + a.nz * hw,
+      a.x - a.nx * hw, a.y + 0.06, a.z - a.nz * hw,
+      b.x + b.nx * hw, b.y + 0.06, b.z + b.nz * hw,
+      b.x - b.nx * hw, b.y + 0.06, b.z - b.nz * hw,
+    ]), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 1, 0, 1, 1]), 2));
+    geo.setIndex([0, 1, 2, 1, 3, 2]);
+    scene.add(new THREE.Mesh(geo, mat));
+    this.disposables.push(geo, mat);
+  }
+
+  // multi-scale wear for grass/ground, same recipe that made the asphalt
+  // read as real: metre-scale dry straw patches, bald dirt spots, and a
+  // fine mottle — all from world-anchored value noise
+  applyWear(mat) {
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vWearPos;')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nvWearPos = (modelMatrix * vec4(position, 1.0)).xz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>',
+          '#include <common>\n' +
+          'varying vec2 vWearPos;\n' +
+          'float whash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
+          'float wnoise(vec2 p) {\n' +
+          '  vec2 i = floor(p), f = fract(p);\n' +
+          '  vec2 u = f * f * (3.0 - 2.0 * f);\n' +
+          '  return mix(mix(whash(i), whash(i + vec2(1.0, 0.0)), u.x),\n' +
+          '             mix(whash(i + vec2(0.0, 1.0)), whash(i + vec2(1.0, 1.0)), u.x), u.y);\n' +
+          '}')
+        .replace('#include <map_fragment>',
+          '#include <map_fragment>\n' +
+          'vec2 wq = mat2(0.8, -0.6, 0.6, 0.8) * vWearPos;\n' +
+          'float wPatch = wnoise(vWearPos * 0.13) * 0.55 + wnoise(wq * 0.31 + 11.0) * 0.45;\n' +
+          'float wDry = smoothstep(0.52, 0.78, wPatch);\n' +
+          'float wBald = smoothstep(0.70, 0.88, wnoise(vWearPos * 0.47 + 23.0));\n' +
+          // sun-scorched straw patches, then worn-to-dirt bald spots
+          'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.06, 0.55), wDry * 0.7);\n' +
+          'diffuseColor.rgb = mix(diffuseColor.rgb,\n' +
+          '  vec3(0.40, 0.34, 0.25) * (0.75 + 0.5 * wnoise(vWearPos * 3.7)), wBald * 0.8);\n' +
+          'diffuseColor.rgb *= 0.86 + 0.28 * wnoise(vWearPos * 2.1 + 5.0);');
+    };
+  }
+
+  buildWalls(scene) {
+    // prison-yard fencing: rusty chain-link on steel posts, barbed wire on
+    // top. Drawn once into a canvas (diamond lattice + two barbed strands),
+    // alpha-tested so the mesh is see-through between the wires.
+    // one long 1024px strip (~13.6 m of fence per repeat, vs 3.4 m before)
+    // so the worn pattern takes 4x longer to visibly repeat, and every
+    // stretch of it corrodes differently
+    const W = 1024, TOP = 28;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, W, 128);
+    const rng = mulberry32(777);
+    const rust = (dark = 0) => {
+      const t = rng();
+      const r = 100 - dark + t * 70, gr = 58 - dark + t * 34, b = 34 - dark + t * 18;
+      return `rgb(${r | 0},${gr | 0},${b | 0})`;
+    };
+    // open diamond lattice: thinner wire, wider spacing, and per-segment
+    // alpha so some stretches of netting have corroded half away
+    g.lineWidth = 2.2;
+    for (let x = -32; x < W + 32; x += 22) {
+      g.globalAlpha = 0.55 + rng() * 0.45;
+      g.strokeStyle = rust();
+      g.beginPath(); g.moveTo(x, TOP); g.lineTo(x + 100, 128); g.stroke();
+      g.globalAlpha = 0.55 + rng() * 0.45;
+      g.strokeStyle = rust();
+      g.beginPath(); g.moveTo(x, 128); g.lineTo(x + 100, TOP); g.stroke();
+    }
+    g.globalAlpha = 1;
+    // rusted-through damage: many bites of many sizes, plus a couple of
+    // big torn gaps
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 26; i++) {
+      g.beginPath();
+      g.arc(rng() * W, TOP + 10 + rng() * 90, 2 + rng() * 9, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.ellipse(rng() * W, 95 + rng() * 30, 14 + rng() * 22, 9 + rng() * 14,
+        rng() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    // top rail (patchy) + two sagging barbed strands with jittered barbs
+    g.lineWidth = 3.5;
+    for (let x = 0; x < W; x += 64) {
+      g.globalAlpha = 0.7 + rng() * 0.3;
+      g.strokeStyle = rust(8);
+      g.beginPath(); g.moveTo(x, TOP); g.lineTo(x + 64, TOP); g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 1.8;
+    for (const yw of [9, 18]) {
+      g.strokeStyle = rust(10);
+      g.beginPath();
+      g.moveTo(0, yw);
+      for (let x = 0; x <= W; x += 32) {
+        g.lineTo(x, yw + Math.sin(x * 0.05 + yw) * 1.5 + (rng() - 0.5) * 2);
+      }
+      g.stroke();
+      let x = 4 + rng() * 8;
+      while (x < W) {
+        g.globalAlpha = 0.6 + rng() * 0.4;
+        g.strokeStyle = rust(10);
+        const yj = yw + (rng() - 0.5) * 3;
+        g.beginPath(); g.moveTo(x - 3, yj - 4); g.lineTo(x + 3, yj + 4); g.stroke();
+        g.beginPath(); g.moveTo(x + 3, yj - 4); g.lineTo(x - 3, yj + 4); g.stroke();
+        x += 8 + rng() * 14; // irregular barb spacing
+      }
+      g.globalAlpha = 1;
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = THREE.RepeatWrapping;
+    const mat = new THREE.MeshLambertMaterial({
+      map: tex, side: THREE.DoubleSide, alphaTest: 0.28,
+      transparent: true, opacity: 0.85,
+    });
+
+    const N = this.N, wd = this.wallDist, H = 2.3;
+    const CHUNK = 150;
+    for (const side of [1, -1]) {
+      for (let c0 = 0; c0 < N - 1; c0 += CHUNK) {
+        const c1 = Math.min(c0 + CHUNK, N - 1);
+        const rows = c1 - c0 + 1;
+        const pos = new Float32Array(rows * 2 * 3);
+        const uv = new Float32Array(rows * 2 * 2);
+        for (let i = c0; i <= c1; i++) {
+          const sm = this.samples[i];
+          const x = sm.x + sm.nx * wd * side, z = sm.z + sm.nz * wd * side;
+          const r = i - c0;
+          const o = r * 6;
+          pos[o + 0] = x; pos[o + 1] = sm.y - 0.2; pos[o + 2] = z;
+          pos[o + 3] = x; pos[o + 4] = sm.y + H; pos[o + 5] = z;
+          uv[r * 4 + 0] = (i * this.ds) / 13.6; uv[r * 4 + 1] = 1;
+          uv[r * 4 + 2] = (i * this.ds) / 13.6; uv[r * 4 + 3] = 0;
+        }
+        const idx = [];
+        for (let i = c0; i < c1; i++) {
+          // tunnels/bridges replace the stock barrier with their own structure
+          if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+          const r = i - c0;
+          const a = r * 2, b = r * 2 + 1, d = r * 2 + 2, e = r * 2 + 3;
+          idx.push(a, b, d, b, e, d);
+        }
+        if (!idx.length) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        scene.add(new THREE.Mesh(geo, mat));
+        this.disposables.push(geo);
+      }
+    }
+    this.disposables.push(mat);
+
+    // steel posts every ~6 m, each with its own rust shade
+    const step = Math.max(1, Math.round(6 / this.ds));
+    const postGeo = new THREE.CylinderGeometry(0.05, 0.065, H + 0.5, 5);
+    postGeo.translate(0, (H + 0.5) / 2 - 0.25, 0);
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x7a5638 });
+    const posts = new THREE.InstancedMesh(
+      postGeo, postMat, Math.ceil(N / step) * 2 + 4);
+    const m4 = new THREE.Matrix4();
+    const col = new THREE.Color();
+    let p = 0;
+    for (let i = 0; i < N; i += step) {
+      const sm = this.samples[i];
+      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+      for (const side of [1, -1]) {
+        m4.makeTranslation(sm.x + sm.nx * wd * side, sm.y, sm.z + sm.nz * wd * side);
+        posts.setMatrixAt(p, m4);
+        col.setScalar(0.62 + rng() * 0.75);
+        posts.setColorAt(p, col);
+        p++;
+      }
+    }
+    posts.count = p;
+    scene.add(posts);
+    this.disposables.push(postGeo, postMat);
+  }
+
+  buildArch(scene, sIdx, label) {
+    const sm = this.samples[Math.min(this.N - 1, Math.max(0, sIdx))];
+    const grp = new THREE.Group();
+    const pillarMat = new THREE.MeshLambertMaterial({ color: 0x333340 });
+    const pillarGeo = new THREE.BoxGeometry(0.8, 7, 0.8);
+    for (const side of [1, -1]) {
+      const p = new THREE.Mesh(pillarGeo, pillarMat);
+      p.position.set((this.halfWidth + 1.5) * side, 3.5, 0);
+      grp.add(p);
+    }
+    const cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 64;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#c8102e'; g.fillRect(0, 0, 512, 64);
+    g.fillStyle = '#fff';
+    g.font = 'bold italic 44px Arial Black, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label || 'MOTOMAD', 256, 34);
+    const bannerMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(this.halfWidth * 2 + 4, 1.4, 0.3), [
+      pillarMat, pillarMat, pillarMat, pillarMat, bannerMat, bannerMat,
+    ]);
+    banner.position.y = 6.6;
+    grp.add(banner);
+    grp.position.set(sm.x, sm.y, sm.z);
+    grp.rotation.y = sm.angle;
+    scene.add(grp);
+    this.disposables.push(pillarGeo, pillarMat, bannerMat);
+  }
+
+  // strip of quads between two offset curves along a sample index range
+  buildStrip(scene, i0, i1, fA, fB, material) {
+    const pos = [];
+    const uvs = [];
+    const idx = [];
+    let v = 0;
+    for (let i = i0; i <= i1; i++) {
+      const sm = this.samples[Math.min(this.N - 1, Math.max(0, i))];
+      const a = fA(sm), b = fB(sm);
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+      const tv = ((i - i0) * this.ds) / 8;
+      uvs.push(0, tv, 1, tv);
+      if (i > i0) idx.push(v - 2, v - 1, v, v - 1, v + 1, v);
+      v += 2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    scene.add(mesh);
+    this.disposables.push(geo);
+    return mesh;
+  }
+
+  buildTunnels(scene) {
+    for (const t of this.def.tunnels || []) {
+      const i0 = Math.max(0, Math.floor(t.from * (this.N - 1)));
+      const i1 = Math.min(this.N - 1, Math.floor(t.to * (this.N - 1)));
+      const w = this.halfWidth + 2.0, h = 4.3;
+      const shell = new THREE.MeshLambertMaterial({ map: makeConcrete(), side: THREE.DoubleSide });
+      this.disposables.push(shell);
+      // side walls + flat ceiling
+      for (const side of [1, -1]) {
+        this.buildStrip(scene, i0, i1,
+          (sm) => [sm.x + sm.nx * w * side, sm.y - 0.2, sm.z + sm.nz * w * side],
+          (sm) => [sm.x + sm.nx * w * side, sm.y + h, sm.z + sm.nz * w * side],
+          shell);
+      }
+      this.buildStrip(scene, i0, i1,
+        (sm) => [sm.x + sm.nx * w, sm.y + h, sm.z + sm.nz * w],
+        (sm) => [sm.x - sm.nx * w, sm.y + h, sm.z - sm.nz * w],
+        shell);
+
+      // ceiling light strips every ~12 m
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
+      const lightGeo = new THREE.BoxGeometry(0.35, 0.1, 2.6);
+      this.disposables.push(lightMat, lightGeo);
+      const step = Math.max(1, Math.round(12 / this.ds));
+      for (let i = i0 + step; i < i1; i += step) {
+        const sm = this.samples[Math.min(this.N - 1, i)];
+        const l = new THREE.Mesh(lightGeo, lightMat);
+        l.position.set(sm.x, sm.y + h - 0.08, sm.z);
+        l.rotation.y = sm.angle;
+        scene.add(l);
+      }
+
+      // portals at both ends
+      const portalMat = new THREE.MeshLambertMaterial({ color: 0x4a4a54 });
+      const colGeo = new THREE.BoxGeometry(1.2, h + 1.2, 1.6);
+      const lintelGeo = new THREE.BoxGeometry(w * 2 + 2.6, 1.4, 1.6);
+      this.disposables.push(portalMat, colGeo, lintelGeo);
+      for (const iEnd of [i0, i1]) {
+        const sm = this.samples[Math.min(this.N - 1, iEnd)];
+        const grp = new THREE.Group();
+        for (const side of [1, -1]) {
+          const col = new THREE.Mesh(colGeo, portalMat);
+          col.position.set((w + 0.7) * side, (h + 1.2) / 2 - 0.2, 0);
+          grp.add(col);
+        }
+        const lintel = new THREE.Mesh(lintelGeo, portalMat);
+        lintel.position.set(0, h + 0.4, 0);
+        grp.add(lintel);
+        grp.position.set(sm.x, sm.y, sm.z);
+        grp.rotation.y = sm.angle;
+        scene.add(grp);
+      }
+    }
+  }
+
+  buildBridges(scene) {
+    for (const b of this.def.bridges || []) {
+      const i0 = Math.max(0, Math.floor(b.from * (this.N - 1)));
+      const i1 = Math.min(this.N - 1, Math.floor(b.to * (this.N - 1)));
+      const edge = this.halfWidth + 0.55;
+      const parapet = new THREE.MeshLambertMaterial({
+        map: makeTile(0xb4b4bc, { contrast: 0.08 }), side: THREE.DoubleSide,
+      });
+      const girder = new THREE.MeshLambertMaterial({
+        map: makeTile(0x86452f, { contrast: 0.28, density: 900 }), side: THREE.DoubleSide,
+      });
+      const under = new THREE.MeshLambertMaterial({ color: 0x33333a, side: THREE.DoubleSide });
+      this.disposables.push(parapet, girder, under);
+
+      for (const side of [1, -1]) {
+        // low parapet + thin top rail
+        this.buildStrip(scene, i0, i1,
+          (sm) => [sm.x + sm.nx * edge * side, sm.y + 0.02, sm.z + sm.nz * edge * side],
+          (sm) => [sm.x + sm.nx * edge * side, sm.y + 0.6, sm.z + sm.nz * edge * side],
+          parapet);
+        this.buildStrip(scene, i0, i1,
+          (sm) => [sm.x + sm.nx * edge * side, sm.y + 0.95, sm.z + sm.nz * edge * side],
+          (sm) => [sm.x + sm.nx * edge * side, sm.y + 1.05, sm.z + sm.nz * edge * side],
+          parapet);
+        // steel girder fascia below the deck
+        this.buildStrip(scene, i0, i1,
+          (sm) => [sm.x + sm.nx * edge * side, sm.y + 0.05, sm.z + sm.nz * edge * side],
+          (sm) => [sm.x + sm.nx * edge * side, sm.y - 1.15, sm.z + sm.nz * edge * side],
+          girder);
+      }
+      // deck underside
+      this.buildStrip(scene, i0, i1,
+        (sm) => [sm.x + sm.nx * edge, sm.y - 1.15, sm.z + sm.nz * edge],
+        (sm) => [sm.x - sm.nx * edge, sm.y - 1.15, sm.z - sm.nz * edge],
+        under);
+
+      // piers down to the ground/water every ~24 m
+      const pierMat = new THREE.MeshLambertMaterial({ color: 0x8e8e96 });
+      this.disposables.push(pierMat);
+      const step = Math.max(1, Math.round(24 / this.ds));
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = i0; i <= i1; i++) {
+        const sm = this.samples[Math.min(this.N - 1, i)];
+        minX = Math.min(minX, sm.x); maxX = Math.max(maxX, sm.x);
+        minZ = Math.min(minZ, sm.z); maxZ = Math.max(maxZ, sm.z);
+        if ((i - i0) % step !== Math.floor(step / 2)) continue;
+        const hP = sm.y - 0.6;
+        if (hP < 1) continue;
+        const pierGeo = new THREE.BoxGeometry(this.halfWidth * 1.2, hP, 1.6);
+        this.disposables.push(pierGeo);
+        const pier = new THREE.Mesh(pierGeo, pierMat);
+        pier.position.set(sm.x, -0.4 + hP / 2, sm.z);
+        pier.rotation.y = sm.angle;
+        scene.add(pier);
+      }
+
+      // water (or nothing for a dry gulch — the ground shows instead)
+      if (b.water) {
+        const waterMat = new THREE.MeshPhongMaterial({
+          color: 0x2a6a9a, shininess: 120, specular: 0x99bbcc,
+          transparent: true, opacity: 0.92,
+        });
+        const waterGeo = new THREE.PlaneGeometry(maxX - minX + 130, maxZ - minZ + 130);
+        this.disposables.push(waterMat, waterGeo);
+        const water = new THREE.Mesh(waterGeo, waterMat);
+        water.rotation.x = -Math.PI / 2;
+        water.position.set((minX + maxX) / 2, -0.22, (minZ + maxZ) / 2);
+        scene.add(water);
+      }
+    }
+  }
+
+  buildScenery(scene) {
+    if (this.def.scenery === 'city') {
+      this.buildCity(scene);
+      return;
+    }
+    if (this.def.forest) {
+      this.buildForest(scene);
+      return;
+    }
+    const rng = mulberry32(this.def.id === 'riviera' ? 1337 : 4242);
+    const grp = new THREE.Group();
+    // worn palette variants — no two trees quite the same shade, some of
+    // them halfway to straw
+    const lamberts = (cols) => cols.map((cc) => new THREE.MeshLambertMaterial({ color: cc }));
+    const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+    const mats = {
+      trunk: lamberts([0x6b4a2a, 0x5a3d24, 0x7a5a36]),
+      leaf: lamberts([0x2a6b32, 0x3b6b28, 0x56682c, 0x6b5f2a]),
+      cactus: lamberts([0x4a7a3a, 0x5f7a3a, 0x3f6a34]),
+      rock: lamberts([0x9a8a72, 0x847766, 0xa89880]),
+    };
+    const geos = {
+      trunk: new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6),
+      leaf: new THREE.ConeGeometry(1.7, 4.2, 7),
+      cactus: new THREE.CylinderGeometry(0.4, 0.45, 3.2, 7),
+      arm: new THREE.CylinderGeometry(0.25, 0.25, 1.3, 6),
+      rock: new THREE.DodecahedronGeometry(1.1),
+      palmTrunk: new THREE.CylinderGeometry(0.13, 0.24, 4.4, 5),
+      frond: (() => {
+        const g2 = new THREE.BoxGeometry(2.4, 0.07, 0.55);
+        g2.translate(1.05, 0, 0); // inner end at the crown pivot
+        return g2;
+      })(),
+    };
+    for (const k in geos) this.disposables.push(geos[k]);
+    for (const k in mats) this.disposables.push(...mats[k]);
+
+    const placed = [];
+    const count = Math.min(420, Math.round(this.length / 17));
+    for (let i = 0; i < count; i++) {
+      const sm = this.samples[Math.floor(rng() * this.N)];
+      if (this.isOnBridge(sm.s)) continue; // no trees standing in the water
+      const side = rng() > 0.5 ? 1 : -1;
+      const dist = this.wallDist + 7 + rng() * 55;
+      const x = sm.x + sm.nx * dist * side;
+      const z = sm.z + sm.nz * dist * side;
+      // keep clear of every part of the track, not just this sample
+      let ok = true;
+      for (let j = 0; j < this.N; j += 4) {
+        const q = this.samples[j];
+        const dx = x - q.x, dz = z - q.z;
+        if (dx * dx + dz * dz < (this.wallDist + 4) ** 2) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (const p of placed) {
+        if ((x - p[0]) ** 2 + (z - p[1]) ** 2 < 36) { ok = false; break; }
+      }
+      if (!ok) continue;
+      placed.push([x, z]);
+      const y = sm.y * Math.max(0, 1 - (dist - this.wallDist) / 35) - 0.3;
+
+      let obj;
+      if (this.def.scenery === 'palm') {
+        if (rng() > 0.3) {
+          obj = new THREE.Group();
+          const trunk = new THREE.Mesh(geos.palmTrunk, pick(mats.trunk));
+          trunk.position.y = 2.2;
+          obj.add(trunk);
+          const frondMat = pick(mats.leaf);
+          for (let k = 0; k < 6; k++) {
+            const frond = new THREE.Mesh(geos.frond, frondMat);
+            frond.position.y = 4.35;
+            frond.rotation.order = 'YZX';
+            frond.rotation.set(0, (k / 6) * Math.PI * 2 + rng(), -0.45 - rng() * 0.2);
+            obj.add(frond);
+          }
+          obj.rotation.z = (rng() - 0.5) * 0.3; // seaside lean
+          const s = 0.7 + rng() * 0.8;
+          obj.scale.set(s, s, s);
+        } else {
+          obj = new THREE.Mesh(geos.rock, pick(mats.rock));
+          obj.scale.setScalar(0.5 + rng() * 1.6);
+          obj.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+        }
+      } else if (this.def.scenery === 'pine') {
+        obj = new THREE.Group();
+        const t = new THREE.Mesh(geos.trunk, pick(mats.trunk));
+        t.position.y = 1.1;
+        const l = new THREE.Mesh(geos.leaf, pick(mats.leaf));
+        l.position.y = 4.2;
+        obj.add(t, l);
+        const s = 0.7 + rng() * 0.9;
+        obj.scale.set(s, s, s);
+      } else if (rng() > 0.4) {
+        obj = new THREE.Group();
+        const cactusMat = pick(mats.cactus);
+        const body = new THREE.Mesh(geos.cactus, cactusMat);
+        body.position.y = 1.6;
+        obj.add(body);
+        const arm = new THREE.Mesh(geos.arm, cactusMat);
+        arm.position.set(0.55, 1.9, 0);
+        arm.rotation.z = -0.5;
+        obj.add(arm);
+        const s = 0.7 + rng() * 0.7;
+        obj.scale.set(s, s, s);
+      } else {
+        obj = new THREE.Mesh(geos.rock, pick(mats.rock));
+        obj.scale.setScalar(0.5 + rng() * 1.4);
+        obj.rotation.set(rng() * 3, rng() * 3, rng() * 3);
+      }
+      obj.position.set(x, y, z);
+      obj.rotation.y = rng() * Math.PI * 2;
+      grp.add(obj);
+    }
+    scene.add(grp);
+  }
+
+  // lit-window tower face; unlit MeshBasic so the city glows in the dark
+  makeTowerTexture(variant) {
+    const cv = document.createElement('canvas');
+    cv.width = 64; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.fillStyle = ['#0d0f16', '#10121c', '#0b0d13'][variant];
+    g.fillRect(0, 0, 64, 128);
+    const litColors = [['#ffd9a0', '#ffedcc'], ['#9fc4ff', '#d6e6ff'], ['#ffd9a0', '#9fc4ff']][variant];
+    const rng = mulberry32(77 + variant);
+    for (let y = 4; y < 124; y += 8) {
+      for (let x = 4; x < 60; x += 8) {
+        if (rng() < 0.38) {
+          g.fillStyle = litColors[rng() > 0.5 ? 0 : 1];
+          g.globalAlpha = 0.55 + rng() * 0.45;
+          g.fillRect(x, y, 5, 4);
+        }
+      }
+    }
+    g.globalAlpha = 1;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+  }
+
+  makeBillboardTexture(rng) {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 64;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#0a0a12';
+    g.fillRect(0, 0, 128, 64);
+    const palette = ['#ff2a6a', '#2ae0ff', '#ffaa22', '#b12aff', '#ff2222', '#2aff88'];
+    // abstract glyph blocks — reads as kanji signage from a moving bike
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = palette[Math.floor(rng() * palette.length)];
+      const w = 3 + rng() * 16, h = 3 + rng() * (rng() > 0.6 ? 34 : 8);
+      g.fillRect(rng() * 120, rng() * 56, w, h);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+  }
+
+  buildCity(scene) {
+    const cfg = this.def.city;
+    const rng = mulberry32(2019);
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    boxGeo.translate(0, 0.5, 0); // base at ground
+    this.disposables.push(boxGeo);
+    const dark = new THREE.MeshBasicMaterial({ color: 0x08080e });
+    this.disposables.push(dark);
+
+    // --- towers: 3 texture variants, instanced (windowed sides, dark roof)
+    const perVariant = Math.ceil(cfg.towers / 3);
+    const towerMeshes = [];
+    for (let v = 0; v < 3; v++) {
+      const tex = this.makeTowerTexture(v);
+      const faceMat = new THREE.MeshBasicMaterial({ map: tex });
+      this.disposables.push(tex, faceMat);
+      const im = new THREE.InstancedMesh(
+        boxGeo, [faceMat, faceMat, dark, dark, faceMat, faceMat], perVariant);
+      im.count = 0;
+      towerMeshes.push(im);
+      scene.add(im);
+    }
+    const m4 = new THREE.Matrix4();
+    const pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    let placed = 0, guard = 0;
+    const sites = [];
+    while (placed < cfg.towers && guard++ < cfg.towers * 12) {
+      const sm = this.samples[Math.floor(rng() * this.N)];
+      const side = rng() > 0.5 ? 1 : -1;
+      const dist = this.wallDist + 20 + rng() * 95;
+      const x = sm.x + sm.nx * dist * side;
+      const z = sm.z + sm.nz * dist * side;
+      const w = 16 + rng() * 30, d = 16 + rng() * 30;
+      let ok = true;
+      const clear = this.wallDist + 6 + Math.max(w, d) * 0.72;
+      for (let j = 0; j < this.N; j += 3) {
+        const qs = this.samples[j];
+        const dx = x - qs.x, dz = z - qs.z;
+        if (dx * dx + dz * dz < clear * clear) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (const s2 of sites) {
+        if ((x - s2[0]) ** 2 + (z - s2[1]) ** 2 < 26 * 26) { ok = false; break; }
+      }
+      if (!ok) continue;
+      sites.push([x, z]);
+      const h = 30 + rng() * rng() * 170; // mostly mid-rise, a few monsters
+      pos.set(x, -0.3, z);
+      e.set(0, sm.angle + (rng() - 0.5) * 0.3, 0);
+      q.setFromEuler(e);
+      scl.set(w, h, d);
+      m4.compose(pos, q, scl);
+      const im = towerMeshes[placed % 3];
+      im.setMatrixAt(im.count++, m4);
+      placed++;
+    }
+
+    // --- freestanding neon signs near the road
+    const neonMats = [0xff2a6a, 0x2ae0ff, 0xffaa22, 0xb12aff, 0xff3333].map((cl) => {
+      const m = new THREE.MeshBasicMaterial({ color: cl });
+      this.disposables.push(m);
+      return m;
+    });
+    for (let i = 0; i < cfg.neons; i++) {
+      const sm = this.samples[Math.floor(rng() * this.N)];
+      if (this.isInTunnel(sm.s)) continue;
+      const side = rng() > 0.5 ? 1 : -1;
+      const dist = this.wallDist + 8 + rng() * 34;
+      const vertical = rng() > 0.45;
+      const sign = new THREE.Mesh(boxGeo, neonMats[Math.floor(rng() * neonMats.length)]);
+      sign.scale.set(
+        vertical ? 1.6 : 8 + rng() * 13,
+        vertical ? 9 + rng() * 15 : 2.2,
+        0.5);
+      sign.position.set(
+        sm.x + sm.nx * dist * side,
+        3 + rng() * 34,
+        sm.z + sm.nz * dist * side);
+      sign.rotation.y = sm.angle + (rng() - 0.5) * 0.7;
+      scene.add(sign);
+    }
+
+    // --- big glyph billboards
+    for (let i = 0; i < (cfg.billboards || 0); i++) {
+      const sm = this.samples[Math.floor(rng() * this.N)];
+      if (this.isInTunnel(sm.s)) continue;
+      const side = rng() > 0.5 ? 1 : -1;
+      const tex = this.makeBillboardTexture(rng);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+      this.disposables.push(tex, mat);
+      const bb = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), mat);
+      const dist = this.wallDist + 14 + rng() * 40;
+      bb.position.set(
+        sm.x + sm.nx * dist * side,
+        10 + rng() * 30,
+        sm.z + sm.nz * dist * side);
+      bb.rotation.y = sm.angle + Math.PI / 2 + (rng() - 0.5) * 0.5;
+      scene.add(bb);
+      this.disposables.push(bb.geometry);
+    }
+  }
+
+  dispose() {
+    for (const d of this.disposables) d.dispose && d.dispose();
+    this.disposables = [];
+  }
+}
+
+// deterministic PRNG so scenery doesn't reshuffle every mount
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

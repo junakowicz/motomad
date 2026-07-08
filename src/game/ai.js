@@ -1,0 +1,165 @@
+// AI riders: kinematic spline followers with a corner-speed lookahead
+// (v = sqrt(a_lat / |curvature|), backed off by braking distance) and a mild
+// Moto Racer-style rubber band so the pack stays interesting.
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export class AIRider {
+  constructor(track, bike, { skill = 0.93, startS = 0, startLat = 0 } = {}) {
+    this.track = track;
+    const mod = track.def.bikeMods[bike.type];
+    this.vmax = bike.topSpeed * mod.topSpeed * 0.97;
+    this.maxLat = bike.grip * mod.grip * 9.81 * 0.92;
+    this.accel = bike.accel * mod.accel * 0.9;
+    this.decel = bike.brake * 0.55;
+    this.skill = skill;
+    this.s = startS;
+    this.progress = startS; // A->B stage: progress IS the track position
+    this.speed = 0;
+    this.lateral = startLat;
+    this.baseLat = startLat;
+    this.lean = 0;
+    this.wanderPhase = Math.abs(startLat) * 7 + skill * 20;
+    this.finishTime = null;
+    this.stunTimer = 0;
+    this.stunPhase = 0;
+    this.aiming = false; // pistol out: one hand on the bars, less cornering
+    this.latVel = 0; // sideways speed — drives the visual heading
+    // vertical state: AI take jumps ballistically, same rule as the player
+    this.y = 0;
+    this.vy = 0;
+    this.airborne = false;
+    this.prevGy = null;
+  }
+
+  // grounded: follow the terrain — unless it drops away faster than gravity
+  // can pull us (a crest at speed), then fly a ballistic arc and land
+  updateVertical(dt) {
+    const gy = this.track.heightAt(this.s);
+    if (this.prevGy === null) this.prevGy = gy;
+    if (!this.airborne) {
+      const tvy = (gy - this.prevGy) / dt;
+      const eps = Math.max(0.6, 0.022 * this.speed);
+      if (tvy < this.vy - 9.81 * dt - eps && this.speed > 12) {
+        this.airborne = true; // launched
+        this.y = Math.max(this.y, gy);
+      } else {
+        this.vy = Math.abs(tvy) > 30 ? 0 : tvy; // teleport guard
+        this.y = gy;
+      }
+    } else {
+      this.vy -= 9.81 * dt;
+      this.y += this.vy * dt;
+      if (this.y <= gy) {
+        this.y = gy;
+        this.airborne = false;
+      }
+    }
+    this.prevGy = gy;
+  }
+
+  // shot by the player: no steering for `d` seconds
+  stun(d) {
+    this.stunTimer = Math.max(this.stunTimer, d);
+  }
+
+  step(dt, leaderProgress, raceT) {
+    const track = this.track;
+    const prevLat = this.lateral;
+
+    if (this.stunTimer > 0) {
+      // hands off the bars: coast with a tank-slapper wobble, drifting to
+      // the outside of whatever bend the track is making
+      this.stunTimer -= dt;
+      this.stunPhase += dt;
+      const sm = track.interpAt(this.s);
+      this.speed = Math.max(this.speed - 8 * dt, 5);
+      // centrifugal drift to the OUTSIDE of the bend (curv > 0 = right turn,
+      // outside = +lateral/left)
+      this.lateral += sm.curv * this.speed * this.speed * dt * 1.5;
+      const lim = (sm.wallD || track.wallDist) - 1.2;
+      if (Math.abs(this.lateral) > lim) {
+        this.lateral = clamp(this.lateral, -lim, lim);
+        this.speed = Math.max(this.speed - 14 * dt, 4); // scraping the barrier
+      } else if (Math.abs(this.lateral) > track.halfWidth) {
+        this.speed = Math.max(this.speed - 7 * dt, 4); // on the grass
+      }
+      this.lean = Math.sin(this.stunPhase * 9) * 0.25;
+      const dp = this.speed * dt;
+      this.s = Math.min(this.s + dp, track.length - 4);
+      this.progress += dp;
+      if (this.finishTime === null && this.progress >= track.finishS) {
+        this.finishTime = raceT;
+      }
+      this.latVel += ((this.lateral - prevLat) / dt - this.latVel) * Math.min(1, dt * 8);
+      this.updateVertical(dt);
+      return;
+    }
+
+    // corner-speed lookahead over the next ~160 m. Aiming costs grip: one
+    // hand on the bars means the same lean-restriction rule the player has.
+    let allowed = this.vmax;
+    const latCap = this.aiming ? this.maxLat * 0.6 : this.maxLat;
+    for (let d = 0; d < 160; d += 8) {
+      const sm = track.sampleAt(this.s + d + this.speed * 0.15);
+      const vc = Math.sqrt(latCap / Math.max(Math.abs(sm.curv), 1e-4));
+      allowed = Math.min(allowed, Math.sqrt(vc * vc + 2 * this.decel * d));
+    }
+
+    // mild rubber band only — pacing comes from calibrated skill, and a
+    // strong band would erase the field spread
+    const gap = leaderProgress - this.progress; // metres behind the leader
+    const rb = clamp(1 + gap * 0.0004, 0.97, 1.05);
+    let target = Math.min(allowed * this.skill * rb, this.vmax * 1.03);
+    // past the finish line: cruise out and pull up before the road ends
+    if (this.progress > track.finishS) target = Math.min(target, 10);
+
+    if (this.speed < target) this.speed = Math.min(target, this.speed + this.accel * dt);
+    else this.speed = Math.max(target, this.speed - this.decel * 1.4 * dt);
+
+    const dp = this.speed * dt;
+    this.s = Math.min(this.s + dp, track.length - 4);
+    this.progress += dp;
+
+    // line: drift toward the inside of upcoming corners + slow personal wander
+    // (curv sign: NEGATIVE for left turns; inside of a left turn is +lateral)
+    this.wanderPhase += dt * 0.4;
+    const ahead = track.sampleAt(this.s + 25);
+    const inside = clamp(-ahead.curv * 900, -1, 1) * (track.halfWidth - 2.5);
+    const wander = Math.sin(this.wanderPhase) * 1.5;
+    const targetLat = clamp(inside + this.baseLat * 0.4 + wander,
+      -(track.halfWidth - 1.5), track.halfWidth - 1.5);
+    // sideways speed is earned with forward speed — a bike can't crab-slide
+    // across the grid at walking pace
+    const latRate = Math.min(6, 0.5 + 0.28 * this.speed);
+    this.lateral += clamp(targetLat - this.lateral, -latRate * dt, latRate * dt);
+
+    // visual lean from actual lateral acceleration. Negated: curv < 0 is a
+    // left turn, and lean > 0 means leaning left (player convention).
+    const sm = track.interpAt(this.s);
+    const targetLean = clamp(Math.atan2(-this.speed * this.speed * sm.curv, 9.81), -0.9, 0.9);
+    this.lean += (targetLean - this.lean) * Math.min(1, dt * 6);
+
+    if (this.finishTime === null && this.progress >= track.finishS) {
+      this.finishTime = raceT;
+    }
+    this.latVel += ((this.lateral - prevLat) / dt - this.latVel) * Math.min(1, dt * 8);
+    this.updateVertical(dt);
+  }
+
+  pose() {
+    // interpolated, NOT nearest-sample — this is what keeps AI motion smooth
+    const sm = this.track.interpAt(this.s);
+    return {
+      x: sm.x + sm.nx * this.lateral,
+      y: this.airborne ? this.y : sm.y,
+      z: sm.z + sm.nz * this.lateral,
+      // heading follows the ACTUAL velocity (forward + lateral), so line
+      // changes read as steering instead of a sideways pull (fades out at
+      // standstill so grid bikes sit straight)
+      heading: sm.angle + clamp(Math.atan2(this.latVel, Math.max(this.speed, 2)), -0.45, 0.45) *
+        clamp(this.speed / 5, 0, 1),
+      lean: this.lean,
+    };
+  }
+}
