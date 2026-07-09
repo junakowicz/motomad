@@ -624,3 +624,74 @@ export class GroundStamps {
     this.count = 0;
   }
 }
+
+// ---------------------------------------------------------------------------
+// SkidMarks — persistent rubber laid on the road by hard braking and
+// powerslides. Each mark is one instanced flat quad stretched between the
+// previous contact point and the current one, so a continuous slide draws a
+// continuous stripe (curved through corners, segment by segment). Marks
+// stay for the whole race; the oldest recycle past the cap.
+// ---------------------------------------------------------------------------
+
+export class SkidMarks {
+  constructor(scene, max = 700) {
+    this.max = max;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0.5, 0, 0); // tail at origin, stretches +X
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    scene.add(this.mesh);
+    this._m4 = new THREE.Matrix4();
+    this._q = new THREE.Quaternion();
+    this._up = new THREE.Vector3(0, 1, 0);
+    this._p = new THREE.Vector3();
+    this._s = new THREE.Vector3();
+    this._c = new THREE.Color();
+    this.next = 0;
+    this.last = null; // previous contact point of the current stripe
+    this.reset();
+  }
+
+  // call every frame with the wheel contact point while skidding;
+  // call breakStripe() when the skid ends so stripes don't join up
+  addPoint(x, y, z, strength) {
+    if (this.last) {
+      const dx = x - this.last.x, dz = z - this.last.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.5) return;      // wait for enough travel
+      if (len < 6) {              // teleport guard
+        const i = this.next;
+        this.next = (this.next + 1) % this.max;
+        this._q.setFromAxisAngle(this._up, Math.atan2(-dz, dx));
+        this._p.set(this.last.x, y + 0.035, this.last.z);
+        this._s.set(len + 0.06, 1, 0.13 + strength * 0.08);
+        this._m4.compose(this._p, this._q, this._s);
+        this.mesh.setMatrixAt(i, this._m4);
+        // darker rubber for harder slides
+        this._c.setScalar(0.24 - strength * 0.16);
+        this.mesh.setColorAt(i, this._c);
+        this.mesh.instanceMatrix.needsUpdate = true;
+        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+    this.last = { x, z };
+  }
+
+  breakStripe() {
+    this.last = null;
+  }
+
+  reset() {
+    this._m4.makeScale(0, 0, 0);
+    for (let i = 0; i < this.max; i++) this.mesh.setMatrixAt(i, this._m4);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.next = 0;
+    this.last = null;
+  }
+}

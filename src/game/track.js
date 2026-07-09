@@ -101,6 +101,10 @@ export class Track {
     return this.inRanges(s, this.def.bridges);
   }
 
+  isInVillage(s) {
+    return this.inRanges(s, this.def.villages);
+  }
+
   // Extra elevation on top of the spline: whoop rollers + tabletop jumps.
   // Used both by physics (ground height) and mesh building so they agree.
   bump(s) {
@@ -441,9 +445,143 @@ export class Track {
     this.buildWalls(scene);
     this.buildPosts(scene);
     this.buildScenery(scene);
+    this.buildVillages(scene);
+    this.buildApron(scene);
     this.buildValleyWalls(scene);
     this.buildTunnels(scene);
     this.buildBridges(scene);
+  }
+
+  // wide grass slope from the shoulder down to the plain — sells an
+  // elevated road as a hillside terrace instead of a floating causeway
+  buildApron(scene) {
+    const a = this.def.apron;
+    if (!a) return;
+    const W = a.width || 70;
+    const mat = new THREE.MeshLambertMaterial({
+      map: makeTile(a.color ?? this.def.colors.ground, { contrast: 0.2 }) });
+    this.applyWear(mat, { dirt: true });
+    this.disposables.push(mat, mat.map);
+    const nearBridge = (i) => {
+      const fr = ((i % this.N) * this.ds) / this.length;
+      return (this.def.bridges || []).some((b) => fr >= b.from - 0.012 && fr <= b.to + 0.012);
+    };
+    const runs = [];
+    let start = null;
+    for (let i = 0; i <= this.N; i++) {
+      const skip = i === this.N ? true : nearBridge(i);
+      if (!skip && start === null) start = i;
+      if (skip && start !== null) {
+        if (i - start > 5) runs.push([start, i - 1]);
+        start = null;
+      }
+    }
+    const wd = this.wallDist;
+    // on tight bends the offset curve would sweep past the arc centre and
+    // fold into spikes — clamp the apron width by the local turn radius
+    const wAt = (sm) => {
+      const r = 1 / Math.max(1e-4, Math.abs(sm.curv));
+      return Math.max(18, Math.min(W, 0.75 * r - wd));
+    };
+    for (const side of [1, -1]) {
+      for (const [i0, i1] of runs) {
+        this.buildStrip(scene, i0, i1,
+          (sm) => [sm.x + sm.nx * (wd + 25) * side, sm.y - 0.3, sm.z + sm.nz * (wd + 25) * side],
+          (sm) => {
+            const w = wAt(sm);
+            return [sm.x + sm.nx * (wd + w) * side, -0.32, sm.z + sm.nz * (wd + w) * side];
+          },
+          mat);
+      }
+    }
+  }
+
+  // roadside settlements: little clusters of houses along the stretches the
+  // route marks as villages. style 'coast' = plaster + terracotta hip roofs,
+  // style 'stilt' = wooden huts on posts with thatch gables.
+  buildVillages(scene) {
+    const vills = this.def.villages;
+    if (!vills || !vills.length) return;
+    const rng = mulberry32(7331);
+    const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+    const roofGeo = new THREE.ConeGeometry(1, 1, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const postGeo = new THREE.CylinderGeometry(0.09, 0.11, 1, 5);
+    const coastWalls = [0xe8e0cc, 0xd8b890, 0xc8a08a, 0xe0cfae].map(
+      (cc) => new THREE.MeshLambertMaterial({ map: makeTile(cc, { contrast: 0.14 }) }));
+    const stiltWalls = [0x7a5a38, 0x6b4e30, 0x8a6a42].map(
+      (cc) => new THREE.MeshLambertMaterial({ map: makeTile(cc, { contrast: 0.22 }) }));
+    const coastRoof = [0xa0522d, 0x8f4a2a, 0xb0603a].map(
+      (cc) => new THREE.MeshLambertMaterial({ map: makeTile(cc, { contrast: 0.18 }) }));
+    const stiltRoof = [0xa8935a, 0x968248, 0x8a7a46].map(
+      (cc) => new THREE.MeshLambertMaterial({ map: makeTile(cc, { contrast: 0.26 }) }));
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x2c241c });
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x4e3a24 });
+    for (const m of [...coastWalls, ...stiltWalls, ...coastRoof, ...stiltRoof]) {
+      this.disposables.push(m.map);
+    }
+    this.disposables.push(roofGeo, boxGeo, postGeo, ...coastWalls, ...stiltWalls,
+      ...coastRoof, ...stiltRoof, darkMat, postMat);
+
+    for (const v of vills) {
+      const stilt = v.style === 'stilt';
+      const walls = stilt ? stiltWalls : coastWalls;
+      const roofs = stilt ? stiltRoof : coastRoof;
+      const sA = v.from * this.length, sB = v.to * this.length;
+      // one hut roughly every 20 m, alternating sides so the road threads
+      // between the houses instead of skirting a row
+      let side = rng() > 0.5 ? 1 : -1;
+      for (let s0 = sA; s0 < sB; s0 += 17 + rng() * 9) {
+        side = -side;
+        const sm = this.samples[Math.min(this.N - 1, Math.floor(s0 / this.ds))];
+        if (this.isOnBridge(sm.s)) continue;
+        const dd = 2.5 + rng() * 6;
+        const dist = this.wallDist + dd;
+        const x = sm.x + sm.nx * dist * side;
+        const z = sm.z + sm.nz * dist * side;
+        const y = this.sceneryGroundY(sm, dd) + 0.05;
+
+        const grp = new THREE.Group();
+        const w = 4.2 + rng() * 2.2, d = 3.8 + rng() * 2.0;
+        const h = stilt ? 2.4 + rng() * 0.6 : 3.0 + rng() * 1.4;
+        const lift = stilt ? 1.1 + rng() * 0.4 : 0;
+        const body = new THREE.Mesh(boxGeo, pick(walls));
+        body.scale.set(w, h, d);
+        body.position.y = lift + h / 2;
+        grp.add(body);
+        if (stilt) {
+          for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const post = new THREE.Mesh(postGeo, postMat);
+            post.scale.y = lift + 0.3;
+            post.position.set(px * w * 0.42, (lift + 0.3) / 2, pz * d * 0.42);
+            grp.add(post);
+          }
+        }
+        const roof = new THREE.Mesh(roofGeo, pick(roofs));
+        const rh = stilt ? 1.6 + rng() * 0.6 : 1.1 + rng() * 0.7;
+        roof.scale.set(w * 0.82, rh, d * 0.82);
+        roof.position.y = lift + h + rh / 2 - 0.02;
+        grp.add(roof);
+        // door + a window or two on the side facing the road
+        const door = new THREE.Mesh(boxGeo, darkMat);
+        door.scale.set(0.7, 1.35, 0.06);
+        door.position.set((rng() - 0.5) * w * 0.4, lift + 0.68, d / 2 + 0.02);
+        grp.add(door);
+        for (let k = 0; k < 1 + Math.floor(rng() * 2); k++) {
+          const win = new THREE.Mesh(boxGeo, darkMat);
+          win.scale.set(0.6, 0.6, 0.06);
+          win.position.set((k === 0 ? -1 : 1) * w * 0.28, lift + h * 0.62, d / 2 + 0.02);
+          grp.add(win);
+        }
+        grp.position.set(x, y, z);
+        // face the road, with a little scatter so it isn't a parade line
+        grp.rotation.y = Math.atan2(sm.nx * side, sm.nz * side) + (rng() - 0.5) * 0.4;
+        const sc = 1.0 + rng() * 0.4;
+        grp.scale.set(sc, sc, sc);
+        scene.add(grp);
+      }
+    }
   }
 
   // rising ridges along both sides of the road — the "you're in a valley"
@@ -470,13 +608,17 @@ export class Track {
     const wd = this.wallDist;
     for (const side of [1, -1]) {
       for (const [a, b] of runs) {
+        // ramp the ridge height down near the run ends so interrupted walls
+        // sink into the ground instead of showing tall cut faces at the gap
+        const ramp = (sm) => Math.max(0, Math.min(1,
+          (sm.s - a * this.ds) / 70, (b * this.ds - sm.s) / 70));
         this.buildStrip(scene, a, b,
           (sm) => [sm.x + sm.nx * (wd + 24) * side, sm.y - 0.2, sm.z + sm.nz * (wd + 24) * side],
-          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y + 10, sm.z + sm.nz * (wd + 52) * side],
+          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y - 0.2 + 10.2 * ramp(sm), sm.z + sm.nz * (wd + 52) * side],
           mat);
         this.buildStrip(scene, a, b,
-          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y + 10, sm.z + sm.nz * (wd + 52) * side],
-          (sm) => [sm.x + sm.nx * (wd + 110) * side, sm.y + 34, sm.z + sm.nz * (wd + 110) * side],
+          (sm) => [sm.x + sm.nx * (wd + 52) * side, sm.y - 0.2 + 10.2 * ramp(sm), sm.z + sm.nz * (wd + 52) * side],
+          (sm) => [sm.x + sm.nx * (wd + 110) * side, sm.y - 0.2 + 34.2 * ramp(sm), sm.z + sm.nz * (wd + 110) * side],
           mat);
       }
     }
@@ -485,6 +627,12 @@ export class Track {
   // ground height for scenery at lateral distance `dd` beyond the barrier:
   // valley tracks climb the ridge profile, open tracks fall away to the plain
   sceneryGroundY(sm, dd) {
+    if (this.def.apron) {
+      const W = this.def.apron.width || 70;
+      if (dd < 25) return sm.y - 0.28;
+      if (dd < W) return (sm.y - 0.3) * (1 - (dd - 25) / (W - 25)) - 0.3;
+      return -0.3;
+    }
     if (!this.def.valley) {
       return sm.y * Math.max(0, 1 - dd / 35) - 0.3;
     }
@@ -608,7 +756,8 @@ export class Track {
     let a = 0, b = 0, n = 0;
     for (let i = 0; i < this.N; i += step) {
       const sm = this.samples[i];
-      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
+        || this.isInVillage(i * this.ds)) continue;
       for (const side of [1, -1]) {
         const d = this.wallDist + 0.7;
         m4.makeTranslation(sm.x + sm.nx * d * side, sm.y + 0.95, sm.z + sm.nz * d * side);
@@ -900,8 +1049,10 @@ export class Track {
         }
         const idx = [];
         for (let i = c0; i < c1; i++) {
-          // tunnels/bridges replace the stock barrier with their own structure
-          if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+          // tunnels/bridges replace the stock barrier with their own
+          // structure; villages open up so the houses sit right by the road
+          if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
+            || this.isInVillage(i * this.ds)) continue;
           const r = i - c0;
           const a = r * 2, b = r * 2 + 1, d = r * 2 + 2, e = r * 2 + 3;
           idx.push(a, b, d, b, e, d);
@@ -930,7 +1081,8 @@ export class Track {
     let p = 0;
     for (let i = 0; i < N; i += step) {
       const sm = this.samples[i];
-      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)) continue;
+      if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
+        || this.isInVillage(i * this.ds)) continue;
       for (const side of [1, -1]) {
         m4.makeTranslation(sm.x + sm.nx * wd * side, sm.y, sm.z + sm.nz * wd * side);
         posts.setMatrixAt(p, m4);

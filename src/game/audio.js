@@ -1263,6 +1263,29 @@ export class GameAudio {
     }
   }
 
+  // wind rush: rises with speed, roars louder and darker in the draft
+  setWind(speed01, draft = 0) {
+    if (!this.ready) return;
+    if (!this.wind) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 700;
+      bp.Q.value = 0.4;
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      src.connect(bp); bp.connect(g); g.connect(this.master);
+      src.start();
+      this.wind = { bp, g };
+    }
+    const t = this.ctx.currentTime;
+    const vol = this.muted ? 0 : speed01 * speed01 * 0.2 + draft * 0.1;
+    this.wind.g.gain.setTargetAtTime(vol, t, 0.1);
+    this.wind.bp.frequency.setTargetAtTime(500 + speed01 * 1400 - draft * 250, t, 0.12);
+  }
+
   setSlide(amount) {
     if (!this.ready) return;
     const vol = this.muted ? 0 : Math.min(0.14, amount * 0.14);

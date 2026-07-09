@@ -8,7 +8,7 @@ import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack } from './tracks.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
-import { PostFX, ExplosionFX, BlastStorm, GroundStamps, softDotTexture, hardDotTexture } from './fx.js';
+import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
@@ -78,6 +78,8 @@ export class Game {
     this.smoke = null; // created after DustParticles is in scope below
     // permanent charred scorch marks left on the ground by every blast
     this.stamps = new GroundStamps(this.scene);
+    // rubber laid by hard braking and powerslides, kept for the whole race
+    this.skids = new SkidMarks(this.scene);
 
     // player
     this.player = new BikePhysics(this.bikeDef, this.track);
@@ -331,6 +333,7 @@ export class Game {
     if (this.gunships) this.gunships.resetAll();
     if (this.launchers) this.launchers.resetAll();
     if (this.stamps) this.stamps.reset(); // wipe last race's scorch marks
+    if (this.skids) this.skids.reset();
     if (this.mode === 'package') {
       this.pkg = { holder: null, s: 500, lateral: 0 }; // holder: 'player' | ai index
       this.hud.package = { carrier: null, distM: 500 };
@@ -426,6 +429,22 @@ export class Game {
     // reset key (edge-triggered)
     if (rawInput.reset && !this.prevReset && racing) this.player.respawn();
     this.prevReset = rawInput.reset;
+
+    // slipstream: tucked in close behind a bike ahead (same lane-ish),
+    // strength rises as the gap closes — feeds physics, audio and HUD
+    let draft = 0;
+    if (racing && !this.player.crashed) {
+      const pS = this.player.info.s, pLat = this.player.info.lateral;
+      for (const ai of this.ais) {
+        if (ai.eliminated) continue;
+        const ds = ai.s - pS;
+        if (ds > 2 && ds < 16 && Math.abs(ai.lateral - pLat) < 1.5) {
+          draft = Math.max(draft, 1 - (ds - 2) / 14);
+        }
+      }
+    }
+    this.player.draft = draft;
+    this.hud.draft = draft;
 
     this._acc += simDt;
     let steps = 0;
@@ -1489,6 +1508,22 @@ export class Game {
       }
     }
 
+    // skid marks: powerslides and hard braking lay rubber from the rear
+    // wheel; the stripe breaks when the slide ends
+    const skidding = !P.crashed && !P.airborne && P.info.onRoad &&
+      Math.abs(P.speed) > 12 &&
+      (P.info.sliding > 0.3 || this.input.state.brake > 0.75);
+    if (skidding) {
+      const strength = Math.max(P.info.sliding, this.input.state.brake * 0.6);
+      this.skids.addPoint(
+        P.x - Math.sin(P.heading) * 0.75,
+        this.groundYAt(P),
+        P.z - Math.cos(P.heading) * 0.75,
+        clamp(strength, 0, 1));
+    } else {
+      this.skids.breakStripe();
+    }
+
     // dust: sliding, offroad, or dirt surface at speed
     const info = P.info;
     const dusty = !P.crashed && !P.airborne &&
@@ -1820,7 +1855,22 @@ export class Game {
       this.camera.rotation.z += (Math.random() - 0.5) * this.shake * 0.12;
       this.camera.rotation.x += (Math.random() - 0.5) * this.shake * 0.05;
     }
-    const fov = 60 + 26 * frac;
+    // continuous vibration: creeps in past ~70% of top speed (the bars are
+    // ALIVE up there) and rumbles hard off-road — pure sense-of-speed
+    const vib = Math.max(0, frac - 0.68) * 0.9 +
+      (!P.info.onRoad && Math.abs(P.speed) > 8 && !P.airborne ? 0.22 : 0);
+    if (vib > 0 && !P.crashed) {
+      this.camera.rotation.z += (Math.random() - 0.5) * vib * 0.02;
+      this.camera.rotation.x += (Math.random() - 0.5) * vib * 0.012;
+      this.camera.position.y += (Math.random() - 0.5) * vib * 0.05;
+    }
+    // FOV: widens with speed, plus a kick under hard acceleration (the
+    // world stretches when the bike lunges) that eases back at cruise
+    this._prevSpd = this._prevSpd ?? P.speed;
+    const accel = (P.speed - this._prevSpd) / Math.max(dt, 0.001);
+    this._prevSpd = P.speed;
+    this._accelSm = (this._accelSm ?? 0) + (accel - (this._accelSm ?? 0)) * Math.min(1, dt * 2.5);
+    const fov = 60 + 26 * frac + clamp(this._accelSm * 0.5, -3, 6);
     if (Math.abs(fov - this.camera.fov) > 0.2) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -1908,6 +1958,7 @@ export class Game {
     this._lastGear = P.info.gear;
     this.audio.setEngine(P.info.rpm, this.input.state.throttle, P.info.gear,
       Math.min(1, Math.abs(P.speed) / 75));
+    this.audio.setWind(Math.min(1, Math.abs(P.speed) / 78), this.player.draft || 0);
 
     // spatial: listener rides the camera; every AI bike is a positional drone
     this.camera.getWorldDirection(_fwd);

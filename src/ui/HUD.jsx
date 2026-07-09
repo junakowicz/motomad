@@ -48,6 +48,15 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
 
       {/* bottom-left: speedo */}
       <div className="hud-speedo">
+        {(hud.draft ?? 0) > 0.4 && (
+          <div style={{
+            color: '#7fe0ff', fontSize: 13, letterSpacing: 2, fontWeight: 700,
+            textShadow: '0 0 8px rgba(90,200,255,0.8)',
+            opacity: 0.5 + hud.draft * 0.5,
+          }}>
+            ⇢ SLIPSTREAM
+          </div>
+        )}
         <div className="hud-speed">{hud.speedKmh}</div>
         <div className="hud-kmh">km/h</div>
         <div className="hud-gear">

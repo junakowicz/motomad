@@ -142,6 +142,9 @@ export class BikePhysics {
 
     let a = drive;
     a -= 0.0011 * v * absV + 0.4 * Math.sign(v); // aero drag + rolling resistance
+    // slipstream: tucked in behind another bike, the hole in the air gives
+    // back up to ~45% of aero drag — the classic tow for an overtake
+    if (this.draft > 0) a += 0.0011 * v * absV * 0.45 * this.draft;
     // tyre scrub: cornering itself costs speed (slip angles burn energy)
     if (!this.airborne && absV > 2) {
       a -= G * Math.tan(Math.abs(this.lean)) * 0.022 * Math.sign(v || 1);
