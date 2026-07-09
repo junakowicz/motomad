@@ -81,7 +81,34 @@ export function makeFoliage(kind = 'broad', seed = 1) {
   // vertical shade: 1 at top (lit) -> ~0.45 at the base (shadowed)
   const shadeAt = (y) => 0.45 + 0.55 * (1 - y / S);
 
-  if (kind === 'pine') {
+  if (kind === 'sequoia') {
+    // towering columnar crown: tiers of flat horizontal branch tufts up a
+    // visible trunk line, denser and narrower toward the spire
+    g.strokeStyle = 'rgba(120,120,120,0.9)';
+    g.lineWidth = 5;
+    g.beginPath(); g.moveTo(S / 2, S * 0.06); g.lineTo(S / 2, S); g.stroke();
+    const tiers = 12;
+    for (let ti = 0; ti < tiers; ti++) {
+      const frac = ti / (tiers - 1);
+      const ty = S * (0.07 + 0.86 * frac);
+      const halfW = S * (0.1 + 0.26 * Math.pow(frac, 0.7)) * (0.75 + rng() * 0.5);
+      const sh = shadeAt(ty);
+      const n = 7 + Math.floor(frac * 9);
+      for (let i = 0; i < n; i++) {
+        const fx = (rng() * 2 - 1);
+        const x = S / 2 + fx * halfW;
+        const y = ty + (rng() - 0.5) * S * 0.045;
+        // flattened tufts: wider than tall
+        const r = 6 + rng() * 8;
+        const lit = fx < -0.15 && rng() < 0.45;
+        g.save();
+        g.translate(x, y);
+        g.scale(1.6, 0.7);
+        dot(0, 0, r, (lit ? 215 : 115) + sh * 55 + rng() * 30, 0.8);
+        g.restore();
+      }
+    }
+  } else if (kind === 'pine') {
     const apex = S * 0.05, base = S * 0.95, halfBase = S * 0.4;
     const tiers = 9;
     for (let t = 0; t < tiers; t++) {

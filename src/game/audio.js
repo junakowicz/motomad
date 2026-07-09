@@ -840,6 +840,73 @@ export class GameAudio {
     return this.echoIn;
   }
 
+  // shot connected with a RIDER: a short pained grunt — "uh!". A voiced
+  // burst with a falling pitch through two vowel formants.
+  hitRider(pos = null) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const R = (x, y) => x + Math.random() * (y - x);
+    if (!this.hitPanner) {
+      this.hitPanner = this.makePanner(0, 0, 0);
+      this.hitPanner.connect(this.master);
+    }
+    let out = this.master;
+    if (pos) {
+      this.setPannerPos(this.hitPanner, pos.x, pos.y, pos.z, true);
+      out = this.hitPanner;
+    }
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    const f0 = R(135, 190);
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.45, t + R(0.12, 0.2));
+    // "uh" vowel: two formant bandpasses in parallel
+    const f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass'; f1.frequency.value = R(550, 700); f1.Q.value = 4;
+    const f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass'; f2.frequency.value = R(1050, 1300); f2.Q.value = 5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(R(0.7, 1.0), t + 0.015); // hard onset: "UH!"
+    g.gain.exponentialRampToValueAtTime(0.001, t + R(0.16, 0.24));
+    o.connect(f1); o.connect(f2);
+    f1.connect(g); f2.connect(g);
+    g.connect(out);
+    o.start(t); o.stop(t + 0.3);
+    // breath layer
+    this._noiseHit(out, t, { type: 'bandpass', freq: R(800, 1200), q: 1.2,
+      gain: R(0.1, 0.18), dur: R(0.08, 0.14) });
+  }
+
+  // shot connected with the MACHINE: struck-metal clank — inharmonic
+  // partials of a hit plate ringing down, plus a bright tick
+  hitBike(pos = null) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const R = (x, y) => x + Math.random() * (y - x);
+    if (!this.hitPanner) {
+      this.hitPanner = this.makePanner(0, 0, 0);
+      this.hitPanner.connect(this.master);
+    }
+    let out = this.master;
+    if (pos) {
+      this.setPannerPos(this.hitPanner, pos.x, pos.y, pos.z, true);
+      out = this.hitPanner;
+    }
+    const det = R(0.94, 1.08);
+    for (const [f, gm, dur] of [[1620, 0.3, 0.16], [2380, 0.22, 0.12], [3960, 0.14, 0.08]]) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f * det;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gm, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur * R(0.8, 1.3));
+      o.connect(g); g.connect(out);
+      o.start(t); o.stop(t + 0.25);
+    }
+    this._noiseHit(out, t, { freq: R(3000, 5000), q: 0.6, gain: R(0.2, 0.3), dur: 0.02 });
+  }
+
   // play the recorded gunshot with per-shot variation: varispeed (pitch +
   // timing, which also reshapes the baked echo), a random tone tilt, a tiny
   // attack trim, and a random level. Occasionally a low sub-thump adds punch.

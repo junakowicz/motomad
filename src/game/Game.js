@@ -184,7 +184,8 @@ export class Game {
     this.playerTrail = new LightTrail(this.scene, 0xff2a1a, this.trailLife);
     this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
     this.sparks = new DustParticles(this.scene, 0xffcc55,
-      { size: 0.26, opacity: 0.95, additive: true, count: 120, map: hardDotTexture() });
+      { size: 0.12, opacity: 1, additive: true, count: 420, map: hardDotTexture(),
+        burstScale: 2.5 });
 
     // gunfire effects: muzzle flash + impact flash spheres
     const flashMat = () => new THREE.MeshBasicMaterial({
@@ -808,12 +809,11 @@ export class Game {
       if (bestZone === 'rider') {
         best.stun(this.gunStun);
         best.speed *= 0.7; // the hit itself costs them pace
-        const idx = this.ais.indexOf(best);
-        if (idx >= 0) this.aiFlash[idx] = 0.45;
+        best.hitReactT = 0.9; // body flinch instead of a red flash
         this.sparks.burst(end, 24, 7);
         this.hud.hitT = 0.4;
         this.shake = Math.max(this.shake, 0.4);
-        this.audio.beep(1250, 0.07);
+        this.audio.hitRider(end);
         this.statHits++;
       } else if (bestZone === 'tanker') {
         best.hp--;
@@ -836,10 +836,10 @@ export class Game {
         this.audio.beep(560, 0.06);
         if (best.hp <= 0) this.destroyLauncher(best);
       } else {
-        // machine hit: metal sparks and a ping, rider keeps control
+        // machine hit: metal sparks and a clank, rider keeps control
         this.sparks.burst(end, 14, 6);
         this.hud.hitT = 0.2;
-        this.audio.beep(760, 0.06);
+        this.audio.hitBike(end);
         this.statBikeHits++;
       }
     } else {
@@ -1295,7 +1295,8 @@ export class Game {
         c.target.ref.stun(1.2);
         c.target.ref.speed *= 0.8;
         this.sparks.burst(end, 16, 6);
-        this.aiFlash[c.target.idx] = 0.45;
+        c.target.ref.hitReactT = 0.9;
+        this.audio.hitRider(end);
       }
     } else {
       this.sparks.burst(end, 5, 4);
@@ -1320,6 +1321,22 @@ export class Game {
         this.player.x += (dx / d) * 4 * dt;
         this.player.z += (dz / d) * 4 * dt;
         ai.lateral -= ((dx * -Math.sin(p.heading + Math.PI / 2)) > 0 ? 1 : -1) * 2 * dt;
+        // a real BUMP, not just spacing: trade momentum, jolt the bars,
+        // and thud when it's more than a graze
+        const dv = this.player.speed - ai.speed;
+        const x = clamp(dv, -8, 8);
+        this.player.speed -= x * 1.6 * dt;
+        ai.speed += x * 1.4 * dt;
+        const side = Math.sign((this.player.info.lateral || 0) - ai.lateral) || 1;
+        this.player.lean = clamp(this.player.lean + side * 2.2 * dt, -1, 1);
+        ai.lean = clamp(ai.lean - side * 2.6 * dt, -1, 1);
+        ai.latVel -= side * 3.5 * dt; // shoved off their line, banked
+        if (d < 1.5 && this.raceT > (this._bumpT || -99) + 0.45) {
+          this._bumpT = this.raceT;
+          this.audio.thud();
+          this.shake = Math.max(this.shake, 0.28);
+          this.sparks.burst({ x: (this.player.x + p.x) / 2, y: p.y + 0.7, z: (this.player.z + p.z) / 2 }, 8, 4);
+        }
       }
     }
     // and between AI riders — with 12 on the same racing line they'd stack
@@ -1341,6 +1358,10 @@ export class Game {
     const P = this.player;
     const m = this.playerMesh;
     m.position.set(P.x, P.y, P.z);
+    // rider ragdoll: thrown on crash, tumbling and flailing until respawn
+    if (P.crashed && !this.ragdoll) this.startRagdoll();
+    else if (!P.crashed && this.ragdoll) this.endRagdoll();
+    if (this.ragdoll) this.updateRagdoll(dt);
     if (P.crashed) {
       const t = 1 - Math.max(0, P.crashTimer / 1.7);
       m.rotation.y += dt * 6 * (1 - t);
@@ -1354,7 +1375,7 @@ export class Game {
     const spin = (P.speed / 0.32) * dt;
     this.playerWheels[0].rotation.x += spin;
     this.playerWheels[1].rotation.x += spin;
-    this.posePlayerRider(dt);
+    if (!this.ragdoll) this.posePlayerRider(dt);
 
     // taillight streak (flares under braking)
     if (!P.crashed && Math.abs(P.speed) > 8) {
@@ -1398,14 +1419,6 @@ export class Game {
       if (this.impactT <= 0) this.impactFlash.visible = false;
     }
     this.sparks.update(dt);
-    // shot victims glow red for a moment
-    for (let i = 0; i < this.ais.length; i++) {
-      if (this.aiFlash[i] > 0) {
-        this.aiFlash[i] -= dt;
-        const e = Math.max(0, this.aiFlash[i]) / 0.45;
-        for (const m of this.aiMatLists[i]) m.emissive.setRGB(e * 0.9, e * 0.08, e * 0.04);
-      }
-    }
 
     this.playerShadow.position.set(P.x, this.groundYAt(P) + 0.03, P.z);
     this.playerShadow.rotation.z = P.heading;
@@ -1453,6 +1466,27 @@ export class Game {
         };
       }
       this.applyRiderPose(this.aiMeshes[i].rider, aiPose, dt);
+      // shot reaction: applied DIRECTLY to the bones after the smoothed
+      // pose pass (the channel filter would eat it) — a violent torso
+      // twist, thrown-back recoil, and a hard head shake for ~0.6 s
+      const hr = this.ais[i].hitReactT || 0;
+      const rr = this.aiMeshes[i].rider;
+      if (hr > 0) {
+        this.ais[i].hitReactT = hr - dt;
+        const k = Math.min(1, hr / 0.9);
+        const w1 = Math.sin(hr * 7);
+        const w2 = Math.sin(hr * 10 + 1.7);
+        rr.upper.rotation.y = w1 * 1.0 * k;              // torso TWIST
+        rr.upper.rotation.x += (-0.55 + w2 * 0.35) * k;  // thrown back, shuddering
+        rr.upper.rotation.z += w1 * 0.4 * k;
+        if (rr.head) {
+          rr.head.rotation.y = w2 * 0.9 * k;             // head whips side to side
+          rr.head.rotation.z = w1 * 0.55 * k;
+        }
+      } else if (rr.upper.rotation.y !== 0) {
+        rr.upper.rotation.y = 0;
+        if (rr.head) { rr.head.rotation.y = 0; rr.head.rotation.z = 0; }
+      }
     }
 
     // dust: sliding, offroad, or dirt surface at speed
@@ -1482,6 +1516,89 @@ export class Game {
   // of the corner and tuck on the straights. Dirt: stay upright while the
   // bike leans (leg out toward the apex) and stand on the pegs over
   // whoops and jumps.
+  // --- arcade ragdoll: on crash the rider detaches from the bike and is
+  // thrown along the crash velocity, tumbling, limbs flailing, bouncing
+  // and sliding out on the tarmac until the respawn re-seats them.
+  startRagdoll() {
+    const r = this.playerRider;
+    const g = r.group;
+    this._ragSaved = {
+      pos: g.position.clone(),
+      quat: g.quaternion.clone(),
+      scale: g.scale.clone(),
+    };
+    this.playerMesh.updateWorldMatrix(true, true); // don't detach off a stale matrix
+    this.scene.attach(g); // keep world transform, leave the bike
+    const P = this.player;
+    const v0 = P.crashSpeed || P.speed; // crash() zeroes speed — use the impact speed
+    this.ragdoll = {
+      vel: new THREE.Vector3(
+        Math.sin(P.heading) * v0 * 0.8 + (Math.random() - 0.5) * 4,
+        4.5 + Math.random() * 3,
+        Math.cos(P.heading) * v0 * 0.8 + (Math.random() - 0.5) * 4),
+      angVel: new THREE.Vector3(
+        (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 16),
+      grounded: false,
+      flailT: 0,
+      joints: [r.armL, r.armR, r.elbowL, r.elbowR, r.legL, r.legR, r.shinL, r.shinR]
+        .filter(Boolean),
+      targets: [],
+      hint: null,
+    };
+  }
+
+  updateRagdoll(dt) {
+    const rd = this.ragdoll;
+    const g = this.playerRider.group;
+    rd.vel.y -= 22 * dt;
+    g.position.addScaledVector(rd.vel, dt);
+    const q = this.track.nearest(g.position.x, g.position.z, rd.hint);
+    rd.hint = q.index;
+    const gy = (q.sample ? q.sample.y : 0) + 0.35;
+    if (g.position.y <= gy) {
+      g.position.y = gy;
+      if (rd.vel.y < -3) {
+        rd.vel.y = -rd.vel.y * 0.3; // hard bounce
+        this.dust.spawn({ x: g.position.x, y: gy, z: g.position.z }, 3);
+      } else {
+        rd.vel.y = 0;
+        rd.grounded = true;
+      }
+      // sliding friction + spin bleeding off
+      const fr = Math.pow(0.12, dt);
+      rd.vel.x *= fr; rd.vel.z *= fr;
+      rd.angVel.multiplyScalar(Math.pow(0.06, dt));
+    }
+    g.rotation.x += rd.angVel.x * dt;
+    g.rotation.y += rd.angVel.y * dt;
+    g.rotation.z += rd.angVel.z * dt;
+    // limb flail: joints chase fresh random targets every ~0.15 s while
+    // airborne, then settle limp once sliding
+    rd.flailT -= dt;
+    if (rd.flailT <= 0) {
+      rd.flailT = 0.1 + Math.random() * 0.12;
+      rd.targets = rd.joints.map(() => rd.grounded
+        ? { x: (Math.random() - 0.5) * 0.5, z: (Math.random() - 0.5) * 0.4 }
+        : { x: (Math.random() - 0.5) * 2.4, z: (Math.random() - 0.5) * 2.0 });
+    }
+    const k = Math.min(1, dt * (rd.grounded ? 4 : 11));
+    rd.joints.forEach((j, i) => {
+      const tgt = rd.targets[i] || { x: 0, z: 0 };
+      j.rotation.x += (tgt.x - j.rotation.x) * k;
+      j.rotation.z += (tgt.z - j.rotation.z) * k;
+    });
+  }
+
+  endRagdoll() {
+    const g = this.playerRider.group;
+    this.playerMesh.add(g); // re-seat on the bike
+    g.position.copy(this._ragSaved.pos);
+    g.quaternion.copy(this._ragSaved.quat);
+    g.scale.copy(this._ragSaved.scale);
+    for (const j of this.ragdoll.joints) j.rotation.set(0, 0, 0);
+    this.ragdoll = null;
+  }
+
   posePlayerRider(dt) {
     const P = this.player;
     const dirt = this.trackDef.surface === 'dirt';
@@ -1936,10 +2053,12 @@ class DustParticles {
     this.next = 0;
     this.burstLife = opts.burstLife || 0.45; // ± ~35%
     this.gravity = opts.gravity ?? 2.5;      // negative = buoyant (smoke)
+    this.burstScale = opts.burstScale || 1;  // quantity multiplier for burst()
   }
 
   // radial explosion (bullet impacts): particles fly out in a sphere
   burst(at, n, speed) {
+    n = Math.round(n * this.burstScale);
     for (let k = 0; k < n; k++) {
       const i = this.next;
       this.next = (this.next + 1) % this.count;

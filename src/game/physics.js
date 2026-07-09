@@ -91,6 +91,7 @@ export class BikePhysics {
   crash() {
     this.crashed = true;
     this.crashTimer = 1.7;
+    this.crashSpeed = this.speed; // the ragdoll launches with this
     this.speed = 0;
     this.info.crashedNow = true;
   }
@@ -126,12 +127,25 @@ export class BikePhysics {
     // torque tapers as we approach terminal velocity for this surface
     const accelAvail = this.spec.accel * Math.max(0, 1 - Math.pow(Math.max(0, v) / topSpeed, 3));
     let drive = input.throttle * accelAvail;
+    // friction ellipse: the tyre splits its grip between cornering and
+    // drive — leaned over, less thrust reaches the road, so the bike
+    // genuinely slows through a hard corner even with the gas pinned
+    if (!this.airborne && absV > 2) {
+      const latFrac = Math.min(1, (G * Math.tan(Math.abs(this.lean))) / maxLat);
+      // softened ellipse: even at full lean ~half the thrust still works —
+      // arcade forgiveness over strict physics
+      drive *= 0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - latFrac * latFrac));
+    }
     if (this.airborne) drive = 0;
     if (this.wheelie > 0.3) drive *= 0.92; // front's in the air, short-shift a bit
     if (stunned) drive *= 0.55; // can't hold the throttle steady while hit
 
     let a = drive;
     a -= 0.0011 * v * absV + 0.4 * Math.sign(v); // aero drag + rolling resistance
+    // tyre scrub: cornering itself costs speed (slip angles burn energy)
+    if (!this.airborne && absV > 2) {
+      a -= G * Math.tan(Math.abs(this.lean)) * 0.022 * Math.sign(v || 1);
+    }
     if (!onRoad && !this.airborne) a -= off.drag * absV * Math.sign(v || 1);
     if (!this.airborne) {
       // front brake: strong, scaled by available grip

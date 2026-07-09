@@ -284,8 +284,8 @@ export class Track {
 
     // shoulder skips bridge spans (no grass floating over water)
     const shoulderMat = new THREE.MeshLambertMaterial({ map: makeTile(c.shoulder) });
-    this.applyWear(shoulderMat);
-    this.buildRibbon(scene, this.wallDist + 26, -0.12, shoulderMat, false,
+    this.applyWear(shoulderMat, { dirt: true }); // heavy random dirt patches
+    this.buildRibbon(scene, this.wallDist + 26, -0.28, shoulderMat, false,
       (i) => this.isOnBridge(i * this.ds), true);
     // glossy asphalt: phong speculars plus a grazing-angle fresnel sheen —
     // the road reads matte underfoot and glossy toward the horizon, like
@@ -430,6 +430,7 @@ export class Track {
           '#include <opaque_fragment>');
     };
     this.buildRibbon(scene, this.halfWidth, 0.02, roadMat, true);
+    this.buildEdgeDetail(scene);
     // start furniture near A, finish furniture near B
     const startIdx = Math.round(88 / this.ds);
     const finishIdx = Math.min(this.N - 3, Math.round(this.finishS / this.ds));
@@ -492,23 +493,36 @@ export class Track {
     return sm.y + 9.8 + Math.min(1, (dd - 52) / 58) * 24;
   }
 
-  // dense instanced pine forest (two draw calls for hundreds of trees)
+  // dense instanced forest — a handful of draw calls for hundreds of
+  // trees. kind 'pine' (default) or 'sequoia' (towering redwoods). Three
+  // foliage texture VARIANTS split across instanced meshes, so the wood
+  // isn't 1100 copies of one sprite.
   buildForest(scene) {
     const f = this.def.forest;
     const rng = mulberry32(9001);
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 2.2, 5);
-    trunkGeo.translate(0, 1.1, 0);
+    const sequoia = f.kind === 'sequoia';
+    const trunkGeo = sequoia
+      ? new THREE.CylinderGeometry(0.38, 0.85, 15, 7)
+      : new THREE.CylinderGeometry(0.22, 0.32, 2.2, 5);
+    trunkGeo.translate(0, sequoia ? 7.5 : 1.1, 0);
     // crossed-billboard canopy with an alpha-cut foliage sprite: ragged
     // silhouette + see-through gaps instead of a solid cone
-    const leafGeo = crossFoliageGeo(4.6, 5.4, 1.5);
-    const trunkMat = new THREE.MeshLambertMaterial({ color: f.trunkColor || 0x5a3d24 });
-    const leafMat = new THREE.MeshLambertMaterial({
-      map: makeFoliage('pine', (f.leafColor || 0x22491f) ^ 0x51),
-      color: f.leafColor || 0x6fae55, alphaTest: 0.3, side: THREE.DoubleSide,
-    });
-    this.disposables.push(trunkGeo, leafGeo, trunkMat, leafMat, leafMat.map);
+    const leafGeo = sequoia
+      ? crossFoliageGeo(7.5, 15, 6.5)
+      : crossFoliageGeo(4.6, 5.4, 1.5);
+    const trunkMat = new THREE.MeshLambertMaterial({
+      color: f.trunkColor || (sequoia ? 0x7a4530 : 0x5a3d24) });
+    const baseLeaf = f.leafColor || (sequoia ? 0x3f6f3a : 0x6fae55);
+    const leafMats = [0, 1, 2].map((v) => new THREE.MeshLambertMaterial({
+      map: makeFoliage(sequoia ? 'sequoia' : 'pine', (baseLeaf ^ 0x51) + v * 977),
+      color: baseLeaf, alphaTest: 0.3, side: THREE.DoubleSide,
+    }));
+    this.disposables.push(trunkGeo, leafGeo, trunkMat,
+      ...leafMats, ...leafMats.map((m) => m.map));
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, f.count);
-    const leaves = new THREE.InstancedMesh(leafGeo, leafMat, f.count);
+    const leafVariants = leafMats.map(
+      (m) => new THREE.InstancedMesh(leafGeo, m, f.count));
+    const vCount = [0, 0, 0];
     const m4 = new THREE.Matrix4();
     const pos = new THREE.Vector3(), sc = new THREE.Vector3();
     const q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -545,20 +559,23 @@ export class Track {
       sc.setScalar(s);
       m4.compose(pos, q, sc);
       trunks.setMatrixAt(placed, m4);
-      leaves.setMatrixAt(placed, m4);
+      const v = placed % 3; // spread instances across the texture variants
+      const leaves = leafVariants[v];
+      leaves.setMatrixAt(vCount[v], m4);
       // worn woodland: every tree its own shade, the odd one dying brown
       const dry = rng() < 0.16;
       const br = 0.7 + rng() * 0.55;
       if (dry) icol.setRGB(br * 1.12, br * 0.82, br * 0.42);
       else icol.setRGB(br * (0.82 + rng() * 0.3), br, br * (0.78 + rng() * 0.25));
-      leaves.setColorAt(placed, icol);
+      leaves.setColorAt(vCount[v], icol);
       icol.setScalar(0.7 + rng() * 0.55);
       trunks.setColorAt(placed, icol);
+      vCount[v]++;
       placed++;
     }
     trunks.count = placed;
-    leaves.count = placed;
-    scene.add(trunks, leaves);
+    for (let v = 0; v < 3; v++) leafVariants[v].count = vCount[v];
+    scene.add(trunks, ...leafVariants);
   }
 
   // fade the scene when the player is inside a tunnel (Game drives this)
@@ -715,7 +732,7 @@ export class Track {
   // multi-scale wear for grass/ground, same recipe that made the asphalt
   // read as real: metre-scale dry straw patches, bald dirt spots, and a
   // fine mottle — all from world-anchored value noise
-  applyWear(mat) {
+  applyWear(mat, opts = {}) {
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vWearPos;')
@@ -737,13 +754,48 @@ export class Track {
           'vec2 wq = mat2(0.8, -0.6, 0.6, 0.8) * vWearPos;\n' +
           'float wPatch = wnoise(vWearPos * 0.13) * 0.55 + wnoise(wq * 0.31 + 11.0) * 0.45;\n' +
           'float wDry = smoothstep(0.52, 0.78, wPatch);\n' +
-          'float wBald = smoothstep(0.70, 0.88, wnoise(vWearPos * 0.47 + 23.0));\n' +
+          'float wBald = smoothstep(' + (opts.dirt ? '0.5, 0.72' : '0.70, 0.88') + ', wnoise(vWearPos * 0.47 + 23.0));\n' +
           // sun-scorched straw patches, then worn-to-dirt bald spots
           'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.06, 0.55), wDry * 0.7);\n' +
           'diffuseColor.rgb = mix(diffuseColor.rgb,\n' +
           '  vec3(0.40, 0.34, 0.25) * (0.75 + 0.5 * wnoise(vWearPos * 3.7)), wBald * 0.8);\n' +
-          'diffuseColor.rgb *= 0.86 + 0.28 * wnoise(vWearPos * 2.1 + 5.0);');
+          'diffuseColor.rgb *= 0.86 + 0.28 * wnoise(vWearPos * 2.1 + 5.0);' +
+          (opts.cracks
+            // dry-mud cracking: ridged-noise seams, resolution-faded like
+            // the road cracks so they never alias
+            ? '\nfloat cw = abs(wnoise(vWearPos * 0.95 + 4.7) * 2.0 - 1.0);' +
+              '\nfloat cfw = max(fwidth(vWearPos.x), fwidth(vWearPos.y));' +
+              '\nfloat cr = (1.0 - smoothstep(0.04, 0.12 + cfw * 2.2, cw)) * clamp(1.15 - 4.0 * cfw, 0.0, 1.0);' +
+              '\ndiffuseColor.rgb *= 1.0 - cr * 0.4;'
+            : ''));
     };
+  }
+
+  // raised roadbed: the tarmac sits ~0.3 m proud of the surrounding
+  // grass, with a short dirt embankment sloping down each side — the road
+  // reads as BUILT, not painted onto the field
+  buildEdgeDetail(scene) {
+    const hw = this.halfWidth;
+    const bankMat = new THREE.MeshLambertMaterial({
+      map: makeTile(0x8f7a56, { contrast: 0.24 }) });
+    this.applyWear(bankMat);
+    this.disposables.push(bankMat, bankMat.map);
+    const CH = 120; // chunked for frustum culling, like the road itself
+    for (const side of [1, -1]) {
+      for (let c0 = 0; c0 < this.N - 1; c0 += CH) {
+        const c1 = Math.min(c0 + CH, this.N - 1);
+        let ok = true;
+        for (let i = c0; i <= c1; i += 5) {
+          const ss = i * this.ds;
+          if (this.isOnBridge(ss) || this.isInTunnel(ss)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        this.buildStrip(scene, c0, c1,
+          (sm) => [sm.x + sm.nx * hw * side, sm.y + 0.02, sm.z + sm.nz * hw * side],
+          (sm) => [sm.x + sm.nx * (hw + 1.9) * side, sm.y - 0.26, sm.z + sm.nz * (hw + 1.9) * side],
+          bankMat);
+      }
+    }
   }
 
   buildWalls(scene) {
@@ -841,8 +893,10 @@ export class Track {
           const o = r * 6;
           pos[o + 0] = x; pos[o + 1] = sm.y - 0.2; pos[o + 2] = z;
           pos[o + 3] = x; pos[o + 4] = sm.y + H; pos[o + 5] = z;
-          uv[r * 4 + 0] = (i * this.ds) / 13.6; uv[r * 4 + 1] = 1;
-          uv[r * 4 + 2] = (i * this.ds) / 13.6; uv[r * 4 + 3] = 0;
+          // v: bottom vertex -> texture bottom, top vertex -> texture top
+          // (barbed strands live at the canvas top = the top of the fence)
+          uv[r * 4 + 0] = (i * this.ds) / 13.6; uv[r * 4 + 1] = 0;
+          uv[r * 4 + 2] = (i * this.ds) / 13.6; uv[r * 4 + 3] = 1;
         }
         const idx = [];
         for (let i = c0; i < c1; i++) {

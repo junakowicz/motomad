@@ -245,7 +245,10 @@ export const TRACKS = [
     },
     fogDist: 480,
     scenery: 'pine',
-    forest: { count: 1100, minDist: 3, spread: 85, minScale: 1.0, maxScale: 2.1 },
+    forest: {
+      kind: 'sequoia', count: 1700, minDist: 2, spread: 70,
+      minScale: 1.0, maxScale: 2.3, leafColor: 0x3c6b38, trunkColor: 0x7a4530,
+    },
     valley: { color: 0x2e5226 },
   },
   {

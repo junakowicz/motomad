@@ -129,21 +129,31 @@ export class AIRider {
     const wander = Math.sin(this.wanderPhase) * 1.5;
     const targetLat = clamp(inside + this.baseLat * 0.4 + wander,
       -(track.halfWidth - 1.5), track.halfWidth - 1.5);
-    // sideways speed is earned with forward speed — a bike can't crab-slide
-    // across the grid at walking pace
-    const latRate = Math.min(6, 0.5 + 0.28 * this.speed);
-    this.lateral += clamp(targetLat - this.lateral, -latRate * dt, latRate * dt);
+    // line changes are STEERED, not slid: lateral velocity accelerates
+    // toward the target under a lateral-g budget (a slice of the same grip
+    // the corner model spends), so every move arcs like countersteering
+    // instead of a constant-rate rail glide
+    const latErr = targetLat - this.lateral;
+    const speedFac = clamp(this.speed / 16, 0, 1);
+    const maxLatV = (1.0 + 0.14 * this.speed) * speedFac;
+    const maxLatA = (latCap * 0.45 + 0.6) * speedFac + 0.2;
+    const wantV = clamp(latErr * 1.4, -maxLatV, maxLatV);
+    const prevLatVel = this.latVel;
+    this.latVel += clamp(wantV - this.latVel, -maxLatA * dt, maxLatA * dt);
+    this.lateral += this.latVel * dt;
+    const latAcc = (this.latVel - prevLatVel) / dt;
 
-    // visual lean from actual lateral acceleration. Negated: curv < 0 is a
-    // left turn, and lean > 0 means leaning left (player convention).
+    // lean from BOTH cornering and the line-change g — a bike banks into a
+    // lateral move, it doesn't slide flat. (curv < 0 = left turn; lean > 0
+    // = leaning left; +latVel is a leftward move.)
     const sm = track.interpAt(this.s);
-    const targetLean = clamp(Math.atan2(-this.speed * this.speed * sm.curv, 9.81), -0.9, 0.9);
+    const targetLean = clamp(
+      Math.atan2(-this.speed * this.speed * sm.curv + latAcc * 0.8, 9.81), -0.9, 0.9);
     this.lean += (targetLean - this.lean) * Math.min(1, dt * 6);
 
     if (this.finishTime === null && this.progress >= track.finishS) {
       this.finishTime = raceT;
     }
-    this.latVel += ((this.lateral - prevLat) / dt - this.latVel) * Math.min(1, dt * 8);
     this.updateVertical(dt);
   }
 

@@ -423,6 +423,7 @@ function buildRider(M, style) {
   return {
     group: riderGroup,
     upper,
+    head: helmetGrp,
     legL: legs.legL,
     legR: legs.legR,
     shinL: legs.shinL,
