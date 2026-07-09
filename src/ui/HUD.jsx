@@ -68,6 +68,12 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
           {mini.ais.map(([x, z], i) => (
             <circle key={i} cx={x} cy={z} r="2.1" fill={hud.aiColors?.[i] || '#8888aa'} />
           ))}
+          {hud.package && hud.mini.pkg && (() => {
+            const [px, pz] = window.__game ? window.__game.miniTransform(hud.mini.pkg) : [0, 0];
+            return <rect x={px - 2.6} y={pz - 2.6} width="5.2" height="5.2"
+              fill="#ffb020" stroke="#000" strokeWidth="0.7"
+              transform={`rotate(45 ${px} ${pz})`} />;
+          })()}
           <circle cx={mini.player[0]} cy={mini.player[1]} r="3.4" fill="#ffd23c" stroke="#000" strokeWidth="0.8" />
         </svg>
       )}
@@ -110,6 +116,17 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
             <span className="focus-label">SHIFT — BULLET TIME</span>
           </div>
         </>
+      )}
+
+      {/* capture the package: who holds it, where it is */}
+      {hud.package && hud.mode === 'race' && (
+        <div className={`ko-banner ${hud.package.carrier === 'YOU' ? '' : 'urgent'}`}>
+          {hud.package.carrier === null
+            ? `📦 PACKAGE AHEAD — ${hud.package.distM} m`
+            : hud.package.carrier === 'YOU'
+              ? '📦 YOU HAVE THE PACKAGE — DELIVER IT!'
+              : `📦 ${hud.package.carrier} HAS THE PACKAGE — STUN THEM!`}
+        </div>
       )}
 
       {/* knockout: the clock everyone is racing against */}

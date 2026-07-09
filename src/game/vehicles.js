@@ -556,15 +556,16 @@ export class LauncherBattery {
   // target: {x, y, z, vx, vz, valid} — the player (tower aiming/lead).
   // riders: [{x, y, z}] — every live bike; rockets lazily home on the
   // nearest one and their proximity fuse checks all of them.
-  update(dt, target, firing, riders = []) {
+  update(dt, target, firing, riders = [], rateMul = 1) {
     this.clock = (this.clock || 0) + dt;
     for (const v of this.list) {
       if (v.dead) continue;
       // beacon blink: visible-from-afar warning light
       v.beacon.scale.setScalar(Math.sin(this.clock * 5 + v.s) > 0 ? 1.4 : 0.6);
       // cooldowns always run — a tower must be READY when a 280 km/h bike
-      // blows through its 150 m firing window
-      v.cd -= dt;
+      // blows through its 150 m firing window. rateMul is the difficulty
+      // dial: 0 freezes the towers entirely.
+      v.cd -= dt * rateMul;
       const hp = v.headPos;
       const dx = target.x - hp.x, dz = target.z - hp.z;
       const dist = Math.hypot(dx, dz);

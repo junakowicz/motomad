@@ -12,7 +12,7 @@ export default function App() {
   const [trackId, setTrackId] = useState('riviera');
   const [tourney, setTourney] = useState(null); // { raceIdx, standings: {name: pts} }
   const [champion, setChampion] = useState(null);
-  const [raceMode, setRaceMode] = useState('race'); // 'race' | 'knockout'
+  const [raceMode, setRaceMode] = useState('race'); // 'race' | 'knockout' | 'package'
 
   const startSingle = () => {
     setTourney(null);
@@ -23,6 +23,12 @@ export default function App() {
   const startKnockout = () => {
     setTourney(null);
     setRaceMode('knockout');
+    setScreen('race');
+  };
+
+  const startPackage = () => {
+    setTourney(null);
+    setRaceMode('package');
     setScreen('race');
   };
 
@@ -99,6 +105,7 @@ export default function App() {
       onStart={startSingle}
       onTournament={startTournament}
       onKnockout={startKnockout}
+      onPackage={startPackage}
       onGarage={() => setScreen('garage')}
     />
   ) : (

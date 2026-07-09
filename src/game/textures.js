@@ -48,6 +48,95 @@ export function makeTile(baseHex, { density = 750, size = 2.4, contrast = 0.15 }
   return tex;
 }
 
+// tree foliage for crossed-billboard sprites: a transparent canvas with a
+// clustered canopy of soft leaf blobs, ragged edges and see-through gaps.
+// `kind` shapes the silhouette — 'pine' is a tiered spire, 'broad' a round
+// crown. Tinted per-instance via instanceColor, so one texture serves all.
+export function makeFoliage(kind = 'broad', seed = 1) {
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  const rng = lcg(seed ^ 0x2545f491);
+  // GRAYSCALE — hue comes from the material colour + per-instance tint. The
+  // VALUE carries all the 3D shading (sun-lit top, self-shadowed underside),
+  // so tinted the sprite still reads as a lit tree, not a flat cutout.
+  const dot = (x, y, r, v, a) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${v},${v},${v},${a})`);
+    grad.addColorStop(0.65, `rgba(${v},${v},${v},${a * 0.5})`);
+    grad.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  };
+  const needle = (x, y, len, ang, v, a) => {
+    g.strokeStyle = `rgba(${v},${v},${v},${a})`;
+    g.lineWidth = 1.1 + rng() * 1.3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    g.stroke();
+  };
+  // vertical shade: 1 at top (lit) -> ~0.45 at the base (shadowed)
+  const shadeAt = (y) => 0.45 + 0.55 * (1 - y / S);
+
+  if (kind === 'pine') {
+    const apex = S * 0.05, base = S * 0.95, halfBase = S * 0.4;
+    const tiers = 9;
+    for (let t = 0; t < tiers; t++) {
+      const frac = t / (tiers - 1);
+      const ty = apex + (base - apex) * frac;
+      const tw = halfBase * Math.pow(frac, 0.85) + 4; // tapered envelope
+      const sh = shadeAt(ty);
+      // soft density pad behind the needles so alpha isn't lacy
+      const pads = 5 + t * 2;
+      for (let i = 0; i < pads; i++) {
+        const fx = (rng() - 0.5) * 2;
+        const x = S / 2 + fx * tw;
+        const y = ty + (rng() - 0.4) * 10;
+        dot(x, y, 8 + rng() * 10, 90 + sh * 70 + rng() * 25, 0.5);
+      }
+      // drooping needle sprays across the tier, edges hang lower
+      const n = 16 + t * 7;
+      for (let i = 0; i < n; i++) {
+        const fx = (i / (n - 1) - 0.5) * (0.9 + rng() * 0.2);
+        const x = S / 2 + fx * tw * 2;
+        const y = ty + Math.abs(fx) * tw * 0.7 + (rng() - 0.5) * 6;
+        const droop = Math.PI / 2 + fx * 0.9;      // fan out & down
+        const lit = fx < 0 && rng() < 0.4;          // sun on the left
+        const v = (lit ? 210 : 110) + sh * 55 + rng() * 30;
+        needle(x, y, 7 + rng() * 9, droop, v, 0.85);
+      }
+    }
+    // a hint of trunk at the very base
+    dot(S / 2, base + 4, 5, 70, 0.5);
+  } else {
+    // broadleaf: a rounded crown of dappled leaf clumps — bright sun-side
+    // clusters against shadowed ones, bumpy silhouette
+    const cx = S / 2, cy = S * 0.42, R = S * 0.4;
+    // base shadow mass
+    for (let i = 0; i < 40; i++) {
+      const a = rng() * Math.PI * 2, rr = Math.pow(rng(), 0.5) * R;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.95;
+      dot(x, y, 12 + rng() * 16, 70 + shadeAt(y) * 60, 0.55);
+    }
+    // dappled leaf clusters on top: some lit, some dark, for depth
+    for (let i = 0; i < 120; i++) {
+      const a = rng() * Math.PI * 2, rr = Math.pow(rng(), 0.6) * R;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.95;
+      const sh = shadeAt(y);
+      // sun-side (upper-left) clusters run bright, others stay dim
+      const sun = x < cx && y < cy && rng() < 0.55;
+      const v = (sun ? 225 : 120) + sh * 40 + rng() * 35;
+      dot(x, y, 5 + rng() * 9, Math.min(255, v), 0.8);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 // gradient sky dome; night gets stars and a moon, day gets soft clouds.
 // The texture wraps a full 360° dome, so it needs real resolution — at
 // 256 px a 2 px star smears into a degrees-wide blob.

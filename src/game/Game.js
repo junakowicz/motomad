@@ -8,8 +8,9 @@ import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack } from './tracks.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
-import { PostFX, ExplosionFX } from './fx.js';
+import { PostFX, ExplosionFX, BlastStorm, GroundStamps, softDotTexture, hardDotTexture } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
+import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
 const PHYS_DT = 1 / 120;
 const AI_NAMES = [
@@ -36,9 +37,12 @@ const POSE_RATES = {
 export class Game {
   constructor(container, { bikeId, trackId, mode = 'race' }) {
     this.container = container;
-    this.mode = mode; // 'race' | 'knockout'
+    this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
     this.career = loadCareer();
+    const diff = loadSettings();
+    this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
+    this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     const up = this.career.upgrades;
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     this.gunCd = 0.35 * Math.pow(0.8, up.gun);
@@ -68,6 +72,12 @@ export class Game {
     this.fx = new PostFX(this.renderer, container.clientWidth, container.clientHeight,
       { night: !!this.trackDef.night });
     this.boomFx = new ExplosionFX(this.scene);
+    // the war-zone layer: ember storms, dirt fountains, shrapnel streaks,
+    // and a heavy black smoke system for blasts and burning wrecks
+    this.storm = new BlastStorm(this.scene);
+    this.smoke = null; // created after DustParticles is in scope below
+    // permanent charred scorch marks left on the ground by every blast
+    this.stamps = new GroundStamps(this.scene);
 
     // player
     this.player = new BikePhysics(this.bikeDef, this.track);
@@ -126,7 +136,10 @@ export class Game {
       mesh.group.rotation.y = p.heading;
     }
 
-    this.dust = new DustParticles(this.scene, this.trackDef.surface === 'dirt' ? 0xc9a86a : 0x9a9a9a);
+    this.dust = new DustParticles(this.scene, this.trackDef.surface === 'dirt' ? 0xc9a86a : 0x9a9a9a,
+      { map: hardDotTexture() });
+    this.smoke = new DustParticles(this.scene, 0x1c1c1c,
+      { size: 3.2, opacity: 0.42, count: 300, burstLife: 1.9, gravity: -1.1 });
 
     // hazards: fuel tankers that go up after three hits, and attack
     // helicopters that hunt the pack from the air (twelve hits to down one)
@@ -136,6 +149,33 @@ export class Game {
     // by turning; two pistol hits kill one for the rest of the stage
     this.launchers = new LauncherBattery(this.scene, this.track);
 
+    // CAPTURE THE PACKAGE: a glowing crate 500 m up the road. First touch
+    // grabs it; any stun/crash drops it; deliver it to the finish to win.
+    if (this.mode === 'package') {
+      const grp = new THREE.Group();
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.7, 0.7),
+        new THREE.MeshPhongMaterial({ color: 0xffb020, emissive: 0x804400, shininess: 60 }));
+      crate.rotation.y = 0.6;
+      grp.add(crate);
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(0.74, 0.16, 0.74),
+        new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
+      grp.add(band);
+      // sky beam so the package reads from hundreds of metres out
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.9, 60, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xffcc44, transparent: true, opacity: 0.16,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        }));
+      beam.position.y = 30;
+      grp.add(beam);
+      this.pkgMesh = grp;
+      this.pkgBeam = beam;
+      this.scene.add(grp);
+    }
+
     // taillight streaks — long and bright at night, subtle by day
     const nightTrack = !!this.trackDef.night;
     this.trailLife = nightTrack ? 0.85 : 0.4;
@@ -143,7 +183,8 @@ export class Game {
     this.trailClock = 0;
     this.playerTrail = new LightTrail(this.scene, 0xff2a1a, this.trailLife);
     this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
-    this.sparks = new DustParticles(this.scene, 0xffcc55, { size: 0.3, opacity: 0.95, additive: true, count: 120 });
+    this.sparks = new DustParticles(this.scene, 0xffcc55,
+      { size: 0.26, opacity: 0.95, additive: true, count: 120, map: hardDotTexture() });
 
     // gunfire effects: muzzle flash + impact flash spheres
     const flashMat = () => new THREE.MeshBasicMaterial({
@@ -288,6 +329,14 @@ export class Game {
     this.hud.launcherInfo = null;
     if (this.gunships) this.gunships.resetAll();
     if (this.launchers) this.launchers.resetAll();
+    if (this.stamps) this.stamps.reset(); // wipe last race's scorch marks
+    if (this.mode === 'package') {
+      this.pkg = { holder: null, s: 500, lateral: 0 }; // holder: 'player' | ai index
+      this.hud.package = { carrier: null, distM: 500 };
+      const sm = this.track.interpAt(500);
+      this.pkgMesh.position.set(sm.x, sm.y + 1.0, sm.z);
+      this.pkgMesh.visible = true;
+    }
     // knockout: last place eliminated every 15 s (first cut 20 s after GO)
     this.elimT = 20;
     this.elimOrder = [];
@@ -346,7 +395,7 @@ export class Game {
     let dt = Math.min((now - this._last) / 1000, 0.05);
     this._last = now;
     if (this.paused) {
-      this.audio.setEngine(0, 0, 1);
+      this.audio.setEngine(0, 0, 1, 0);
       this.audio.setSlide(0);
       this.renderer.render(this.scene, this.camera);
       return;
@@ -405,6 +454,7 @@ export class Game {
     }
 
     this.updateTankers(simDt, racing);
+    if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
@@ -412,14 +462,146 @@ export class Game {
     this.updateHud(dt);
     this.updateAudio();
     this.boomFx.update(simDt);
+    this.storm.update(simDt); // bullet time slows the ember storm too
+    this.smoke.update(simDt);
     this.fx.render(this.scene, this.camera, dt);
   }
 
   // every explosion goes through here: fireball + ground shockwave ring in
-  // the world, plus a radial distortion ripple on the screen
+  // the world, a radial distortion ripple on the screen, and the particle
+  // storm — embers, dirt fountain, shrapnel streaks, black smoke column
   boom(p, scale = 1) {
     this.boomFx.spawn(p, scale);
     this.fx.rippleAt(p, this.camera, Math.min(1.4, scale));
+    this.storm.blast(p, scale);
+    // burn a permanent scorch into the ground beneath the blast
+    const q = this.track.nearest(p.x, p.z, this.player.info.hint);
+    const groundY = q.sample ? q.sample.y : p.y - 1;
+    this.stamps.stamp(p.x, groundY, p.z, (2.4 + scale * 2.6) * (0.85 + Math.random() * 0.3));
+    this.smoke.burst(p, Math.round(26 * scale), 4.5);
+    for (let k = 0; k < 8 * scale; k++) {
+      this.smoke.spawn({
+        x: p.x + (Math.random() - 0.5) * 3 * scale,
+        y: p.y + 1 + Math.random() * 2,
+        z: p.z + (Math.random() - 0.5) * 3 * scale,
+      }, 2);
+    }
+  }
+
+  // capture-the-package: free crate waits (and bobs); first touch grabs it;
+  // a stun or crash makes the carrier drop it on the spot; carrying it
+  // across the finish wins the race outright
+  updatePackage(dt, racing) {
+    const pkg = this.pkg;
+    if (!pkg || this.hud.finished) return;
+    this.pkgClock = (this.pkgClock || 0) + dt;
+    const carrierPose = () => pkg.holder === 'player'
+      ? { x: this.player.x, y: this.player.y, z: this.player.z, s: this.player.info.s }
+      : (() => { const a = this.ais[pkg.holder]; const p = a.pose(); return { x: p.x, y: p.y, z: p.z, s: a.s }; })();
+
+    if (pkg.holder === null) {
+      // idle crate: bob, spin, beam pulsing
+      const sm = this.track.interpAt(pkg.s);
+      const x = sm.x + sm.nx * pkg.lateral, z = sm.z + sm.nz * pkg.lateral;
+      this.pkgMesh.position.set(x, sm.y + 1.0 + Math.sin(this.pkgClock * 2.2) * 0.25, z);
+      this.pkgMesh.rotation.y += dt * 1.2;
+      this.pkgBeam.material.opacity = 0.12 + 0.07 * Math.sin(this.pkgClock * 3);
+      if (!racing) return;
+      // pickups: player first (ties go to the human), then AIs
+      const P = this.player;
+      if (!P.crashed && P.stunTimer <= 0 &&
+          Math.hypot(P.x - x, P.z - z) < 2.6) {
+        pkg.holder = 'player';
+        this.flash('PACKAGE SECURED — DELIVER IT!');
+        this.audio.beep(980, 0.2);
+      } else {
+        for (let i = 0; i < this.ais.length; i++) {
+          const a = this.ais[i];
+          if (a.eliminated || a.stunTimer > 0) continue;
+          const pp = a.pose();
+          if (Math.hypot(pp.x - x, pp.z - z) < 2.6) {
+            pkg.holder = i;
+            this.flash(`${AI_NAMES[i]} HAS THE PACKAGE!`);
+            this.audio.beep(620, 0.15);
+            break;
+          }
+        }
+      }
+    } else {
+      // carried: ride on the carrier's tail; beam follows dimly
+      const cp = carrierPose();
+      this.pkgMesh.position.set(cp.x, cp.y + 1.55, cp.z);
+      this.pkgMesh.rotation.y += dt * 3;
+      this.pkgBeam.material.opacity = 0.07;
+      // a stunned (or downed) carrier KEEPS the package — but it's loose in
+      // their hands: any rider close enough can snatch it away
+      const vulnerable = pkg.holder === 'player'
+        ? (this.player.crashed || this.player.stunTimer > 0)
+        : (this.ais[pkg.holder].stunTimer > 0);
+      if (vulnerable) {
+        const SNATCH = 3.2;
+        let thief = null;
+        if (pkg.holder !== 'player' && !this.player.crashed && this.player.stunTimer <= 0 &&
+            Math.hypot(this.player.x - cp.x, this.player.z - cp.z) < SNATCH) {
+          thief = 'player';
+        } else {
+          for (let i = 0; i < this.ais.length; i++) {
+            if (i === pkg.holder) continue;
+            const a = this.ais[i];
+            if (a.eliminated || a.stunTimer > 0) continue;
+            const pp = a.pose();
+            if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < SNATCH) { thief = i; break; }
+          }
+        }
+        if (thief !== null) {
+          pkg.holder = thief;
+          if (thief === 'player') {
+            this.flash('PACKAGE SNATCHED — DELIVER IT!');
+            this.audio.beep(980, 0.2);
+          } else {
+            this.flash(`${AI_NAMES[thief]} SNATCHED THE PACKAGE!`);
+            this.audio.beep(420, 0.2);
+          }
+        }
+      }
+      const dp = carrierPose(); // fresh — the holder may have just changed
+      if (dp.s >= this.track.finishS) {
+        // delivered!
+        if (pkg.holder === 'player') this.finishRace();
+        else this.packageOver(pkg.holder);
+        return;
+      }
+    }
+    // HUD: who has it / how far ahead it lies
+    const carrier = pkg.holder === null ? null
+      : pkg.holder === 'player' ? 'YOU' : AI_NAMES[pkg.holder];
+    const refS = pkg.holder === null ? pkg.s : carrierPose().s;
+    this.hud.package = {
+      carrier,
+      distM: Math.max(0, Math.round(refS - this.player.info.s)),
+    };
+  }
+
+  // an AI delivered the package: they win, everyone else ranks by progress
+  packageOver(winnerIdx) {
+    if (this.hud.finished) return;
+    this.hud.finished = true;
+    this.hud.mode = 'finished';
+    const others = this.ais
+      .map((a, i) => ({ name: AI_NAMES[i], isPlayer: false, progress: a.progress, i }))
+      .filter((e) => e.i !== winnerIdx);
+    others.push({ name: 'YOU', isPlayer: true, progress: this.playerProgress });
+    others.sort((a, b) => b.progress - a.progress);
+    const entries = [
+      { name: AI_NAMES[winnerIdx], isPlayer: false },
+      ...others,
+    ];
+    this.hud.results = entries.map((e, i) => ({
+      pos: i + 1, name: e.name, isPlayer: !!e.isPlayer, time: i === 0 ? formatTime(this.raceT) : '—',
+    }));
+    const me = this.hud.results.find((r) => r.isPlayer);
+    this.awardEarnings(me.pos);
+    this.audio.beep(300, 0.4);
   }
 
   trackProgress() {
@@ -427,7 +609,12 @@ export class Game {
     // A->B stage: standings run on the furthest point reached down the road
     this.playerProgress = Math.max(this.playerProgress, s);
     this.prevS = s;
-    if (s >= this.track.finishS) this.finishRace();
+    if (s >= this.track.finishS) {
+      // package mode: the line means nothing without the cargo
+      if (this.mode !== 'package' || (this.pkg && this.pkg.holder === 'player')) {
+        this.finishRace();
+      }
+    }
   }
 
   // eliminated riders coast to the barrier and park (the foot-down pose
@@ -697,13 +884,21 @@ export class Game {
         v.justCrashed = false;
         this.blastGunship(v);
       }
-      // burning wrecks smoke for a while
+      // burning wrecks: black smoke column + rising embers
       if (v.burnT > 0) {
         v.burnT -= dt;
         if (Math.random() < dt * 14) {
-          this.dust.spawn({
+          this.smoke.spawn({
             x: v.mesh.position.x, y: v.mesh.position.y + 2.6, z: v.mesh.position.z,
-          }, 1);
+          }, 2);
+        }
+        if (Math.random() < dt * 20) {
+          this.storm.ember(
+            v.mesh.position.x + (Math.random() - 0.5) * 2,
+            v.mesh.position.y + 1.5,
+            v.mesh.position.z + (Math.random() - 0.5) * 2,
+            (Math.random() - 0.5) * 3, 2.5 + Math.random() * 3.5, (Math.random() - 0.5) * 3,
+            1.1);
         }
       }
       if (!racing) continue;
@@ -763,11 +958,11 @@ export class Game {
       v.turret.rotation.y += clamp(dy, -3 * dt, 3 * dt);
 
       if (racing && this.raceT > 2) {
-        v.gunCd -= dt;
+        v.gunCd -= dt * this.missileMul;
         // minimum firing distance, same idea as the towers: a rocket needs
         // >= ~1.4 s of flight or it's an unavoidable point-blank hit. The
         // turret keeps tracking inside 45 m, it just holds fire.
-        if (v.gunCd <= 0 && bestD > 45) {
+        if (v.gunCd <= 0 && bestD > 45 && this.missileMul > 0) {
           // same slow, straight, lead-aimed rockets as the roadside towers —
           // physical and dodgeable, fired from the chin turret
           v.gunCd = 3.5 + Math.random() * 1.5;
@@ -816,9 +1011,12 @@ export class Game {
       const p = ai.pose();
       riders.push({ x: p.x, y: p.y, z: p.z });
     }
-    this.launchers.update(dt, target, racing && this.raceT > 2 && !this.hud.finished, riders);
+    this.launchers.update(dt, target,
+      racing && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
+      riders, this.missileMul);
+    this.audio.updateRockets(this.launchers.rockets);
 
-    // smoke trail behind every rocket in flight
+    // smoke trail + shed embers behind every rocket in flight
     for (const r of this.launchers.rockets) {
       if (Math.random() < dt * 26) {
         this.dust.spawn({
@@ -826,6 +1024,11 @@ export class Game {
           y: r.pos.y - r.vel.y * 0.02,
           z: r.pos.z - r.vel.z * 0.02,
         }, 1);
+      }
+      if (Math.random() < dt * 34) {
+        this.storm.ember(
+          r.pos.x - r.vel.x * 0.03, r.pos.y - r.vel.y * 0.03, r.pos.z - r.vel.z * 0.03,
+          (Math.random() - 0.5) * 2, 0.5 + Math.random(), (Math.random() - 0.5) * 2, 0.45);
       }
     }
 
@@ -851,7 +1054,7 @@ export class Game {
     this.sparks.burst(p, 50, 13);
     this.dust.burst({ x: p.x, y: p.y + 1, z: p.z }, 26, 7);
     this.boom(p, 0.8);
-    this.audio.explosion();
+    this.audio.explosion(p);
     // tight blast: a near-miss you steered away from stays a miss
     const P = this.player;
     const pd = Math.hypot(P.x - p.x, P.y + 0.8 - p.y, P.z - p.z);
@@ -884,7 +1087,7 @@ export class Game {
     this.sparks.burst({ x: p.x, y: p.y, z: p.z }, 60, 14);
     this.dust.burst({ x: p.x, y: p.y + 1.5, z: p.z }, 30, 7);
     this.boom({ x: p.x, y: p.y - 1.5, z: p.z }, 1.1);
-    this.audio.explosion();
+    this.audio.explosion(p);
     this.shake = Math.max(this.shake, 0.5);
     this.statLaunchers++;
     this.hud.launcherInfo = null;
@@ -909,7 +1112,7 @@ export class Game {
     this.sparks.burst({ x: p.x, y: p.y + 1.2, z: p.z }, 110, 19);
     this.dust.burst({ x: p.x, y: p.y + 2, z: p.z }, 70, 10);
     this.boom({ x: p.x, y: p.y + 1.2, z: p.z }, 2.0);
-    this.audio.explosion();
+    this.audio.explosion(p);
     this.audio.thud();
     const P = this.player;
     const pd = Math.hypot(P.x - p.x, P.z - p.z);
@@ -944,7 +1147,7 @@ export class Game {
     this.sparks.burst({ x: p.x, y: p.y + 2, z: p.z }, 70, 15);
     this.dust.burst({ x: p.x, y: p.y + 3, z: p.z }, 40, 8);
     this.boom({ x: p.x, y: p.y + 1.5, z: p.z }, 1.5);
-    this.audio.explosion();
+    this.audio.explosion(p);
     // blast radius: crash up close, stun further out — riders AND player
     const P = this.player;
     const pd = Math.hypot(P.x - p.x, P.z - p.z);
@@ -985,7 +1188,14 @@ export class Game {
       if (ai.eliminated) continue;
       const c = this.combat[i];
       const rider = this.aiMeshes[i].rider;
-      c.cd -= dt;
+      if (this.aggroMul <= 0) { // pacifist setting: guns stay holstered
+        c.target = null;
+        ai.aiming = false;
+        rider.gunArm.visible = false;
+        rider.armR.visible = true;
+        continue;
+      }
+      c.cd -= dt * this.aggroMul;
       if (c.hideT > 0) {
         c.hideT -= dt;
         if (c.hideT <= 0 && !c.target) {
@@ -1003,7 +1213,16 @@ export class Game {
       }
       if (!c.target && c.cd <= 0) {
         let best = null, bestDp = 60;
-        for (const r of racers) {
+        // package mode: the carrier is the priority target for everyone —
+        // one stun makes the package drop
+        if (this.mode === 'package' && this.pkg && this.pkg.holder !== null &&
+            this.pkg.holder !== i) {
+          const carr = this.pkg.holder === 'player'
+            ? racers.find((r) => r.isPlayer)
+            : racers.find((r) => r.ref === this.ais[this.pkg.holder]);
+          if (carr && Math.abs(carr.progress - ai.progress) < 65) best = carr;
+        }
+        if (!best) for (const r of racers) {
           if (r.ref === ai) continue;
           if (r.isPlayer && (this.playerImmunT > 0 || this.player.crashed || this.player.stunTimer > 0)) continue;
           if (!r.isPlayer && r.ref.stunTimer > 0) continue;
@@ -1549,6 +1768,9 @@ export class Game {
     h.btMeter = this.btMeter;
 
     h.mini.player[0] = P.x; h.mini.player[1] = P.z;
+    if (this.mode === 'package' && this.pkg) {
+      h.mini.pkg = [this.pkgMesh.position.x, this.pkgMesh.position.z];
+    }
     for (let i = 0; i < this.ais.length; i++) {
       const p = this.ais[i].pose();
       h.mini.ais[i][0] = p.x; h.mini.ais[i][1] = p.z;
@@ -1567,7 +1789,8 @@ export class Game {
       this.audio.shiftCut();
     }
     this._lastGear = P.info.gear;
-    this.audio.setEngine(P.info.rpm, this.input.state.throttle, P.info.gear);
+    this.audio.setEngine(P.info.rpm, this.input.state.throttle, P.info.gear,
+      Math.min(1, Math.abs(P.speed) / 75));
 
     // spatial: listener rides the camera; every AI bike is a positional drone
     this.camera.getWorldDirection(_fwd);
@@ -1705,11 +1928,14 @@ class DustParticles {
       color, size: opts.size || 0.55, transparent: true,
       opacity: opts.opacity || 0.55, depthWrite: false,
       blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      map: opts.map || softDotTexture(), // soft puffs unless told otherwise
     });
     this.points = new THREE.Points(this.geo, this.mat);
     this.points.frustumCulled = false;
     scene.add(this.points);
     this.next = 0;
+    this.burstLife = opts.burstLife || 0.45; // ± ~35%
+    this.gravity = opts.gravity ?? 2.5;      // negative = buoyant (smoke)
   }
 
   // radial explosion (bullet impacts): particles fly out in a sphere
@@ -1726,7 +1952,7 @@ class DustParticles {
       this.vel[i * 3] = Math.sin(ph) * Math.cos(th) * v;
       this.vel[i * 3 + 1] = Math.abs(Math.cos(ph)) * v;
       this.vel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * v;
-      this.life[i] = 0.3 + Math.random() * 0.3;
+      this.life[i] = this.burstLife * (0.65 + Math.random() * 0.7);
     }
   }
 
@@ -1753,7 +1979,7 @@ class DustParticles {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.vel[i * 3 + 1] -= 2.5 * dt;
+      this.vel[i * 3 + 1] -= this.gravity * dt;
     }
     this.geo.attributes.position.needsUpdate = true;
   }

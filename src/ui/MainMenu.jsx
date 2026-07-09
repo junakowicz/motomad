@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { BIKES } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
 import { loadCareer } from '../game/career.js';
+import { loadSettings, saveSettings, LEVELS } from '../game/settings.js';
 
 function TrackPreview({ def }) {
   const path = useMemo(() => {
@@ -41,8 +42,37 @@ function StatBar({ label, value }) {
   );
 }
 
-export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, onTournament, onKnockout, onGarage }) {
+// one difficulty dial: OFF / LOW / NORMAL / HIGH
+function DialRow({ label, value, onPick }) {
+  return (
+    <div className="stat-row" style={{ alignItems: 'center', gap: 10 }}>
+      <span style={{ minWidth: 170, textAlign: 'left' }}>{label}</span>
+      <div style={{ display: 'flex', gap: 6 }}>
+        {LEVELS.map((lv) => (
+          <button
+            key={lv}
+            className={`card ${value === lv ? 'selected' : ''}`}
+            style={{ padding: '6px 12px', fontSize: 12, letterSpacing: 1 }}
+            onClick={() => onPick(lv)}
+            data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}
+          >
+            {lv.toUpperCase()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage }) {
   const pts = loadCareer().points;
+  const [showSettings, setShowSettings] = useState(false);
+  const [settings, setSettings] = useState(loadSettings);
+  const pick = (key) => (lv) => {
+    const next = { ...settings, [key]: lv };
+    setSettings(next);
+    saveSettings(next);
+  };
   return (
     <div className="menu">
       <h1 className="logo">
@@ -103,10 +133,30 @@ export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, on
         <button className="start-btn knockout-btn" onClick={onKnockout} data-testid="start-knockout">
           KNOCKOUT
         </button>
+        <button className="start-btn" onClick={onPackage} data-testid="start-package">
+          PACKAGE RUN
+        </button>
         <button className="start-btn garage-btn" onClick={onGarage} data-testid="open-garage">
           GARAGE
         </button>
+        <button className="start-btn" onClick={() => setShowSettings(true)} data-testid="open-settings">
+          SETTINGS
+        </button>
       </div>
+
+      {showSettings && (
+        <div className="overlay" onClick={() => setShowSettings(false)}>
+          <div className="panel results" onClick={(e) => e.stopPropagation()}>
+            <h2>DIFFICULTY</h2>
+            <DialRow label="MISSILE FIRE RATE" value={settings.missiles} onPick={pick('missiles')} />
+            <DialRow label="OPPONENT GUNFIRE" value={settings.aggression} onPick={pick('aggression')} />
+            <p style={{ fontSize: 12, opacity: 0.7, marginTop: 10 }}>
+              OFF disables that hazard entirely. Applies from the next race.
+            </p>
+            <button onClick={() => setShowSettings(false)} data-testid="close-settings">DONE</button>
+          </div>
+        </div>
+      )}
 
       <div className="controls-hint">
         <b>↑/W</b> throttle · <b>↓/S</b> brake · <b>←→/AD</b> lean · <b>SPACE</b> rear brake (slide) ·{' '}

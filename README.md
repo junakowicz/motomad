@@ -97,6 +97,15 @@ whole scene draws in a few hundred calls.
   focus (three levels each).
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
+- **Package Run** — capture the package: a glowing crate (with a sky
+  beam) waits 500 m up the road. First rider to touch it carries it. A
+  stunned carrier KEEPS it clutched — but while they're scrambled, any
+  rider within ~3 m can snatch it out of their hands (so the play is:
+  shoot the carrier, then close in for the steal). Every AI prioritises
+  shooting whoever holds it. Deliver it across the finish to win. The HUD
+  tracks the carrier and the minimap marks the crate.
+- **Settings** — difficulty dials (main menu): missile fire rate and
+  opponent gunfire, each OFF / LOW / NORMAL / HIGH, saved to localStorage.
 - **Knockout** — elimination race on the selected track: every 15 seconds
   the last-placed rider is out (they pull over, park and put a foot down).
   Survive all twelve cuts to win — or simply reach B before the axe

@@ -1,5 +1,30 @@
 import * as THREE from 'three';
-import { makeTile, makeSky, makeConcrete, makeGlow } from './textures.js';
+import { makeTile, makeSky, makeConcrete, makeGlow, makeFoliage } from './textures.js';
+
+// two vertical quads crossed at 90° — a billboard tree canopy that reads
+// from every angle without needing to face the camera (so it stays a single
+// InstancedMesh). Base at y=0, canopy from yBase up to yBase+h.
+function crossFoliageGeo(w, h, yBase) {
+  const hw = w / 2;
+  const pos = [], uv = [], nrm = [], idx = [];
+  const addQuad = (ax, az) => {
+    const b = pos.length / 3;
+    pos.push(-hw * ax, yBase, -hw * az,  hw * ax, yBase, hw * az,
+             hw * ax, yBase + h, hw * az,  -hw * ax, yBase + h, -hw * az);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    // normals point up so foliage is lit evenly from the sky (no dark backs)
+    nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  addQuad(1, 0);
+  addQuad(0, 1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  g.setIndex(idx);
+  return g;
+}
 
 // Track: an OPEN A->B Catmull-Rom spline sampled every ~3 m into a lookup
 // table. Everything queries this table: physics (nearest centreline point,
@@ -473,11 +498,15 @@ export class Track {
     const rng = mulberry32(9001);
     const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 2.2, 5);
     trunkGeo.translate(0, 1.1, 0);
-    const leafGeo = new THREE.ConeGeometry(1.8, 4.8, 6);
-    leafGeo.translate(0, 4.5, 0);
+    // crossed-billboard canopy with an alpha-cut foliage sprite: ragged
+    // silhouette + see-through gaps instead of a solid cone
+    const leafGeo = crossFoliageGeo(4.6, 5.4, 1.5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: f.trunkColor || 0x5a3d24 });
-    const leafMat = new THREE.MeshLambertMaterial({ color: f.leafColor || 0x22491f });
-    this.disposables.push(trunkGeo, leafGeo, trunkMat, leafMat);
+    const leafMat = new THREE.MeshLambertMaterial({
+      map: makeFoliage('pine', (f.leafColor || 0x22491f) ^ 0x51),
+      color: f.leafColor || 0x6fae55, alphaTest: 0.3, side: THREE.DoubleSide,
+    });
+    this.disposables.push(trunkGeo, leafGeo, trunkMat, leafMat, leafMat.map);
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, f.count);
     const leaves = new THREE.InstancedMesh(leafGeo, leafMat, f.count);
     const m4 = new THREE.Matrix4();
@@ -1059,15 +1088,24 @@ export class Track {
     // them halfway to straw
     const lamberts = (cols) => cols.map((cc) => new THREE.MeshLambertMaterial({ color: cc }));
     const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+    // crossed-billboard foliage sprites, tinted per variant — ragged
+    // canopies with see-through gaps instead of solid cones
+    const foliageMat = (cols, kind) => cols.map((cc, i) => new THREE.MeshLambertMaterial({
+      map: makeFoliage(kind, cc ^ (i * 97 + 13)), color: cc,
+      alphaTest: 0.3, side: THREE.DoubleSide,
+    }));
     const mats = {
       trunk: lamberts([0x6b4a2a, 0x5a3d24, 0x7a5a36]),
       leaf: lamberts([0x2a6b32, 0x3b6b28, 0x56682c, 0x6b5f2a]),
+      canopy: foliageMat([0x4f8a3a, 0x5f8a30, 0x74883a, 0x86773a], 'pine'),
       cactus: lamberts([0x4a7a3a, 0x5f7a3a, 0x3f6a34]),
       rock: lamberts([0x9a8a72, 0x847766, 0xa89880]),
     };
+    for (const m of mats.canopy) this.disposables.push(m.map);
     const geos = {
       trunk: new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6),
       leaf: new THREE.ConeGeometry(1.7, 4.2, 7),
+      canopy: crossFoliageGeo(4.0, 4.8, 1.3),
       cactus: new THREE.CylinderGeometry(0.4, 0.45, 3.2, 7),
       arm: new THREE.CylinderGeometry(0.25, 0.25, 1.3, 6),
       rock: new THREE.DodecahedronGeometry(1.1),
@@ -1132,8 +1170,7 @@ export class Track {
         obj = new THREE.Group();
         const t = new THREE.Mesh(geos.trunk, pick(mats.trunk));
         t.position.y = 1.1;
-        const l = new THREE.Mesh(geos.leaf, pick(mats.leaf));
-        l.position.y = 4.2;
+        const l = new THREE.Mesh(geos.canopy, pick(mats.canopy));
         obj.add(t, l);
         const s = 0.7 + rng() * 0.9;
         obj.scale.set(s, s, s);
