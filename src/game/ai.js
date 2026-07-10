@@ -77,9 +77,10 @@ export class AIRider {
       // centrifugal drift to the OUTSIDE of the bend (curv > 0 = right turn,
       // outside = +lateral/left)
       this.lateral += sm.curv * this.speed * this.speed * dt * 1.5;
-      const lim = (sm.wallD || track.wallDist) - 1.2;
-      if (Math.abs(this.lateral) > lim) {
-        this.lateral = clamp(this.lateral, -lim, lim);
+      const limL = (sm.wallL ?? sm.wallD ?? track.wallDist) - 1.2;
+      const limR = (sm.wallR ?? sm.wallD ?? track.wallDist) - 1.2;
+      if (this.lateral > limL || this.lateral < -limR) {
+        this.lateral = clamp(this.lateral, -limR, limL);
         this.speed = Math.max(this.speed - 14 * dt, 4); // scraping the barrier
       } else if (Math.abs(this.lateral) > track.halfWidth) {
         this.speed = Math.max(this.speed - 7 * dt, 4); // on the grass

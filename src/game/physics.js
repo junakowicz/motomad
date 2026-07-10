@@ -303,8 +303,11 @@ export class BikePhysics {
     this.pitch = pitch;
 
     // ---------------------------------------------------- barriers
-    // corridor narrows inside tunnels and on bridge decks
-    const wd = q2.sample.wallD || this.track.wallDist;
+    // corridor narrows inside tunnels, on bridge decks, and against
+    // guardrails — which only exist on one side, hence per-side limits
+    const smp0 = q2.sample;
+    const wd = (q2.lateral >= 0 ? smp0.wallL : smp0.wallR)
+      ?? (smp0.wallD || this.track.wallDist);
     if (Math.abs(q2.lateral) > wd) {
       const sm = q2.sample;
       const sign = Math.sign(q2.lateral);

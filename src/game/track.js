@@ -84,6 +84,9 @@ export class Track {
       if (this.isInTunnel(s)) wd = this.halfWidth + 1.6;
       else if (this.isOnBridge(s)) wd = this.halfWidth + 0.9;
       this.samples[i].wallD = wd;
+      // per-side limits: guardrails narrow one side only (buildRoadFurniture)
+      this.samples[i].wallL = wd;
+      this.samples[i].wallR = wd;
     }
 
     this.disposables = [];
@@ -203,6 +206,8 @@ export class Track {
       angle: Math.atan2(tx, tz),
       curv: a.curv + (b.curv - a.curv) * t,
       wallD: a.wallD,
+      wallL: a.wallL,
+      wallR: a.wallR,
     };
   }
 
@@ -606,6 +611,15 @@ export class Track {
             for (let j = a; j <= b; j += Math.max(1, Math.round(5 / ds))) {
               const sm = this.samples[j];
               railPosts.push([sm.x + sm.nx * d * side, sm.y + 0.31, sm.z + sm.nz * d * side]);
+            }
+            // rails are SOLID: narrow the physics corridor on this side,
+            // ramping in over ~10 samples so entering the run never snaps
+            const field = side > 0 ? 'wallL' : 'wallR';
+            for (let j = a; j <= b; j++) {
+              const t = Math.min(1, (j - a) / 10, (b - j) / 10);
+              const cur = this.samples[j][field];
+              const target = hw + 0.88; // just inside the visual rail
+              this.samples[j][field] = Math.min(cur, cur - (cur - target) * t);
             }
           }
           start = null;
