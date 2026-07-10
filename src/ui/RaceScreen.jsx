@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game.js';
 import HUD from './HUD.jsx';
 
-export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, reverse = false, onFinished, onExit }) {
+export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, reverse = false, banners = null, onFinished, onExit }) {
   const mountRef = useRef(null);
   const gameRef = useRef(null);
   const reportedRef = useRef(false);
@@ -37,7 +37,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
   }, [onFinished]);
 
   useEffect(() => {
-    const game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse });
+    const game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners });
     gameRef.current = game;
     window.__game = game; // debugging handle
     setReady(true);

@@ -31,7 +31,9 @@ export default function App() {
   // wasteland travel: the leg IS the stage; delivery contracts ride package mode
   const startLeg = (road, contract) => {
     setTourney(null);
-    setRpgLeg({ road, contract });
+    // capture the origin now — rpg.location moves as soon as the leg is
+    // applied, but the banners and remount key must stay stable
+    setRpgLeg({ road, contract, from: rpg.location, seq: Date.now() });
     setRaceMode(contract && contract.type === 'delivery' ? 'package' : 'race');
     setScreen('race');
   };
@@ -157,12 +159,16 @@ export default function App() {
     />
   ) : (
     <RaceScreen
-      key={`${bikeId}-${activeTrack}-${raceMode}-${tourney ? tourney.raceIdx : 'single'}-${rpgLeg ? rpg.legsRidden : 'arc'}`}
+      key={`${bikeId}-${activeTrack}-${raceMode}-${tourney ? tourney.raceIdx : 'single'}-${rpgLeg ? rpgLeg.seq : 'arc'}`}
       bikeId={bikeId}
       trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}
       rpgMods={rpgLeg ? perkMods(rpg.perks) : null}
       reverse={rpgLeg ? !!rpgLeg.road.reversed : false}
+      banners={rpgLeg ? {
+        start: SETTLEMENTS[rpgLeg.from].name,
+        finish: SETTLEMENTS[rpgLeg.road.dest].name,
+      } : null}
       onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,

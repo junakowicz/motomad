@@ -442,8 +442,8 @@ export class Track {
     const finishIdx = Math.min(this.N - 3, Math.round(this.finishS / this.ds));
     this.buildLineAt(scene, startIdx);
     this.buildLineAt(scene, finishIdx);
-    this.buildArch(scene, startIdx + 2, 'MOTOMAD');
-    this.buildArch(scene, finishIdx + 2, 'FINISH');
+    this.buildArch(scene, startIdx + 2, this.def.banners?.start || 'MOTOMAD');
+    this.buildArch(scene, finishIdx + 2, this.def.banners?.finish || 'FINISH');
     this.buildWalls(scene);
     this.buildPosts(scene);
     this.buildScenery(scene);
@@ -1115,8 +1115,13 @@ export class Track {
     const g = cv.getContext('2d');
     g.fillStyle = '#c8102e'; g.fillRect(0, 0, 512, 64);
     g.fillStyle = '#fff';
-    g.font = 'bold italic 44px Arial Black, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    // shrink to fit: settlement names can run longer than the old labels
+    let px = 44;
+    do {
+      g.font = `bold italic ${px}px Arial Black, sans-serif`;
+      px -= 2;
+    } while (px > 18 && g.measureText(label || 'MOTOMAD').width > 480);
     g.fillText(label || 'MOTOMAD', 256, 34);
     const bannerMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
     const banner = new THREE.Mesh(new THREE.BoxGeometry(this.halfWidth * 2 + 4, 1.4, 0.3), [

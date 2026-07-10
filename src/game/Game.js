@@ -36,7 +36,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -56,6 +56,8 @@ export class Game {
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
     this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
+    // wasteland legs: the arches carry the place names you ride between
+    if (banners) this.trackDef = { ...this.trackDef, banners };
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
