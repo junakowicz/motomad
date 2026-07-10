@@ -3,6 +3,8 @@ import MainMenu from './ui/MainMenu.jsx';
 import RaceScreen from './ui/RaceScreen.jsx';
 import Garage from './ui/Garage.jsx';
 import HubScreen from './ui/HubScreen.jsx';
+import WorldMap from './ui/WorldMap.jsx';
+import { loadRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
 import { RACE_POINTS } from './game/career.js';
 
 const TOURNAMENT_TRACKS = ['riviera', 'valley', 'cliffs', 'neo', 'mojave'];
@@ -14,11 +16,31 @@ export default function App() {
   const [tourney, setTourney] = useState(null); // { raceIdx, standings: {name: pts} }
   const [champion, setChampion] = useState(null);
   const [raceMode, setRaceMode] = useState('race'); // 'race' | 'knockout' | 'package'
+  // RPG layer: persistent rider + the leg currently being ridden
+  const [rpg, setRpg] = useState(loadRpg);
+  const [rpgLeg, setRpgLeg] = useState(null); // { road, contract }
+  const [lastLeg, setLastLeg] = useState(null);
 
   const startSingle = () => {
     setTourney(null);
+    setRpgLeg(null);
     setRaceMode('race');
     setScreen('race');
+  };
+
+  // wasteland travel: the leg IS the stage; delivery contracts ride package mode
+  const startLeg = (road, contract) => {
+    setTourney(null);
+    setRpgLeg({ road, contract });
+    setRaceMode(contract && contract.type === 'delivery' ? 'package' : 'race');
+    setScreen('race');
+  };
+
+  const finishLeg = (results, earned) => {
+    if (!rpgLeg) return;
+    const { state, summary } = applyLegResult(rpg, rpgLeg, results, earned);
+    setRpg(state);
+    setLastLeg(summary);
   };
 
   const startKnockout = () => {
@@ -76,6 +98,24 @@ export default function App() {
     return <HubScreen onExit={() => setScreen('menu')} />;
   }
 
+  if (screen === 'world') {
+    return (
+      <WorldMap
+        rpg={rpg}
+        setRpg={setRpg}
+        lastLeg={lastLeg}
+        onRide={startLeg}
+        onVisit={() => setScreen('townvisit')}
+        onExit={() => { if (rpgLeg) { setRpgLeg(null); setScreen('world'); } else setScreen('menu'); }}
+      />
+    );
+  }
+
+  if (screen === 'townvisit') {
+    const s0 = SETTLEMENTS[rpg.location];
+    return <HubScreen name={s0.name} subtitle={`pop. ${s0.pop}`} onExit={() => setScreen('world')} />;
+  }
+
   if (screen === 'champion' && champion) {
     return (
       <div className="menu">
@@ -113,13 +153,16 @@ export default function App() {
       onPackage={startPackage}
       onGarage={() => setScreen('garage')}
       onHub={() => setScreen('hub')}
+      onWorld={() => setScreen('world')}
     />
   ) : (
     <RaceScreen
-      key={`${bikeId}-${activeTrack}-${raceMode}-${tourney ? tourney.raceIdx : 'single'}`}
+      key={`${bikeId}-${activeTrack}-${raceMode}-${tourney ? tourney.raceIdx : 'single'}-${rpgLeg ? rpg.legsRidden : 'arc'}`}
       bikeId={bikeId}
-      trackId={activeTrack}
+      trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}
+      rpgMods={rpgLeg ? perkMods(rpg.perks) : null}
+      onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,
         total: TOURNAMENT_TRACKS.length,

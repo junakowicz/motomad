@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game.js';
 import HUD from './HUD.jsx';
 
-export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, onExit }) {
+export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, onFinished, onExit }) {
   const mountRef = useRef(null);
   const gameRef = useRef(null);
   const reportedRef = useRef(false);
@@ -22,8 +22,22 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
     return () => clearInterval(iv);
   }, [tournament]);
 
+  // RPG legs: report the final standings + earnings exactly once
+  const rpgReportedRef = useRef(false);
   useEffect(() => {
-    const game = new Game(mountRef.current, { bikeId, trackId, mode });
+    if (!onFinished) return;
+    const iv = setInterval(() => {
+      const g = gameRef.current;
+      if (g && g.hud.finished && g.hud.results && !rpgReportedRef.current) {
+        rpgReportedRef.current = true;
+        onFinished(g.hud.results, g.hud.earned);
+      }
+    }, 400);
+    return () => clearInterval(iv);
+  }, [onFinished]);
+
+  useEffect(() => {
+    const game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods });
     gameRef.current = game;
     window.__game = game; // debugging handle
     setReady(true);

@@ -36,7 +36,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race' }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -46,11 +46,15 @@ export class Game {
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     const up = this.career.upgrades;
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
-    this.gunCd = 0.35 * Math.pow(0.8, up.gun);
-    this.gunStun = 1.8 + 0.25 * up.gun;
-    this.armourScale = 1 - 0.18 * up.armour;
+    // RPG perks stack multiplicatively on top of the career upgrades
+    const pmod = rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
+    this.gunCd = 0.35 * Math.pow(0.8, up.gun) * pmod.gunCd;
+    this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
+    this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
-    this.focusMul = 1 + 0.3 * up.focus;
+    this.focusMul = (1 + 0.3 * up.focus) * pmod.focus;
+    this.draftMul = pmod.draft;
+    this.selfStunMul = pmod.selfStun;
     this.trackDef = getTrack(trackId);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -460,6 +464,7 @@ export class Game {
         }
       }
     }
+    draft = Math.min(1, draft * this.draftMul);
     this.player.draft = draft;
     this.hud.draft = draft;
 
@@ -1354,7 +1359,7 @@ export class Game {
         this.sparks.burst(end, 12, 6);
         if (c.target.isPlayer) this.audio.beep(760, 0.06);
       } else if (c.target.isPlayer) {
-        this.player.stun(1.15 * this.armourScale);
+        this.player.stun(1.15 * this.armourScale * this.selfStunMul);
         this.playerImmunT = this.immunTime; // no chain-stuns
         this.sparks.burst(end, 16, 6);
         this.shake = Math.max(this.shake, 0.55);

@@ -77,7 +77,7 @@ const DIALOGUE = {
   },
 };
 
-export default function HubScreen({ onExit }) {
+export default function HubScreen({ onExit, name = 'EMBER FLAT', subtitle = 'pop. 34 — Freight Guild territory' }) {
   const mountRef = useRef(null);
   const hubRef = useRef(null);
   const [near, setNear] = useState(null);
@@ -141,7 +141,7 @@ export default function HubScreen({ onExit }) {
       <div className="crt" />
 
       <div className="hub-banner">
-        EMBER FLAT <span>pop. 34 — Freight Guild territory</span>
+        {name} <span>{subtitle}</span>
       </div>
 
       {!talk && (
