@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeTile, makeSky, makeConcrete, makeGlow, makeFoliage } from './textures.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // two vertical quads crossed at 90° — a billboard tree canopy that reads
 // from every angle without needing to face the camera (so it stays a single
@@ -448,13 +449,415 @@ export class Track {
     this.buildPosts(scene);
     this.buildScenery(scene);
     this.buildVillages(scene);
+    this.buildLandmarks(scene);
     this.buildApron(scene);
     this.buildValleyWalls(scene);
     this.buildTunnels(scene);
     this.buildBridges(scene);
   }
 
+  // -------------------------------------------------------------- landmarks
+  // def.landmarks picks from a menu of roadside set dressing so every road
+  // has its own silhouette: wrecked cars, marching pylon lines with sagging
+  // wires, weathered billboards, concrete ruins, and one-off set pieces
+  // (gas station, water tower, radio mast, wind turbines, crashed airliner).
+  buildLandmarks(scene) {
+    const kinds = this.def.landmarks;
+    if (!kinds || !kinds.length) return;
+    let seed = 0;
+    for (const ch of this.def.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rng = mulberry32(seed ^ 0xbeef);
+    const wd = this.wallDist;
+
+    // a stage fraction is "clear" if it avoids bridges, tunnels and villages
+    const clear = (f) => {
+      const pad = 0.012;
+      const hit = (rs) => (rs || []).some((r) => f >= r.from - pad && f <= r.to + pad);
+      return !hit(this.def.bridges) && !hit(this.def.tunnels) && !hit(this.def.villages);
+    };
+    const smAt = (f) => this.samples[
+      Math.min(this.N - 1, Math.floor((f * this.length) / this.ds))];
+    const groundAt = (sm, dd) => this.sceneryGroundY(sm, dd);
+    const place = (obj, sm, dd, side, rot = 0) => {
+      obj.position.set(
+        sm.x + sm.nx * (wd + dd) * side,
+        groundAt(sm, dd),
+        sm.z + sm.nz * (wd + dd) * side);
+      obj.rotation.y = rot;
+      scene.add(obj);
+    };
+
+    const steel = new THREE.MeshLambertMaterial({ color: 0x3c3f42 });
+    const concrete = new THREE.MeshLambertMaterial({ map: makeConcrete() });
+    const wood = new THREE.MeshLambertMaterial({ color: 0x5a4630 });
+    const rustDark = new THREE.MeshLambertMaterial({ color: 0x4a352a });
+    this.disposables.push(steel, concrete, wood, rustDark);
+    const bx = (w, h, d, x, y, z, ry = 0, rz = 0) => {
+      const g = new THREE.BoxGeometry(w, h, d);
+      const m = new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(0, ry, rz));
+      m.setPosition(x, y, z);
+      g.applyMatrix4(m);
+      return g;
+    };
+
+    // ---- wrecked cars: one merged hulk, instanced with rust tints --------
+    if (kinds.includes('wrecks')) {
+      const hulk = mergeGeometries([
+        bx(4.0, 0.6, 1.75, 0, 0.62, 0),          // body
+        bx(1.9, 0.55, 1.6, -0.35, 1.18, 0),      // cabin
+        bx(0.7, 0.35, 1.7, 1.9, 0.5, 0),         // crumpled nose
+      ]);
+      const n = Math.max(6, Math.round(this.length / 420));
+      const wrecks = new THREE.InstancedMesh(
+        hulk, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
+      const m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
+      const pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+      const col = new THREE.Color();
+      let placed = 0;
+      for (let k = 0; k < n * 4 && placed < n; k++) {
+        const f = rng();
+        if (!clear(f)) continue;
+        const sm = smAt(f);
+        const side = rng() > 0.5 ? 1 : -1;
+        const dd = 3 + rng() * 8;
+        e.set((rng() - 0.5) * 0.12, rng() * Math.PI * 2, (rng() - 0.5) * 0.18);
+        q.setFromEuler(e);
+        pos.set(
+          sm.x + sm.nx * (wd + dd) * side,
+          groundAt(sm, dd) + 0.05,
+          sm.z + sm.nz * (wd + dd) * side);
+        const s2 = 0.85 + rng() * 0.35;
+        sc.set(s2, s2, s2);
+        m4.compose(pos, q, sc);
+        wrecks.setMatrixAt(placed, m4);
+        // rust browns, the odd burned-out black
+        if (rng() < 0.25) col.setHex(0x241f1c);
+        else col.setHSL(0.06 + rng() * 0.04, 0.45 + rng() * 0.2, 0.22 + rng() * 0.12);
+        wrecks.setColorAt(placed, col);
+        placed++;
+      }
+      wrecks.count = placed;
+      wrecks.castShadow = false;
+      scene.add(wrecks);
+      this.disposables.push(hulk);
+    }
+
+    // ---- pylon line: merged lattice tower, instanced; wires as GL lines --
+    if (kinds.includes('pylons')) {
+      const legT = 0.09;
+      const pylon = mergeGeometries([
+        bx(0.24, 12, 0.24, -1.3, 6, -1.3, 0, legT),
+        bx(0.24, 12, 0.24, 1.3, 6, -1.3, 0, -legT),
+        bx(0.24, 12, 0.24, -1.3, 6, 1.3, 0, legT),
+        bx(0.24, 12, 0.24, 1.3, 6, 1.3, 0, -legT),
+        bx(0.3, 9, 0.3, 0, 15.5, 0),
+        bx(6.2, 0.28, 0.28, 0, 13.2, 0),
+        bx(5.0, 0.26, 0.26, 0, 16.0, 0),
+        bx(3.6, 0.24, 0.24, 0, 18.6, 0),
+      ]);
+      const step = 210; // metres between towers
+      const count = Math.floor(this.length / step);
+      const towers = new THREE.InstancedMesh(pylon, steel, count);
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      const pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+      const side = 1, dd = 34;
+      const anchors = [];
+      let placed = 0;
+      for (let i = 0; i < count; i++) {
+        const f = (i + 0.5) * step / this.length;
+        if (!clear(f)) { anchors.push(null); continue; }
+        const sm = smAt(f);
+        const toppled = rng() < 0.1;
+        e.set(0, sm.angle + (rng() - 0.5) * 0.2, toppled ? 1.25 : 0);
+        q.setFromEuler(e);
+        pos.set(
+          sm.x + sm.nx * (wd + dd) * side,
+          groundAt(sm, dd),
+          sm.z + sm.nz * (wd + dd) * side);
+        m4.compose(pos, q, sc);
+        towers.setMatrixAt(placed, m4);
+        anchors.push(toppled ? null : pos.clone());
+        placed++;
+      }
+      towers.count = placed;
+      scene.add(towers);
+      this.disposables.push(pylon);
+      // sagging cables between consecutive standing towers
+      const wirePts = [];
+      for (let i = 1; i < anchors.length; i++) {
+        const a = anchors[i - 1], b = anchors[i];
+        if (!a || !b) continue;
+        for (const h of [13.2, 16.0]) {
+          const SEG = 6;
+          for (let sgi = 0; sgi < SEG; sgi++) {
+            for (const t of [sgi / SEG, (sgi + 1) / SEG]) {
+              const sag = Math.sin(t * Math.PI) * -2.2;
+              wirePts.push(
+                a.x + (b.x - a.x) * t,
+                a.y + h + (b.y - a.y) * t + sag,
+                a.z + (b.z - a.z) * t);
+            }
+          }
+        }
+      }
+      if (wirePts.length) {
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wirePts), 3));
+        const wm = new THREE.LineBasicMaterial({ color: 0x14161a, transparent: true, opacity: 0.65 });
+        scene.add(new THREE.LineSegments(wg, wm));
+        this.disposables.push(wg, wm);
+      }
+    }
+
+    // ---- billboards: weathered wasteland ads facing oncoming riders ------
+    if (kinds.includes('billboards')) {
+      const ADS = [
+        ['EAT AT BRINEWORKS', 'the fish is probably fish'],
+        ['NEO-CITY', 'the lights still work'],
+        ['FREIGHT GUILD', 'we own the asphalt'],
+        ['RUST IN PEACE', 'memorial services & parts'],
+        ['FUEL UP. PRAY. RIDE.', 'last pumps before the belt'],
+        ['ROOM & BOARD', 'bullet holes patched free'],
+      ];
+      const n = Math.max(3, Math.round(this.length / 1500));
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5 + rng() * 0.3) / n;
+        if (!clear(f)) continue;
+        const sm = smAt(f);
+        const side = i % 2 ? 1 : -1;
+        const ad = ADS[Math.floor(rng() * ADS.length)];
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 128;
+        const g = cv.getContext('2d');
+        g.fillStyle = `hsl(${38 + rng() * 14}, 26%, ${62 + rng() * 12}%)`;
+        g.fillRect(0, 0, 256, 128);
+        g.fillStyle = 'rgba(40,30,18,0.85)';
+        g.textAlign = 'center';
+        g.font = 'bold 26px Arial Black, sans-serif';
+        g.fillText(ad[0], 128, 56, 236);
+        g.font = 'italic 15px Georgia, serif';
+        g.fillText(ad[1], 128, 86, 236);
+        for (let k = 0; k < 26; k++) { // grime streaks running down
+          g.fillStyle = `rgba(60,45,28,${0.05 + rng() * 0.1})`;
+          const x = rng() * 256;
+          g.fillRect(x, 0, 1 + rng() * 3, 40 + rng() * 88);
+        }
+        g.globalCompositeOperation = 'destination-out'; // torn corner
+        g.beginPath();
+        const cx = rng() > 0.5 ? 256 : 0;
+        g.moveTo(cx, 128); g.lineTo(cx ? 256 - 40 - rng() * 40 : 40 + rng() * 40, 128);
+        g.lineTo(cx, 70 + rng() * 40); g.fill();
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const grp = new THREE.Group();
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(6.4, 3.2, 0.15),
+          new THREE.MeshLambertMaterial({
+            map: tex, side: THREE.DoubleSide,
+            // pale paper reads even on the shadow side
+            emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.35,
+          }));
+        panel.position.y = 4.6;
+        panel.rotation.z = (rng() - 0.5) * 0.06;
+        grp.add(panel);
+        for (const px of [-2.4, 2.4]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.8, 0.22), wood);
+          post.position.set(px, 2.2, -0.1);
+          grp.add(post);
+        }
+        // face oncoming traffic, slight scatter
+        place(grp, sm, 9 + rng() * 4, side, sm.angle + Math.PI + (side > 0 ? -0.32 : 0.32));
+      }
+    }
+
+    // ---- concrete ruins: broken shells of pre-war buildings --------------
+    if (kinds.includes('ruins')) {
+      const n = Math.max(3, Math.round(this.length / 1300));
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.2 + rng() * 0.5) / n;
+        if (!clear(f)) continue;
+        const sm = smAt(f);
+        const side = rng() > 0.5 ? 1 : -1;
+        const grp = new THREE.Group();
+        const walls = 2 + Math.floor(rng() * 3);
+        for (let w = 0; w < walls; w++) {
+          const sub = new THREE.Group();
+          const wl = 3.5 + rng() * 5;
+          const steps = 2 + Math.floor(rng() * 3);
+          for (let st = 0; st < steps; st++) { // jagged stepped top
+            const hh = 1.2 + rng() * 3.2;
+            const wall = new THREE.Mesh(
+              new THREE.BoxGeometry(wl / steps, hh, 0.4), concrete);
+            wall.position.set(
+              -wl / 2 + (st + 0.5) * (wl / steps) + (rng() - 0.5) * 0.2,
+              hh / 2, 0);
+            sub.add(wall);
+          }
+          sub.position.set((rng() - 0.5) * 9, 0, (rng() - 0.5) * 9);
+          sub.rotation.y = rng() * Math.PI;
+          grp.add(sub);
+        }
+        // rubble heaps
+        for (let r = 0; r < 4; r++) {
+          const rub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5 + rng() * 0.8), concrete);
+          rub.position.set((rng() - 0.5) * 10, 0.3, (rng() - 0.5) * 10);
+          grp.add(rub);
+        }
+        place(grp, sm, 16 + rng() * 14, side, rng() * Math.PI);
+      }
+    }
+
+    // ---- wind turbines: tall, some dead, one broken ----------------------
+    if (kinds.includes('turbines')) {
+      const n = 4 + Math.floor(rng() * 3);
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n + (rng() - 0.5) * 0.06;
+        if (!clear(f)) continue;
+        const sm = smAt(f);
+        const side = rng() > 0.6 ? -1 : 1;
+        const grp = new THREE.Group();
+        const white = new THREE.MeshLambertMaterial({ color: 0xd8d4cc });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.5, 19, 8), white);
+        pole.position.y = 9.5;
+        grp.add(pole);
+        const nac = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.9), white);
+        nac.position.set(0.2, 19, 0);
+        grp.add(nac);
+        const hubA = rng() * Math.PI * 2;
+        const missing = rng() < 0.3 ? Math.floor(rng() * 3) : -1;
+        for (let b = 0; b < 3; b++) {
+          if (b === missing) continue;
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 7.2, 0.6), white);
+          blade.geometry.translate(0, 3.6, 0);
+          blade.position.set(-0.75, 19, 0);
+          blade.rotation.x = hubA + (b * Math.PI * 2) / 3;
+          grp.add(blade);
+        }
+        if (rng() < 0.2) grp.rotation.z = 0.5 + rng() * 0.4; // one keeled over
+        place(grp, sm, 45 + rng() * 40, side, rng() * Math.PI);
+      }
+    }
+
+    // ---- one-off set pieces at fixed stage fractions ----------------------
+    const oneOff = (f0, builder) => {
+      for (let tryf = 0; tryf < 8; tryf++) {
+        const f = f0 + tryf * 0.03;
+        if (f > 0.95 || !clear(f)) continue;
+        const sm = smAt(f);
+        builder(sm);
+        return;
+      }
+    };
+
+    if (kinds.includes('gasstation')) {
+      oneOff(0.42, (sm) => {
+        const grp = new THREE.Group();
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(10, 0.5, 6), rustDark);
+        canopy.position.y = 4.4;
+        canopy.rotation.z = 0.05;
+        grp.add(canopy);
+        for (const px of [-4, 4]) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.4, 0.4), concrete);
+          pil.position.set(px, 2.2, 0);
+          grp.add(pil);
+        }
+        const kiosk = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 2.6), concrete);
+        kiosk.position.set(-2.6, 1.3, -1.4);
+        grp.add(kiosk);
+        for (const px of [-0.8, 1.4]) {
+          const pump = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.4),
+            new THREE.MeshLambertMaterial({ color: 0x7a2a20 }));
+          pump.position.set(px, 0.57, 0.6);
+          grp.add(pump);
+        }
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.12), rustDark);
+        sign.position.set(4.6, 5.6, 2.6);
+        grp.add(sign);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 5.6, 6), steel);
+        pole.position.set(4.6, 2.8, 2.6);
+        grp.add(pole);
+        const side = rng() > 0.5 ? 1 : -1;
+        place(grp, sm, 8, side, sm.angle + (side > 0 ? Math.PI : 0));
+      });
+    }
+
+    if (kinds.includes('watertower')) {
+      oneOff(0.68, (sm) => {
+        const grp = new THREE.Group();
+        for (const [lx, lz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 8, 0.24), steel);
+          leg.position.set(lx * 0.8, 4, lz * 0.8);
+          leg.rotation.z = -lx * 0.06;
+          leg.rotation.x = lz * 0.06;
+          grp.add(leg);
+        }
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3.2, 12), rustDark);
+        tank.position.y = 9.6;
+        grp.add(tank);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.35, 1.1, 12), steel);
+        cap.position.y = 11.75;
+        grp.add(cap);
+        place(grp, sm, 22 + rng() * 10, rng() > 0.5 ? 1 : -1, rng() * Math.PI);
+      });
+    }
+
+    if (kinds.includes('radiomast')) {
+      oneOff(0.55, (sm) => {
+        const grp = new THREE.Group();
+        for (let seg = 0; seg < 3; seg++) {
+          const w2 = 0.7 - seg * 0.2;
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w2, 10, w2), steel);
+          m.position.y = 5 + seg * 10;
+          grp.add(m);
+        }
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 5),
+          new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+        tip.position.y = 30.4;
+        grp.add(tip);
+        // guy wires
+        const gw = [];
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          gw.push(0, 24, 0, Math.cos(a) * 11, 0, Math.sin(a) * 11);
+        }
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(gw), 3));
+        grp.add(new THREE.LineSegments(wg,
+          new THREE.LineBasicMaterial({ color: 0x14161a, transparent: true, opacity: 0.6 })));
+        place(grp, sm, 26 + rng() * 12, rng() > 0.5 ? 1 : -1, 0);
+      });
+    }
+
+    if (kinds.includes('plane')) {
+      oneOff(0.3, (sm) => {
+        const grp = new THREE.Group();
+        const alu = new THREE.MeshLambertMaterial({ color: 0x8a8d90 });
+        const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, 17, 10), alu);
+        fus.rotation.z = Math.PI / 2 - 0.09; // nose ploughed in
+        fus.position.y = 1.4;
+        grp.add(fus);
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.2, 2.6), alu);
+        fin.position.set(-8, 3.6, 0);
+        fin.rotation.x = 0.15;
+        grp.add(fin);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.32, 2.6), alu);
+        wing.position.set(4, 0.35, 7.5);
+        wing.rotation.y = 0.7;
+        wing.rotation.z = 0.06;
+        grp.add(wing);
+        const wing2 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.3, 2.2), alu);
+        wing2.position.set(-2, 0.9, -3.4);
+        wing2.rotation.y = -0.4;
+        wing2.rotation.z = -0.12;
+        grp.add(wing2);
+        place(grp, sm, 20 + rng() * 8, rng() > 0.5 ? 1 : -1, rng() * Math.PI);
+      });
+    }
+  }
+
   // wide grass slope from the shoulder down to the plain — sells an
+  // elevated road as a hillside terrace instead of a floating causeway  // wide grass slope from the shoulder down to the plain — sells an
   // elevated road as a hillside terrace instead of a floating causeway
   buildApron(scene) {
     const a = this.def.apron;

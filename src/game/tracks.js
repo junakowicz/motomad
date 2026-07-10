@@ -279,6 +279,7 @@ const mojave = makeRoute([
 export const TRACKS = [
   {
     id: 'riviera',
+    landmarks: ['billboards', 'wrecks', 'gasstation', 'turbines'],
     name: 'RIVIERA RUN',
     subtitle: `Coastal sprint A→B — ${(riviera.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -304,6 +305,7 @@ export const TRACKS = [
   },
   {
     id: 'valley',
+    landmarks: ['pylons', 'wrecks', 'radiomast', 'ruins'],
     name: 'PINE VALLEY TT',
     subtitle: `Forest valley stage — tunnel & viaduct — ${(valley.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -334,6 +336,7 @@ export const TRACKS = [
   },
   {
     id: 'cliffs',
+    landmarks: ['turbines', 'wrecks', 'billboards', 'watertower'],
     name: 'AZURE CLIFFS',
     subtitle: `Hilly cliff-road stage above the sea — ${(cliffs.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -360,6 +363,7 @@ export const TRACKS = [
   },
   {
     id: 'isla',
+    landmarks: ['ruins', 'wrecks', 'radiomast'],
     name: 'ISLA VERDE',
     subtitle: `Jungle island stage — tunnel, gorge bridge & the jump — ${(isla.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -390,6 +394,7 @@ export const TRACKS = [
   },
   {
     id: 'corniche',
+    landmarks: ['turbines', 'billboards', 'wrecks', 'watertower'],
     name: 'CORNICHE HEIGHTS',
     subtitle: `Coastal switchback climb through hill villages — ${(cornicheRoute.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -421,6 +426,7 @@ export const TRACKS = [
   },
   {
     id: 'canyon',
+    landmarks: ['plane', 'pylons', 'wrecks', 'gasstation'],
     name: 'RED GORGE',
     subtitle: `Canyon run between red-rock walls — ${(canyonRoute.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -447,6 +453,7 @@ export const TRACKS = [
   },
   {
     id: 'kampong',
+    landmarks: ['ruins', 'wrecks', 'radiomast'],
     name: 'KAMPONG TRAIL',
     subtitle: `Jungle track through stilt villages — ${(kampongRoute.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -484,6 +491,7 @@ export const TRACKS = [
   },
   {
     id: 'neo',
+    landmarks: ['pylons', 'wrecks', 'billboards'],
     name: 'NEO-CITY RUN',
     subtitle: `Night expressway sprint — long tunnels, neon — ${(neo.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
@@ -515,6 +523,7 @@ export const TRACKS = [
   },
   {
     id: 'mojave',
+    landmarks: ['plane', 'watertower', 'wrecks', 'gasstation', 'ruins'],
     name: 'MOJAVE CROSS',
     subtitle: `Desert rally stage — whoops & tabletops — ${(mojave.length / 1000).toFixed(1)} km`,
     surface: 'dirt',
