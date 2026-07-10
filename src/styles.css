@@ -405,3 +405,120 @@ button { font-family: inherit; cursor: pointer; }
 }
 .results tr.me td { color: #ffd23c; }
 .lap-times { font-family: 'Courier New', monospace; font-size: 13px; color: #9a9ab0; margin-bottom: 16px; }
+
+/* ------------------------------------------------ RPG hub (isometric town) */
+.hub-screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #0a0806;
+  font-family: 'Courier New', monospace;
+}
+.hub-mount {
+  position: absolute;
+  inset: 0;
+}
+.hub-mount canvas {
+  display: block;
+}
+/* faint CRT: scanlines + phosphor vignette over the whole town view */
+.crt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 62%, rgba(10, 20, 8, 0.32) 100%);
+  mix-blend-mode: multiply;
+}
+.hub-banner {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #b8e6a0;
+  background: rgba(10, 14, 8, 0.82);
+  border: 1px solid #4a6a3a;
+  padding: 7px 18px;
+  letter-spacing: 3px;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(120, 220, 100, 0.5);
+}
+.hub-banner span {
+  font-weight: 400;
+  letter-spacing: 1px;
+  color: #7fa06a;
+  margin-left: 10px;
+  text-transform: lowercase;
+}
+.hub-hint {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #9ec987;
+  background: rgba(10, 14, 8, 0.75);
+  border: 1px solid #3a5230;
+  padding: 6px 16px;
+  letter-spacing: 1px;
+}
+.hub-hint b { color: #d6f0b8; }
+.hub-hint i { color: #7fa06a; font-style: normal; }
+/* Fallout-style dialogue slab */
+.dlg {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  width: min(720px, 92vw);
+  background: rgba(8, 12, 6, 0.93);
+  border: 2px solid #4a6a3a;
+  box-shadow: 0 0 24px rgba(60, 140, 50, 0.25), inset 0 0 60px rgba(30, 60, 20, 0.3);
+  padding: 14px 18px 12px;
+  color: #b8e6a0;
+}
+.dlg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  border-bottom: 1px solid #3a5230;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+.dlg-name {
+  color: #ffce6a;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+.dlg-role {
+  color: #7fa06a;
+  font-size: 12px;
+  letter-spacing: 1px;
+}
+.dlg-text {
+  line-height: 1.5;
+  margin-bottom: 12px;
+  text-shadow: 0 0 6px rgba(120, 220, 100, 0.35);
+}
+.dlg-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dlg-opt {
+  all: unset;
+  cursor: pointer;
+  color: #8fd072;
+  padding: 4px 8px;
+  letter-spacing: 0.5px;
+  font-family: inherit;
+}
+.dlg-opt:hover {
+  background: rgba(90, 160, 70, 0.18);
+  color: #d6f0b8;
+}
+.dlg-opt.locked {
+  color: #5a6a52;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}

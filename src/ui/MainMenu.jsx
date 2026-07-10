@@ -64,7 +64,7 @@ function DialRow({ label, value, onPick }) {
   );
 }
 
-export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage }) {
+export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage, onHub }) {
   const pts = loadCareer().points;
   const [showSettings, setShowSettings] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
@@ -135,6 +135,9 @@ export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, on
         </button>
         <button className="start-btn" onClick={onPackage} data-testid="start-package">
           PACKAGE RUN
+        </button>
+        <button className="start-btn" onClick={onHub} data-testid="start-hub">
+          VILLAGE
         </button>
         <button className="start-btn garage-btn" onClick={onGarage} data-testid="open-garage">
           GARAGE

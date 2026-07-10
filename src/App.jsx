@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import MainMenu from './ui/MainMenu.jsx';
 import RaceScreen from './ui/RaceScreen.jsx';
 import Garage from './ui/Garage.jsx';
+import HubScreen from './ui/HubScreen.jsx';
 import { RACE_POINTS } from './game/career.js';
 
 const TOURNAMENT_TRACKS = ['riviera', 'valley', 'cliffs', 'neo', 'mojave'];
@@ -71,6 +72,10 @@ export default function App() {
     return <Garage onBack={() => setScreen('menu')} />;
   }
 
+  if (screen === 'hub') {
+    return <HubScreen onExit={() => setScreen('menu')} />;
+  }
+
   if (screen === 'champion' && champion) {
     return (
       <div className="menu">
@@ -107,6 +112,7 @@ export default function App() {
       onKnockout={startKnockout}
       onPackage={startPackage}
       onGarage={() => setScreen('garage')}
+      onHub={() => setScreen('hub')}
     />
   ) : (
     <RaceScreen
