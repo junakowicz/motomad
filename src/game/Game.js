@@ -7,7 +7,7 @@ import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
-import { getEquippedWeapon } from './weapons.js';
+import { getEquippedWeapon, WEAPONS, loadArsenal, equipWeapon } from './weapons.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints } from './fx.js';
@@ -52,7 +52,8 @@ export class Game {
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
     // damage; career gun upgrades and perks still multiply on top
     this.weapon = getEquippedWeapon();
-    this.gunCd = this.weapon.cd * Math.pow(0.8, up.gun) * pmod.gunCd;
+    this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
+    this.gunCd = this.weapon.cd * this.gunCdMul;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
@@ -290,6 +291,22 @@ export class Game {
     window.addEventListener('pointerdown', this._gesture);
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
+      // 1-5 swap between owned guns mid-ride (Tyrian style)
+      const wi = parseInt(e.key, 10);
+      if (wi >= 1 && wi <= 5) {
+        const ids = Object.keys(WEAPONS);
+        const id = ids[wi - 1];
+        const a = loadArsenal();
+        if (id && a.owned[id]) {
+          equipWeapon(id);
+          this.weapon = getEquippedWeapon();
+          this.gunCd = this.weapon.cd * this.gunCdMul;
+          this.hud.weaponName = `${this.weapon.name} MK${this.weapon.lvl}`;
+          this.hud.message = this.hud.weaponName;
+          this.hud.messageT = 1.2;
+          this.audio.beep(760, 0.05);
+        }
+      }
     };
     window.addEventListener('keydown', this._keydown);
 
@@ -554,6 +571,7 @@ export class Game {
         }
       }
     }
+    if (this.input.fireHeld && this.gunOut) this.tryShoot();
     this.updateTankers(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);

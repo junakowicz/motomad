@@ -119,7 +119,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
           )}
           <div className="gun-hint">
             <b style={{ color: '#ffd23c', letterSpacing: 1 }}>{hud.weaponName}</b>
-            {' — '}ONE HAND ON THE BARS
+            {' — '}HOLD TO FIRE · 1-5 SWAP GUN
             <div className="focus-track">
               <div className="focus-fill" style={{ width: `${Math.round((hud.btMeter ?? 1) * 100)}%` }} />
             </div>

@@ -8,6 +8,7 @@ export class Input {
     this.mouse = { x: 0, y: 0 };
     this.onLeftClick = null;  // fire
     this.onRightClick = null; // draw / holster
+    this.fireHeld = false;    // true while the left button is down (auto weapons)
     this._down = (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
       this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -21,7 +22,13 @@ export class Input {
     };
     this._md = (e) => {
       if (e.button === 2) this.onRightClick && this.onRightClick();
-      else if (e.button === 0) this.onLeftClick && this.onLeftClick();
+      else if (e.button === 0) {
+        this.fireHeld = true;
+        this.onLeftClick && this.onLeftClick();
+      }
+    };
+    this._mu = (e) => {
+      if (e.button === 0) this.fireHeld = false;
     };
     this._ctx = (e) => e.preventDefault(); // right-click is a game button now
   }
@@ -31,8 +38,12 @@ export class Input {
     window.addEventListener('keyup', this._up);
     window.addEventListener('mousemove', this._mm);
     window.addEventListener('mousedown', this._md);
+    window.addEventListener('mouseup', this._mu);
     window.addEventListener('contextmenu', this._ctx);
-    window.addEventListener('blur', this._blur = () => this.keys.clear());
+    window.addEventListener('blur', this._blur = () => {
+      this.keys.clear();
+      this.fireHeld = false;
+    });
   }
 
   detach() {
@@ -40,6 +51,7 @@ export class Input {
     window.removeEventListener('keyup', this._up);
     window.removeEventListener('mousemove', this._mm);
     window.removeEventListener('mousedown', this._md);
+    window.removeEventListener('mouseup', this._mu);
     window.removeEventListener('contextmenu', this._ctx);
     window.removeEventListener('blur', this._blur);
   }
