@@ -1113,8 +1113,37 @@ export class Track {
     const cv = document.createElement('canvas');
     cv.width = 512; cv.height = 64;
     const g = cv.getContext('2d');
-    g.fillStyle = '#c8102e'; g.fillRect(0, 0, 512, 64);
-    g.fillStyle = '#fff';
+    // rugged wasteland banner: weathered brown canvas, black stencil text
+    const grad = g.createLinearGradient(0, 0, 0, 64);
+    grad.addColorStop(0, '#8a6a42');
+    grad.addColorStop(0.5, '#7a5c38');
+    grad.addColorStop(1, '#654a2c');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 64);
+    // grain streaks + sun-bleach + grime blotches
+    for (let i = 0; i < 90; i++) {
+      const y = Math.random() * 64;
+      g.strokeStyle = Math.random() > 0.5
+        ? `rgba(40,28,14,${0.04 + Math.random() * 0.1})`
+        : `rgba(220,200,160,${0.03 + Math.random() * 0.07})`;
+      g.lineWidth = 0.5 + Math.random() * 1.6;
+      g.beginPath();
+      g.moveTo(Math.random() * 512, y);
+      g.lineTo(Math.random() * 512, y + (Math.random() - 0.5) * 6);
+      g.stroke();
+    }
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = `rgba(30,20,10,${0.05 + Math.random() * 0.1})`;
+      g.beginPath();
+      g.ellipse(Math.random() * 512, Math.random() * 64,
+        8 + Math.random() * 30, 4 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    // darkened ragged top/bottom edges
+    g.fillStyle = 'rgba(25,16,8,0.5)';
+    g.fillRect(0, 0, 512, 3);
+    g.fillRect(0, 61, 512, 3);
+    g.fillStyle = '#17110a';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     // shrink to fit: settlement names can run longer than the old labels
     let px = 44;
@@ -1123,7 +1152,19 @@ export class Track {
       px -= 2;
     } while (px > 18 && g.measureText(label || 'MOTOMAD').width > 480);
     g.fillText(label || 'MOTOMAD', 256, 34);
-    const bannerMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide });
+    // wear on the lettering: thin banner-coloured scratches across everything
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = `rgba(122,92,56,${0.25 + Math.random() * 0.35})`;
+      g.lineWidth = 0.5 + Math.random() * 1.1;
+      g.beginPath();
+      const y = Math.random() * 64;
+      g.moveTo(Math.random() * 200, y);
+      g.lineTo(312 + Math.random() * 200, y + (Math.random() - 0.5) * 8);
+      g.stroke();
+    }
+    const bannerTex = new THREE.CanvasTexture(cv);
+    bannerTex.colorSpace = THREE.SRGBColorSpace; // authored colors, not washed out
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
     const banner = new THREE.Mesh(new THREE.BoxGeometry(this.halfWidth * 2 + 4, 1.4, 0.3), [
       pillarMat, pillarMat, pillarMat, pillarMat, bannerMat, bannerMat,
     ]);
