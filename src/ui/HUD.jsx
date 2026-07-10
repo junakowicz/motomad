@@ -118,7 +118,8 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
             </div>
           )}
           <div className="gun-hint">
-            ONE HAND ON THE BARS — LEAN LIMITED
+            <b style={{ color: '#ffd23c', letterSpacing: 1 }}>{hud.weaponName}</b>
+            {' — '}ONE HAND ON THE BARS
             <div className="focus-track">
               <div className="focus-fill" style={{ width: `${Math.round((hud.btMeter ?? 1) * 100)}%` }} />
             </div>
@@ -190,6 +191,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
                   {hud.earned.tankers > 0 && ` · tankers ${hud.earned.tankers}×40`}
                   {hud.earned.gunships > 0 && ` · gunships ${hud.earned.gunships}×120`}
                   {hud.earned.launchers > 0 && ` · launchers ${hud.earned.launchers}×30`}
+                  {hud.earned.barrels > 0 && ` · barrels ${hud.earned.barrels}×8`}
                   {' · '}bank {hud.earned.balance}
                 </span>
               </div>

@@ -7,6 +7,7 @@ import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
+import { getEquippedWeapon } from './weapons.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints } from './fx.js';
@@ -48,7 +49,10 @@ export class Game {
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     // RPG perks stack multiplicatively on top of the career upgrades
     const pmod = rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
-    this.gunCd = 0.35 * Math.pow(0.8, up.gun) * pmod.gunCd;
+    // Tyrian layer: the equipped front weapon sets fire rate / pellets /
+    // damage; career gun upgrades and perks still multiply on top
+    this.weapon = getEquippedWeapon();
+    this.gunCd = this.weapon.cd * Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
@@ -174,6 +178,37 @@ export class Game {
     // by turning; two pistol hits kill one for the rest of the stage
     this.launchers = new LauncherBattery(this.scene, this.track);
 
+    // Tyrian ground targets: explosive barrels along the shoulders — shoot
+    // them (or clip one) and they go up, chaining to their neighbours
+    this.barrels = [];
+    this.barrelChain = [];
+    {
+      let bseed = 11;
+      for (const ch of this.trackDef.id) bseed = (bseed * 31 + ch.charCodeAt(0)) >>> 0;
+      const brng = () => {
+        bseed = (bseed * 1664525 + 1013904223) >>> 0;
+        return bseed / 4294967296;
+      };
+      const barrelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.95, 10);
+      const sideMat = new THREE.MeshLambertMaterial({ color: 0xa32c1a });
+      const capMat = new THREE.MeshLambertMaterial({ color: 0x2a2018 });
+      const n = Math.round(this.track.length / 240);
+      for (let k = 0; k < n * 3 && this.barrels.length < n; k++) {
+        const s0 = brng() * this.track.length;
+        if (this.track.isOnBridge(s0) || this.track.isInTunnel(s0)
+          || this.track.isInVillage(s0)) continue;
+        const sm = this.track.interpAt(s0);
+        const side = brng() > 0.5 ? 1 : -1;
+        const dd = this.track.halfWidth + 0.9 + brng() * 4.5;
+        const mesh = new THREE.Mesh(barrelGeo, [sideMat, capMat, capMat]);
+        const x = sm.x + sm.nx * dd * side, z = sm.z + sm.nz * dd * side;
+        mesh.position.set(x, sm.y + 0.48, z);
+        mesh.rotation.y = brng() * Math.PI;
+        this.scene.add(mesh);
+        this.barrels.push({ mesh, x, y: sm.y, z, alive: true });
+      }
+    }
+
     // CAPTURE THE PACKAGE: a glowing crate 500 m up the road. First touch
     // grabs it; any stun/crash drops it; deliver it to the finish to win.
     if (this.mode === 'package') {
@@ -278,6 +313,7 @@ export class Game {
       message: '', messageT: 0, finished: false, results: null,
       lapTimes: [], airborne: false, wheelie: 0,
       gunOut: false, hitT: 0, mouseX: 0, mouseY: 0,
+      weaponName: `${this.weapon.name} MK${this.weapon.lvl}`,
       mini: { player: [0, 0], ais: this.ais.map(() => [0, 0]) },
       aiColors: this.aiColors,
     };
@@ -346,6 +382,11 @@ export class Game {
     this.btMeter = 1;
     this.btActive = false;
     this.statHits = 0;
+    this.statBarrels = 0;
+    if (this.barrels) {
+      this.barrelChain.length = 0;
+      for (const b of this.barrels) { b.alive = true; b.mesh.visible = true; }
+    }
     this.statBikeHits = 0;
     this.statTankers = 0;
     this.statGunships = 0;
@@ -497,6 +538,22 @@ export class Game {
       }
     }
 
+    // barrel chain fuses + riding into one
+    for (let i = this.barrelChain.length - 1; i >= 0; i--) {
+      const q = this.barrelChain[i];
+      q.t -= simDt;
+      if (q.t <= 0) { this.barrelChain.splice(i, 1); this.explodeBarrel(q.b); }
+    }
+    if (racing && !this.player.crashed) {
+      for (const b of this.barrels) {
+        if (b.alive && Math.abs(this.player.x - b.x) < 1.4
+          && Math.abs(this.player.z - b.z) < 1.4) {
+          this.explodeBarrel(b);
+          this.player.crash();
+          break;
+        }
+      }
+    }
     this.updateTankers(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
@@ -743,7 +800,7 @@ export class Game {
   awardEarnings(pos) {
     const earned = racePayout(pos) + 15 * this.statHits +
       5 * this.statBikeHits + 40 * this.statTankers + 120 * this.statGunships +
-      30 * this.statLaunchers;
+      30 * this.statLaunchers + 8 * this.statBarrels;
     const bank = addPoints(earned);
     this.hud.earned = {
       total: earned,
@@ -753,6 +810,7 @@ export class Game {
       tankers: this.statTankers,
       gunships: this.statGunships,
       launchers: this.statLaunchers,
+      barrels: this.statBarrels,
       balance: bank.points,
     };
   }
@@ -799,13 +857,40 @@ export class Game {
   tryShoot() {
     if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
         this.hud.finished || this.raceT < 0 || this.player.crashed) return;
+    const w = this.weapon;
     this.shootCd = this.gunCd;
-    this.audio.gunshot();
+    this.audio.gunshot(w.id === 'smg' ? 0.55 : 1);
     const { origin, dir } = this.aimRay();
-    const RANGE = 160;
+    this.playerMesh.updateWorldMatrix(true, true);
+    const muzzle = new THREE.Vector3();
+    this.playerRider.muzzle.getWorldPosition(muzzle);
+
+    // muzzle flash + a spit of sparks out of the barrel + recoil kick
+    this.muzzleFlash.position.copy(muzzle);
+    this.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.5);
+    this.muzzleFlash.visible = true;
+    this.sparks.spray(muzzle, dir, w.pellets > 2 ? 9 : 5, 11, 0.35);
+    this.muzzleT = 0.06;
+    this.shake = Math.max(this.shake, w.id === 'thumper' ? 0.45 : 0.25);
+
+    // each pellet is its own ray inside the weapon's cone
+    for (let pk = 0; pk < w.pellets; pk++) {
+      const d2 = dir.clone();
+      if (w.spread) {
+        d2.x += (Math.random() - 0.5) * 2 * w.spread;
+        d2.y += (Math.random() - 0.5) * 2 * w.spread;
+        d2.z += (Math.random() - 0.5) * 2 * w.spread;
+        d2.normalize();
+      }
+      this.firePellet(origin, d2, muzzle, w);
+    }
+  }
+
+  firePellet(origin, dir, muzzle, w) {
+    const RANGE = w.range || 160;
     const LAUNCHER_RANGE = 320; // towers are engageable before they can fire
-    // hit zones: opponent RIDER (stun), opponent MACHINE (sparks), or a
-    // TANKER (chip its hit points until it goes up)
+    // hit zones: opponent RIDER (stun), opponent MACHINE (sparks), a
+    // TANKER/GUNSHIP/LAUNCHER (chip its hit points), or a BARREL (boom)
     let best = null, bestT = LAUNCHER_RANGE, bestZone = null;
     const hitSphere = (px, py, pz, r, maxT = RANGE) => {
       const to = new THREE.Vector3(px - origin.x, py - origin.y, pz - origin.z);
@@ -854,27 +939,26 @@ export class Game {
         bestZone = 'launcher';
       }
     }
+    for (const b of this.barrels) {
+      if (!b.alive) continue;
+      const t = hitSphere(b.x, b.y + 0.5, b.z, 0.85);
+      if (t !== null && t < bestT) {
+        best = b;
+        bestT = t;
+        bestZone = 'barrel';
+      }
+    }
     const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
-    this.playerMesh.updateWorldMatrix(true, true);
-    const muzzle = new THREE.Vector3();
-    this.playerRider.muzzle.getWorldPosition(muzzle);
     this.spawnTracer(muzzle, end);
 
-    // muzzle flash + a spit of sparks out of the barrel + recoil kick
-    this.muzzleFlash.position.copy(muzzle);
-    this.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.5);
-    this.muzzleFlash.visible = true;
-    this.sparks.spray(muzzle, dir, 5, 11, 0.3);
-    this.muzzleT = 0.06;
-    this.shake = Math.max(this.shake, 0.25);
-
+    const stun = this.gunStun * w.stun;
     if (best) {
       this.impactFlash.position.copy(end);
       this.impactFlash.scale.setScalar(0.8 + Math.random() * 0.6);
       this.impactFlash.visible = true;
       this.impactT = 0.12;
       if (bestZone === 'rider') {
-        best.stun(this.gunStun);
+        best.stun(stun);
         best.speed *= 0.7; // the hit itself costs them pace
         best.hitReactT = 0.9; // body flinch instead of a red flash
         this.sparks.burst(end, 24, 7);
@@ -883,25 +967,28 @@ export class Game {
         this.audio.hitRider(end);
         this.statHits++;
       } else if (bestZone === 'tanker') {
-        best.hp--;
+        best.hp -= w.dmg;
         this.sparks.burst(end, 16, 7);
         this.hud.hitT = 0.25;
         this.audio.beep(620, 0.06);
         if (best.hp <= 0) this.explodeTanker(best, true);
       } else if (bestZone === 'gunship') {
-        best.hp--;
+        best.hp -= w.dmg;
         this.sparks.burst(end, 18, 8);
         this.hud.hitT = 0.25;
-        this.hud.gunshipInfo = { hp: Math.max(0, best.hp), max: best.maxHp, t: 1.4 };
+        this.hud.gunshipInfo = { hp: Math.max(0, Math.ceil(best.hp)), max: best.maxHp, t: 1.4 };
         this.audio.beep(480, 0.06); // armour clank
         if (best.hp <= 0) this.downGunship(best, true);
       } else if (bestZone === 'launcher') {
-        best.hp--;
+        best.hp -= w.dmg;
         this.sparks.burst(end, 16, 7);
         this.hud.hitT = 0.25;
-        this.hud.launcherInfo = { hp: Math.max(0, best.hp), max: best.maxHp, t: 1.4 };
+        this.hud.launcherInfo = { hp: Math.max(0, Math.ceil(best.hp)), max: best.maxHp, t: 1.4 };
         this.audio.beep(560, 0.06);
         if (best.hp <= 0) this.destroyLauncher(best);
+      } else if (bestZone === 'barrel') {
+        this.explodeBarrel(best);
+        this.hud.hitT = 0.3;
       } else {
         // machine hit: metal sparks and a clank, rider keeps control
         this.sparks.burst(end, 14, 6);
@@ -912,12 +999,61 @@ export class Game {
     } else {
       this.sparks.burst(end, 6, 4); // dirt kick where the shot lands
     }
+
+    // the Thumper's slug detonates wherever it lands
+    if (w.boom) {
+      this.boom({ x: end.x, y: end.y, z: end.z }, w.boom);
+      this.audio.explosion(end);
+      for (const ai of this.ais) {
+        if (ai.eliminated) continue;
+        const p = ai.pose();
+        if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
+          ai.stun(stun * 0.8);
+          ai.hitReactT = 0.9;
+          this.statHits++;
+        }
+      }
+      for (const b of this.barrels) {
+        if (b.alive && Math.hypot(b.x - end.x, b.z - end.z) < w.blast + 2) {
+          this.barrelChain.push({ b, t: 0.1 + Math.random() * 0.1 });
+        }
+      }
+      const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
+      if (pd < w.blast * 0.8) this.player.stun(0.9 * this.selfStunMul); // own shrapnel
+    }
+  }
+
+  // an explosive barrel goes up: blast, stun anyone beside it, and light
+  // the fuse on every neighbour — Tyrian ground-target chains
+  explodeBarrel(b) {
+    if (!b.alive) return;
+    b.alive = false;
+    b.mesh.visible = false;
+    const p = { x: b.x, y: b.y + 0.5, z: b.z };
+    this.boom(p, 0.9);
+    this.audio.explosion(new THREE.Vector3(p.x, p.y, p.z));
+    this.statBarrels++;
+    for (const ai of this.ais) {
+      if (ai.eliminated) continue;
+      const q = ai.pose();
+      if (Math.hypot(q.x - b.x, q.z - b.z) < 7) {
+        ai.stun(this.gunStun);
+        ai.hitReactT = 0.9;
+      }
+    }
+    const pd = Math.hypot(this.player.x - b.x, this.player.z - b.z);
+    if (pd < 5) this.player.stun(1.1 * this.selfStunMul);
+    for (const o of this.barrels) {
+      if (o.alive && o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 8) {
+        this.barrelChain.push({ b: o, t: 0.12 + Math.random() * 0.12 });
+      }
+    }
   }
 
   spawnTracer(a, b) {
     let tr = this.tracers.find((t) => t.t <= 0);
     if (!tr) {
-      if (this.tracers.length >= 6) return;
+      if (this.tracers.length >= 14) return; // scatter fires 8 pellets
       const geo = new THREE.CylinderGeometry(0.02, 0.02, 1, 5, 1, true);
       geo.translate(0, 0.5, 0); // base at origin, extends +Y
       const mat = new THREE.MeshBasicMaterial({
