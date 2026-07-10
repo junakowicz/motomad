@@ -465,13 +465,334 @@ export class Track {
     this.buildVillages(scene);
     this.buildZones(scene);
     this.buildLandmarks(scene);
+    this.buildRoadFurniture(scene);
     this.buildApron(scene);
     this.buildValleyWalls(scene);
     this.buildTunnels(scene);
     this.buildBridges(scene);
   }
 
-  // ------------------------------------------------------------------ zones
+  // ---------------------------------------------------------- road furniture
+  // The human-engineering layer, derived from the road geometry itself:
+  // chevron boards before sharp bends (on the OUTSIDE of the turn),
+  // guardrails on those bends and on high embankments, km posts, junction
+  // stubs where dirt tracks meet the asphalt, memorial crosses where riders
+  // didn't make the corner, a destination sign before the finish, and one
+  // Freight Guild toll checkpoint per stage.
+  buildRoadFurniture(scene) {
+    let seed = 3;
+    for (const ch of this.def.id) seed = (seed * 37 + ch.charCodeAt(0)) >>> 0;
+    const rng = mulberry32(seed ^ 0x51f7);
+    const hw = this.halfWidth;
+    const N = this.N, ds = this.ds;
+    const blocked = (i) => this.isOnBridge(i * ds) || this.isInTunnel(i * ds);
+
+    const makeSign = (w, h, draw) => {
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      draw(cv.getContext('2d'));
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x555a5e });
+    const steel = new THREE.MeshLambertMaterial({ color: 0x8a9096, side: THREE.DoubleSide });
+    this.disposables.push(postMat, steel);
+    // a sign panel on one or two posts, facing oncoming traffic
+    const signAt = (i, side, tex, pw, ph, ySign, twoPosts) => {
+      const sm = this.samples[Math.max(0, Math.min(N - 1, i))];
+      const grp = new THREE.Group();
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(pw, ph, 0.08),
+        new THREE.MeshLambertMaterial({
+          map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3 }));
+      panel.position.y = ySign;
+      grp.add(panel);
+      for (const px of twoPosts ? [-pw * 0.38, pw * 0.38] : [0]) {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, ySign, 0.1), postMat);
+        post.position.set(px, ySign / 2, -0.06);
+        grp.add(post);
+      }
+      const d = hw + 1.9;
+      grp.position.set(sm.x + sm.nx * d * side, sm.y, sm.z + sm.nz * d * side);
+      grp.rotation.y = sm.angle + Math.PI;
+      scene.add(grp);
+      return grp;
+    };
+
+    // ---- find sharp bends: local maxima of |curv|, r < ~230 m ------------
+    const bends = [];
+    const thresh = 1 / 230;
+    let last = -1e9;
+    for (let i = 20; i < N - 20; i++) {
+      const c = Math.abs(this.samples[i].curv);
+      if (c < thresh) continue;
+      let isMax = true;
+      for (let j = i - 12; j <= i + 12; j++) {
+        if (Math.abs(this.samples[j].curv) > c) { isMax = false; break; }
+      }
+      if (!isMax || i * ds - last < 150) continue;
+      last = i * ds;
+      bends.push(i);
+    }
+
+    // ---- chevron boards ~75 m before each bend, outside of the turn ------
+    for (const bi of bends) {
+      const si = bi - Math.round(75 / ds);
+      if (si < 4 || blocked(si) || blocked(bi)) continue;
+      const turn = this.samples[bi].curv; // >0 right turn, outside = left(+1)
+      const outside = Math.sign(turn) || 1;
+      const left = turn < 0; // arrows point where the road goes
+      const tex = makeSign(256, 96, (g) => {
+        g.fillStyle = '#c9a41e';
+        g.fillRect(0, 0, 256, 96);
+        g.fillStyle = '#191512';
+        for (let k = 0; k < 3; k++) {
+          const cx = 52 + k * 76;
+          g.beginPath();
+          if (left) {
+            g.moveTo(cx + 16, 14); g.lineTo(cx - 16, 48); g.lineTo(cx + 16, 82);
+            g.lineTo(cx + 16, 62); g.lineTo(cx - 2, 48); g.lineTo(cx + 16, 34);
+          } else {
+            g.moveTo(cx - 16, 14); g.lineTo(cx + 16, 48); g.lineTo(cx - 16, 82);
+            g.lineTo(cx - 16, 62); g.lineTo(cx + 2, 48); g.lineTo(cx - 16, 34);
+          }
+          g.fill();
+        }
+        for (let k = 0; k < 30; k++) { // grime
+          g.fillStyle = `rgba(40,30,16,${0.05 + Math.random() * 0.1})`;
+          g.fillRect(Math.random() * 256, Math.random() * 96, 2 + Math.random() * 5, 1 + Math.random() * 3);
+        }
+      });
+      signAt(si, outside, tex, 2.3, 0.9, 1.5, true);
+    }
+
+    // ---- guardrails: outside of sharp bends + both sides where high ------
+    const need = [new Uint8Array(N), new Uint8Array(N)]; // [left(+1), right(-1)]
+    for (const bi of bends) {
+      const outside = Math.sign(this.samples[bi].curv) || 1;
+      const span = Math.round(120 / ds);
+      for (let j = Math.max(0, bi - span); j < Math.min(N, bi + span); j++) {
+        need[outside > 0 ? 0 : 1][j] = 1;
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      if (this.samples[i].y > 9) { need[0][i] = 1; need[1][i] = 1; }
+    }
+    const postGeo = new THREE.BoxGeometry(0.13, 0.62, 0.13);
+    const railPosts = [];
+    for (const [k, side] of [[0, 1], [1, -1]]) {
+      let start = null;
+      for (let i = 0; i <= N; i++) {
+        const on = i < N && need[k][i] && !blocked(i);
+        if (on && start === null) start = i;
+        if (!on && start !== null) {
+          if (i - start > 10) {
+            const a = start, b = i - 1;
+            const d = hw + 1.05;
+            this.buildStrip(scene, a, b,
+              (sm) => [sm.x + sm.nx * d * side, sm.y + 0.42, sm.z + sm.nz * d * side],
+              (sm) => [sm.x + sm.nx * d * side, sm.y + 0.72, sm.z + sm.nz * d * side],
+              steel);
+            for (let j = a; j <= b; j += Math.max(1, Math.round(5 / ds))) {
+              const sm = this.samples[j];
+              railPosts.push([sm.x + sm.nx * d * side, sm.y + 0.31, sm.z + sm.nz * d * side]);
+            }
+          }
+          start = null;
+        }
+      }
+    }
+    if (railPosts.length) {
+      const posts = new THREE.InstancedMesh(postGeo, postMat, railPosts.length);
+      const m4 = new THREE.Matrix4();
+      railPosts.forEach(([x, y, z], i) => {
+        m4.makeTranslation(x, y, z);
+        posts.setMatrixAt(i, m4);
+      });
+      scene.add(posts);
+      this.disposables.push(postGeo);
+    }
+
+    // ---- km posts: every 1000 m on the right shoulder ---------------------
+    const kmGeo = mergeGeometries([
+      (() => { const g = new THREE.BoxGeometry(0.16, 0.95, 0.16); g.translate(0, 0.48, 0); return g; })(),
+      (() => { const g = new THREE.BoxGeometry(0.18, 0.2, 0.18); g.translate(0, 1.02, 0); return g; })(),
+    ]);
+    const kms = [];
+    for (let m = 1000; m < this.length - 200; m += 1000) {
+      const i = Math.round(m / ds);
+      if (blocked(i)) continue;
+      const sm = this.samples[i];
+      kms.push([sm.x + sm.nx * (hw + 1.5) * -1, sm.y, sm.z + sm.nz * (hw + 1.5) * -1]);
+    }
+    if (kms.length) {
+      const posts = new THREE.InstancedMesh(kmGeo,
+        new THREE.MeshLambertMaterial({ color: 0xd8d4c8 }), kms.length);
+      const m4 = new THREE.Matrix4();
+      kms.forEach(([x, y, z], i) => {
+        m4.makeTranslation(x, y, z);
+        posts.setMatrixAt(i, m4);
+      });
+      scene.add(posts);
+      this.disposables.push(kmGeo);
+    }
+
+    // ---- junction stubs: dirt tracks meeting the asphalt ------------------
+    const dirtMat = new THREE.MeshLambertMaterial({
+      map: makeTile(0x7a6448, { contrast: 0.24 }),
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    this.disposables.push(dirtMat, dirtMat.map);
+    const nJunc = Math.max(2, Math.round(this.length / 1700));
+    for (let j = 0; j < nJunc; j++) {
+      const f = (j + 0.35 + rng() * 0.35) / nJunc;
+      const i = Math.round(f * (N - 1));
+      if (blocked(i) || this.isInVillage(i * ds)) continue;
+      const sm = this.samples[i];
+      const side = rng() > 0.5 ? 1 : -1;
+      const skew = (rng() - 0.5) * 0.9;
+      const far = 42;
+      const dirX = sm.nx * side * Math.cos(skew) + sm.tx * Math.sin(skew);
+      const dirZ = sm.nz * side * Math.cos(skew) + sm.tz * Math.sin(skew);
+      const ex = sm.x + dirX * far, ez = sm.z + dirZ * far;
+      const ey = this.sceneryGroundY(sm, far) + 0.08;
+      const g2 = new THREE.BufferGeometry();
+      const w0 = 3.4, w1 = 2.0;
+      const pos = new Float32Array([
+        sm.x + sm.nx * (hw - 0.2) * side - sm.tx * w0, sm.y + 0.03, sm.z + sm.nz * (hw - 0.2) * side - sm.tz * w0,
+        sm.x + sm.nx * (hw - 0.2) * side + sm.tx * w0, sm.y + 0.03, sm.z + sm.nz * (hw - 0.2) * side + sm.tz * w0,
+        ex - sm.tx * w1, ey, ez - sm.tz * w1,
+        ex + sm.tx * w1, ey, ez + sm.tz * w1,
+      ]);
+      g2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g2.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 6, 1, 6]), 2));
+      g2.setIndex([0, 1, 2, 1, 3, 2]);
+      g2.computeVertexNormals();
+      scene.add(new THREE.Mesh(g2, dirtMat));
+      this.disposables.push(g2);
+      // battered mailbox where the dirt meets the road
+      const mb = new THREE.Group();
+      const mpost = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.09), postMat);
+      mpost.position.y = 0.55;
+      mb.add(mpost);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.26),
+        new THREE.MeshLambertMaterial({ color: 0x6a4a34 }));
+      box.position.y = 1.16;
+      box.rotation.z = (rng() - 0.5) * 0.3;
+      mb.add(box);
+      mb.position.set(
+        sm.x + sm.nx * (hw + 1.4) * side + sm.tx * 4.5,
+        sm.y, sm.z + sm.nz * (hw + 1.4) * side + sm.tz * 4.5);
+      scene.add(mb);
+    }
+
+    // ---- memorial crosses on the outside of the worst bends ---------------
+    const worst = [...bends].sort((a, b2) =>
+      Math.abs(this.samples[b2].curv) - Math.abs(this.samples[a].curv)).slice(0, 3);
+    for (const bi of worst) {
+      if (blocked(bi)) continue;
+      const sm = this.samples[bi];
+      const outside = Math.sign(sm.curv) || 1;
+      const grp = new THREE.Group();
+      const white = new THREE.MeshLambertMaterial({ color: 0xe8e4da });
+      const v = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.08), white);
+      v.position.y = 0.45;
+      grp.add(v);
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.08), white);
+      h.position.y = 0.62;
+      grp.add(h);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5),
+        new THREE.MeshLambertMaterial({ color: 0x9a2430 }));
+      fl.position.set(0.1, 0.1, 0.08);
+      grp.add(fl);
+      const d = hw + 2.6;
+      grp.position.set(sm.x + sm.nx * d * outside, sm.y, sm.z + sm.nz * d * outside);
+      grp.rotation.y = sm.angle + Math.PI + (rng() - 0.5) * 0.5;
+      scene.add(grp);
+    }
+
+    // ---- destination sign 1 km out ----------------------------------------
+    const destName = this.def.banners?.finish || 'FINISH';
+    const di = Math.round((this.finishS - 1000) / ds);
+    if (di > 0 && !blocked(di)) {
+      const tex = makeSign(512, 128, (g) => {
+        g.fillStyle = '#2a4a30';
+        g.fillRect(0, 0, 512, 128);
+        g.strokeStyle = '#cfd4c0';
+        g.lineWidth = 5;
+        g.strokeRect(8, 8, 496, 112);
+        g.fillStyle = '#e6ead8';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        let px = 52;
+        do { g.font = `bold ${px}px Arial, sans-serif`; px -= 2; }
+        while (px > 20 && g.measureText(destName).width > 380);
+        g.fillText(destName, 226, 52);
+        g.font = 'bold 34px Arial, sans-serif';
+        g.fillText('1', 448, 52);
+        g.font = '26px Arial, sans-serif';
+        g.fillText('last fuel before town', 256, 98);
+      });
+      signAt(di, -1, tex, 4.2, 1.1, 2.6, true);
+    }
+
+    // ---- Freight Guild toll checkpoint, once per stage ---------------------
+    for (let tryf = 0; tryf < 8; tryf++) {
+      const f = 0.52 + tryf * 0.035;
+      const i = Math.round(f * (N - 1));
+      if (f > 0.92 || blocked(i) || this.isInVillage(i * ds)) continue;
+      const sm = this.samples[i];
+      const side = -1;
+      const grp = new THREE.Group();
+      const booth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 2.2),
+        new THREE.MeshLambertMaterial({ map: makeConcrete() }));
+      booth.position.y = 1.25;
+      grp.add(booth);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.6, 1.5),
+        new THREE.MeshLambertMaterial({ color: 0x14181c }));
+      win.position.y = 1.7;
+      grp.add(win);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 2.8), rustFor());
+      roof.position.y = 2.6;
+      grp.add(roof);
+      // barrier arm, raised (the Guild knows better than to stop bikes)
+      const pivot = new THREE.Group();
+      const armLen = 5.4;
+      for (let seg = 0; seg < 6; seg++) {
+        const piece = new THREE.Mesh(new THREE.BoxGeometry(armLen / 6, 0.14, 0.1),
+          new THREE.MeshLambertMaterial({ color: seg % 2 ? 0xd8d0c0 : 0x9a2430 }));
+        piece.position.x = (seg + 0.5) * (armLen / 6);
+        pivot.add(piece);
+      }
+      pivot.position.set(1.3, 1.0, 1.6);
+      pivot.rotation.z = 1.15; // open
+      grp.add(pivot);
+      const tolTex = makeSign(256, 64, (g) => {
+        g.fillStyle = '#7a5c38'; g.fillRect(0, 0, 256, 64);
+        g.fillStyle = '#17110a';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = 'bold 30px Arial Black, sans-serif';
+        g.fillText('TOLL — GUILD ROAD', 128, 34, 240);
+      });
+      const tol = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.65, 0.08),
+        new THREE.MeshLambertMaterial({
+          map: tolTex, emissive: 0xffffff, emissiveMap: tolTex, emissiveIntensity: 0.3 }));
+      tol.position.set(0, 3.15, 0);
+      grp.add(tol);
+      const d = hw + 2.6;
+      grp.position.set(sm.x + sm.nx * d * side, sm.y, sm.z + sm.nz * d * side);
+      grp.rotation.y = sm.angle + Math.PI;
+      scene.add(grp);
+      break;
+    }
+
+    function rustFor() {
+      return new THREE.MeshLambertMaterial({ color: 0x4a352a });
+    }
+  }
+
+  // ------------------------------------------------------------------ zones  // ------------------------------------------------------------------ zones
   // def.zones carves the stage into distinct environments. Beyond what the
   // scenery/fence hooks already do (bare stretches, dense groves, missing
   // fences), this builds the physical dressing: tinted ground aprons for
