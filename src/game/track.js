@@ -106,6 +106,20 @@ export class Track {
     return this.inRanges(s, this.def.villages);
   }
 
+  // environment zone at stage fraction f — null means the track's default
+  zoneAt(f) {
+    for (const z of this.def.zones || []) {
+      if (f >= z.from && f <= z.to) return z.kind;
+    }
+    return null;
+  }
+
+  // barren and burned stretches shed their fences: the world opens up
+  zoneOpen(s) {
+    const k = this.zoneAt(s / this.length);
+    return k === 'barren' || k === 'burned';
+  }
+
   // Extra elevation on top of the spline: whoop rollers + tabletop jumps.
   // Used both by physics (ground height) and mesh building so they agree.
   bump(s) {
@@ -449,6 +463,7 @@ export class Track {
     this.buildPosts(scene);
     this.buildScenery(scene);
     this.buildVillages(scene);
+    this.buildZones(scene);
     this.buildLandmarks(scene);
     this.buildApron(scene);
     this.buildValleyWalls(scene);
@@ -456,7 +471,185 @@ export class Track {
     this.buildBridges(scene);
   }
 
-  // -------------------------------------------------------------- landmarks
+  // ------------------------------------------------------------------ zones
+  // def.zones carves the stage into distinct environments. Beyond what the
+  // scenery/fence hooks already do (bare stretches, dense groves, missing
+  // fences), this builds the physical dressing: tinted ground aprons for
+  // burned/salt/field stretches, rock walls for cuttings, charred snags in
+  // the fire scars, hay bales in the fields.
+  buildZones(scene) {
+    const zones = this.def.zones;
+    if (!zones || !zones.length) return;
+    let seed = 7;
+    for (const ch of this.def.id) seed = (seed * 33 + ch.charCodeAt(0)) >>> 0;
+    const rng = mulberry32(seed ^ 0x2c2c);
+    const wd = this.wallDist;
+
+    const TINT = {
+      burned: 0x221c16,
+      barren: 0xc9c0a8,
+      fields: 0x9a8a48,
+    };
+
+    // split a sample range into runs that avoid bridge spans
+    const runsIn = (i0, i1) => {
+      const runs = [];
+      let start = null;
+      for (let i = i0; i <= i1 + 1; i++) {
+        const skip = i > i1 ? true : this.isOnBridge(i * this.ds);
+        if (!skip && start === null) start = i;
+        if (skip && start !== null) {
+          if (i - start > 4) runs.push([start, i - 1]);
+          start = null;
+        }
+      }
+      return runs;
+    };
+
+    for (const z of zones) {
+      const i0 = Math.max(0, Math.floor(z.from * (this.N - 1)));
+      const i1 = Math.min(this.N - 1, Math.floor(z.to * (this.N - 1)));
+      const runs = runsIn(i0, i1);
+
+      // tinted ground apron flanking the road through the zone
+      if (TINT[z.kind] != null) {
+        const mat = new THREE.MeshLambertMaterial({
+          map: makeTile(TINT[z.kind], { contrast: z.kind === 'burned' ? 0.35 : 0.2 }) });
+        this.disposables.push(mat, mat.map);
+        for (const side of [1, -1]) {
+          for (const [a, b] of runs) {
+            // fade the tint in and out over ~60 m by narrowing the strips
+            const ramp = (sm) => Math.max(0.05, Math.min(1,
+              (sm.s - a * this.ds) / 60, (b * this.ds - sm.s) / 60));
+            // inner strip rides ON the shoulder plateau (or it would hide
+            // in the moat below the raised roadbed), outer skirt falls
+            // away with the terrain
+            this.buildStrip(scene, a, b,
+              (sm) => [sm.x + sm.nx * (wd + 1.2) * side, sm.y - 0.2,
+                sm.z + sm.nz * (wd + 1.2) * side],
+              (sm) => {
+                const w = 1.2 + 23.8 * ramp(sm);
+                return [sm.x + sm.nx * (wd + w) * side, sm.y - 0.2,
+                  sm.z + sm.nz * (wd + w) * side];
+              },
+              mat);
+            this.buildStrip(scene, a, b,
+              (sm) => {
+                const w = 1.2 + 23.8 * ramp(sm);
+                return [sm.x + sm.nx * (wd + w) * side, sm.y - 0.2,
+                  sm.z + sm.nz * (wd + w) * side];
+              },
+              (sm) => {
+                const w = 25 + 70 * ramp(sm);
+                return [sm.x + sm.nx * (wd + w) * side,
+                  this.sceneryGroundY(sm, w) + 0.06,
+                  sm.z + sm.nz * (wd + w) * side];
+              },
+              mat);
+          }
+        }
+      }
+
+      // cutting: close rock walls squeeze the road for the stretch
+      if (z.kind === 'cut') {
+        const rockMat = new THREE.MeshLambertMaterial({
+          map: makeTile(0x7d6c58, { contrast: 0.34 }) }); // raw blasted rock
+        this.disposables.push(rockMat, rockMat.map);
+        for (const side of [1, -1]) {
+          for (const [a, b] of runs) {
+            const ramp = (sm) => Math.max(0, Math.min(1,
+              (sm.s - a * this.ds) / 80, (b * this.ds - sm.s) / 80));
+            this.buildStrip(scene, a, b,
+              (sm) => [sm.x + sm.nx * (wd + 4) * side, sm.y - 0.25,
+                sm.z + sm.nz * (wd + 4) * side],
+              (sm) => [sm.x + sm.nx * (wd + 13) * side,
+                sm.y - 0.25 + 6.5 * ramp(sm),
+                sm.z + sm.nz * (wd + 13) * side],
+              rockMat);
+            this.buildStrip(scene, a, b,
+              (sm) => [sm.x + sm.nx * (wd + 13) * side,
+                sm.y - 0.25 + 6.5 * ramp(sm),
+                sm.z + sm.nz * (wd + 13) * side],
+              (sm) => [sm.x + sm.nx * (wd + 26) * side,
+                this.sceneryGroundY(sm, 26) + 0.5 * ramp(sm),
+                sm.z + sm.nz * (wd + 26) * side],
+              rockMat);
+          }
+        }
+      }
+
+      // fire scar: charred snags — bare trunks with a stub branch or two
+      if (z.kind === 'burned') {
+        const snag = mergeGeometries([
+          (() => { const g = new THREE.CylinderGeometry(0.09, 0.22, 5.4, 5);
+            g.translate(0, 2.7, 0); return g; })(),
+          (() => { const g = new THREE.BoxGeometry(1.7, 0.09, 0.09);
+            g.translate(0.6, 3.4, 0); const m = new THREE.Matrix4()
+              .makeRotationZ(0.5); g.applyMatrix4(m); return g; })(),
+          (() => { const g = new THREE.BoxGeometry(1.2, 0.08, 0.08);
+            g.translate(-0.45, 2.3, 0); const m = new THREE.Matrix4()
+              .makeRotationZ(-0.4); g.applyMatrix4(m); return g; })(),
+        ]);
+        const zoneLen = (i1 - i0) * this.ds;
+        const n = Math.max(8, Math.round(zoneLen / 8));
+        const snags = new THREE.InstancedMesh(snag,
+          new THREE.MeshLambertMaterial({ color: 0x191512 }), n);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+        for (let k = 0; k < n; k++) {
+          const si = i0 + Math.floor(rng() * (i1 - i0));
+          const sm = this.samples[si];
+          if (this.isOnBridge(sm.s)) continue;
+          const side = rng() > 0.5 ? 1 : -1;
+          const dd = 2 + rng() * 46;
+          e.set((rng() - 0.5) * 0.24, rng() * Math.PI * 2, (rng() - 0.5) * 0.24);
+          q.setFromEuler(e);
+          pos.set(
+            sm.x + sm.nx * (wd + dd) * side,
+            this.sceneryGroundY(sm, dd),
+            sm.z + sm.nz * (wd + dd) * side);
+          const s2 = 0.6 + rng() * 1.1;
+          sc.set(s2, s2, s2);
+          m4.compose(pos, q, sc);
+          snags.setMatrixAt(k, m4);
+        }
+        scene.add(snags);
+        this.disposables.push(snag);
+      }
+
+      // fields: hay bales dotted through the crop stretch
+      if (z.kind === 'fields') {
+        const baleGeo = new THREE.CylinderGeometry(0.75, 0.75, 1.5, 10);
+        baleGeo.rotateZ(Math.PI / 2);
+        const baleMat = new THREE.MeshLambertMaterial({
+          map: makeTile(0xb0954e, { contrast: 0.28 }) });
+        const zoneLen = (i1 - i0) * this.ds;
+        const n = Math.max(4, Math.round(zoneLen / 34));
+        const bales = new THREE.InstancedMesh(baleGeo, baleMat, n);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+        for (let k = 0; k < n; k++) {
+          const si = i0 + Math.floor(rng() * (i1 - i0));
+          const sm = this.samples[si];
+          if (this.isOnBridge(sm.s)) continue;
+          const side = rng() > 0.5 ? 1 : -1;
+          const dd = 6 + rng() * 40;
+          e.set(0, rng() * Math.PI, 0);
+          q.setFromEuler(e);
+          pos.set(
+            sm.x + sm.nx * (wd + dd) * side,
+            this.sceneryGroundY(sm, dd) + 0.75,
+            sm.z + sm.nz * (wd + dd) * side);
+          m4.compose(pos, q, sc);
+          bales.setMatrixAt(k, m4);
+        }
+        scene.add(bales);
+        this.disposables.push(baleGeo, baleMat);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------- landmarks  // -------------------------------------------------------------- landmarks
   // def.landmarks picks from a menu of roadside set dressing so every road
   // has its own silhouette: wrecked cars, marching pylon lines with sagging
   // wires, weathered billboards, concrete ruins, and one-off set pieces
@@ -1085,8 +1278,12 @@ export class Track {
       const si = Math.floor(rng() * this.N);
       const sm = this.samples[si];
       if (this.isOnBridge(sm.s)) continue;
+      // zones reshape the wood: bare stretches reject, groves pull the
+      // trees in tight against the road
+      const zk = this.zoneAt(sm.s / this.length);
+      if (zk === 'barren' || zk === 'burned') continue;
       const side = rng() > 0.5 ? 1 : -1;
-      const dd = f.minDist + rng() * f.spread;
+      const dd = f.minDist + rng() * f.spread * (zk === 'grove' ? 0.45 : 1);
       const x = sm.x + sm.nx * (this.wallDist + dd) * side;
       const z = sm.z + sm.nz * (this.wallDist + dd) * side;
       // clearance: fine check near the source sample, coarse everywhere else
@@ -1162,7 +1359,7 @@ export class Track {
     for (let i = 0; i < this.N; i += step) {
       const sm = this.samples[i];
       if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
-        || this.isInVillage(i * this.ds)) continue;
+        || this.isInVillage(i * this.ds) || this.zoneOpen(i * this.ds)) continue;
       for (const side of [1, -1]) {
         const d = this.wallDist + 0.7;
         m4.makeTranslation(sm.x + sm.nx * d * side, sm.y + 0.95, sm.z + sm.nz * d * side);
@@ -1459,7 +1656,7 @@ export class Track {
           // tunnels/bridges replace the stock barrier with their own
           // structure; villages open up so the houses sit right by the road
           if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
-            || this.isInVillage(i * this.ds)) continue;
+            || this.isInVillage(i * this.ds) || this.zoneOpen(i * this.ds)) continue;
           const r = i - c0;
           const a = r * 2, b = r * 2 + 1, d = r * 2 + 2, e = r * 2 + 3;
           idx.push(a, b, d, b, e, d);
@@ -1489,7 +1686,7 @@ export class Track {
     for (let i = 0; i < N; i += step) {
       const sm = this.samples[i];
       if (this.isInTunnel(i * this.ds) || this.isOnBridge(i * this.ds)
-        || this.isInVillage(i * this.ds)) continue;
+        || this.isInVillage(i * this.ds) || this.zoneOpen(i * this.ds)) continue;
       for (const side of [1, -1]) {
         m4.makeTranslation(sm.x + sm.nx * wd * side, sm.y, sm.z + sm.nz * wd * side);
         posts.setMatrixAt(p, m4);
@@ -1785,8 +1982,10 @@ export class Track {
     for (let i = 0; i < count; i++) {
       const sm = this.samples[Math.floor(rng() * this.N)];
       if (this.isOnBridge(sm.s)) continue; // no trees standing in the water
+      const zk = this.zoneAt(sm.s / this.length);
+      if (zk === 'barren' || zk === 'burned') continue; // bare stretches
       const side = rng() > 0.5 ? 1 : -1;
-      const dist = this.wallDist + 7 + rng() * 55;
+      const dist = this.wallDist + 7 + rng() * (zk === 'grove' ? 24 : 55);
       const x = sm.x + sm.nx * dist * side;
       const z = sm.z + sm.nz * dist * side;
       // keep clear of every part of the track, not just this sample
