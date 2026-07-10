@@ -150,10 +150,15 @@ export class Game {
     // blast smoke: lit, noise-eroded billows (see SmokePlumes in fx.js)
     const nightSmoke = !!this.trackDef.night;
     this.smoke = new SmokePlumes(this.scene, this.gdepth, this.camera, {
-      size: 3.2, opacity: 0.52, count: 300, burstLife: 1.9, gravity: -1.1,
+      size: 3.2, opacity: 0.52, count: 460, burstLife: 1.9, gravity: -1.1,
       dark: 0x0c0b0a, lit: nightSmoke ? 0x2a2c36 : 0x8d8478,
+      dustLit: nightSmoke ? 0x33343c : 0x9c8c72,
+      dustDark: nightSmoke ? 0x16171c : 0x4b4238,
       sunDir: new THREE.Vector3(-200, 108, 150).normalize(),
     });
+    // active blast plumes: each keeps feeding the convection column for a
+    // second or two so the cloud PUNCHES upward instead of one static puff
+    this.plumes = [];
 
     // hazards: fuel tankers that go up after three hits, and attack
     // helicopters that hunt the pack from the air (twelve hits to down one)
@@ -496,6 +501,7 @@ export class Game {
     this.boomFx.update(simDt);
     this.storm.update(simDt); // bullet time slows the ember storm too
     this.swarm.update(simDt);
+    this.updatePlumes(simDt);
     this.smoke.update(simDt, this.camera);
     this.gdepth.render(this.scene, this.camera); // fresh ground depth for soft particles
     this.fx.render(this.scene, this.camera, dt);
@@ -513,13 +519,28 @@ export class Game {
     const q = this.track.nearest(p.x, p.z, this.player.info.hint);
     const groundY = q.sample ? q.sample.y : p.y - 1;
     this.stamps.stamp(p.x, groundY, p.z, (2.4 + scale * 2.6) * (0.85 + Math.random() * 0.3));
-    this.smoke.burst(p, Math.round(26 * scale), 4.5);
-    for (let k = 0; k < 8 * scale; k++) {
-      this.smoke.spawn({
-        x: p.x + (Math.random() - 0.5) * 3 * scale,
-        y: p.y + 1 + Math.random() * 2,
-        z: p.z + (Math.random() - 0.5) * 3 * scale,
-      }, 2);
+    this.smoke.burst(p, Math.round(20 * scale), 4.5);
+    // layered aftermath: dusty pancake rolling out at the base, and a
+    // convection column that keeps punching smoke upward for ~1.5 s
+    this.smoke.haze({ x: p.x, y: groundY + 0.2, z: p.z }, Math.round(9 * scale), scale);
+    this.plumes.push({
+      x: p.x, y: groundY + 0.3, z: p.z, scale,
+      t: 0, dur: 1.1 + 0.4 * scale, acc: 3, // a few puffs land immediately
+    });
+  }
+
+  // feed the active blast columns a few puffs per frame while they last
+  updatePlumes(dt) {
+    for (let i = this.plumes.length - 1; i >= 0; i--) {
+      const pl = this.plumes[i];
+      pl.t += dt;
+      if (pl.t >= pl.dur) { this.plumes.splice(i, 1); continue; }
+      pl.acc += dt * (16 + 10 * pl.scale);
+      const n = Math.floor(pl.acc);
+      if (n > 0) {
+        pl.acc -= n;
+        this.smoke.column(pl, n, pl.scale);
+      }
     }
   }
 

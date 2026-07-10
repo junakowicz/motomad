@@ -853,11 +853,14 @@ const SMOKE_VERT = /* glsl */ `
   attribute float aLife;   // 1 fresh -> 0 spent
   attribute float aSeed;
   attribute float aSize;
+  attribute float aKind;   // 0 = oily smoke, 1 = dust haze
   varying float vLife;
   varying float vSeed;
+  varying float vKind;
   void main() {
     vLife = aLife;
     vSeed = aSeed;
+    vKind = aKind;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float age = 1.0 - aLife;
     float size = aSize * (0.55 + age * 2.0); // puffs swell as they rise
@@ -870,6 +873,8 @@ const SMOKE_FRAG = /* glsl */ `
   precision highp float;
   uniform vec3 uLit;
   uniform vec3 uDark;
+  uniform vec3 uDustLit;
+  uniform vec3 uDustDark;
   uniform vec3 uSunView;  // sun direction in view space
   uniform float uOpacity;
   uniform sampler2D tGDepth;
@@ -877,6 +882,7 @@ const SMOKE_FRAG = /* glsl */ `
   uniform vec3 uSoftP;
   varying float vLife;
   varying float vSeed;
+  varying float vKind;
   float sdViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -913,7 +919,8 @@ const SMOKE_FRAG = /* glsl */ `
     vec3 N = normalize(vec3(uv * 2.0, sqrt(max(0.02, 1.0 - min(1.0, dot(uv * 2.0, uv * 2.0))))));
     float ndl = clamp(dot(N, uSunView) * 0.62 + 0.6, 0.0, 1.35);
     ndl *= 0.5 + 0.95 * n;
-    vec3 col = mix(uDark, uLit, ndl);
+    vec3 col = mix(mix(uDark, uLit, ndl), mix(uDustDark, uDustLit, ndl), vKind);
+    alpha *= 1.0 - vKind * 0.28; // haze is thinner than smoke
     // soft particles: melt into the ground instead of slicing it
     float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
     float soft = clamp((sdViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y)
@@ -933,6 +940,10 @@ export class SmokePlumes {
     this.aLife = new Float32Array(this.count);
     this.aSeed = new Float32Array(this.count);
     this.aSize = new Float32Array(this.count);
+    this.aKind = new Float32Array(this.count);
+    this.mode = new Uint8Array(this.count);  // 0 free puff, 1 column, 2 haze
+    this.axX = new Float32Array(this.count); // column axis for mushroom spread
+    this.axZ = new Float32Array(this.count);
     for (let i = 0; i < this.count; i++) {
       this.pos[i * 3 + 1] = -999;
       this.aSeed[i] = Math.random();
@@ -941,12 +952,15 @@ export class SmokePlumes {
     this.geo.setAttribute('aLife', new THREE.BufferAttribute(this.aLife, 1));
     this.geo.setAttribute('aSeed', new THREE.BufferAttribute(this.aSeed, 1));
     this.geo.setAttribute('aSize', new THREE.BufferAttribute(this.aSize, 1));
+    this.geo.setAttribute('aKind', new THREE.BufferAttribute(this.aKind, 1));
     this.sunWorld = (opts.sunDir || new THREE.Vector3(-0.7, 0.5, 0.55)).clone().normalize();
     this.mat = new THREE.ShaderMaterial({
       vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG,
       uniforms: {
         uLit: { value: new THREE.Color(opts.lit ?? 0x5d574e) },
         uDark: { value: new THREE.Color(opts.dark ?? 0x0b0a09) },
+        uDustLit: { value: new THREE.Color(opts.dustLit ?? 0x9c8c72) },
+        uDustDark: { value: new THREE.Color(opts.dustDark ?? 0x4b4238) },
         uSunView: { value: new THREE.Vector3(0, 1, 0) },
         uOpacity: { value: opts.opacity ?? 0.5 },
         tGDepth: { value: gdepth.rt.depthTexture },
@@ -965,13 +979,16 @@ export class SmokePlumes {
     this.gravity = opts.gravity ?? -1.1; // buoyant by default
   }
 
-  _emit(x, y, z, vx, vy, vz, life, size) {
+  _emit(x, y, z, vx, vy, vz, life, size, kind = 0, mode = 0, ax = 0, az = 0) {
     const i = this.next;
     this.next = (this.next + 1) % this.count;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
     this.life[i] = this.maxLife[i] = life;
     this.aSize[i] = size;
+    this.aKind[i] = kind;
+    this.mode[i] = mode;
+    this.axX[i] = ax; this.axZ[i] = az;
   }
 
   // radial burst (explosion smoke shell)
@@ -1000,6 +1017,37 @@ export class SmokePlumes {
     }
   }
 
+  // convective column particles: punched upward hard, then mushrooming
+  // outward from the column axis as they slow (see update, mode 1)
+  column(at, n, scale = 1) {
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const rr = Math.random() * 0.7 * scale;
+      this._emit(
+        at.x + Math.cos(th) * rr, at.y + Math.random() * 1.2, at.z + Math.sin(th) * rr,
+        (Math.random() - 0.5) * 1.2, 3.4 + Math.random() * 2.2,
+        (Math.random() - 0.5) * 1.2,
+        3.2 + Math.random() * 2.2,
+        this.size * (1.05 + Math.random() * 0.55) * Math.min(1.5, 0.8 + scale * 0.3),
+        0, 1, at.x, at.z);
+    }
+  }
+
+  // low dusty pancake rolling outward from the blast base
+  haze(at, n, scale = 1) {
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const rr = (0.8 + Math.random() * 1.8) * scale;
+      const out = 3.0 + Math.random() * 3.0;
+      this._emit(
+        at.x + Math.cos(th) * rr, at.y + 0.3 + Math.random() * 0.7, at.z + Math.sin(th) * rr,
+        Math.cos(th) * out, 0.5 + Math.random() * 0.7, Math.sin(th) * out,
+        3.0 + Math.random() * 2.0,
+        this.size * (1.3 + Math.random() * 0.9),
+        1, 2);
+    }
+  }
+
   update(dt, camera) {
     for (let i = 0; i < this.count; i++) {
       if (this.life[i] <= 0) { this.aLife[i] = 0; continue; }
@@ -1008,16 +1056,44 @@ export class SmokePlumes {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.vel[i * 3 + 1] -= this.gravity * dt;
-      // smoke decelerates sideways as it thickens
-      const drag = Math.pow(0.5, dt);
-      this.vel[i * 3] *= drag;
-      this.vel[i * 3 + 2] *= drag;
+      const age = 1 - this.life[i] / this.maxLife[i];
+      if (this.mode[i] === 1) {
+        // column: buoyant kick for the first stretch of REAL time (the
+        // punch), then the top stalls and rolls outward from the axis —
+        // a mushroom cap that hangs instead of climbing forever
+        const rise = this.maxLife[i] - this.life[i];
+        if (rise < 0.9) {
+          this.vel[i * 3 + 1] += 2.2 * dt;
+        } else {
+          this.vel[i * 3 + 1] *= Math.pow(0.32, dt);
+          let ox = this.pos[i * 3] - this.axX[i], oz = this.pos[i * 3 + 2] - this.axZ[i];
+          const ol = Math.hypot(ox, oz) + 1e-4;
+          ox /= ol; oz /= ol;
+          this.vel[i * 3] += ox * 4.2 * dt;
+          this.vel[i * 3 + 2] += oz * 4.2 * dt;
+        }
+        const drag = Math.pow(0.72, dt);
+        this.vel[i * 3] *= drag;
+        this.vel[i * 3 + 2] *= drag;
+      } else if (this.mode[i] === 2) {
+        // ground haze: hugs the deck, momentum bleeding off slowly
+        this.vel[i * 3 + 1] *= Math.pow(0.45, dt);
+        const drag = Math.pow(0.72, dt);
+        this.vel[i * 3] *= drag;
+        this.vel[i * 3 + 2] *= drag;
+      } else {
+        this.vel[i * 3 + 1] -= this.gravity * dt;
+        // smoke decelerates sideways as it thickens
+        const drag = Math.pow(0.5, dt);
+        this.vel[i * 3] *= drag;
+        this.vel[i * 3 + 2] *= drag;
+      }
       this.aLife[i] = this.life[i] / this.maxLife[i];
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.aLife.needsUpdate = true;
     this.geo.attributes.aSize.needsUpdate = true;
+    this.geo.attributes.aKind.needsUpdate = true;
     if (camera) {
       this.mat.uniforms.uSunView.value
         .copy(this.sunWorld).transformDirection(camera.matrixWorldInverse);
