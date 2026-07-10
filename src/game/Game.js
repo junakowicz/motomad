@@ -523,9 +523,13 @@ export class Game {
     // layered aftermath: dusty pancake rolling out at the base, and a
     // convection column that keeps punching smoke upward for ~1.5 s
     this.smoke.haze({ x: p.x, y: groundY + 0.2, z: p.z }, Math.round(9 * scale), scale);
+    // the lifting blob: one rolling mass rising off the fireball, movies-style
+    this.smoke.blob({ x: p.x, y: groundY + 1.0 + 0.6 * scale, z: p.z },
+      Math.round(16 + 9 * scale), scale);
+    // plus a short-lived stem dragged up underneath it
     this.plumes.push({
       x: p.x, y: groundY + 0.3, z: p.z, scale,
-      t: 0, dur: 1.1 + 0.4 * scale, acc: 3, // a few puffs land immediately
+      t: 0, dur: 0.5 + 0.15 * scale, acc: 2,
     });
   }
 
@@ -535,7 +539,7 @@ export class Game {
       const pl = this.plumes[i];
       pl.t += dt;
       if (pl.t >= pl.dur) { this.plumes.splice(i, 1); continue; }
-      pl.acc += dt * (16 + 10 * pl.scale);
+      pl.acc += dt * (9 + 5 * pl.scale);
       const n = Math.floor(pl.acc);
       if (n > 0) {
         pl.acc -= n;

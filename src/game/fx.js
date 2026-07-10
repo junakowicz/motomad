@@ -1017,18 +1017,38 @@ export class SmokePlumes {
     }
   }
 
-  // convective column particles: punched upward hard, then mushrooming
-  // outward from the column axis as they slow (see update, mode 1)
+  // the movie shot: one cohesive smoke BLOB spawned around the fireball
+  // that lifts off as a single rolling mass — near-uniform updraft, small
+  // radial churn, expanding as it climbs (mode 1 handles the lift/stall)
+  blob(at, n, scale = 1) {
+    const lift = 2.4 + Math.min(1.2, scale * 0.35);
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const rr = Math.pow(Math.random(), 0.6) * (0.9 + scale * 0.55);
+      const ox = Math.sin(ph) * Math.cos(th) * rr;
+      const oy = Math.abs(Math.cos(ph)) * rr * 0.8;
+      const oz = Math.sin(ph) * Math.sin(th) * rr;
+      this._emit(
+        at.x + ox, at.y + oy, at.z + oz,
+        ox * 0.8, lift + oy * 0.5 + Math.random() * 0.5, oz * 0.8, // rises together, churns apart slightly
+        3.6 + Math.random() * 2.0,
+        this.size * (1.15 + Math.random() * 0.6) * Math.min(1.5, 0.8 + scale * 0.3),
+        0, 1, at.x, at.z);
+    }
+  }
+
+  // thin dragged-up stem under the lifting blob — short-lived, weak rise
   column(at, n, scale = 1) {
     for (let k = 0; k < n; k++) {
       const th = Math.random() * Math.PI * 2;
-      const rr = Math.random() * 0.7 * scale;
+      const rr = Math.random() * 0.6 * scale;
       this._emit(
-        at.x + Math.cos(th) * rr, at.y + Math.random() * 1.2, at.z + Math.sin(th) * rr,
-        (Math.random() - 0.5) * 1.2, 3.4 + Math.random() * 2.2,
-        (Math.random() - 0.5) * 1.2,
-        3.2 + Math.random() * 2.2,
-        this.size * (1.05 + Math.random() * 0.55) * Math.min(1.5, 0.8 + scale * 0.3),
+        at.x + Math.cos(th) * rr, at.y + Math.random() * 1.0, at.z + Math.sin(th) * rr,
+        (Math.random() - 0.5) * 0.8, 1.3 + Math.random() * 1.0,
+        (Math.random() - 0.5) * 0.8,
+        1.8 + Math.random() * 1.0,
+        this.size * (0.6 + Math.random() * 0.35) * Math.min(1.5, 0.8 + scale * 0.3),
         0, 1, at.x, at.z);
     }
   }
@@ -1062,17 +1082,17 @@ export class SmokePlumes {
         // punch), then the top stalls and rolls outward from the axis —
         // a mushroom cap that hangs instead of climbing forever
         const rise = this.maxLife[i] - this.life[i];
-        if (rise < 0.9) {
-          this.vel[i * 3 + 1] += 2.2 * dt;
+        if (rise < 1.7) {
+          this.vel[i * 3 + 1] += 1.5 * dt; // slow steady lift, one mass
         } else {
-          this.vel[i * 3 + 1] *= Math.pow(0.32, dt);
+          this.vel[i * 3 + 1] *= Math.pow(0.45, dt);
           let ox = this.pos[i * 3] - this.axX[i], oz = this.pos[i * 3 + 2] - this.axZ[i];
           const ol = Math.hypot(ox, oz) + 1e-4;
           ox /= ol; oz /= ol;
-          this.vel[i * 3] += ox * 4.2 * dt;
-          this.vel[i * 3 + 2] += oz * 4.2 * dt;
+          this.vel[i * 3] += ox * 1.8 * dt; // subtle mushroom, not a burst
+          this.vel[i * 3 + 2] += oz * 1.8 * dt;
         }
-        const drag = Math.pow(0.72, dt);
+        const drag = Math.pow(0.8, dt);
         this.vel[i * 3] *= drag;
         this.vel[i * 3 + 2] *= drag;
       } else if (this.mode[i] === 2) {
