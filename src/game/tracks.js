@@ -546,3 +546,18 @@ export const TRACKS = [
 export function getTrack(id) {
   return TRACKS.find((t) => t.id === id) || TRACKS[0];
 }
+
+// Ride a stage B -> A: reverse the control points and mirror every
+// length-fraction feature (a range [from,to] becomes [1-to, 1-from]).
+// bumps configs are procedural in s and stay as they are.
+export function reverseTrack(def) {
+  const flip = (r) => ({ ...r, from: 1 - r.to, to: 1 - r.from });
+  return {
+    ...def,
+    points: [...def.points].reverse(),
+    tunnels: (def.tunnels || []).map(flip),
+    bridges: (def.bridges || []).map(flip),
+    villages: def.villages ? def.villages.map(flip) : def.villages,
+    jumps: (def.jumps || []).map((j) => ({ ...j, sFrac: 1 - j.sFrac })),
+  };
+}

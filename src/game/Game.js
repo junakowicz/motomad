@@ -6,7 +6,7 @@ import { createBikeMesh, createBlobShadow } from './bikeMesh.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
-import { getTrack } from './tracks.js';
+import { getTrack, reverseTrack } from './tracks.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints } from './fx.js';
@@ -36,7 +36,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -55,7 +55,7 @@ export class Game {
     this.focusMul = (1 + 0.3 * up.focus) * pmod.focus;
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
-    this.trackDef = getTrack(trackId);
+    this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

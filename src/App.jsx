@@ -162,6 +162,7 @@ export default function App() {
       trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}
       rpgMods={rpgLeg ? perkMods(rpg.perks) : null}
+      reverse={rpgLeg ? !!rpgLeg.road.reversed : false}
       onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,

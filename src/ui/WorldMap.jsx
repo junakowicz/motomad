@@ -136,7 +136,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
               <div className="wm-ct">{c.title}</div>
               <div className="wm-cd">{c.desc}</div>
               <div className="wm-cg">{c.goal} · {c.reward} scrap · via {trackName(c.road.trackId)}
-                · {fuelCost(c.road, rpg)} fuel</div>
+                {c.road.reversed ? ' (return leg)' : ''} · {fuelCost(c.road, rpg)} fuel</div>
             </button>
           ))}
         </div>
@@ -145,7 +145,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
           <div className="wm-panel">
             <div className="wm-h">RIDE TO {SETTLEMENTS[sel.dest].name}</div>
             <div className="wm-blurb">
-              via {trackName(sel.trackId)} — {sel.km.toFixed(1)} km · {fuelCost(sel, rpg)} fuel
+              via {trackName(sel.trackId)}{sel.reversed ? ' — return leg, ridden in reverse' : ''}
+              {' '}— {sel.km.toFixed(1)} km · {fuelCost(sel, rpg)} fuel
             </div>
             <div className="wm-actions">
               <button disabled={!canRide(sel)} onClick={() => onRide(sel, null)}>

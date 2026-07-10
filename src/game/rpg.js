@@ -60,8 +60,9 @@ export const ROADS = [
 ];
 
 export function roadsFrom(loc) {
+  // riding b -> a runs the stage reversed: same road, opposite direction
   return ROADS.filter((r) => r.a === loc || r.b === loc)
-    .map((r) => ({ ...r, dest: r.a === loc ? r.b : r.a }));
+    .map((r) => ({ ...r, dest: r.a === loc ? r.b : r.a, reversed: r.a !== loc }));
 }
 
 export function fuelCost(road, state) {
