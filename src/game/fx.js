@@ -319,6 +319,106 @@ export class ExplosionFX {
 }
 
 // ---------------------------------------------------------------------------
+// StreakField — instanced tapered glow streaks. Each instance is a quad
+// stretched between a tail and head point, expanded PERPENDICULAR IN VIEW
+// SPACE (always faces the camera), tapering toward the tail with a soft
+// cross-section and a bright head. Replaces the old instanced-box ribbons,
+// which showed their hard geometry edges from every angle.
+// ---------------------------------------------------------------------------
+
+const STREAK_VERT = /* glsl */ `
+  attribute vec3 aTail;
+  attribute vec3 aHead;
+  attribute vec3 aCol;
+  attribute float aWidth;
+  varying vec2 vUv;
+  varying vec3 vCol;
+  void main() {
+    vUv = uv;
+    vCol = aCol;
+    vec4 t4 = modelViewMatrix * vec4(aTail, 1.0);
+    vec4 h4 = modelViewMatrix * vec4(aHead, 1.0);
+    vec3 p = mix(t4.xyz, h4.xyz, uv.x);
+    vec2 d = h4.xy - t4.xy;
+    float L = length(d);
+    vec2 dir = L > 1e-4 ? d / L : vec2(1.0, 0.0);
+    vec2 perp = vec2(-dir.y, dir.x);
+    p.xy += perp * (uv.y - 0.5) * aWidth * (0.35 + 0.65 * uv.x);
+    gl_Position = projectionMatrix * vec4(p, 1.0);
+  }
+`;
+
+const STREAK_FRAG = /* glsl */ `
+  precision highp float;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying vec3 vCol;
+  void main() {
+    float across = 1.0 - abs(vUv.y * 2.0 - 1.0);   // soft cross-section
+    float tailFade = 0.15 + 0.85 * vUv.x;           // dim tail -> bright head
+    float headCap = 1.0 - smoothstep(0.86, 1.0, vUv.x) * (1.0 - across); // rounded tip
+    float a = pow(across, 1.7) * tailFade * headCap * uOpacity;
+    gl_FragColor = vec4(vCol, a);
+  }
+`;
+
+export class StreakField {
+  constructor(scene, count, opts = {}) {
+    this.count = count;
+    const base = new THREE.PlaneGeometry(1, 1);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = base.index;
+    geo.setAttribute('position', base.attributes.position);
+    geo.setAttribute('uv', base.attributes.uv);
+    this.tailA = new Float32Array(count * 3);
+    this.headA = new Float32Array(count * 3);
+    this.colA = new Float32Array(count * 3);
+    this.widthA = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      this.tailA[i * 3 + 1] = -999;
+      this.headA[i * 3 + 1] = -999;
+    }
+    geo.setAttribute('aTail', new THREE.InstancedBufferAttribute(this.tailA, 3));
+    geo.setAttribute('aHead', new THREE.InstancedBufferAttribute(this.headA, 3));
+    geo.setAttribute('aCol', new THREE.InstancedBufferAttribute(this.colA, 3));
+    geo.setAttribute('aWidth', new THREE.InstancedBufferAttribute(this.widthA, 1));
+    geo.instanceCount = count;
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: STREAK_VERT, fragmentShader: STREAK_FRAG,
+      uniforms: { uOpacity: { value: opts.opacity ?? 1 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: opts.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    this.mesh = new THREE.Mesh(geo, this.mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = opts.renderOrder ?? 5;
+    scene.add(this.mesh);
+    this.geo = geo;
+  }
+
+  set(i, tx, ty, tz, hx, hy, hz, r, g, b, w) {
+    const o = i * 3;
+    this.tailA[o] = tx; this.tailA[o + 1] = ty; this.tailA[o + 2] = tz;
+    this.headA[o] = hx; this.headA[o + 1] = hy; this.headA[o + 2] = hz;
+    this.colA[o] = r; this.colA[o + 1] = g; this.colA[o + 2] = b;
+    this.widthA[i] = w;
+  }
+
+  hide(i) {
+    const o = i * 3;
+    this.tailA[o + 1] = this.headA[o + 1] = -999;
+    this.widthA[i] = 0;
+  }
+
+  commit() {
+    this.geo.attributes.aTail.needsUpdate = true;
+    this.geo.attributes.aHead.needsUpdate = true;
+    this.geo.attributes.aCol.needsUpdate = true;
+    this.geo.attributes.aWidth.needsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // BlastStorm — the war-zone particle storm layered onto every explosion:
 //   * embers: hundreds of additive sparks fading white->orange->red->out
 //     (vertex-color fade: additive black == invisible, so each ember dims
@@ -394,16 +494,7 @@ export class BlastStorm {
     this.embers.renderOrder = 5;
     scene.add(this.embers);
 
-    const ribGeo = new THREE.BoxGeometry(1, 0.028, 0.028);
-    ribGeo.translate(0.5, 0, 0); // stretches from tail (origin) to head
-    const ribMat = new THREE.MeshBasicMaterial({
-      transparent: true, opacity: 0.9,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    this.eRib = new THREE.InstancedMesh(ribGeo, ribMat, EMBER_N);
-    this.eRib.frustumCulled = false;
-    this.eRib.renderOrder = 5;
-    scene.add(this.eRib);
+    this.eStreak = new StreakField(scene, EMBER_N, { opacity: 0.95 });
 
     // --- dirt: DARK debris ribbons (normal blending, so they read against
     // the bright sky where additive glow washes out), heavy gravity, dying
@@ -413,25 +504,13 @@ export class BlastStorm {
     this.dTail = new Float32Array(DIRT_N * 3);
     this.dLife = new Float32Array(DIRT_N);
     this.dGround = new Float32Array(DIRT_N);
-    const dRibGeo = new THREE.BoxGeometry(1, 0.035, 0.035);
-    dRibGeo.translate(0.5, 0, 0);
-    const dRibMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85 });
-    this.dRib = new THREE.InstancedMesh(dRibGeo, dRibMat, DIRT_N);
-    this.dRib.frustumCulled = false;
-    scene.add(this.dRib);
+    this.dStreak = new StreakField(scene, DIRT_N, { additive: false, opacity: 0.85 });
+    this.dCol = new Float32Array(DIRT_N * 3);
     this.dNext = 0;
     this.eNext = 0;
 
-    // --- shrapnel (instanced glowing chunks, stretched along velocity)
-    const sGeo = new THREE.BoxGeometry(1, 0.035, 0.035);
-    sGeo.translate(0.5, 0, 0);
-    const sMat = new THREE.MeshBasicMaterial({
-      color: 0xffc060, transparent: true, opacity: 0.95,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    });
-    this.shrap = new THREE.InstancedMesh(sGeo, sMat, SHRAP_N);
-    this.shrap.frustumCulled = false;
-    this.shrap.renderOrder = 5;
+    // --- shrapnel (glowing streaks stretched along velocity)
+    this.sStreak = new StreakField(scene, SHRAP_N, { opacity: 0.95 });
     this.sVel = [];
     this.sLife = new Float32Array(SHRAP_N);
     this.sGround = new Float32Array(SHRAP_N);
@@ -440,44 +519,10 @@ export class BlastStorm {
       this.sVel.push(new THREE.Vector3());
       this.sPos.push(new THREE.Vector3(0, -999, 0));
     }
-    scene.add(this.shrap);
     this.sNext = 0;
 
-    this._m4 = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._x = new THREE.Vector3(1, 0, 0);
-    this._a = new THREE.Vector3();
-    this._b = new THREE.Vector3();
     this._d = new THREE.Vector3();
-    this._s = new THREE.Vector3();
     this._c = new THREE.Color();
-    // park every instance out of sight
-    this._m4.makeTranslation(0, -999, 0);
-    for (let i = 0; i < EMBER_N; i++) this.eRib.setMatrixAt(i, this._m4);
-    for (let i = 0; i < DIRT_N; i++) this.dRib.setMatrixAt(i, this._m4);
-    for (let i = 0; i < SHRAP_N; i++) this.shrap.setMatrixAt(i, this._m4);
-  }
-
-  // stretch instance i of `mesh` from point a to point b
-  _ribbon(mesh, i, ax, ay, az, bx, by, bz, minLen) {
-    this._a.set(ax, ay, az);
-    this._d.set(bx - ax, by - ay, bz - az);
-    const len = this._d.length();
-    if (len < 1e-4) {
-      this._m4.makeTranslation(ax, ay, az);
-      mesh.setMatrixAt(i, this._m4);
-      return;
-    }
-    this._d.multiplyScalar(1 / len);
-    this._q.setFromUnitVectors(this._x, this._d);
-    this._s.set(Math.max(minLen, len), 1, 1);
-    this._m4.compose(this._a, this._q, this._s);
-    mesh.setMatrixAt(i, this._m4);
-  }
-
-  _hide(mesh, i) {
-    this._m4.makeTranslation(0, -999, 0);
-    mesh.setMatrixAt(i, this._m4);
   }
 
   // one ember, e.g. shed by a rocket in flight or a burning wreck
@@ -524,10 +569,10 @@ export class BlastStorm {
       this.dLife[i] = 1.2 + Math.random() * 1.4;
       this.dGround[i] = p.y;
       const sh = 0.1 + Math.random() * 0.16; // sooty brown, near-black
-      this._c.setRGB(sh * 1.5, sh * 1.1, sh * 0.75);
-      this.dRib.setColorAt(i, this._c);
+      this.dCol[i * 3] = sh * 1.5;
+      this.dCol[i * 3 + 1] = sh * 1.1;
+      this.dCol[i * 3 + 2] = sh * 0.75;
     }
-    if (this.dRib.instanceColor) this.dRib.instanceColor.needsUpdate = true;
     const nS = Math.round(14 * s);
     for (let k = 0; k < nS; k++) {
       const i = this.sNext;
@@ -552,7 +597,7 @@ export class BlastStorm {
       this.eLife[i] -= dt;
       if (this.eLife[i] <= 0) {
         this.ePos[i * 3 + 1] = -999;
-        this._hide(this.eRib, i);
+        this.eStreak.hide(i);
         continue;
       }
       const drag = Math.pow(0.35, dt);
@@ -571,16 +616,14 @@ export class BlastStorm {
       const cg = Math.max(0, 0.82 - t * 1.1) * flick;
       const cb = Math.max(0, 0.45 - t * 1.6) * flick;
       this.eCol[i * 3] = cr; this.eCol[i * 3 + 1] = cg; this.eCol[i * 3 + 2] = cb;
-      this._ribbon(this.eRib, i,
+      this.eStreak.set(i,
         this.eTail[i * 3], this.eTail[i * 3 + 1], this.eTail[i * 3 + 2],
-        this.ePos[i * 3], this.ePos[i * 3 + 1], this.ePos[i * 3 + 2], 0.15);
-      this._c.setRGB(cr * 0.85, cg * 0.7, cb * 0.5);
-      this.eRib.setColorAt(i, this._c);
+        this.ePos[i * 3], this.ePos[i * 3 + 1], this.ePos[i * 3 + 2],
+        cr * 0.9, cg * 0.75, cb * 0.55, 0.055);
     }
     this.eGeo.attributes.position.needsUpdate = true;
     this.eGeo.attributes.color.needsUpdate = true;
-    this.eRib.instanceMatrix.needsUpdate = true;
-    if (this.eRib.instanceColor) this.eRib.instanceColor.needsUpdate = true;
+    this.eStreak.commit();
 
     // dirt streamers: ballistic dark ribbons, dying where they land
     const dTailK = Math.min(1, dt * 4.5);
@@ -597,14 +640,15 @@ export class BlastStorm {
       if (this.dLife[i] <= 0 ||
           (this.dVelA[i * 3 + 1] < 0 && this.dPosA[i * 3 + 1] < this.dGround[i] + 0.05)) {
         this.dLife[i] = 0;
-        this._hide(this.dRib, i);
+        this.dStreak.hide(i);
         continue;
       }
-      this._ribbon(this.dRib, i,
+      this.dStreak.set(i,
         this.dTail[i * 3], this.dTail[i * 3 + 1], this.dTail[i * 3 + 2],
-        this.dPosA[i * 3], this.dPosA[i * 3 + 1], this.dPosA[i * 3 + 2], 0.12);
+        this.dPosA[i * 3], this.dPosA[i * 3 + 1], this.dPosA[i * 3 + 2],
+        this.dCol[i * 3], this.dCol[i * 3 + 1], this.dCol[i * 3 + 2], 0.08);
     }
-    this.dRib.instanceMatrix.needsUpdate = true;
+    this.dStreak.commit();
 
     // shrapnel: streaks stretched along velocity, guttering as they slow
     for (let i = 0; i < SHRAP_N; i++) {
@@ -616,17 +660,19 @@ export class BlastStorm {
       P.addScaledVector(V, dt);
       if (this.sLife[i] <= 0 || (V.y < 0 && P.y < this.sGround[i] + 0.05)) {
         this.sLife[i] = 0;
-        this._hide(this.shrap, i);
+        this.sStreak.hide(i);
         continue;
       }
       const sp = V.length();
       this._d.copy(V).normalize();
-      this._q.setFromUnitVectors(this._x, this._d);
-      this._s.set(Math.max(0.3, sp * 0.09), 1, 1);
-      this._m4.compose(P, this._q, this._s);
-      this.shrap.setMatrixAt(i, this._m4);
+      const len = Math.max(0.3, sp * 0.09);
+      const heat = Math.min(1, sp / 30); // white-hot fast, dull amber slow
+      this.sStreak.set(i,
+        P.x - this._d.x * len, P.y - this._d.y * len, P.z - this._d.z * len,
+        P.x, P.y, P.z,
+        1.0, 0.55 + heat * 0.35, 0.2 + heat * 0.35, 0.06);
     }
-    this.shrap.instanceMatrix.needsUpdate = true;
+    this.sStreak.commit();
   }
 }
 
@@ -1207,5 +1253,89 @@ export class EmberSwarmGPU {
 
   dispose() {
     this.gpu.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SparkGlints — impact sparks as tiny velocity-stretched glints (StreakField
+// under the hood) instead of round dots: white-hot slivers that fly out,
+// arc under heavy gravity and gutter to orange, like grinder sparks.
+// Drop-in for the old DustParticles sparks: burst(at, n, speed) + update(dt),
+// plus spray(at, dir, ...) for directional muzzle spits.
+// ---------------------------------------------------------------------------
+
+export class SparkGlints {
+  constructor(scene, count = 520) {
+    this.count = count;
+    this.field = new StreakField(scene, count, { opacity: 1, renderOrder: 6 });
+    this.pos = new Float32Array(count * 3);
+    this.vel = new Float32Array(count * 3);
+    this.life = new Float32Array(count);
+    this.max = new Float32Array(count);
+    this.next = 0;
+  }
+
+  _emit(x, y, z, vx, vy, vz, life) {
+    const i = this.next;
+    this.next = (this.next + 1) % this.count;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.life[i] = this.max[i] = life;
+  }
+
+  // radial impact burst (bullet hits, rocket strikes)
+  burst(at, n, speed) {
+    n = Math.round(n * 1.7);
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const v = speed * (0.5 + Math.random() * 1.0) * 1.25;
+      this._emit(at.x, at.y, at.z,
+        Math.sin(ph) * Math.cos(th) * v,
+        Math.abs(Math.cos(ph)) * v * 0.9 + 1.5,
+        Math.sin(ph) * Math.sin(th) * v,
+        0.14 + Math.random() * 0.38);
+    }
+  }
+
+  // directional cone (muzzle spit, grinding contact)
+  spray(at, dir, n, speed, spread = 0.35) {
+    for (let k = 0; k < n; k++) {
+      const v = speed * (0.4 + Math.random() * 0.8);
+      this._emit(at.x, at.y, at.z,
+        (dir.x + (Math.random() - 0.5) * spread * 2) * v,
+        (dir.y + (Math.random() - 0.5) * spread * 2) * v + 0.6,
+        (dir.z + (Math.random() - 0.5) * spread * 2) * v,
+        0.1 + Math.random() * 0.22);
+    }
+  }
+
+  update(dt) {
+    if (dt <= 0) return;
+    const drag = Math.pow(0.22, dt);
+    for (let i = 0; i < this.count; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.field.hide(i); continue; }
+      this.vel[i * 3] *= drag;
+      this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag - 24 * dt;
+      this.vel[i * 3 + 2] *= drag;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const t = 1 - this.life[i] / this.max[i];
+      const flick = 0.7 + 0.3 * Math.sin(i * 51.3 + t * 55);
+      // white-hot sliver cooling to orange, guttering out
+      const r = 1.0 * flick;
+      const g = (1.0 - t * 0.55) * flick;
+      const b = Math.max(0, 0.85 - t * 1.7) * flick;
+      // stretch along velocity: fast = long sliver, slow = glint
+      const sx = this.vel[i * 3] * 0.05, sy = this.vel[i * 3 + 1] * 0.05, sz = this.vel[i * 3 + 2] * 0.05;
+      this.field.set(i,
+        this.pos[i * 3] - sx, this.pos[i * 3 + 1] - sy, this.pos[i * 3 + 2] - sz,
+        this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2],
+        r, g, b, 0.02 + (1 - t) * 0.022);
+    }
+    this.field.commit();
   }
 }

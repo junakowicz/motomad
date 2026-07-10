@@ -9,7 +9,7 @@ import { getBike, BIKES } from './bikes.js';
 import { getTrack } from './tracks.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
-  GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU } from './fx.js';
+  GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
@@ -197,9 +197,8 @@ export class Game {
     this.trailClock = 0;
     this.playerTrail = new LightTrail(this.scene, 0xff2a1a, this.trailLife);
     this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
-    this.sparks = new DustParticles(this.scene, 0xffcc55,
-      { size: 0.12, opacity: 1, additive: true, count: 420, map: hardDotTexture(),
-        burstScale: 2.5 });
+    // impact sparks: white-hot velocity-stretched glints (fx.SparkGlints)
+    this.sparks = new SparkGlints(this.scene, 560);
 
     // gunfire effects: muzzle flash + impact flash spheres
     const flashMat = () => new THREE.MeshBasicMaterial({
@@ -829,10 +828,11 @@ export class Game {
     this.playerRider.muzzle.getWorldPosition(muzzle);
     this.spawnTracer(muzzle, end);
 
-    // muzzle flash + recoil kick
+    // muzzle flash + a spit of sparks out of the barrel + recoil kick
     this.muzzleFlash.position.copy(muzzle);
     this.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.5);
     this.muzzleFlash.visible = true;
+    this.sparks.spray(muzzle, dir, 5, 11, 0.3);
     this.muzzleT = 0.06;
     this.shake = Math.max(this.shake, 0.25);
 
@@ -886,10 +886,10 @@ export class Game {
     let tr = this.tracers.find((t) => t.t <= 0);
     if (!tr) {
       if (this.tracers.length >= 6) return;
-      const geo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5, 1, true);
+      const geo = new THREE.CylinderGeometry(0.02, 0.02, 1, 5, 1, true);
       geo.translate(0, 0.5, 0); // base at origin, extends +Y
       const mat = new THREE.MeshBasicMaterial({
-        color: 0xffee99, transparent: true, depthWrite: false,
+        color: 0xffd890, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
       tr = { mesh: new THREE.Mesh(geo, mat), t: 0 };
@@ -903,8 +903,17 @@ export class Game {
     tr.mesh.scale.set(1, len, 1);
     tr.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     tr.mesh.visible = true;
-    tr.mesh.material.opacity = 0.9;
-    tr.t = 0.09;
+    tr.mesh.material.opacity = 0.55;
+    tr.t = 0.055;
+    // a couple of tiny glints shed along the first stretch of the ray
+    const dn = d; // normalized above
+    for (let k = 0; k < 3; k++) {
+      const at = 1.2 + Math.random() * Math.min(9, len * 0.4);
+      this.sparks._emit(
+        a.x + dn.x * at, a.y + dn.y * at, a.z + dn.z * at,
+        (Math.random() - 0.5) * 1.6, (Math.random() - 0.2) * 1.4, (Math.random() - 0.5) * 1.6,
+        0.1 + Math.random() * 0.14);
+    }
   }
 
   updateTankers(dt, racing) {
