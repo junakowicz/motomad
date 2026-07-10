@@ -114,10 +114,18 @@ export class Track {
     return null;
   }
 
-  // barren and burned stretches shed their fences: the world opens up
+  // stretches that shed their fences: bare land opens up, towns and
+  // lakesides have their own edges, rock gardens need the view
   zoneOpen(s) {
     const k = this.zoneAt(s / this.length);
-    return k === 'barren' || k === 'burned';
+    return k === 'barren' || k === 'burned' || k === 'town'
+      || k === 'lake' || k === 'spires' || k === 'dunes';
+  }
+
+  // zones that bring their own dressing reject the default scenery
+  zoneBare(k) {
+    return k === 'barren' || k === 'burned' || k === 'town'
+      || k === 'lake' || k === 'spires' || k === 'dunes' || k === 'orchard';
   }
 
   // Extra elevation on top of the spline: whoop rollers + tabletop jumps.
@@ -938,6 +946,220 @@ export class Track {
         this.disposables.push(snag);
       }
 
+      // town: a ruined main street — blocks crowd both sides of the road
+      if (z.kind === 'town') {
+        const facade = (base) => {
+          const cv = document.createElement('canvas');
+          cv.width = 128; cv.height = 128;
+          const g = cv.getContext('2d');
+          g.fillStyle = base;
+          g.fillRect(0, 0, 128, 128);
+          for (let fy = 0; fy < 4; fy++) {
+            for (let fx = 0; fx < 5; fx++) {
+              const broken = rng() < 0.3;
+              g.fillStyle = broken ? '#0d0b09' : 'rgba(20,22,26,0.85)';
+              g.fillRect(10 + fx * 24, 12 + fy * 28, 14, 18);
+              if (broken && rng() < 0.5) { // boarded
+                g.fillStyle = '#4a3c28';
+                g.fillRect(10 + fx * 24, 18 + fy * 28, 14, 7);
+              }
+            }
+          }
+          for (let k = 0; k < 40; k++) {
+            g.fillStyle = `rgba(30,24,16,${0.05 + rng() * 0.12})`;
+            g.fillRect(rng() * 128, rng() * 128, 2 + rng() * 8, 1 + rng() * 4);
+          }
+          const tex = new THREE.CanvasTexture(cv);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          return tex;
+        };
+        const walls = ['#8a7a62', '#7d6a55', '#6e6a60'].map((c) =>
+          new THREE.MeshLambertMaterial({ map: facade(c) }));
+        const roofM = new THREE.MeshLambertMaterial({ color: 0x3a3530 });
+        this.disposables.push(...walls, roofM);
+        for (let i = i0; i < i1; i += Math.max(1, Math.round((11 + rng() * 6) / this.ds))) {
+          const sm = this.samples[i];
+          if (this.isOnBridge(sm.s) || this.isInTunnel(sm.s)) continue;
+          for (const side of [1, -1]) {
+            if (rng() < 0.18) continue; // gaps — rubble lots
+            const wB = 6 + rng() * 5, dB = 5 + rng() * 4;
+            const floors = 1 + Math.floor(rng() * 3);
+            const hB = floors * 2.9 + rng();
+            const wallM = walls[Math.floor(rng() * walls.length)];
+            const b = new THREE.Mesh(
+              new THREE.BoxGeometry(wB, hB, dB),
+              [wallM, wallM, roofM, roofM, wallM, wallM]);
+            const dd = 3.2 + rng() * 3 + dB / 2;
+            b.position.set(
+              sm.x + sm.nx * (wd + dd) * side,
+              this.sceneryGroundY(sm, dd) + hB / 2,
+              sm.z + sm.nz * (wd + dd) * side);
+            b.rotation.y = sm.angle + (rng() - 0.5) * 0.08;
+            scene.add(b);
+          }
+        }
+      }
+
+      // lakeside: flat water hugging the road, reeds on the shore, a
+      // half-sunk rowing boat someone never came back for
+      if (z.kind === 'lake') {
+        const waterM = new THREE.MeshPhongMaterial({
+          color: 0x35586a, shininess: 130, specular: 0x9ab8c8,
+          transparent: true, opacity: 0.9,
+        });
+        this.disposables.push(waterM);
+        const side = rng() > 0.5 ? 1 : -1;
+        // the water table sits just below the LOWEST stretch of road in the
+        // zone, so the lake stays visible beyond the shoulder plateau even
+        // where the roadbed runs high
+        let minY = Infinity;
+        for (let i = i0; i <= i1; i++) minY = Math.min(minY, this.samples[i].y);
+        const waterY = minY - 0.9;
+        for (const [a, b] of runs) {
+          this.buildStrip(scene, a, b,
+            (sm) => [sm.x + sm.nx * (wd + 22) * side, waterY, sm.z + sm.nz * (wd + 22) * side],
+            (sm) => [sm.x + sm.nx * (wd + 150) * side, waterY, sm.z + sm.nz * (wd + 150) * side],
+            waterM);
+        }
+        // reeds along the shore edge
+        const reedGeo = new THREE.CylinderGeometry(0.02, 0.035, 1.6, 4);
+        reedGeo.translate(0, 0.8, 0);
+        const reedM = new THREE.MeshLambertMaterial({ color: 0x5e6b32 });
+        const zoneLen = (i1 - i0) * this.ds;
+        const nR = Math.round(zoneLen / 1.1);
+        const reeds = new THREE.InstancedMesh(reedGeo, reedM, nR);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+        for (let k = 0; k < nR; k++) {
+          const si = i0 + Math.floor(rng() * (i1 - i0));
+          const sm = this.samples[si];
+          const dd = 21 + rng() * 7;
+          e.set((rng() - 0.5) * 0.3, rng() * Math.PI, (rng() - 0.5) * 0.3);
+          q.setFromEuler(e);
+          pos.set(
+            sm.x + sm.nx * (wd + dd) * side,
+            waterY + 0.05,
+            sm.z + sm.nz * (wd + dd) * side);
+          const s2 = 0.7 + rng() * 0.8;
+          sc.set(s2, s2, s2);
+          m4.compose(pos, q, sc);
+          reeds.setMatrixAt(k, m4);
+        }
+        scene.add(reeds);
+        this.disposables.push(reedGeo, reedM);
+        // the boat
+        const bi = Math.round((i0 + i1) / 2);
+        const bsm = this.samples[bi];
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 3.4),
+          new THREE.MeshLambertMaterial({ map: makeTile(0x5a4630, { contrast: 0.3 }) }));
+        hull.position.set(
+          bsm.x + bsm.nx * (wd + 32) * side, waterY + 0.08,
+          bsm.z + bsm.nz * (wd + 32) * side);
+        hull.rotation.set(0.12, rng() * Math.PI, -0.18);
+        scene.add(hull);
+      }
+
+      // orchard: planted rows — nothing says humans like agriculture grids
+      if (z.kind === 'orchard') {
+        const treeGeo = mergeGeometries([
+          (() => { const g = new THREE.CylinderGeometry(0.09, 0.13, 1.4, 5);
+            g.translate(0, 0.7, 0); return g; })(),
+          (() => { const g = new THREE.SphereGeometry(1.05, 7, 6);
+            g.scale(1, 0.85, 1); g.translate(0, 2.0, 0); return g; })(),
+        ]);
+        const treeM = new THREE.MeshLambertMaterial({ color: 0x5f7a34 });
+        const side = rng() > 0.5 ? 1 : -1;
+        const rowStep = Math.max(2, Math.round(8.5 / this.ds));
+        const rows = [];
+        for (let i = i0; i < i1; i += rowStep) rows.push(i);
+        const perRow = 7;
+        const trees = new THREE.InstancedMesh(treeGeo, treeM, rows.length * perRow);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+        let ti = 0;
+        for (const ri of rows) {
+          const sm = this.samples[ri];
+          if (this.isOnBridge(sm.s)) continue;
+          for (let k = 0; k < perRow; k++) {
+            const dd = 6 + k * 6.5;
+            e.set(0, rng() * Math.PI, 0);
+            q.setFromEuler(e);
+            pos.set(
+              sm.x + sm.nx * (wd + dd) * side,
+              this.sceneryGroundY(sm, dd),
+              sm.z + sm.nz * (wd + dd) * side);
+            const s2 = 0.85 + rng() * 0.4;
+            sc.set(s2, s2, s2);
+            m4.compose(pos, q, sc);
+            trees.setMatrixAt(ti++, m4);
+          }
+        }
+        trees.count = ti;
+        scene.add(trees);
+        this.disposables.push(treeGeo, treeM);
+      }
+
+      // spires: a garden of towering rock pillars
+      if (z.kind === 'spires') {
+        const spireGeo = new THREE.CylinderGeometry(0.32, 1, 1, 6);
+        spireGeo.translate(0, 0.5, 0);
+        const spireM = new THREE.MeshLambertMaterial({
+          map: makeTile(this.def.valley?.color ?? 0x9a6b48, { contrast: 0.3 }) });
+        const zoneLen = (i1 - i0) * this.ds;
+        const n = Math.round(zoneLen / 22);
+        const spires = new THREE.InstancedMesh(spireGeo, spireM, n);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+        for (let k = 0; k < n; k++) {
+          const si = i0 + Math.floor(rng() * (i1 - i0));
+          const sm = this.samples[si];
+          if (this.isOnBridge(sm.s)) continue;
+          const side = rng() > 0.5 ? 1 : -1;
+          const dd = 12 + rng() * 70;
+          e.set((rng() - 0.5) * 0.1, rng() * Math.PI, (rng() - 0.5) * 0.1);
+          q.setFromEuler(e);
+          pos.set(
+            sm.x + sm.nx * (wd + dd) * side,
+            this.sceneryGroundY(sm, dd) - 0.5,
+            sm.z + sm.nz * (wd + dd) * side);
+          sc.set(2.2 + rng() * 3.4, 9 + rng() * 17, 2.2 + rng() * 3.4);
+          m4.compose(pos, q, sc);
+          spires.setMatrixAt(k, m4);
+        }
+        scene.add(spires);
+        this.disposables.push(spireGeo, spireM);
+      }
+
+      // dunes: smooth sand swells rolling to the horizon
+      if (z.kind === 'dunes') {
+        const duneGeo = new THREE.SphereGeometry(1, 10, 7);
+        const duneM = new THREE.MeshLambertMaterial({
+          map: makeTile(0xc4a26a, { contrast: 0.12 }) });
+        const zoneLen = (i1 - i0) * this.ds;
+        const n = Math.round(zoneLen / 26);
+        const dunes = new THREE.InstancedMesh(duneGeo, duneM, n);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+        for (let k = 0; k < n; k++) {
+          const si = i0 + Math.floor(rng() * (i1 - i0));
+          const sm = this.samples[si];
+          const side = rng() > 0.5 ? 1 : -1;
+          const dd = 22 + rng() * 90;
+          const r = 9 + rng() * 16;
+          e.set(0, rng() * Math.PI, 0);
+          q.setFromEuler(e);
+          pos.set(
+            sm.x + sm.nx * (wd + dd) * side,
+            this.sceneryGroundY(sm, dd) - r * 0.24,
+            sm.z + sm.nz * (wd + dd) * side);
+          sc.set(r, r * 0.32, r * (0.7 + rng() * 0.6));
+          m4.compose(pos, q, sc);
+          dunes.setMatrixAt(k, m4);
+        }
+        scene.add(dunes);
+        this.disposables.push(duneGeo, duneM);
+      }
+
       // fields: hay bales dotted through the crop stretch
       if (z.kind === 'fields') {
         const baleGeo = new THREE.CylinderGeometry(0.75, 0.75, 1.5, 10);
@@ -1602,7 +1824,7 @@ export class Track {
       // zones reshape the wood: bare stretches reject, groves pull the
       // trees in tight against the road
       const zk = this.zoneAt(sm.s / this.length);
-      if (zk === 'barren' || zk === 'burned') continue;
+      if (this.zoneBare(zk)) continue;
       const side = rng() > 0.5 ? 1 : -1;
       const dd = f.minDist + rng() * f.spread * (zk === 'grove' ? 0.45 : 1);
       const x = sm.x + sm.nx * (this.wallDist + dd) * side;
@@ -2304,7 +2526,7 @@ export class Track {
       const sm = this.samples[Math.floor(rng() * this.N)];
       if (this.isOnBridge(sm.s)) continue; // no trees standing in the water
       const zk = this.zoneAt(sm.s / this.length);
-      if (zk === 'barren' || zk === 'burned') continue; // bare stretches
+      if (this.zoneBare(zk)) continue; // those zones dress themselves
       const side = rng() > 0.5 ? 1 : -1;
       const dist = this.wallDist + 7 + rng() * (zk === 'grove' ? 24 : 55);
       const x = sm.x + sm.nx * dist * side;

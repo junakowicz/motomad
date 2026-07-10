@@ -279,7 +279,7 @@ const mojave = makeRoute([
 export const TRACKS = [
   {
     id: 'riviera',
-    zones: [{ from: 0.07, to: 0.19, kind: 'grove' }, { from: 0.55, to: 0.66, kind: 'fields' }, { from: 0.71, to: 0.82, kind: 'barren' }, { from: 0.86, to: 0.95, kind: 'burned' }],
+    zones: [{ from: 0.06, to: 0.18, kind: 'grove' }, { from: 0.21, to: 0.29, kind: 'town' }, { from: 0.4, to: 0.45, kind: 'orchard' }, { from: 0.55, to: 0.66, kind: 'fields' }, { from: 0.71, to: 0.82, kind: 'barren' }, { from: 0.86, to: 0.95, kind: 'burned' }],
     landmarks: ['billboards', 'wrecks', 'gasstation', 'turbines'],
     name: 'RIVIERA RUN',
     subtitle: `Coastal sprint A→B — ${(riviera.length / 1000).toFixed(1)} km`,
@@ -306,7 +306,7 @@ export const TRACKS = [
   },
   {
     id: 'valley',
-    zones: [{ from: 0.08, to: 0.2, kind: 'burned' }, { from: 0.38, to: 0.48, kind: 'cut' }, { from: 0.68, to: 0.82, kind: 'grove' }, { from: 0.86, to: 0.94, kind: 'barren' }],
+    zones: [{ from: 0.08, to: 0.2, kind: 'burned' }, { from: 0.38, to: 0.48, kind: 'cut' }, { from: 0.62, to: 0.72, kind: 'orchard' }, { from: 0.74, to: 0.84, kind: 'grove' }, { from: 0.87, to: 0.94, kind: 'barren' }],
     landmarks: ['pylons', 'wrecks', 'radiomast', 'ruins'],
     name: 'PINE VALLEY TT',
     subtitle: `Forest valley stage — tunnel & viaduct — ${(valley.length / 1000).toFixed(1)} km`,
@@ -338,7 +338,7 @@ export const TRACKS = [
   },
   {
     id: 'cliffs',
-    zones: [{ from: 0.08, to: 0.2, kind: 'barren' }, { from: 0.42, to: 0.52, kind: 'grove' }, { from: 0.7, to: 0.82, kind: 'cut' }, { from: 0.86, to: 0.94, kind: 'fields' }],
+    zones: [{ from: 0.08, to: 0.19, kind: 'barren' }, { from: 0.22, to: 0.29, kind: 'town' }, { from: 0.42, to: 0.52, kind: 'grove' }, { from: 0.7, to: 0.82, kind: 'cut' }, { from: 0.86, to: 0.94, kind: 'fields' }],
     landmarks: ['turbines', 'wrecks', 'billboards', 'watertower'],
     name: 'AZURE CLIFFS',
     subtitle: `Hilly cliff-road stage above the sea — ${(cliffs.length / 1000).toFixed(1)} km`,
@@ -366,7 +366,7 @@ export const TRACKS = [
   },
   {
     id: 'isla',
-    zones: [{ from: 0.05, to: 0.16, kind: 'grove' }, { from: 0.5, to: 0.6, kind: 'burned' }, { from: 0.66, to: 0.78, kind: 'barren' }, { from: 0.85, to: 0.94, kind: 'grove' }],
+    zones: [{ from: 0.05, to: 0.16, kind: 'grove' }, { from: 0.28, to: 0.38, kind: 'lake' }, { from: 0.5, to: 0.6, kind: 'burned' }, { from: 0.66, to: 0.77, kind: 'barren' }, { from: 0.84, to: 0.94, kind: 'grove' }],
     landmarks: ['ruins', 'wrecks', 'radiomast'],
     name: 'ISLA VERDE',
     subtitle: `Jungle island stage — tunnel, gorge bridge & the jump — ${(isla.length / 1000).toFixed(1)} km`,
@@ -398,7 +398,7 @@ export const TRACKS = [
   },
   {
     id: 'corniche',
-    zones: [{ from: 0.02, to: 0.07, kind: 'fields' }, { from: 0.25, to: 0.38, kind: 'cut' }, { from: 0.45, to: 0.54, kind: 'barren' }, { from: 0.8, to: 0.9, kind: 'burned' }],
+    zones: [{ from: 0.02, to: 0.07, kind: 'fields' }, { from: 0.25, to: 0.38, kind: 'cut' }, { from: 0.45, to: 0.54, kind: 'barren' }, { from: 0.63, to: 0.71, kind: 'orchard' }, { from: 0.8, to: 0.89, kind: 'burned' }],
     landmarks: ['turbines', 'billboards', 'wrecks', 'watertower'],
     name: 'CORNICHE HEIGHTS',
     subtitle: `Coastal switchback climb through hill villages — ${(cornicheRoute.length / 1000).toFixed(1)} km`,
@@ -431,7 +431,7 @@ export const TRACKS = [
   },
   {
     id: 'canyon',
-    zones: [{ from: 0.05, to: 0.16, kind: 'cut' }, { from: 0.36, to: 0.5, kind: 'barren' }, { from: 0.68, to: 0.8, kind: 'grove' }, { from: 0.84, to: 0.93, kind: 'burned' }],
+    zones: [{ from: 0.05, to: 0.16, kind: 'cut' }, { from: 0.19, to: 0.27, kind: 'dunes' }, { from: 0.36, to: 0.52, kind: 'spires' }, { from: 0.68, to: 0.79, kind: 'grove' }, { from: 0.84, to: 0.93, kind: 'burned' }],
     landmarks: ['plane', 'pylons', 'wrecks', 'gasstation'],
     name: 'RED GORGE',
     subtitle: `Canyon run between red-rock walls — ${(canyonRoute.length / 1000).toFixed(1)} km`,
@@ -459,7 +459,7 @@ export const TRACKS = [
   },
   {
     id: 'kampong',
-    zones: [{ from: 0.17, to: 0.24, kind: 'grove' }, { from: 0.3, to: 0.39, kind: 'burned' }, { from: 0.52, to: 0.59, kind: 'barren' }, { from: 0.66, to: 0.8, kind: 'grove' }],
+    zones: [{ from: 0.17, to: 0.24, kind: 'grove' }, { from: 0.3, to: 0.39, kind: 'burned' }, { from: 0.51, to: 0.6, kind: 'lake' }, { from: 0.66, to: 0.8, kind: 'grove' }],
     landmarks: ['ruins', 'wrecks', 'radiomast'],
     name: 'KAMPONG TRAIL',
     subtitle: `Jungle track through stilt villages — ${(kampongRoute.length / 1000).toFixed(1)} km`,
@@ -498,7 +498,7 @@ export const TRACKS = [
   },
   {
     id: 'neo',
-    zones: [{ from: 0.2, to: 0.32, kind: 'barren' }, { from: 0.56, to: 0.68, kind: 'cut' }, { from: 0.74, to: 0.86, kind: 'burned' }],
+    zones: [{ from: 0.2, to: 0.31, kind: 'barren' }, { from: 0.35, to: 0.43, kind: 'town' }, { from: 0.56, to: 0.68, kind: 'cut' }, { from: 0.74, to: 0.86, kind: 'burned' }],
     landmarks: ['pylons', 'wrecks', 'billboards'],
     name: 'NEO-CITY RUN',
     subtitle: `Night expressway sprint — long tunnels, neon — ${(neo.length / 1000).toFixed(1)} km`,
@@ -531,7 +531,7 @@ export const TRACKS = [
   },
   {
     id: 'mojave',
-    zones: [{ from: 0.06, to: 0.18, kind: 'cut' }, { from: 0.3, to: 0.44, kind: 'barren' }, { from: 0.5, to: 0.6, kind: 'grove' }, { from: 0.74, to: 0.88, kind: 'fields' }],
+    zones: [{ from: 0.06, to: 0.18, kind: 'cut' }, { from: 0.28, to: 0.44, kind: 'dunes' }, { from: 0.5, to: 0.6, kind: 'spires' }, { from: 0.74, to: 0.88, kind: 'fields' }],
     landmarks: ['plane', 'watertower', 'wrecks', 'gasstation', 'ruins'],
     name: 'MOJAVE CROSS',
     subtitle: `Desert rally stage — whoops & tabletops — ${(mojave.length / 1000).toFixed(1)} km`,
