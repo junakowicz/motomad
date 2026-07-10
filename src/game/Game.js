@@ -8,7 +8,8 @@ import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack } from './tracks.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
-import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture } from './fx.js';
+import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
+  GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
@@ -71,7 +72,12 @@ export class Game {
     // pooled world-space explosion detail (shader fireballs + ground rings)
     this.fx = new PostFX(this.renderer, container.clientWidth, container.clientHeight,
       { night: !!this.trackDef.night });
-    this.boomFx = new ExplosionFX(this.scene);
+    // half-res ground depth prepass: particles sample it to fade out where
+    // they meet the road/terrain (soft particles) instead of slicing it
+    this.gdepth = new GroundDepth(this.renderer, container.clientWidth, container.clientHeight);
+    // 16k GPU-simulated ember motes swirling on curl noise, layered on blasts
+    this.swarm = new EmberSwarmGPU(this.renderer, this.scene);
+    this.boomFx = new ExplosionFX(this.scene, this.gdepth, this.camera);
     // the war-zone layer: ember storms, dirt fountains, shrapnel streaks,
     // and a heavy black smoke system for blasts and burning wrecks
     this.storm = new BlastStorm(this.scene);
@@ -140,8 +146,14 @@ export class Game {
 
     this.dust = new DustParticles(this.scene, this.trackDef.surface === 'dirt' ? 0xc9a86a : 0x9a9a9a,
       { map: hardDotTexture() });
-    this.smoke = new DustParticles(this.scene, 0x1c1c1c,
-      { size: 3.2, opacity: 0.42, count: 300, burstLife: 1.9, gravity: -1.1 });
+    makeSoft(this.dust.mat, this.gdepth, this.camera, 0.9);
+    // blast smoke: lit, noise-eroded billows (see SmokePlumes in fx.js)
+    const nightSmoke = !!this.trackDef.night;
+    this.smoke = new SmokePlumes(this.scene, this.gdepth, this.camera, {
+      size: 3.2, opacity: 0.52, count: 300, burstLife: 1.9, gravity: -1.1,
+      dark: 0x0c0b0a, lit: nightSmoke ? 0x2a2c36 : 0x8d8478,
+      sunDir: new THREE.Vector3(-200, 108, 150).normalize(),
+    });
 
     // hazards: fuel tankers that go up after three hits, and attack
     // helicopters that hunt the pack from the air (twelve hits to down one)
@@ -243,6 +255,7 @@ export class Game {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.fx.resize(w, h);
+      this.gdepth.resize(w, h);
     };
     window.addEventListener('resize', this._resize);
 
@@ -483,7 +496,9 @@ export class Game {
     this.updateAudio();
     this.boomFx.update(simDt);
     this.storm.update(simDt); // bullet time slows the ember storm too
-    this.smoke.update(simDt);
+    this.swarm.update(simDt);
+    this.smoke.update(simDt, this.camera);
+    this.gdepth.render(this.scene, this.camera); // fresh ground depth for soft particles
     this.fx.render(this.scene, this.camera, dt);
   }
 
@@ -494,6 +509,7 @@ export class Game {
     this.boomFx.spawn(p, scale);
     this.fx.rippleAt(p, this.camera, Math.min(1.4, scale));
     this.storm.blast(p, scale);
+    this.swarm.blast(p, scale);
     // burn a permanent scorch into the ground beneath the blast
     const q = this.track.nearest(p.x, p.z, this.player.info.hint);
     const groundY = q.sample ? q.sample.y : p.y - 1;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js';
 
 // ---------------------------------------------------------------------------
 // PostFX — one hand-rolled fullscreen pass (no EffectComposer):
@@ -124,6 +125,90 @@ export class PostFX {
 }
 
 // ---------------------------------------------------------------------------
+// GroundDepth — a cheap half-res depth-only prepass over just the ground
+// geometry (road, shoulders, terrain strips, water; everything tagged on
+// layer 1). Particle shaders sample it to fade out where they'd otherwise
+// slice through the ground — classic soft particles, without needing the
+// main pass's (multisampled) depth buffer.
+// ---------------------------------------------------------------------------
+
+export class GroundDepth {
+  constructor(renderer, width, height) {
+    this.renderer = renderer;
+    const pr = renderer.getPixelRatio();
+    this.rt = new THREE.WebGLRenderTarget(
+      Math.max(2, Math.floor(width * pr / 2)), Math.max(2, Math.floor(height * pr / 2)));
+    this.rt.depthTexture = new THREE.DepthTexture(this.rt.width, this.rt.height);
+    // gl_FragCoord in the MAIN pass runs over the full-res target — the
+    // particle shaders divide by this to get screen UVs
+    this.screen = new THREE.Vector2(width * pr, height * pr);
+    this.override = new THREE.MeshBasicMaterial();
+    this.override.colorWrite = false; // depth only
+  }
+
+  resize(width, height) {
+    const pr = this.renderer.getPixelRatio();
+    this.rt.setSize(Math.max(2, Math.floor(width * pr / 2)), Math.max(2, Math.floor(height * pr / 2)));
+    this.rt.depthTexture.image.width = this.rt.width;
+    this.rt.depthTexture.image.height = this.rt.height;
+    this.screen.set(width * pr, height * pr);
+  }
+
+  render(scene, camera) {
+    const r = this.renderer;
+    const prevOverride = scene.overrideMaterial;
+    const prevFog = scene.fog;
+    scene.overrideMaterial = this.override;
+    scene.fog = null;
+    camera.layers.set(1);
+    r.setRenderTarget(this.rt);
+    r.render(scene, camera);
+    r.setRenderTarget(null);
+    camera.layers.set(0);
+    scene.overrideMaterial = prevOverride;
+    scene.fog = prevFog;
+  }
+
+  dispose() {
+    this.rt.dispose();
+  }
+}
+
+// shared GLSL: linearize a perspective depth value to view-space z
+const SOFT_GLSL = /* glsl */ `
+  uniform sampler2D tGDepth;
+  uniform vec2 uScreen;
+  uniform vec3 uSoftP; // near, far, fade distance (m)
+  float sdViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
+  float softFade() {
+    float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
+    float sceneZ = sdViewZ(sd, uSoftP.x, uSoftP.y);
+    float fragZ = sdViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y);
+    return clamp((fragZ - sceneZ) / uSoftP.z, 0.0, 1.0);
+  }
+`;
+
+// retrofit soft-particle fade onto a stock three.js material (PointsMaterial
+// etc.) — fades fragments approaching tagged ground geometry
+export function makeSoft(mat, gdepth, camera, softDist = 1.2) {
+  const additive = mat.blending === THREE.AdditiveBlending;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.tGDepth = { value: gdepth.rt.depthTexture };
+    sh.uniforms.uScreen = { value: gdepth.screen };
+    sh.uniforms.uSoftP = { value: new THREE.Vector3(camera.near, camera.far, softDist) };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', SOFT_GLSL + '\nvoid main() {')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        {
+          float soft = softFade();
+          gl_FragColor.a *= soft;
+          ${additive ? 'gl_FragColor.rgb *= soft;' : ''}
+        }`);
+  };
+  mat.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------------------
 // ExplosionFX — world-space detail for every blast:
 //   * fireball: noise-displaced shader sphere, white-hot core rolling over
 //     to orange then gone (~0.7 s)
@@ -151,8 +236,12 @@ const FIRE_VERT = /* glsl */ `
 const FIRE_FRAG = /* glsl */ `
   precision highp float;
   uniform float uAge;
+  uniform sampler2D tGDepth;
+  uniform vec2 uScreen;
+  uniform vec3 uSoftP;
   varying float vNoise;
   varying vec3 vNormal;
+  float fbViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
   void main() {
     // white-hot core -> orange -> deep red as it ages; noise mottles it
     vec3 hot = vec3(1.0, 0.97, 0.75);
@@ -161,14 +250,18 @@ const FIRE_FRAG = /* glsl */ `
     vec3 col = mix(hot, mid, smoothstep(0.0, 0.45, uAge + vNoise * 0.15));
     col = mix(col, old, smoothstep(0.45, 0.95, uAge + vNoise * 0.1));
     float alpha = (1.0 - uAge) * (0.9 - vNoise * 0.25);
-    gl_FragColor = vec4(col, max(alpha, 0.0));
+    // soft fade against the ground so the dome never slices the road
+    float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
+    float soft = clamp((fbViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y)
+      - fbViewZ(sd, uSoftP.x, uSoftP.y)) / uSoftP.z, 0.0, 1.0);
+    gl_FragColor = vec4(col * soft, max(alpha, 0.0) * soft);
   }
 `;
 
 const POOL = 4;
 
 export class ExplosionFX {
-  constructor(scene) {
+  constructor(scene, gdepth, camera) {
     this.scene = scene;
     this.items = [];
     const ringGeo = new THREE.RingGeometry(0.82, 1.0, 40);
@@ -176,7 +269,12 @@ export class ExplosionFX {
     for (let i = 0; i < POOL; i++) {
       const fireMat = new THREE.ShaderMaterial({
         vertexShader: FIRE_VERT, fragmentShader: FIRE_FRAG,
-        uniforms: { uAge: { value: 1 } },
+        uniforms: {
+          uAge: { value: 1 },
+          tGDepth: { value: gdepth.rt.depthTexture },
+          uScreen: { value: gdepth.screen },
+          uSoftP: { value: new THREE.Vector3(camera.near, camera.far, 2.2) },
+        },
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       });
       const ball = new THREE.Mesh(ballGeo, fireMat);
@@ -693,5 +791,421 @@ export class SkidMarks {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.next = 0;
     this.last = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SmokePlumes — the black blast smoke, upgraded from flat additive dots to
+// lit, billowing puffs: each sprite is noise-eroded (ragged edges that eat
+// away as it ages), shaded by a fake sphere normal against the sun so the
+// column has a bright side and a sooty core, and depth-faded against the
+// ground so no puff ever slices the road. CPU-simmed like DustParticles
+// (a few hundred sprites is nothing); same burst()/spawn() API.
+// ---------------------------------------------------------------------------
+
+const SMOKE_VERT = /* glsl */ `
+  attribute float aLife;   // 1 fresh -> 0 spent
+  attribute float aSeed;
+  attribute float aSize;
+  varying float vLife;
+  varying float vSeed;
+  void main() {
+    vLife = aLife;
+    vSeed = aSeed;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    float age = 1.0 - aLife;
+    float size = aSize * (0.55 + age * 2.0); // puffs swell as they rise
+    gl_PointSize = size * (340.0 / max(1.0, -mv.z));
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const SMOKE_FRAG = /* glsl */ `
+  precision highp float;
+  uniform vec3 uLit;
+  uniform vec3 uDark;
+  uniform vec3 uSunView;  // sun direction in view space
+  uniform float uOpacity;
+  uniform sampler2D tGDepth;
+  uniform vec2 uScreen;
+  uniform vec3 uSoftP;
+  varying float vLife;
+  varying float vSeed;
+  float sdViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x),
+               mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+  }
+  void main() {
+    if (vLife <= 0.0) discard;
+    vec2 uv = gl_PointCoord - 0.5;
+    float age = 1.0 - vLife;
+    // slow tumble, direction set per-particle
+    float ang = vSeed * 6.2832 + age * (vSeed > 0.5 ? 1.1 : -1.1);
+    float ca = cos(ang), sa = sin(ang);
+    uv = mat2(ca, -sa, sa, ca) * uv;
+    float r = length(uv) * 2.0;
+    if (r > 1.0) discard;
+    // two-octave billow noise, unique per sprite, crawling as it ages
+    vec2 np = uv * 3.1 + vSeed * 39.7;
+    float n = vnoise(np + age * 0.9) * 0.65 + vnoise(np * 2.3 - age * 0.6) * 0.35;
+    // ragged eroding edge: noise pushes the rim in and out, and the
+    // erosion threshold rises with age so old puffs shred apart
+    float edge = r + (n - 0.5) * 0.85 + age * 0.55;
+    float alpha = smoothstep(1.05, 0.42, edge);
+    alpha *= smoothstep(0.0, 0.18, age);          // fade in
+    alpha *= smoothstep(0.0, 0.35, vLife);        // fade out
+    // fake sphere normal lit by the sun: bright rim on the sun side,
+    // noise modulation so the lighting reads as rolling billows
+    vec3 N = normalize(vec3(uv * 2.0, sqrt(max(0.02, 1.0 - min(1.0, dot(uv * 2.0, uv * 2.0))))));
+    float ndl = clamp(dot(N, uSunView) * 0.62 + 0.6, 0.0, 1.35);
+    ndl *= 0.5 + 0.95 * n;
+    vec3 col = mix(uDark, uLit, ndl);
+    // soft particles: melt into the ground instead of slicing it
+    float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
+    float soft = clamp((sdViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y)
+      - sdViewZ(sd, uSoftP.x, uSoftP.y)) / uSoftP.z, 0.0, 1.0);
+    gl_FragColor = vec4(col, alpha * uOpacity * soft);
+  }
+`;
+
+export class SmokePlumes {
+  constructor(scene, gdepth, camera, opts = {}) {
+    this.count = opts.count || 300;
+    this.geo = new THREE.BufferGeometry();
+    this.pos = new Float32Array(this.count * 3);
+    this.vel = new Float32Array(this.count * 3);
+    this.life = new Float32Array(this.count);
+    this.maxLife = new Float32Array(this.count);
+    this.aLife = new Float32Array(this.count);
+    this.aSeed = new Float32Array(this.count);
+    this.aSize = new Float32Array(this.count);
+    for (let i = 0; i < this.count; i++) {
+      this.pos[i * 3 + 1] = -999;
+      this.aSeed[i] = Math.random();
+    }
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('aLife', new THREE.BufferAttribute(this.aLife, 1));
+    this.geo.setAttribute('aSeed', new THREE.BufferAttribute(this.aSeed, 1));
+    this.geo.setAttribute('aSize', new THREE.BufferAttribute(this.aSize, 1));
+    this.sunWorld = (opts.sunDir || new THREE.Vector3(-0.7, 0.5, 0.55)).clone().normalize();
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG,
+      uniforms: {
+        uLit: { value: new THREE.Color(opts.lit ?? 0x5d574e) },
+        uDark: { value: new THREE.Color(opts.dark ?? 0x0b0a09) },
+        uSunView: { value: new THREE.Vector3(0, 1, 0) },
+        uOpacity: { value: opts.opacity ?? 0.5 },
+        tGDepth: { value: gdepth.rt.depthTexture },
+        uScreen: { value: gdepth.screen },
+        uSoftP: { value: new THREE.Vector3(camera.near, camera.far, opts.softDist ?? 1.8) },
+      },
+      transparent: true, depthWrite: false,
+    });
+    this.points = new THREE.Points(this.geo, this.mat);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 6; // above the ember/dirt ribbons
+    scene.add(this.points);
+    this.next = 0;
+    this.size = opts.size || 3.2;
+    this.burstLife = opts.burstLife || 1.9;
+    this.gravity = opts.gravity ?? -1.1; // buoyant by default
+  }
+
+  _emit(x, y, z, vx, vy, vz, life, size) {
+    const i = this.next;
+    this.next = (this.next + 1) % this.count;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.life[i] = this.maxLife[i] = life;
+    this.aSize[i] = size;
+  }
+
+  // radial burst (explosion smoke shell)
+  burst(at, n, speed) {
+    for (let k = 0; k < n; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const v = speed * (0.4 + Math.random() * 0.6);
+      this._emit(at.x, at.y, at.z,
+        Math.sin(ph) * Math.cos(th) * v, Math.abs(Math.cos(ph)) * v,
+        Math.sin(ph) * Math.sin(th) * v,
+        this.burstLife * (0.65 + Math.random() * 0.7),
+        this.size * (0.8 + Math.random() * 0.5));
+    }
+  }
+
+  // rising column (burning wreck / lingering blast smoke)
+  spawn(at, intensity) {
+    const n = Math.ceil(intensity * 3);
+    for (let k = 0; k < n; k++) {
+      this._emit(
+        at.x + (Math.random() - 0.5) * 0.5, at.y, at.z + (Math.random() - 0.5) * 0.5,
+        (Math.random() - 0.5) * 2.5, 1.2 + Math.random() * 2, (Math.random() - 0.5) * 2.5,
+        0.7 + Math.random() * 0.5,
+        this.size * (0.7 + Math.random() * 0.5));
+    }
+  }
+
+  update(dt, camera) {
+    for (let i = 0; i < this.count; i++) {
+      if (this.life[i] <= 0) { this.aLife[i] = 0; continue; }
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; this.aLife[i] = 0; continue; }
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      this.vel[i * 3 + 1] -= this.gravity * dt;
+      // smoke decelerates sideways as it thickens
+      const drag = Math.pow(0.5, dt);
+      this.vel[i * 3] *= drag;
+      this.vel[i * 3 + 2] *= drag;
+      this.aLife[i] = this.life[i] / this.maxLife[i];
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.aLife.needsUpdate = true;
+    this.geo.attributes.aSize.needsUpdate = true;
+    if (camera) {
+      this.mat.uniforms.uSunView.value
+        .copy(this.sunWorld).transformDirection(camera.matrixWorldInverse);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// EmberSwarmGPU — 16k GPU-simulated blast motes on top of the CPU ribbons.
+// Position/velocity live in float textures ping-ponged by
+// GPUComputationRenderer; the sim integrates gravity + drag + CURL NOISE, so
+// the swarm rolls and eddies like it's caught in the fireball's convection
+// instead of flying in straight ballistic arcs. Spawning is done ON the GPU:
+// blasts register an emitter slot (uniform), and dead particles near-
+// instantly respawn from any emitter younger than ~0.14 s — both sim shaders
+// run the same deterministic hash so pos and vel agree on every respawn.
+// ---------------------------------------------------------------------------
+
+const SWARM_SIZE = 128; // 16384 particles
+const MAX_EMIT = 4;
+
+const SIM_COMMON = /* glsl */ `
+  uniform float uDt;
+  uniform float uTime;
+  uniform vec4 uEmit[${MAX_EMIT}];     // xyz = blast pos, w = spawn probability
+  uniform float uEmitAge[${MAX_EMIT}];
+  float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+  }
+  // which emitter (if any) claims this dead particle this frame — must be
+  // IDENTICAL in both sim passes so pos and vel spawn in lockstep
+  int claimEmitter(vec2 uv) {
+    for (int i = 0; i < ${MAX_EMIT}; i++) {
+      if (uEmitAge[i] >= 0.0 && uEmitAge[i] < 0.14 && uEmit[i].w > 0.0) {
+        if (hash13(vec3(uv * 61.7, uTime + float(i) * 7.31)) < uEmit[i].w) return i;
+      }
+    }
+    return -1;
+  }
+`;
+
+const SIM_NOISE = /* glsl */ `
+  float vn3(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), f.x),
+          mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), f.x),
+          mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  // curl of two offset noise fields — divergence-free swirl, cheap enough
+  // to run per particle per frame
+  vec3 curl(vec3 p) {
+    const float e = 0.35;
+    float n1, n2;
+    n1 = vn3(p + vec3(0, e, 0)); n2 = vn3(p - vec3(0, e, 0));
+    float a = (n1 - n2) / (2.0 * e);
+    n1 = vn3(p + vec3(0, 0, e)); n2 = vn3(p - vec3(0, 0, e));
+    float b = (n1 - n2) / (2.0 * e);
+    n1 = vn3(p + vec3(e, 0, 0) + 17.3); n2 = vn3(p - vec3(e, 0, 0) + 17.3);
+    float c = (n1 - n2) / (2.0 * e);
+    n1 = vn3(p + vec3(0, e, 0) + 17.3); n2 = vn3(p - vec3(0, e, 0) + 17.3);
+    float d = (n1 - n2) / (2.0 * e);
+    return vec3(a - b, b - c, d - a);
+  }
+`;
+
+const POS_SIM = SIM_COMMON + /* glsl */ `
+  void main() {
+    vec2 uv = gl_FragCoord.xy / resolution.xy;
+    vec4 p = texture2D(texPos, uv);
+    vec4 v = texture2D(texVel, uv);
+    if (p.w > 0.0) {
+      p.xyz += v.xyz * uDt;
+      p.w -= uDt;
+      if (p.w <= 0.0) p = vec4(0.0, -999.0, 0.0, 0.0);
+    } else {
+      int e = claimEmitter(uv);
+      if (e >= 0) {
+        vec3 j = vec3(hash13(vec3(uv, 1.7)), hash13(vec3(uv, 2.7)), hash13(vec3(uv, 3.7))) - 0.5;
+        p.xyz = uEmit[e].xyz + j * 1.1;
+        p.w = 0.45 + hash13(vec3(uv, 4.7)) * 1.35; // life in seconds
+      }
+    }
+    gl_FragColor = p;
+  }
+`;
+
+const VEL_SIM = SIM_COMMON + SIM_NOISE + /* glsl */ `
+  void main() {
+    vec2 uv = gl_FragCoord.xy / resolution.xy;
+    vec4 p = texture2D(texPos, uv);
+    vec4 v = texture2D(texVel, uv);
+    if (p.w > 0.0) {
+      float t = 1.0 - p.w / max(v.w, 0.001); // 0 fresh -> 1 dying
+      float drag = pow(0.42, uDt);
+      v.xyz *= drag;
+      v.y -= 8.5 * uDt;
+      // convection: curl-noise swirl, strongest while young and hot
+      v.xyz += curl(p.xyz * 0.33 + uTime * 0.15) * (13.0 * (1.0 - t * 0.6)) * uDt;
+    } else {
+      int e = claimEmitter(uv);
+      if (e >= 0) {
+        float th = hash13(vec3(uv, 5.7)) * 6.2832;
+        float ph = acos(2.0 * hash13(vec3(uv, 6.7)) - 1.0);
+        float sp = 5.0 + hash13(vec3(uv, 7.7)) * 30.0;
+        v.xyz = vec3(sin(ph) * cos(th), abs(cos(ph)) * 0.9 + 0.25, sin(ph) * sin(th)) * sp;
+        v.w = 0.45 + hash13(vec3(uv, 4.7)) * 1.35; // mirror of pos.w at spawn
+      }
+    }
+    gl_FragColor = v;
+  }
+`;
+
+const SWARM_VERT = /* glsl */ `
+  uniform sampler2D texPos;
+  uniform sampler2D texVel;
+  attribute vec2 ref;
+  varying float vT;
+  varying float vSeed;
+  void main() {
+    vec4 p = texture2D(texPos, ref);
+    vec4 v = texture2D(texVel, ref);
+    vSeed = fract(ref.x * 61.7 + ref.y * 213.3);
+    if (p.w <= 0.0) {
+      vT = 1.0;
+      gl_PointSize = 0.0;
+      gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // clipped away
+      return;
+    }
+    vT = 1.0 - p.w / max(v.w, 0.001);
+    vec4 mv = modelViewMatrix * vec4(p.xyz, 1.0);
+    float size = (0.06 + vSeed * 0.08) * (1.0 - vT * 0.45);
+    gl_PointSize = clamp(size * (420.0 / max(1.0, -mv.z)), 1.0, 9.0);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const SWARM_FRAG = /* glsl */ `
+  precision highp float;
+  uniform float uTime;
+  varying float vT;
+  varying float vSeed;
+  void main() {
+    if (vT >= 1.0) discard;
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    float core = smoothstep(0.5, 0.12, d);
+    // white-hot -> amber -> dull red, with per-mote flicker
+    float flick = 0.72 + 0.28 * sin(uTime * 34.0 + vSeed * 97.0);
+    vec3 col = mix(vec3(1.0, 0.93, 0.68), vec3(1.0, 0.42, 0.07), smoothstep(0.0, 0.5, vT));
+    col = mix(col, vec3(0.42, 0.07, 0.015), smoothstep(0.5, 0.95, vT));
+    float fade = (1.0 - vT * vT) * flick;
+    gl_FragColor = vec4(col * core * fade, 1.0);
+  }
+`;
+
+export class EmberSwarmGPU {
+  constructor(renderer, scene) {
+    this.gpu = new GPUComputationRenderer(SWARM_SIZE, SWARM_SIZE, renderer);
+    const pos0 = this.gpu.createTexture();
+    const vel0 = this.gpu.createTexture();
+    const pd = pos0.image.data;
+    for (let i = 0; i < pd.length; i += 4) {
+      pd[i] = 0; pd[i + 1] = -999; pd[i + 2] = 0; pd[i + 3] = 0; // dead
+    }
+    this.posVar = this.gpu.addVariable('texPos', POS_SIM, pos0);
+    this.velVar = this.gpu.addVariable('texVel', VEL_SIM, vel0);
+    this.gpu.setVariableDependencies(this.posVar, [this.posVar, this.velVar]);
+    this.gpu.setVariableDependencies(this.velVar, [this.posVar, this.velVar]);
+    this.emitVal = Array.from({ length: MAX_EMIT }, () => new THREE.Vector4(0, -999, 0, 0));
+    this.emitAge = new Float32Array(MAX_EMIT).fill(99);
+    for (const v of [this.posVar, this.velVar]) {
+      v.material.uniforms.uDt = { value: 0.016 };
+      v.material.uniforms.uTime = { value: 0 };
+      v.material.uniforms.uEmit = { value: this.emitVal };
+      v.material.uniforms.uEmitAge = { value: this.emitAge };
+    }
+    const err = this.gpu.init();
+    if (err) console.error('EmberSwarmGPU:', err);
+
+    // one point per texel, addressed by its texture coordinate
+    const N = SWARM_SIZE * SWARM_SIZE;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    const refs = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      refs[i * 2] = ((i % SWARM_SIZE) + 0.5) / SWARM_SIZE;
+      refs[i * 2 + 1] = (Math.floor(i / SWARM_SIZE) + 0.5) / SWARM_SIZE;
+    }
+    geo.setAttribute('ref', new THREE.BufferAttribute(refs, 2));
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: SWARM_VERT, fragmentShader: SWARM_FRAG,
+      uniforms: {
+        texPos: { value: null }, texVel: { value: null }, uTime: { value: 0 },
+      },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.points = new THREE.Points(geo, this.mat);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 5;
+    scene.add(this.points);
+    this.nextEmit = 0;
+    this.time = 0;
+  }
+
+  blast(p, scale = 1) {
+    const i = this.nextEmit;
+    this.nextEmit = (this.nextEmit + 1) % MAX_EMIT;
+    this.emitVal[i].set(p.x, p.y + 0.5, p.z, Math.min(0.5, 0.16 + scale * 0.14));
+    this.emitAge[i] = 0;
+  }
+
+  update(dt) {
+    if (dt <= 0) return;
+    const step = Math.min(dt, 0.045);
+    this.time += step;
+    for (let i = 0; i < MAX_EMIT; i++) {
+      if (this.emitAge[i] < 90) this.emitAge[i] += step;
+    }
+    for (const v of [this.posVar, this.velVar]) {
+      v.material.uniforms.uDt.value = step;
+      v.material.uniforms.uTime.value = this.time;
+    }
+    this.gpu.compute();
+    this.mat.uniforms.texPos.value = this.gpu.getCurrentRenderTarget(this.posVar).texture;
+    this.mat.uniforms.texVel.value = this.gpu.getCurrentRenderTarget(this.velVar).texture;
+    this.mat.uniforms.uTime.value = this.time;
+  }
+
+  dispose() {
+    this.gpu.dispose();
   }
 }

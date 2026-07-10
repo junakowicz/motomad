@@ -270,6 +270,7 @@ export class Track {
       });
       const seaGeo = new THREE.CircleGeometry(bboxR + this.def.fogDist * 2, 32);
       const sea = new THREE.Mesh(seaGeo, seaMat);
+      sea.layers.enable(1);
       sea.rotation.x = -Math.PI / 2;
       sea.position.set(cx, -4, cz); // small cliff drop from the land edge
       scene.add(sea);
@@ -281,6 +282,7 @@ export class Track {
     const groundMat = new THREE.MeshLambertMaterial({ map: groundTex });
     this.applyWear(groundMat);
     const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.layers.enable(1);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(cx, -0.35, cz);
     scene.add(ground);
@@ -810,7 +812,9 @@ export class Track {
       if (withUVs || tileUV) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       geo.setIndex(idx);
       geo.computeVertexNormals();
-      scene.add(new THREE.Mesh(geo, material));
+      const rib = new THREE.Mesh(geo, material);
+      rib.layers.enable(1); // ground layer: sampled by the soft-particle depth pass
+      scene.add(rib);
       this.disposables.push(geo);
     }
     this.disposables.push(material);
@@ -1147,6 +1151,7 @@ export class Track {
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, material);
+    mesh.layers.enable(1);
     scene.add(mesh);
     this.disposables.push(geo);
     return mesh;
@@ -1272,6 +1277,7 @@ export class Track {
         const waterGeo = new THREE.PlaneGeometry(maxX - minX + 130, maxZ - minZ + 130);
         this.disposables.push(waterMat, waterGeo);
         const water = new THREE.Mesh(waterGeo, waterMat);
+        water.layers.enable(1);
         water.rotation.x = -Math.PI / 2;
         water.position.set((minX + maxX) / 2, -0.22, (minZ + maxZ) / 2);
         scene.add(water);
