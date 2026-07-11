@@ -246,6 +246,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
                   {hud.earned.launchers > 0 && ` · launchers ${hud.earned.launchers}×30`}
                   {hud.earned.barrels > 0 && ` · barrels ${hud.earned.barrels}×8`}
                   {hud.earned.kills > 0 && ` · riders downed ${hud.earned.kills}×60`}
+                  {hud.earned.intercepts > 0 && ` · rockets shot down ${hud.earned.intercepts}×12`}
                   {' · '}bank {hud.earned.balance}
                 </span>
               </div>

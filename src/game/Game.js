@@ -422,6 +422,7 @@ export class Game {
     this.hp = this.hpMax;
     this.playerDowned = false;
     this.statKills = 0;
+    this.statIntercepts = 0;
     for (const ai of this.ais || []) {
       ai.armor = ai.armorMax;
       ai.hp = ai.hpMax;
@@ -892,7 +893,8 @@ export class Game {
   awardEarnings(pos) {
     const earned = racePayout(pos) + 15 * this.statHits +
       5 * this.statBikeHits + 40 * this.statTankers + 120 * this.statGunships +
-      30 * this.statLaunchers + 8 * this.statBarrels + 60 * this.statKills;
+      30 * this.statLaunchers + 8 * this.statBarrels + 60 * this.statKills +
+      12 * this.statIntercepts;
     const bank = addPoints(earned);
     this.hud.earned = {
       total: earned,
@@ -904,6 +906,7 @@ export class Game {
       launchers: this.statLaunchers,
       barrels: this.statBarrels,
       kills: this.statKills,
+      intercepts: this.statIntercepts,
       balance: bank.points,
     };
   }
@@ -1089,6 +1092,16 @@ export class Game {
         bestZone = 'barrel';
       }
     }
+    for (const r of this.launchers.rockets) {
+      // point defence: a generous sphere — hitting a rocket should feel
+      // like sharp shooting, not pixel hunting
+      const t = hitSphere(r.pos.x, r.pos.y, r.pos.z, 1.5, 260);
+      if (t !== null && t < bestT) {
+        best = r;
+        bestT = t;
+        bestZone = 'rocket';
+      }
+    }
     const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
     this.spawnTracer(muzzle, end);
 
@@ -1142,6 +1155,9 @@ export class Game {
       } else if (bestZone === 'barrel') {
         this.explodeBarrel(best);
         this.hud.hitT = 0.3;
+      } else if (bestZone === 'rocket') {
+        this.interceptRocket(best);
+        this.hud.hitT = 0.35;
       } else {
         // machine hit: metal sparks and a clank, rider keeps control
         this.sparks.burst(end, 14, 6);
@@ -1173,6 +1189,55 @@ export class Game {
       const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
       if (pd < w.blast * 0.8) this.damagePlayer(12, 0.9 * this.selfStunMul); // own shrapnel
     }
+  }
+
+  // point defence: the rocket dies in the air — a flak burst, not a
+  // ground strike. No ring, no scorch, no mushroom: a bright core, a
+  // sphere of slivers, and a dark puff that hangs where it died.
+  interceptRocket(r) {
+    const idx = this.launchers.rockets.indexOf(r);
+    if (idx === -1) return;
+    this.launchers.rockets.splice(idx, 1);
+    this.launchers.scene.remove(r.mesh);
+    const p = { x: r.pos.x, y: r.pos.y, z: r.pos.z };
+    this.airBurst(p);
+    this.statIntercepts++;
+    this.flash('INTERCEPTED!');
+  }
+
+  airBurst(p) {
+    this.boomFx.spawn(p, 0.75, true); // fireball only, no ground ring
+    this.fx.rippleAt(p, this.camera, 0.7);
+    this.swarm.blast(p, 0.9);
+    this.sparks.burst(p, 44, 13);
+    // radial ember slivers in a full sphere — flak, not fountain
+    for (let k = 0; k < 42; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const v = 9 + Math.random() * 22;
+      this.storm.ember(p.x, p.y, p.z,
+        Math.sin(ph) * Math.cos(th) * v, Math.cos(ph) * v, Math.sin(ph) * Math.sin(th) * v,
+        0.5 + Math.random() * 0.4);
+    }
+    // one dark puff that hangs and shreds where the rocket died
+    for (let k = 0; k < 7; k++) {
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      this.smoke._emit(
+        p.x, p.y, p.z,
+        Math.sin(ph) * Math.cos(th) * 2.2, Math.cos(ph) * 2.2 + 0.4,
+        Math.sin(ph) * Math.sin(th) * 2.2,
+        1.3 + Math.random() * 0.7,
+        2.0 + Math.random() * 1.2,
+        0, 0);
+    }
+    this.impactFlash.position.set(p.x, p.y, p.z);
+    this.impactFlash.scale.setScalar(2.0);
+    this.impactFlash.visible = true;
+    this.impactT = 0.2;
+    this.audio.explosion(new THREE.Vector3(p.x, p.y, p.z));
+    this.audio.beep(540, 0.07); // the sharp flak crack on top
+    this.shake = Math.max(this.shake, 0.3);
   }
 
   // an explosive barrel goes up: blast, stun anyone beside it, and light

@@ -292,17 +292,22 @@ export class ExplosionFX {
     this.next = 0;
   }
 
-  spawn(p, scale = 1) {
+  spawn(p, scale = 1, air = false) {
     const it = this.items[this.next];
     this.next = (this.next + 1) % POOL;
     it.age = 0;
     it.scale = scale;
-    it.ball.position.set(p.x, p.y + 0.6 * scale, p.z);
+    it.air = air;
+    it.ball.position.set(p.x, p.y + (air ? 0 : 0.6 * scale), p.z);
     it.ball.scale.setScalar(1.6 * scale);
     it.ball.visible = true;
-    it.ring.position.set(p.x, Math.max(p.y - 0.8, 0.15) + 0.25, p.z);
-    it.ring.scale.setScalar(0.5);
-    it.ring.visible = true;
+    if (air) {
+      it.ring.visible = false; // a flak burst owns no patch of ground
+    } else {
+      it.ring.position.set(p.x, Math.max(p.y - 0.8, 0.15) + 0.25, p.z);
+      it.ring.scale.setScalar(0.5);
+      it.ring.visible = true;
+    }
   }
 
   update(dt) {
@@ -314,6 +319,7 @@ export class ExplosionFX {
       it.ring.scale.setScalar(0.5 + it.age * 16 * it.scale);
       it.ringMat.opacity = 0.85 * (1 - it.age) * (1 - it.age);
       if (it.age >= 1) it.ball.visible = it.ring.visible = false;
+      if (it.air) it.ring.visible = false;
     }
   }
 }
