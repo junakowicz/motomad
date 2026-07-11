@@ -169,6 +169,9 @@ export default function App() {
         start: SETTLEMENTS[rpgLeg.from].name,
         finish: SETTLEMENTS[rpgLeg.road.dest].name,
       } : null}
+      hunt={rpgLeg?.contract?.type === 'assassin'
+        ? { idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName }
+        : null}
       onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,

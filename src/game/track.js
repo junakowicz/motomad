@@ -345,8 +345,15 @@ export class Track {
     // glossy asphalt: phong speculars plus a grazing-angle fresnel sheen —
     // the road reads matte underfoot and glossy toward the horizon, like
     // real tarmac (and like wet tarmac at night, where the sheen is boosted)
+    let roadMat;
+    if (this.def.surface === 'dirt') {
+      // neglected off-road: matte dirt with worn patches; the asphalt
+      // shader (gloss/cracks/sparkle) is for roads somebody maintains
+      roadMat = new THREE.MeshLambertMaterial({ map: this.makeRoadTexture() });
+      this.applyWear(roadMat, { dirt: true });
+    } else {
     const night2 = !!this.def.night;
-    const roadMat = new THREE.MeshPhongMaterial({
+    roadMat = new THREE.MeshPhongMaterial({
       map: this.makeRoadTexture(),
       shininess: night2 ? 160 : 55,
       specular: new THREE.Color(night2 ? 0x7f90b0 : 0x505050),
@@ -484,6 +491,7 @@ export class Track {
           '  farFade * (1.0 - gFade);\n' +
           '#include <opaque_fragment>');
     };
+    }
     this.buildRibbon(scene, this.halfWidth, 0.02, roadMat, true);
     this.buildEdgeDetail(scene);
     // start furniture near A, finish furniture near B
@@ -602,8 +610,10 @@ export class Track {
       signAt(si, outside, tex, 2.3, 0.9, 1.5, true);
     }
 
-    // ---- guardrails: outside of sharp bends + both sides where high ------
+    // ---- guardrails: outside of sharp bends + both sides where high.
+    // Dirt stages get NONE — nobody maintains barriers out there ---------
     const need = [new Uint8Array(N), new Uint8Array(N)]; // [left(+1), right(-1)]
+    if (this.def.surface !== 'dirt') {
     for (const bi of bends) {
       const outside = Math.sign(this.samples[bi].curv) || 1;
       const span = Math.round(120 / ds);
@@ -657,6 +667,7 @@ export class Track {
       scene.add(posts);
       this.disposables.push(postGeo);
     }
+    } // end no-rails-on-dirt
 
     // ---- km posts: every 1000 m on the right shoulder ---------------------
     const kmGeo = mergeGeometries([
@@ -2015,19 +2026,53 @@ export class Track {
       g.fillStyle = `rgba(${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},${v > 0.5 ? 255 : 0},0.05)`;
       g.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
     }
-    // edge lines
-    g.fillStyle = c.roadEdge;
-    g.fillRect(4, 0, 6, 256);
-    g.fillRect(246, 0, 6, 256);
     if (this.def.surface === 'asphalt') {
-      // dashed centre line
+      // edge lines + dashed centre line — someone still paints these roads
+      g.fillStyle = c.roadEdge;
+      g.fillRect(4, 0, 6, 256);
+      g.fillRect(246, 0, 6, 256);
       g.fillStyle = '#d8d8d8';
       for (let y = 0; y < 256; y += 64) g.fillRect(125, y, 6, 32);
     } else {
-      // tyre ruts on dirt
-      g.fillStyle = 'rgba(0,0,0,0.13)';
-      g.fillRect(60, 0, 26, 256);
-      g.fillRect(170, 0, 26, 256);
+      // decades-dead road: mostly dirt, twin wheel ruts worn smooth, a
+      // weed strip up the crown, and the last ragged scabs of asphalt
+      g.fillStyle = 'rgba(0,0,0,0.16)'; // ruts
+      g.fillRect(52, 0, 34, 256);
+      g.fillRect(168, 0, 34, 256);
+      g.fillStyle = 'rgba(255,240,210,0.07)'; // polished rut centres
+      g.fillRect(60, 0, 18, 256);
+      g.fillRect(176, 0, 18, 256);
+      for (let i = 0; i < 130; i++) { // weeds up the crown + verges
+        const x = Math.random() < 0.6 ? 116 + Math.random() * 24
+          : Math.random() < 0.5 ? Math.random() * 18 : 238 + Math.random() * 18;
+        g.fillStyle = `rgba(${60 + Math.random() * 30},${85 + Math.random() * 40},40,${0.25 + Math.random() * 0.3})`;
+        g.fillRect(x, Math.random() * 256, 2 + Math.random() * 3, 3 + Math.random() * 5);
+      }
+      // asphalt scabs: ragged dark patches the frost never finished
+      for (let i = 0; i < 7; i++) {
+        const px = Math.random() * 256, py = Math.random() * 256;
+        const w = 26 + Math.random() * 60, h2 = 20 + Math.random() * 46;
+        g.fillStyle = `rgba(${56 + Math.random() * 14},${56 + Math.random() * 14},${60 + Math.random() * 14},0.85)`;
+        g.beginPath();
+        const n = 6 + Math.floor(Math.random() * 3);
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          const r = 0.5 + Math.random() * 0.5;
+          const vx = px + Math.cos(a) * w * r, vy = py + Math.sin(a) * h2 * r;
+          k === 0 ? g.moveTo(vx, vy) : g.lineTo(vx, vy);
+        }
+        g.closePath();
+        g.fill();
+        g.strokeStyle = 'rgba(20,18,16,0.5)'; // crumbled edge
+        g.lineWidth = 2;
+        g.stroke();
+      }
+      // loose stones
+      for (let i = 0; i < 220; i++) {
+        const v = Math.random();
+        g.fillStyle = `rgba(${v > 0.5 ? 255 : 30},${v > 0.5 ? 245 : 26},${v > 0.5 ? 225 : 22},0.1)`;
+        g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 1 + Math.random() * 2);
+      }
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.wrapS = THREE.ClampToEdgeWrapping;

@@ -5,6 +5,8 @@
 // that parameterizes existing race modes into quests.
 // ---------------------------------------------------------------------------
 
+import { AI_NAMES } from './Game.js';
+
 const KEY = 'motomad-rpg';
 
 export const SETTLEMENTS = {
@@ -161,7 +163,7 @@ export function contractsAt(loc, state) {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const types = ['delivery', 'gunships', 'launchers', 'milkrun'];
+  const types = ['delivery', 'gunships', 'launchers', 'milkrun', 'assassin'];
   for (let i = 0; i < Math.min(2, roads.length); i++) {
     const road = roads[Math.floor(rnd() * roads.length)];
     const type = types[Math.floor(rnd() * types.length)];
@@ -187,6 +189,15 @@ export function contractsAt(loc, state) {
         desc: 'Rocket towers went up overnight. Two pistol hits each and they stay down.',
         goal: 'Destroy 2 launchers on the leg',
       });
+    } else if (type === 'assassin') {
+      const targetIdx = 1 + Math.floor(rnd() * 4); // one of the front-runners
+      const targetName = AI_NAMES[targetIdx];
+      out.push({
+        type, road, targetIdx, targetName, reward: 150, xp: 180,
+        title: `PUT ${targetName} IN THE DIRT`,
+        desc: 'The Guild wants this rider gone before the next toll audit. How is your business — just make sure they never see the finish arch.',
+        goal: `Eliminate ${targetName} before they cross the line`,
+      });
     } else {
       out.push({
         type, road, pos: 5, reward: 55, xp: 80,
@@ -206,6 +217,10 @@ export function contractDone(contract, results, earned) {
   const me = results.find((r) => r.isPlayer);
   if (!me) return false;
   if (contract.type === 'delivery') return me.pos === 1;
+  if (contract.type === 'assassin') {
+    const t = results.find((r) => r.name === contract.targetName);
+    return !!(t && t.out); // gone before the line — however it happened
+  }
   if (contract.type === 'gunships') return (earned?.gunships || 0) >= contract.n;
   if (contract.type === 'launchers') return (earned?.launchers || 0) >= contract.n;
   if (contract.type === 'milkrun') return me.pos <= contract.pos;

@@ -15,7 +15,7 @@ import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
 const PHYS_DT = 1 / 120;
-const AI_NAMES = [
+export const AI_NAMES = [
   'K. BLAZE', 'R. TORQUE', 'M. SLIDER', 'J. APEX', 'D. NITRO', 'T. VULTURE',
   'A. RAPTOR', 'S. COBRA', 'L. DUSTER', 'P. HAIRPIN', 'G. CHICANE', 'B. WOBBLE',
 ];
@@ -37,7 +37,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -76,6 +76,7 @@ export class Game {
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
     this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
+    this.huntOpts = hunt; // assassination contract: { idx, name } or null
     // wasteland legs: the arches carry the place names you ride between
     if (banners) this.trackDef = { ...this.trackDef, banners };
 
@@ -420,6 +421,8 @@ export class Game {
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
     this.hp = this.hpMax;
+    this.hud.hunt = this.huntOpts
+      ? { ...this.huntOpts, down: false, failed: false } : null;
     this.playerDowned = false;
     this.statKills = 0;
     this.statIntercepts = 0;
@@ -624,6 +627,14 @@ export class Game {
     this.hud.armorMax = this.armorMax;
     this.hud.hp = this.hp;
     this.hud.hpMax = this.hpMax;
+    {
+      const h = this.hud.hunt;
+      if (h && !h.down && !h.failed && this.ais[h.idx]?.finishTime != null) {
+        h.failed = true;
+        this.flash('CONTRACT FAILED — TARGET FINISHED');
+        this.audio.beep(180, 0.4);
+      }
+    }
     // crosshair intel: who am I pointing at, and what's left of them
     this.hud.targetInfo = null;
     if (this.gunOut) {
@@ -919,7 +930,8 @@ export class Game {
     const entries = [
       { name: 'YOU', isPlayer: true, progress: this.playerProgress, time: playerTime },
       ...this.ais.map((ai, i) => ({
-        name: AI_NAMES[i], isPlayer: false, progress: ai.progress, time: ai.finishTime,
+        name: AI_NAMES[i], isPlayer: false, progress: ai.progress,
+        time: ai.eliminated ? null : ai.finishTime, out: ai.eliminated,
       })),
     ];
     entries.sort((a, b) => {
@@ -929,8 +941,8 @@ export class Game {
       return b.progress - a.progress;
     });
     this.hud.results = entries.map((e, i) => ({
-      pos: i + 1, name: e.name, isPlayer: e.isPlayer,
-      time: e.time !== null ? formatTime(e.time) : '—',
+      pos: i + 1, name: e.name, isPlayer: e.isPlayer, out: !!e.out,
+      time: e.out ? 'OUT' : e.time !== null ? formatTime(e.time) : '—',
     }));
     // pay the rider: position purse + combat bonuses, banked to the career
     const me = this.hud.results.find((r) => r.isPlayer);
@@ -997,6 +1009,12 @@ export class Game {
     this.audio.explosion(new THREE.Vector3(p.x, p.y, p.z));
     this.flash(`${ai.name || 'RIDER'} IS OUT!`);
     this.statKills++;
+    const h = this.hud.hunt;
+    if (h && !h.down && !h.failed && ai === this.ais[h.idx]) {
+      h.down = true;
+      this.flash('CONTRACT FILLED');
+      this.audio.beep(980, 0.3);
+    }
   }
 
   tryShoot() {

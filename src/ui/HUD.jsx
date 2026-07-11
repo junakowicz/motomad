@@ -149,7 +149,12 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
           </svg>
           {hud.targetInfo && (
             <div className="target-chip" style={{ left: hud.mouseX, top: hud.mouseY + 30 }}>
-              <div className="tc-name">{hud.targetInfo.name}</div>
+              <div className="tc-name"
+                style={hud.hunt && hud.targetInfo.name === hud.hunt.name
+                  ? { color: '#ff5040' } : undefined}>
+                {hud.hunt && hud.targetInfo.name === hud.hunt.name ? '☠ ' : ''}
+                {hud.targetInfo.name}
+              </div>
               <div className="tc-bar">
                 <div className="tc-fill arm"
                   style={{ width: `${Math.round(100 * hud.targetInfo.armor / hud.targetInfo.armorMax)}%` }} />
@@ -189,6 +194,17 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
             : hud.package.carrier === 'YOU'
               ? '📦 YOU HAVE THE PACKAGE — DELIVER IT!'
               : `📦 ${hud.package.carrier} HAS THE PACKAGE — STUN THEM!`}
+        </div>
+      )}
+
+      {/* assassination contract: the mark, and how it went */}
+      {hud.hunt && hud.mode === 'race' && (
+        <div className={`ko-banner ${hud.hunt.down ? '' : 'urgent'}`}>
+          {hud.hunt.down
+            ? `CONTRACT FILLED — ${hud.hunt.name} IS DOWN`
+            : hud.hunt.failed
+              ? `CONTRACT FAILED — ${hud.hunt.name} FINISHED`
+              : `☠ ELIMINATE ${hud.hunt.name} BEFORE THE LINE`}
         </div>
       )}
 
