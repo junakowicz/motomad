@@ -55,9 +55,9 @@ export class Game {
     this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunCd = this.weapon.cd * this.gunCdMul;
     // Tyrian generator: shots draw from a charge pool that trickles back
-    this.ammoMax = 50;
+    this.ammoMax = 35;
     this.ammo = this.ammoMax;
-    this.ammoRegen = 4.5;
+    this.ammoRegen = 3.15;
     this.dryT = 0;
     // Tyrian shield: armour soaks weapon hits until it's beaten flat, then
     // slowly rebuilds once nobody has hit you for a few seconds
