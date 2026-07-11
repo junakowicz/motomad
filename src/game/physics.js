@@ -84,6 +84,25 @@ export class BikePhysics {
     return Math.min(cap, Math.max(-cap, raw));
   }
 
+  // crest take-off test: does holding the ground here demand more downward
+  // acceleration than gravity provides? (v² x local downward curvature > g)
+  launchCheck(s, gy) {
+    const v = this.speed;
+    if (Math.abs(v) < 9) return false; // walking pace never launches
+    const H = 2.5; // slope sampling half-window in metres
+    const hBack = this.track.heightAt(Math.max(0, s - H));
+    const hFwd = this.track.heightAt(s + H);
+    const slopeBack = (gy - hBack) / H;   // face we rode up
+    const slopeFwd = (hFwd - gy) / H;     // face falling away ahead
+    const curvDown = (slopeBack - slopeFwd) / (2 * H); // >0 over a crest
+    if (curvDown * v * v > G * 1.15) {
+      // fly off along the take-off face's tangent
+      this.vy = Math.max(this.vy, slopeBack * Math.abs(v));
+      return true;
+    }
+    return false;
+  }
+
   stun(d) {
     this.stunTimer = Math.max(this.stunTimer, d);
   }
@@ -270,31 +289,32 @@ export class BikePhysics {
         if (impact > 7) this.speed *= 0.88;
         this.airborne = false;
       }
-      // follow terrain — UNLESS the ground is dropping away faster than
-      // gravity can pull us (a crest at speed): then keep the ballistic
-      // upward velocity we carried into it and fly. Snapping down every
-      // step would glue the bike over any smooth crest.
-      // significance threshold scales with speed: ordinary sampled-terrain
-      // vertices stay glued, genuine crests at pace throw the bike
-      const tvy = this.terrainVy(gy, dt);
-      const launchEps = Math.max(0.6, 0.022 * Math.abs(this.speed));
-      if (tvy < this.vy - G * dt - launchEps && Math.abs(this.speed) > 12) {
-        this.y = gy; // launch the arc from the surface
-        this.airborne = true;
+      // follow terrain — UNLESS this is a genuine take-off. Real physics:
+      // over a crest the ground curves away beneath you; staying glued
+      // demands downward acceleration of v² x curvature. The moment that
+      // exceeds gravity, the wheels can't be held down — you fly. Slope is
+      // sampled a few metres either side so the piecewise-linear terrain
+      // doesn't spike the estimate at mesh vertices, and v² makes speed
+      // the deciding factor: the same hump is nothing at 60 and a launch
+      // at 140.
+      if (this.launchCheck(q2.s, gy)) {
+        this.y = gy;
+        this.airborne = true; // vy already set to the take-off slope
       } else {
         this.y = gy;
-        this.vy = tvy;
+        this.vy = this.terrainVy(gy, dt);
       }
     } else if (this.y > gy + 0.06) {
       this.airborne = true;
     } else {
-      const tvy = this.terrainVy(gy, dt);
-      const launchEps = Math.max(0.6, 0.022 * Math.abs(this.speed));
-      if (tvy < this.vy - G * dt - launchEps && Math.abs(this.speed) > 12) {
+      // a freshly-launched bike sits millimetres over the ground for a few
+      // steps — re-glueing it here would kill every gentle crest jump, so
+      // once ballistic it stays ballistic until it actually touches down
+      if (this.airborne || this.launchCheck(q2.s, gy)) {
         this.airborne = true;
       } else {
         this.y = gy;
-        this.vy = tvy;
+        this.vy = this.terrainVy(gy, dt);
       }
     }
     this.prevGy = gy;
