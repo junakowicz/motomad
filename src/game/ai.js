@@ -6,6 +6,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export class AIRider {
   constructor(track, bike, { skill = 0.93, startS = 0, startLat = 0 } = {}) {
+    // armour: a full pistol charge minus one shot strips it (4 x 25),
+    // only then do hits stun — riders fight back longer now
+    this.armorMax = 100;
+    this.armor = this.armorMax;
+    this.armorRegenDelay = 0;
     this.track = track;
     const mod = track.def.bikeMods[bike.type];
     this.vmax = bike.topSpeed * mod.topSpeed * 0.97;
@@ -63,7 +68,22 @@ export class AIRider {
     this.stunTimer = Math.max(this.stunTimer, d);
   }
 
+  // weapon damage routes through the plate first; returns true if the
+  // hit got through and stunned
+  takeHit(dmg, stunDur) {
+    this.armorRegenDelay = 6;
+    if (this.armor >= 1) {
+      this.armor = Math.max(0, this.armor - dmg);
+      return false; // clanged off the armour
+    }
+    this.stun(stunDur);
+    return true;
+  }
+
   step(dt, leaderProgress, raceT) {
+    // armour knits back together once nobody has tagged them for a while
+    if (this.armorRegenDelay > 0) this.armorRegenDelay -= dt;
+    else this.armor = Math.min(this.armorMax, this.armor + 3 * dt);
     const track = this.track;
     const prevLat = this.lateral;
 

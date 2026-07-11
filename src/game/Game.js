@@ -1034,14 +1034,25 @@ export class Game {
       this.impactFlash.visible = true;
       this.impactT = 0.12;
       if (bestZone === 'rider') {
-        best.stun(stun);
-        best.speed *= 0.7; // the hit itself costs them pace
-        best.hitReactT = 0.9; // body flinch instead of a red flash
-        this.sparks.burst(end, 24, 7);
-        this.hud.hitT = 0.4;
-        this.shake = Math.max(this.shake, 0.4);
-        this.audio.hitRider(end);
-        this.statHits++;
+        // 25 armour damage per point of weapon dmg: pistol MK1 strips a
+        // full plate in 4 rounds, the 5th puts them down
+        if (best.takeHit(w.dmg * 25, stun)) {
+          best.speed *= 0.7; // the hit itself costs them pace
+          best.hitReactT = 0.9; // body flinch instead of a red flash
+          this.sparks.burst(end, 24, 7);
+          this.hud.hitT = 0.4;
+          this.shake = Math.max(this.shake, 0.4);
+          this.audio.hitRider(end);
+          this.statHits++;
+        } else {
+          // clang: the plate ate it — flinch, no stun, small pace nick
+          best.speed *= 0.96;
+          best.hitReactT = 0.45;
+          this.sparks.burst(end, 16, 6);
+          this.hud.hitT = 0.25;
+          this.audio.hitBike(end);
+          this.statBikeHits++;
+        }
       } else if (bestZone === 'tanker') {
         best.hp -= w.dmg;
         this.sparks.burst(end, 16, 7);
@@ -1084,9 +1095,8 @@ export class Game {
         if (ai.eliminated) continue;
         const p = ai.pose();
         if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
-          ai.stun(stun * 0.8);
+          if (ai.takeHit(w.dmg * 20, stun * 0.8)) this.statHits++;
           ai.hitReactT = 0.9;
-          this.statHits++;
         }
       }
       for (const b of this.barrels) {
@@ -1113,7 +1123,7 @@ export class Game {
       if (ai.eliminated) continue;
       const q = ai.pose();
       if (Math.hypot(q.x - b.x, q.z - b.z) < 7) {
-        ai.stun(this.gunStun);
+        ai.takeHit(35, this.gunStun);
         ai.hitReactT = 0.9;
       }
     }
@@ -1367,8 +1377,8 @@ export class Game {
     for (const ai of this.ais) {
       const pose = ai.pose();
       const d = Math.hypot(pose.x - p.x, pose.z - p.z);
-      if (d < 1.4) { ai.stun(2.0); ai.speed *= 0.35; }
-      else if (d < 3.0) { ai.stun(1.1); ai.speed *= 0.65; }
+      if (d < 1.4) { if (ai.takeHit(60, 2.0)) ai.speed *= 0.35; else ai.speed *= 0.75; }
+      else if (d < 3.0) { if (ai.takeHit(30, 1.1)) ai.speed *= 0.65; else ai.speed *= 0.85; }
     }
   }
 
@@ -1588,11 +1598,14 @@ export class Game {
         this.flash('SHOT!');
         this.audio.thud();
       } else {
-        c.target.ref.stun(1.2);
-        c.target.ref.speed *= 0.8;
+        if (c.target.ref.takeHit(25, 1.2)) {
+          c.target.ref.speed *= 0.8;
+          this.audio.hitRider(end);
+        } else {
+          this.audio.hitBike(end);
+        }
         this.sparks.burst(end, 16, 6);
         c.target.ref.hitReactT = 0.9;
-        this.audio.hitRider(end);
       }
     } else {
       this.sparks.burst(end, 5, 4);
