@@ -57,7 +57,7 @@ export class Game {
     // Tyrian generator: shots draw from a charge pool that trickles back
     this.ammoMax = 100;
     this.ammo = this.ammoMax;
-    this.ammoRegen = 9;
+    this.ammoRegen = 4.5;
     this.dryT = 0;
     // Tyrian shield: armour soaks weapon hits until it's beaten flat, then
     // slowly rebuilds once nobody has hit you for a few seconds
