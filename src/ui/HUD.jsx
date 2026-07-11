@@ -270,23 +270,45 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
                 ))}
               </div>
             )}
-            {hud.earned && (
-              <div className="earned">
-                +{hud.earned.total} PTS
-                <span>
-                  purse {hud.earned.purse}
-                  {hud.earned.hits > 0 && ` · rider hits ${hud.earned.hits}×15`}
-                  {hud.earned.bikeHits > 0 && ` · bike hits ${hud.earned.bikeHits}×5`}
-                  {hud.earned.tankers > 0 && ` · tankers ${hud.earned.tankers}×40`}
-                  {hud.earned.gunships > 0 && ` · gunships ${hud.earned.gunships}×120`}
-                  {hud.earned.launchers > 0 && ` · launchers ${hud.earned.launchers}×30`}
-                  {hud.earned.barrels > 0 && ` · barrels ${hud.earned.barrels}×8`}
-                  {hud.earned.kills > 0 && ` · riders downed ${hud.earned.kills}×60`}
-                  {hud.earned.intercepts > 0 && ` · rockets shot down ${hud.earned.intercepts}×12`}
-                  {' · '}bank {hud.earned.balance}
-                </span>
-              </div>
-            )}
+            {hud.earned && (() => {
+              const e = hud.earned;
+              const rows = [
+                ['STAGE PURSE', null, null, e.purse],
+                ['RIDER HITS', e.hits, 15, e.hits * 15],
+                ['BIKE HITS', e.bikeHits, 5, e.bikeHits * 5],
+                ['TANKERS', e.tankers, 40, e.tankers * 40],
+                ['GUNSHIPS', e.gunships, 120, e.gunships * 120],
+                ['LAUNCHERS', e.launchers, 30, e.launchers * 30],
+                ['BARRELS', e.barrels, 8, (e.barrels || 0) * 8],
+                ['RIDERS DOWNED', e.kills, 60, (e.kills || 0) * 60],
+                ['ROCKETS INTERCEPTED', e.intercepts, 12, (e.intercepts || 0) * 12],
+              ].filter(([, n]) => n === null || n > 0);
+              return (
+                <div className="earned">
+                  <table className="payout">
+                    <tbody>
+                      {rows.map(([label, n, rate, sum]) => (
+                        <tr key={label}>
+                          <td>{label}</td>
+                          <td className="calc">{n !== null ? `${n} × ${rate}` : ''}</td>
+                          <td className="sum">{sum}</td>
+                        </tr>
+                      ))}
+                      <tr className="total">
+                        <td>TOTAL</td>
+                        <td className="calc" />
+                        <td className="sum">+{e.total}</td>
+                      </tr>
+                      <tr className="bank">
+                        <td>BANK</td>
+                        <td className="calc" />
+                        <td className="sum">{e.balance} PTS</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
             {tournament && (
               <div className="standings">
                 <div className="standings-title">
