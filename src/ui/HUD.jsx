@@ -61,6 +61,14 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
         <div className="hud-kmh">km/h</div>
         <div className="stat-bars">
           <div className="sbar">
+            <span>LIFE</span>
+            <div className="sbar-track">
+              <div className="sbar-fill life"
+                style={{ width: `${Math.round(100 * (hud.hp ?? 0) / (hud.hpMax || 1))}%` }}
+              />
+            </div>
+          </div>
+          <div className="sbar">
             <span>ARM</span>
             <div className="sbar-track">
               <div
@@ -139,6 +147,19 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
               strokeDasharray={`${(hud.shotFrac ?? 1) * 125.7} 125.7`}
               transform="rotate(-90 26 26)" />
           </svg>
+          {hud.targetInfo && (
+            <div className="target-chip" style={{ left: hud.mouseX, top: hud.mouseY + 30 }}>
+              <div className="tc-name">{hud.targetInfo.name}</div>
+              <div className="tc-bar">
+                <div className="tc-fill arm"
+                  style={{ width: `${Math.round(100 * hud.targetInfo.armor / hud.targetInfo.armorMax)}%` }} />
+              </div>
+              <div className="tc-bar">
+                <div className="tc-fill hp"
+                  style={{ width: `${Math.round(100 * hud.targetInfo.hp / hud.targetInfo.hpMax)}%` }} />
+              </div>
+            </div>
+          )}
           {hud.gunshipInfo && (
             <div className="truck-hp" style={{ left: hud.mouseX, top: hud.mouseY + 26 }}>
               GUNSHIP {hud.gunshipInfo.hp}/{hud.gunshipInfo.max}
@@ -224,6 +245,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
                   {hud.earned.gunships > 0 && ` · gunships ${hud.earned.gunships}×120`}
                   {hud.earned.launchers > 0 && ` · launchers ${hud.earned.launchers}×30`}
                   {hud.earned.barrels > 0 && ` · barrels ${hud.earned.barrels}×8`}
+                  {hud.earned.kills > 0 && ` · riders downed ${hud.earned.kills}×60`}
                   {' · '}bank {hud.earned.balance}
                 </span>
               </div>

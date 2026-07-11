@@ -746,3 +746,32 @@ button { font-family: inherit; cursor: pointer; }
   pointer-events: none;
   z-index: 30;
 }
+
+/* life bar + crosshair target intel */
+.sbar-fill.life { background: #d84a3a; }
+.target-chip {
+  position: fixed;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 31;
+  background: rgba(10, 10, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 3px 6px 4px;
+  width: 92px;
+}
+.tc-name {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #ffd23c;
+  text-align: center;
+  margin-bottom: 3px;
+}
+.tc-bar {
+  height: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  margin-top: 2px;
+}
+.tc-fill { height: 100%; }
+.tc-fill.arm { background: #4fc46a; }
+.tc-fill.hp { background: #d84a3a; }

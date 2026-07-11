@@ -64,6 +64,11 @@ export class Game {
     this.armorMax = 90 + 30 * up.armour;
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
+    // life under the plate: hits past armour drain it; at zero the stage
+    // is over for you
+    this.hpMax = 100;
+    this.hp = this.hpMax;
+    this.playerDowned = false;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
@@ -140,6 +145,7 @@ export class Game {
       const skill = clamp(c.B / Math.max(1, target - c.A), 0.68, 0.995);
       const slot = this.gridSlot(i);
       const ai = new AIRider(this.track, bike, { skill, startS: slot.s, startLat: slot.lat * 0.4 });
+      ai.name = AI_NAMES[i];
       ai.lateral = slot.lat;
       this.ais.push(ai);
 
@@ -413,6 +419,14 @@ export class Game {
     this.ammo = this.ammoMax;
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
+    this.hp = this.hpMax;
+    this.playerDowned = false;
+    this.statKills = 0;
+    for (const ai of this.ais || []) {
+      ai.armor = ai.armorMax;
+      ai.hp = ai.hpMax;
+      ai.armorRegenDelay = 0;
+    }
     if (this.barrels) {
       this.barrelChain.length = 0;
       for (const b of this.barrels) { b.alive = true; b.mesh.visible = true; }
@@ -607,6 +621,31 @@ export class Game {
     }
     this.hud.armor = this.armor;
     this.hud.armorMax = this.armorMax;
+    this.hud.hp = this.hp;
+    this.hud.hpMax = this.hpMax;
+    // crosshair intel: who am I pointing at, and what's left of them
+    this.hud.targetInfo = null;
+    if (this.gunOut) {
+      const { origin, dir } = this.aimRay();
+      let bt = 220, tgt = null;
+      const tv = new THREE.Vector3();
+      for (const ai of this.ais) {
+        if (ai.eliminated) continue;
+        const p = ai.pose();
+        tv.set(p.x - origin.x, p.y + 0.8 - origin.y, p.z - origin.z);
+        const t = tv.dot(dir);
+        if (t < 3 || t > bt) continue;
+        const closest = Math.sqrt(Math.max(0, tv.lengthSq() - t * t));
+        if (closest < 1.8) { bt = t; tgt = ai; }
+      }
+      if (tgt) {
+        this.hud.targetInfo = {
+          name: tgt.name || 'RIDER',
+          armor: tgt.armor, armorMax: tgt.armorMax,
+          hp: tgt.hp, hpMax: tgt.hpMax,
+        };
+      }
+    }
     this.updateTankers(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
@@ -853,7 +892,7 @@ export class Game {
   awardEarnings(pos) {
     const earned = racePayout(pos) + 15 * this.statHits +
       5 * this.statBikeHits + 40 * this.statTankers + 120 * this.statGunships +
-      30 * this.statLaunchers + 8 * this.statBarrels;
+      30 * this.statLaunchers + 8 * this.statBarrels + 60 * this.statKills;
     const bank = addPoints(earned);
     this.hud.earned = {
       total: earned,
@@ -864,6 +903,7 @@ export class Game {
       gunships: this.statGunships,
       launchers: this.statLaunchers,
       barrels: this.statBarrels,
+      kills: this.statKills,
       balance: bank.points,
     };
   }
@@ -917,8 +957,33 @@ export class Game {
       if (this.armor <= 0) this.flash('ARMOR DOWN!');
       return true; // absorbed
     }
+    this.hp = Math.max(0, this.hp - dmg);
     this.player.stun(stunDur);
+    if (this.hp <= 0 && !this.playerDowned && !this.hud.finished) {
+      this.playerDowned = true;
+      this.flash('RIDER DOWN!');
+      this.player.crash();
+      this.audio.beep(160, 0.5);
+      this.finishRace();
+    }
     return false;
+  }
+
+  // AI damage funnel: routes through their plate, and a drained life bar
+  // takes them out of the stage for good
+  aiHit(ai, dmg, stunDur) {
+    const r = ai.takeHit(dmg, stunDur);
+    if (r === 'dead' && !ai.eliminated) this.riderDown(ai);
+    return r;
+  }
+
+  riderDown(ai) {
+    ai.eliminated = true;
+    const p = ai.pose();
+    this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7);
+    this.audio.explosion(new THREE.Vector3(p.x, p.y, p.z));
+    this.flash(`${ai.name || 'RIDER'} IS OUT!`);
+    this.statKills++;
   }
 
   tryShoot() {
@@ -1036,7 +1101,8 @@ export class Game {
       if (bestZone === 'rider') {
         // 25 armour damage per point of weapon dmg: pistol MK1 strips a
         // full plate in 4 rounds, the 5th puts them down
-        if (best.takeHit(w.dmg * 25, stun)) {
+        const verdict = this.aiHit(best, w.dmg * 25, stun);
+        if (verdict !== 'armor') {
           best.speed *= 0.7; // the hit itself costs them pace
           best.hitReactT = 0.9; // body flinch instead of a red flash
           this.sparks.burst(end, 24, 7);
@@ -1095,7 +1161,7 @@ export class Game {
         if (ai.eliminated) continue;
         const p = ai.pose();
         if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
-          if (ai.takeHit(w.dmg * 20, stun * 0.8)) this.statHits++;
+          if (this.aiHit(ai, w.dmg * 20, stun * 0.8) !== 'armor') this.statHits++;
           ai.hitReactT = 0.9;
         }
       }
@@ -1123,7 +1189,7 @@ export class Game {
       if (ai.eliminated) continue;
       const q = ai.pose();
       if (Math.hypot(q.x - b.x, q.z - b.z) < 7) {
-        ai.takeHit(35, this.gunStun);
+        this.aiHit(ai, 35, this.gunStun);
         ai.hitReactT = 0.9;
       }
     }
@@ -1377,8 +1443,8 @@ export class Game {
     for (const ai of this.ais) {
       const pose = ai.pose();
       const d = Math.hypot(pose.x - p.x, pose.z - p.z);
-      if (d < 1.4) { if (ai.takeHit(60, 2.0)) ai.speed *= 0.35; else ai.speed *= 0.75; }
-      else if (d < 3.0) { if (ai.takeHit(30, 1.1)) ai.speed *= 0.65; else ai.speed *= 0.85; }
+      if (d < 1.4) { if (this.aiHit(ai, 60, 2.0) !== 'armor') ai.speed *= 0.35; else ai.speed *= 0.75; }
+      else if (d < 3.0) { if (this.aiHit(ai, 30, 1.1) !== 'armor') ai.speed *= 0.65; else ai.speed *= 0.85; }
     }
   }
 
@@ -1598,7 +1664,7 @@ export class Game {
         this.flash('SHOT!');
         this.audio.thud();
       } else {
-        if (c.target.ref.takeHit(25, 1.2)) {
+        if (this.aiHit(c.target.ref, 25, 1.2) !== 'armor') {
           c.target.ref.speed *= 0.8;
           this.audio.hitRider(end);
         } else {

@@ -11,6 +11,9 @@ export class AIRider {
     this.armorMax = 100;
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
+    // life underneath the plate — at zero the rider is out of the stage
+    this.hpMax = 100;
+    this.hp = this.hpMax;
     this.track = track;
     const mod = track.def.bikeMods[bike.type];
     this.vmax = bike.topSpeed * mod.topSpeed * 0.97;
@@ -68,16 +71,17 @@ export class AIRider {
     this.stunTimer = Math.max(this.stunTimer, d);
   }
 
-  // weapon damage routes through the plate first; returns true if the
-  // hit got through and stunned
+  // weapon damage routes through the plate first, then starts draining
+  // life. Returns 'armor' (clang), 'hit' (stunned, bleeding) or 'dead'.
   takeHit(dmg, stunDur) {
     this.armorRegenDelay = 6;
     if (this.armor >= 1) {
       this.armor = Math.max(0, this.armor - dmg);
-      return false; // clanged off the armour
+      return 'armor';
     }
+    this.hp = Math.max(0, this.hp - dmg);
     this.stun(stunDur);
-    return true;
+    return this.hp <= 0 ? 'dead' : 'hit';
   }
 
   step(dt, leaderProgress, raceT) {
