@@ -204,6 +204,17 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
         </div>
       )}
 
+      {/* counter contracts: towers, birds, escort position — live progress */}
+      {hud.objective && hud.mode === 'race' && (
+        <div className={`ko-banner ${hud.objective.done ? '' : 'urgent'}`}>
+          {hud.objective.kind === 'milkrun'
+            ? `CONTRACT: ${hud.objective.label} — NOW P${hud.objective.have}`
+            : hud.objective.done
+              ? `CONTRACT FILLED — ${hud.objective.label} ${hud.objective.need}/${hud.objective.need}`
+              : `CONTRACT: ${hud.objective.label} ${hud.objective.have}/${hud.objective.need}`}
+        </div>
+      )}
+
       {/* assassination contract: the mark, and how it went */}
       {hud.hunt && hud.mode === 'race' && (
         <div className={`ko-banner ${hud.hunt.down ? '' : 'urgent'}`}>

@@ -172,6 +172,9 @@ export default function App() {
       hunt={rpgLeg?.contract?.type === 'assassin'
         ? { idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName }
         : null}
+      contract={rpgLeg?.contract
+        ? { type: rpgLeg.contract.type, n: rpgLeg.contract.n, pos: rpgLeg.contract.pos }
+        : null}
       onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,

@@ -37,7 +37,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -77,6 +77,7 @@ export class Game {
     this.selfStunMul = pmod.selfStun;
     this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
     this.huntOpts = hunt; // assassination contract: { idx, name } or null
+    this.contractOpts = contract; // counter/position objectives for the HUD
     // wasteland legs: the arches carry the place names you ride between
     if (banners) this.trackDef = { ...this.trackDef, banners };
 
@@ -423,6 +424,18 @@ export class Game {
     this.hp = this.hpMax;
     this.hud.hunt = this.huntOpts
       ? { ...this.huntOpts, down: false, failed: false } : null;
+    // live objective readout for counter contracts (towers, birds, escort)
+    const c = this.contractOpts;
+    this.hud.objective = null;
+    if (c) {
+      if (c.type === 'launchers') {
+        this.hud.objective = { kind: 'launchers', need: c.n, have: 0, label: 'DESTROY LAUNCHERS' };
+      } else if (c.type === 'gunships') {
+        this.hud.objective = { kind: 'gunships', need: c.n, have: 0, label: 'DOWN GUNSHIPS' };
+      } else if (c.type === 'milkrun') {
+        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: `FINISH TOP ${c.pos}` };
+      }
+    }
     this.playerDowned = false;
     this.statKills = 0;
     this.statIntercepts = 0;
@@ -633,6 +646,18 @@ export class Game {
         h.failed = true;
         this.flash('CONTRACT FAILED — TARGET FINISHED');
         this.audio.beep(180, 0.4);
+      }
+      const o = this.hud.objective;
+      if (o) {
+        const wasDone = o.done;
+        if (o.kind === 'launchers') o.have = this.statLaunchers;
+        else if (o.kind === 'gunships') o.have = this.statGunships;
+        else if (o.kind === 'milkrun') o.have = this.hud.position;
+        o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
+        if (o.done && !wasDone && o.kind !== 'milkrun') {
+          this.flash('CONTRACT FILLED');
+          this.audio.beep(980, 0.3);
+        }
       }
       // the mark rides with a price over their head: a bobbing red pin,
       // visible through the pack, plus a live gap readout for the banner
