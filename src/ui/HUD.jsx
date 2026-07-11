@@ -104,6 +104,13 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
           {mini.ais.map(([x, z], i) => (
             <circle key={i} cx={x} cy={z} r="2.1" fill={hud.aiColors?.[i] || '#8888aa'} />
           ))}
+          {hud.hunt && !hud.hunt.down && !hud.hunt.failed && mini.ais[hud.hunt.idx] && (
+            <circle
+              cx={mini.ais[hud.hunt.idx][0]} cy={mini.ais[hud.hunt.idx][1]}
+              r="4" fill="none" stroke="#ff4030" strokeWidth="1.3">
+              <animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite" />
+            </circle>
+          )}
           {hud.package && hud.mini.pkg && (() => {
             const [px, pz] = window.__game ? window.__game.miniTransform(hud.mini.pkg) : [0, 0];
             return <rect x={px - 2.6} y={pz - 2.6} width="5.2" height="5.2"
@@ -204,7 +211,9 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
             ? `CONTRACT FILLED — ${hud.hunt.name} IS DOWN`
             : hud.hunt.failed
               ? `CONTRACT FAILED — ${hud.hunt.name} FINISHED`
-              : `☠ ELIMINATE ${hud.hunt.name} BEFORE THE LINE`}
+              : `☠ ELIMINATE ${hud.hunt.name}${hud.hunt.dist != null
+                ? ` — ${Math.abs(hud.hunt.dist)} m ${hud.hunt.dist >= 0 ? 'AHEAD' : 'BEHIND'}`
+                : ''}`}
         </div>
       )}
 

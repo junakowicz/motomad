@@ -634,6 +634,24 @@ export class Game {
         this.flash('CONTRACT FAILED — TARGET FINISHED');
         this.audio.beep(180, 0.4);
       }
+      // the mark rides with a price over their head: a bobbing red pin,
+      // visible through the pack, plus a live gap readout for the banner
+      if (h) {
+        const t = this.ais[h.idx];
+        if (!h.down && !h.failed && t && !t.eliminated) {
+          this.ensureHuntMarker();
+          const p = t.pose();
+          this.huntMarker.visible = true;
+          this.huntMarker.position.set(
+            p.x, p.y + 2.5 + Math.sin(this.raceT * 3) * 0.18, p.z);
+          h.dist = Math.round(t.s - this.player.info.s);
+          // grow with distance so the mark stays readable across the field
+          const mScale = Math.min(4.5, 1.3 + Math.abs(h.dist) * 0.012);
+          this.huntMarker.scale.set(mScale, mScale, 1);
+        } else if (this.huntMarker) {
+          this.huntMarker.visible = false;
+        }
+      }
     }
     // crosshair intel: who am I pointing at, and what's left of them
     this.hud.targetInfo = null;
@@ -948,6 +966,36 @@ export class Game {
     const me = this.hud.results.find((r) => r.isPlayer);
     this.awardEarnings(me.pos);
     this.audio.beep(880, 0.4);
+  }
+
+  // red skull pin floating over the assassination target — a sprite, so it
+  // always faces the camera; depthTest off so the mark reads through the pack
+  ensureHuntMarker() {
+    if (this.huntMarker) return;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#d42a1e';
+    g.beginPath(); g.arc(48, 36, 26, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(48, 90); g.lineTo(32, 56); g.lineTo(64, 56);
+    g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(20,0,0,0.5)';
+    g.lineWidth = 4;
+    g.beginPath(); g.arc(48, 36, 26, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#fff';
+    g.font = 'bold 36px serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('\u2620', 48, 38);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex, transparent: true, depthTest: false });
+    this.huntMarker = new THREE.Sprite(mat);
+    this.huntMarker.scale.set(1.5, 1.5, 1);
+    this.huntMarker.renderOrder = 40;
+    this.huntMarker.visible = false;
+    this.scene.add(this.huntMarker);
   }
 
   // ray from the camera through the mouse — matches the on-screen reticle
