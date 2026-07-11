@@ -137,10 +137,13 @@ export class Track {
     const d = this.def;
     let h = 0;
     if (d.bumps) {
-      // fade the whoops out near the start line so the grid sits flat
-      const distFromStart = Math.min(s, this.length - s);
-      const env = Math.min(1, Math.max(0, (distFromStart - 30) / 50));
-      h += d.bumps.amp * env * Math.sin((s * Math.PI * 2) / d.bumps.wavelength);
+      // irregular dune rollers: seeded CLUSTERS of 3-5 gaussian swells with
+      // long flat runs between — reads like natural desert, not corrugation
+      if (!this._whoops) this._buildWhoops();
+      for (const w of this._whoops) {
+        const dx = s - w.s;
+        if (dx > -45 && dx < 45) h += w.a * Math.exp(-(dx * dx) / (w.w * w.w));
+      }
     }
     for (const j of d.jumps || []) {
       const c = j.sFrac * this.length;
@@ -148,6 +151,24 @@ export class Track {
       h += j.height * Math.exp(-(dx * dx) / (j.width * j.width));
     }
     return h;
+  }
+
+  _buildWhoops() {
+    let seed = 5;
+    for (const ch of this.def.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const rng = mulberry32(seed ^ 0x7a11);
+    const amp = this.def.bumps.amp;
+    const list = [];
+    let s = 180 + rng() * 220; // the grid always sits flat
+    while (s < this.length - 220) {
+      const n = 3 + Math.floor(rng() * 3); // 3-5 rollers per cluster
+      for (let k = 0; k < n && s < this.length - 220; k++) {
+        list.push({ s, a: amp * (0.8 + rng() * 0.35), w: 13 + rng() * 4 });
+        s += 55 + rng() * 30;
+      }
+      s += 190 + rng() * 170; // flat run before the next cluster
+    }
+    this._whoops = list;
   }
 
   // Nearest centreline sample to (x, z). `hint` is the previous result index;
