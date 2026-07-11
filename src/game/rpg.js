@@ -57,6 +57,12 @@ export const ROADS = [
   { trackId: 'isla', a: 'gullport', b: 'verde', km: 7.3 },
   { trackId: 'mojave', a: 'gorge', b: 'neon', km: 5.7 },
   { trackId: 'kampong', a: 'neon', b: 'kampong', km: 5.1 },
+  // the dirt web: five rough roads knitting the belt together
+  { trackId: 'firebreak', a: 'pinehollow', b: 'highcliff', km: 5.5 },
+  { trackId: 'saltpan', a: 'gullport', b: 'ember', km: 6.0 },
+  { trackId: 'mangrove', a: 'verde', b: 'kampong', km: 7.1 },
+  { trackId: 'quarry', a: 'gorge', b: 'kampong', km: 6.5 },
+  { trackId: 'dunecoast', a: 'highcliff', b: 'gullport', km: 6.2 },
 ];
 
 export function roadsFrom(loc) {

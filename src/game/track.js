@@ -853,6 +853,7 @@ export class Track {
       burned: 0x221c16,
       barren: 0xc9c0a8,
       fields: 0x9a8a48,
+      lake: 0x31504a, // waterlogged verge — the flood reads up to the road
     };
 
     // split a sample range into runs that avoid bridge spans
@@ -897,19 +898,21 @@ export class Track {
                   sm.z + sm.nz * (wd + w) * side];
               },
               mat);
-            this.buildStrip(scene, a, b,
-              (sm) => {
-                const w = 1.2 + 23.8 * ramp(sm);
-                return [sm.x + sm.nx * (wd + w) * side, sm.y - 0.2,
-                  sm.z + sm.nz * (wd + w) * side];
-              },
-              (sm) => {
-                const w = 25 + 70 * ramp(sm);
-                return [sm.x + sm.nx * (wd + w) * side,
-                  this.sceneryGroundY(sm, w) + 0.06,
-                  sm.z + sm.nz * (wd + w) * side];
-              },
-              mat);
+            if (z.kind !== 'lake') { // the lake's outer skirt IS the water
+              this.buildStrip(scene, a, b,
+                (sm) => {
+                  const w = 1.2 + 23.8 * ramp(sm);
+                  return [sm.x + sm.nx * (wd + w) * side, sm.y - 0.2,
+                    sm.z + sm.nz * (wd + w) * side];
+                },
+                (sm) => {
+                  const w = 25 + 70 * ramp(sm);
+                  return [sm.x + sm.nx * (wd + w) * side,
+                    this.sceneryGroundY(sm, w) + 0.06,
+                    sm.z + sm.nz * (wd + w) * side];
+                },
+                mat);
+            }
           }
         }
       }
@@ -1043,18 +1046,19 @@ export class Track {
           transparent: true, opacity: 0.9,
         });
         this.disposables.push(waterM);
-        const side = rng() > 0.5 ? 1 : -1;
-        // the water table sits just below the LOWEST stretch of road in the
-        // zone, so the lake stays visible beyond the shoulder plateau even
-        // where the roadbed runs high
+        // low causeways flood BOTH sides; higher roads get a single shore
         let minY = Infinity;
         for (let i = i0; i <= i1; i++) minY = Math.min(minY, this.samples[i].y);
-        const waterY = minY - 0.9;
-        for (const [a, b] of runs) {
-          this.buildStrip(scene, a, b,
-            (sm) => [sm.x + sm.nx * (wd + 22) * side, waterY, sm.z + sm.nz * (wd + 22) * side],
-            (sm) => [sm.x + sm.nx * (wd + 150) * side, waterY, sm.z + sm.nz * (wd + 150) * side],
-            waterM);
+        const waterY = minY - 0.6;
+        const sides = minY < 6 ? [1, -1] : [rng() > 0.5 ? 1 : -1];
+        const side = sides[0]; // reeds and the boat take the first shore
+        for (const sd of sides) {
+          for (const [a, b] of runs) {
+            this.buildStrip(scene, a, b,
+              (sm) => [sm.x + sm.nx * (wd + 20) * sd, waterY, sm.z + sm.nz * (wd + 20) * sd],
+              (sm) => [sm.x + sm.nx * (wd + 150) * sd, waterY, sm.z + sm.nz * (wd + 150) * sd],
+              waterM);
+          }
         }
         // reeds along the shore edge
         const reedGeo = new THREE.CylinderGeometry(0.02, 0.035, 1.6, 4);
