@@ -59,6 +59,25 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
         )}
         <div className="hud-speed">{hud.speedKmh}</div>
         <div className="hud-kmh">km/h</div>
+        <div className="stat-bars">
+          <div className="sbar">
+            <span>ARM</span>
+            <div className="sbar-track">
+              <div
+                className={`sbar-fill arm ${(hud.armor ?? 1) <= 0 ? 'down' : ''}`}
+                style={{ width: `${Math.round(100 * (hud.armor ?? 0) / (hud.armorMax || 1))}%` }}
+              />
+            </div>
+          </div>
+          <div className="sbar">
+            <span>CHG</span>
+            <div className="sbar-track">
+              <div className="sbar-fill chg"
+                style={{ width: `${Math.round(100 * (hud.ammo ?? 0) / (hud.ammoMax || 1))}%` }}
+              />
+            </div>
+          </div>
+        </div>
         <div className="hud-gear">
           <div className="rpm-track">
             <div className="rpm-fill" style={{ width: `${Math.round(hud.rpm * 100)}%` }} />

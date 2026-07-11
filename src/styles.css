@@ -705,3 +705,36 @@ button { font-family: inherit; cursor: pointer; }
 }
 .perk-name { color: #ffce6a; letter-spacing: 2px; font-weight: 700; margin-bottom: 10px; }
 .perk-desc { color: #9ec987; font-size: 12.5px; line-height: 1.5; }
+
+/* ------------------------------------------------ armor + weapon charge */
+.stat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0 4px;
+  width: 150px;
+}
+.sbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sbar span {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: rgba(255, 255, 255, 0.7);
+  width: 26px;
+}
+.sbar-track {
+  flex: 1;
+  height: 7px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.sbar-fill {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+.sbar-fill.arm { background: #4fc46a; }
+.sbar-fill.arm.down { background: #c43a2a; }
+.sbar-fill.chg { background: #e8b23c; }

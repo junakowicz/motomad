@@ -54,6 +54,16 @@ export class Game {
     this.weapon = getEquippedWeapon();
     this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunCd = this.weapon.cd * this.gunCdMul;
+    // Tyrian generator: shots draw from a charge pool that trickles back
+    this.ammoMax = 100;
+    this.ammo = this.ammoMax;
+    this.ammoRegen = 9;
+    this.dryT = 0;
+    // Tyrian shield: armour soaks weapon hits until it's beaten flat, then
+    // slowly rebuilds once nobody has hit you for a few seconds
+    this.armorMax = 90 + 30 * up.armour;
+    this.armor = this.armorMax;
+    this.armorRegenDelay = 0;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
@@ -400,6 +410,9 @@ export class Game {
     this.btActive = false;
     this.statHits = 0;
     this.statBarrels = 0;
+    this.ammo = this.ammoMax;
+    this.armor = this.armorMax;
+    this.armorRegenDelay = 0;
     if (this.barrels) {
       this.barrelChain.length = 0;
       for (const b of this.barrels) { b.alive = true; b.mesh.visible = true; }
@@ -566,12 +579,26 @@ export class Game {
         if (b.alive && Math.abs(this.player.x - b.x) < 1.4
           && Math.abs(this.player.z - b.z) < 1.4) {
           this.explodeBarrel(b);
-          this.player.crash();
+          if (this.armor >= 1) {
+            this.damagePlayer(45, 1.4);
+            this.player.speed *= 0.5;
+          } else {
+            this.player.crash();
+          }
           break;
         }
       }
     }
     if (this.input.fireHeld && this.gunOut) this.tryShoot();
+    // generator + shield regeneration
+    this.ammo = Math.min(this.ammoMax, this.ammo + this.ammoRegen * simDt);
+    this.dryT = Math.max(0, this.dryT - dt);
+    if (this.armorRegenDelay > 0) this.armorRegenDelay -= simDt;
+    else this.armor = Math.min(this.armorMax, this.armor + 3 * simDt);
+    this.hud.ammo = this.ammo;
+    this.hud.ammoMax = this.ammoMax;
+    this.hud.armor = this.armor;
+    this.hud.armorMax = this.armorMax;
     this.updateTankers(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
@@ -872,10 +899,33 @@ export class Game {
     return { origin: this.camera.position, dir };
   }
 
+  // every weapon hit on the player lands here: armour soaks it into a
+  // brief wobble; with the plate beaten flat you take the full stun
+  damagePlayer(dmg, stunDur) {
+    this.armorRegenDelay = 4.5;
+    if (this.armor >= 1) {
+      this.armor = Math.max(0, this.armor - dmg);
+      this.player.stun(stunDur * 0.35);
+      if (this.armor <= 0) this.flash('ARMOR DOWN!');
+      return true; // absorbed
+    }
+    this.player.stun(stunDur);
+    return false;
+  }
+
   tryShoot() {
     if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
         this.hud.finished || this.raceT < 0 || this.player.crashed) return;
     const w = this.weapon;
+    if (this.ammo < w.cost) {
+      // dry click: the generator hasn't caught up yet
+      if (this.dryT <= 0) {
+        this.audio.beep(170, 0.04);
+        this.dryT = 0.18;
+      }
+      return;
+    }
+    this.ammo -= w.cost;
     this.shootCd = this.gunCd;
     this.audio.gunshot(w.id === 'smg' ? 0.55 : 1);
     const { origin, dir } = this.aimRay();
@@ -1037,7 +1087,7 @@ export class Game {
         }
       }
       const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
-      if (pd < w.blast * 0.8) this.player.stun(0.9 * this.selfStunMul); // own shrapnel
+      if (pd < w.blast * 0.8) this.damagePlayer(12, 0.9 * this.selfStunMul); // own shrapnel
     }
   }
 
@@ -1060,7 +1110,7 @@ export class Game {
       }
     }
     const pd = Math.hypot(this.player.x - b.x, this.player.z - b.z);
-    if (pd < 5) this.player.stun(1.1 * this.selfStunMul);
+    if (pd < 5) this.damagePlayer(28, 1.1 * this.selfStunMul);
     for (const o of this.barrels) {
       if (o.alive && o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 8) {
         this.barrelChain.push({ b: o, t: 0.12 + Math.random() * 0.12 });
@@ -1289,9 +1339,17 @@ export class Game {
     const P = this.player;
     const pd = Math.hypot(P.x - p.x, P.y + 0.8 - p.y, P.z - p.z);
     if (!P.crashed) {
-      if (pd < 1.4) P.crash();
-      else if (pd < 3.0) {
-        P.stun(1.2 * this.armourScale);
+      if (pd < 1.4) {
+        // with armour on your back a direct rocket is survivable — once
+        if (this.armor >= 1) {
+          this.damagePlayer(70, 1.6 * this.armourScale);
+          P.speed *= 0.45;
+          this.flash('ARMOR ATE A ROCKET!');
+        } else {
+          P.crash();
+        }
+      } else if (pd < 3.0) {
+        this.damagePlayer(30, 1.2 * this.armourScale);
         P.speed *= 0.6;
         this.flash('BLAST!');
       }
@@ -1515,7 +1573,7 @@ export class Game {
         this.sparks.burst(end, 12, 6);
         if (c.target.isPlayer) this.audio.beep(760, 0.06);
       } else if (c.target.isPlayer) {
-        this.player.stun(1.15 * this.armourScale * this.selfStunMul);
+        this.damagePlayer(14, 1.15 * this.armourScale * this.selfStunMul);
         this.playerImmunT = this.immunTime; // no chain-stuns
         this.sparks.burst(end, 16, 6);
         this.shake = Math.max(this.shake, 0.55);
