@@ -539,7 +539,7 @@ export const TRACKS = [
     width: 16,
     margin: 10,
     points: mojave.points,
-    bumps: { amp: 0.32, wavelength: 34 },
+    bumps: { amp: 0.36, wavelength: 46 },
     jumps: [
       { sFrac: mojave.frac('jumpA'), height: 2.4, width: 16 },
       { sFrac: mojave.frac('jumpB'), height: 1.7, width: 13 },

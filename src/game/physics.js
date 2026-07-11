@@ -94,7 +94,9 @@ export class BikePhysics {
     const hFwd = this.track.heightAt(s + H);
     const slopeBack = (gy - hBack) / H;   // face we rode up
     const slopeFwd = (hFwd - gy) / H;     // face falling away ahead
-    const curvDown = (slopeBack - slopeFwd) / (2 * H); // >0 over a crest
+    // the two slope midpoints sit H apart, so the second derivative is
+    // their difference over H (dividing by 2H halves the real curvature)
+    const curvDown = (slopeBack - slopeFwd) / H; // >0 over a crest
     if (curvDown * v * v > G * 1.15) {
       // fly off along the take-off face's tangent
       this.vy = Math.max(this.vy, slopeBack * Math.abs(v));
