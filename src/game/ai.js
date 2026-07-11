@@ -76,8 +76,13 @@ export class AIRider {
   takeHit(dmg, stunDur) {
     this.armorRegenDelay = 6;
     if (this.armor >= 1) {
+      const spill = dmg - this.armor; // what's left after the plate cracks
       this.armor = Math.max(0, this.armor - dmg);
-      return 'armor';
+      if (spill <= 0) return 'armor';
+      // the hit broke through mid-swing: the remainder bites flesh
+      this.hp = Math.max(0, this.hp - spill);
+      this.stun(stunDur * 0.6);
+      return this.hp <= 0 ? 'dead' : 'hit';
     }
     this.hp = Math.max(0, this.hp - dmg);
     this.stun(stunDur);

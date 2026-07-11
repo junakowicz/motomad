@@ -955,11 +955,22 @@ export class Game {
   damagePlayer(dmg, stunDur) {
     this.armorRegenDelay = 4.5;
     if (this.armor >= 1) {
+      const spill = dmg - this.armor; // overflow once the plate cracks
       this.armor = Math.max(0, this.armor - dmg);
-      this.player.stun(stunDur * 0.35);
-      if (this.armor <= 0) this.flash('ARMOR DOWN!');
-      return true; // absorbed
+      if (spill <= 0) {
+        this.player.stun(stunDur * 0.35);
+        if (this.armor <= 0) this.flash('ARMOR DOWN!');
+        return true; // fully absorbed
+      }
+      this.flash('ARMOR DOWN!');
+      this._hurt(spill, stunDur * 0.7);
+      return false;
     }
+    this._hurt(dmg, stunDur);
+    return false;
+  }
+
+  _hurt(dmg, stunDur) {
     this.hp = Math.max(0, this.hp - dmg);
     this.player.stun(stunDur);
     if (this.hp <= 0 && !this.playerDowned && !this.hud.finished) {
@@ -969,7 +980,6 @@ export class Game {
       this.audio.beep(160, 0.5);
       this.finishRace();
     }
-    return false;
   }
 
   // AI damage funnel: routes through their plate, and a drained life bar
