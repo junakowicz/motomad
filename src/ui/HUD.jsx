@@ -126,6 +126,19 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
             className={`reticle ${hud.hitT > 0 ? 'hit' : ''}`}
             style={{ left: hud.mouseX, top: hud.mouseY }}
           />
+          {/* readiness ring: fills toward the next shot; amber = generator
+              still charging, green = ready to fire */}
+          <svg className="reticle-ring" width="52" height="52"
+            style={{ left: hud.mouseX, top: hud.mouseY }} viewBox="0 0 52 52">
+            <circle cx="26" cy="26" r="20" fill="none"
+              stroke="rgba(255,255,255,0.15)" strokeWidth="3" />
+            <circle cx="26" cy="26" r="20" fill="none"
+              stroke={(hud.shotFrac ?? 1) >= 1 ? 'rgba(140,255,150,0.85)'
+                : hud.chargeGated ? '#e8b23c' : 'rgba(220,220,220,0.7)'}
+              strokeWidth="3" strokeLinecap="round"
+              strokeDasharray={`${(hud.shotFrac ?? 1) * 125.7} 125.7`}
+              transform="rotate(-90 26 26)" />
+          </svg>
           {hud.gunshipInfo && (
             <div className="truck-hp" style={{ left: hud.mouseX, top: hud.mouseY + 26 }}>
               GUNSHIP {hud.gunshipInfo.hp}/{hud.gunshipInfo.max}

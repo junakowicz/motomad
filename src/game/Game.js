@@ -597,6 +597,14 @@ export class Game {
     else this.armor = Math.min(this.armorMax, this.armor + 3 * simDt);
     this.hud.ammo = this.ammo;
     this.hud.ammoMax = this.ammoMax;
+    // reticle readiness ring: how close the NEXT shot is, and which gate
+    // is holding it (generator charge vs weapon cycle)
+    {
+      const ammoFrac = Math.min(1, this.ammo / this.weapon.cost);
+      const cdFrac = this.gunCd > 0 ? 1 - Math.max(0, this.shootCd) / this.gunCd : 1;
+      this.hud.shotFrac = Math.min(ammoFrac, cdFrac);
+      this.hud.chargeGated = ammoFrac < 1 && ammoFrac <= cdFrac;
+    }
     this.hud.armor = this.armor;
     this.hud.armorMax = this.armorMax;
     this.updateTankers(simDt, racing);

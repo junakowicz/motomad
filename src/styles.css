@@ -738,3 +738,11 @@ button { font-family: inherit; cursor: pointer; }
 .sbar-fill.arm { background: #4fc46a; }
 .sbar-fill.arm.down { background: #c43a2a; }
 .sbar-fill.chg { background: #e8b23c; }
+
+/* readiness ring around the aim reticle */
+.reticle-ring {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 30;
+}
