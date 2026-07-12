@@ -1,11 +1,77 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { loadCareer, buyUpgrade, UPGRADES } from '../game/career.js';
 import { WEAPONS, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost } from '../game/weapons.js';
+import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
+import { getBike } from '../game/bikes.js';
+import { SWATCHES, loadStyle, saveStyle, styledColors } from '../game/style.js';
+
+// turntable viewer: your bike, your paint, your bolted-on gear — live
+function BikeViewer({ bikeId, career, arsenal, style }) {
+  const mountRef = useRef(null);
+  useEffect(() => {
+    const mount = mountRef.current;
+    const W = mount.clientWidth || 360, H = 300;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(W, H);
+    mount.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 30);
+    cam.position.set(0, 1.4, 4.2);
+    cam.lookAt(0, 0.75, 0);
+    scene.add(new THREE.HemisphereLight(0xcfd6e0, 0x33302a, 1.1));
+    const key = new THREE.DirectionalLight(0xfff0da, 1.6);
+    key.position.set(3, 4, 2.5);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x8ab0ff, 0.7);
+    rim.position.set(-3, 2, -3);
+    scene.add(rim);
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.6, 1.7, 0.08, 40),
+      new THREE.MeshLambertMaterial({ color: 0x24262c }));
+    disc.position.y = -0.05;
+    scene.add(disc);
+
+    const bike = getBike(bikeId);
+    const pm = createBikeMesh(styledColors(bike.colors), bike.style || bike.type, 7);
+    applyGearVisuals(pm, {
+      weaponId: arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol',
+      armourLvl: career.upgrades.armour,
+      engineLvl: career.upgrades.engine,
+    });
+    if (pm.rider.gunArm) pm.rider.gunArm.visible = true; // show the hardware
+    scene.add(pm.group);
+
+    let raf, alive = true;
+    const tick = () => {
+      if (!alive) return;
+      pm.group.rotation.y += 0.008;
+      renderer.render(scene, cam);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      renderer.dispose();
+      if (renderer.domElement.parentNode) mount.removeChild(renderer.domElement);
+    };
+  }, [bikeId, career, arsenal, style]);
+  return <div className="bike-viewer" ref={mountRef} />;
+}
 
 // Spend race earnings on the machine, the leathers and the hardware.
-export default function Garage({ onBack }) {
+export default function Garage({ onBack, bikeId = 'gp500' }) {
   const [career, setCareer] = useState(loadCareer());
   const [arsenal, setArsenal] = useState(loadArsenal());
+  const [style, setStyle] = useState(loadStyle());
+
+  const paint = (slot, hex) => {
+    const st = { ...style, [slot]: style[slot] === hex ? null : hex };
+    saveStyle(st);
+    setStyle(st);
+  };
 
   const buy = (key) => {
     const updated = buyUpgrade(key);
@@ -26,6 +92,29 @@ export default function Garage({ onBack }) {
         GA<span>RAGE</span>
       </h1>
       <div className="pts-badge">{career.points} PTS</div>
+
+      <div className="garage-top">
+        <BikeViewer bikeId={bikeId} career={career} arsenal={arsenal} style={style} />
+        <div className="paint-booth">
+          <h2>PAINT BOOTH</h2>
+          {['body', 'accent', 'helmet', 'rider'].map((slot) => (
+            <div key={slot} className="paint-row">
+              <span>{slot.toUpperCase()}</span>
+              <div className="swatches">
+                {SWATCHES[slot].map((hex) => (
+                  <button
+                    key={hex}
+                    className={`swatch ${style[slot] === hex ? 'on' : ''}`}
+                    style={{ background: '#' + hex.toString(16).padStart(6, '0') }}
+                    onClick={() => paint(slot, hex)}
+                  />
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="paint-hint">click again to return to stock paint</div>
+        </div>
+      </div>
 
       <div className="menu-section">
         <div className="card-row">

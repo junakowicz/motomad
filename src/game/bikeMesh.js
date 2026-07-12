@@ -597,3 +597,129 @@ export function createBlobShadow() {
   mesh.rotation.x = -Math.PI / 2;
   return mesh;
 }
+
+// ---------------------------------------------------------------------------
+// applyGearVisuals — the loadout you bought is the loadout you SEE. Bolts
+// weapon furniture onto the gun arm, armour plate onto the rider, and
+// exhaust hardware onto the bike by career engine level. Idempotent: strips
+// its previous additions first, so weapon hot-swaps in-race re-dress cleanly.
+// Shared by the race (player mesh) and the garage viewer.
+// ---------------------------------------------------------------------------
+
+export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engineLvl = 0 } = {}) {
+  const mat = (c, emissive = 0) => new THREE.MeshLambertMaterial(
+    emissive ? { color: c, emissive, emissiveIntensity: 0.8 } : { color: c });
+  const strip = (host, key) => {
+    if (host.userData[key]) {
+      host.remove(host.userData[key]);
+      host.userData[key] = null;
+    }
+    const g = new THREE.Group();
+    host.userData[key] = g;
+    host.add(g);
+    return g;
+  };
+  const box = (parent, w, h, d, m, x, y, z, rx = 0) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    if (rx) b.rotation.x = rx;
+    parent.add(b);
+    return b;
+  };
+
+  // ---- weapon furniture on the gun arm (stock pistol stays underneath) --
+  const gunArm = pm.rider.gunArm;
+  if (gunArm) {
+    const g = strip(gunArm, 'gearGun');
+    const dark = mat(0x22252a), olive = mat(0x4a5238), bronze = mat(0x6a4f30);
+    if (weaponId === 'smg') {
+      box(g, 0.05, 0.05, 0.3, dark, 0, 0.085, 0.72);        // long barrel shroud
+      box(g, 0.035, 0.16, 0.06, dark, 0, -0.06, 0.68, 0.15); // stick magazine
+      box(g, 0.04, 0.05, 0.08, dark, 0, 0.0, 0.75);          // foregrip
+    } else if (weaponId === 'scatter') {
+      const tube = new THREE.CylinderGeometry(0.022, 0.022, 0.34, 7);
+      tube.rotateX(Math.PI / 2);
+      for (const dy of [0.1, 0.055]) {
+        const t = new THREE.Mesh(tube, bronze);
+        t.position.set(0, dy, 0.78);
+        g.add(t);
+      }
+      box(g, 0.045, 0.06, 0.14, mat(0x54401f), 0, 0.02, 0.72); // pump slide
+    } else if (weaponId === 'rail') {
+      const rod = new THREE.CylinderGeometry(0.018, 0.018, 0.52, 7);
+      rod.rotateX(Math.PI / 2);
+      const r = new THREE.Mesh(rod, mat(0x3a4048));
+      r.position.set(0, 0.085, 0.88);
+      g.add(r);
+      const ring = new THREE.TorusGeometry(0.045, 0.012, 6, 12);
+      for (const dz of [0.72, 0.84, 0.96]) {
+        const rr = new THREE.Mesh(ring, mat(0x224448, 0x38f0ff));
+        rr.position.set(0, 0.085, dz);
+        g.add(rr);
+      }
+    } else if (weaponId === 'thumper') {
+      const fat = new THREE.CylinderGeometry(0.05, 0.055, 0.3, 9);
+      fat.rotateX(Math.PI / 2);
+      const t = new THREE.Mesh(fat, olive);
+      t.position.set(0, 0.075, 0.78);
+      g.add(t);
+      const drum = new THREE.CylinderGeometry(0.06, 0.06, 0.07, 10);
+      const dr = new THREE.Mesh(drum, olive);
+      dr.rotation.x = Math.PI / 2;
+      dr.position.set(0, -0.02, 0.68);
+      g.add(dr);
+    }
+  }
+
+  // ---- armour plate on the rider, one tier at a time --------------------
+  const upper = pm.rider.upper;
+  if (upper) {
+    const g = strip(upper, 'gearArmor');
+    const steel = mat(0x646c74), steelDark = mat(0x474e55);
+    if (armourLvl >= 1) { // shoulder pauldrons
+      for (const side of [1, -1]) {
+        box(g, 0.17, 0.07, 0.16, steel, side * 0.19, 0.42, 0.12);
+        box(g, 0.15, 0.05, 0.14, steelDark, side * 0.2, 0.47, 0.12);
+      }
+    }
+    if (armourLvl >= 2) { // chest + back slab
+      box(g, 0.3, 0.3, 0.05, steel, 0, 0.2, 0.28);
+      box(g, 0.3, 0.34, 0.05, steelDark, 0, 0.2, -0.1);
+    }
+    if (armourLvl >= 3) { // spine ridge + collar
+      box(g, 0.08, 0.3, 0.07, steelDark, 0, 0.28, -0.16);
+      box(g, 0.24, 0.07, 0.2, steel, 0, 0.42, 0.02);
+    }
+  }
+
+  // ---- engine hardware by level -----------------------------------------
+  const g = strip(pm.group, 'gearEngine');
+  const chrome = mat(0xb8bcc2), darkm = mat(0x33363a);
+  const pipe = new THREE.CylinderGeometry(0.03, 0.04, 0.5, 8);
+  pipe.rotateX(Math.PI / 2);
+  const muf = new THREE.CylinderGeometry(0.05, 0.062, 0.38, 9);
+  muf.rotateX(Math.PI / 2);
+  if (engineLvl >= 1) { // second pipe, left side
+    const p = new THREE.Mesh(pipe, chrome);
+    p.position.set(-0.13, 0.32, 0.02);
+    g.add(p);
+    const m = new THREE.Mesh(muf, chrome);
+    m.position.set(-0.16, 0.5, -0.55);
+    m.rotation.x = -0.35;
+    g.add(m);
+  }
+  if (engineLvl >= 2) { // oil cooler + braided line
+    box(g, 0.26, 0.12, 0.05, darkm, 0, 0.72, 0.42);
+    box(g, 0.03, 0.03, 0.34, chrome, 0.1, 0.62, 0.28, 0.5);
+  }
+  if (engineLvl >= 3) { // twin upswept stack tips, race-red cam accent
+    for (const side of [1, -1]) {
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.2, 8), darkm);
+      tip.geometry.rotateX(Math.PI / 2);
+      tip.position.set(side * 0.16, 0.6, -0.72);
+      tip.rotation.x = -0.5;
+      g.add(tip);
+    }
+    box(g, 0.18, 0.05, 0.14, mat(0x8a2018), 0, 0.56, 0.3);
+  }
+}

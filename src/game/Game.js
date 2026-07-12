@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
-import { createBikeMesh, createBlobShadow } from './bikeMesh.js';
+import { createBikeMesh, createBlobShadow, applyGearVisuals } from './bikeMesh.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, loadArsenal, equipWeapon } from './weapons.js';
+import { styledColors } from './style.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
@@ -134,7 +135,11 @@ export class Game {
 
     // player
     this.player = new BikePhysics(this.bikeDef, this.track);
-    const pm = createBikeMesh(this.bikeDef.colors, this.bikeDef.style || this.bikeDef.type, 7);
+    const pm = createBikeMesh(styledColors(this.bikeDef.colors), this.bikeDef.style || this.bikeDef.type, 7);
+    this.playerPM = pm;
+    // wear what you bought: weapon furniture, armour plate, engine hardware
+    applyGearVisuals(pm, {
+      weaponId: this.weapon.id, armourLvl: up.armour, engineLvl: up.engine });
     this.playerMesh = pm.group;
     this.playerWheels = pm.wheels;
     this.playerRider = pm.rider;
@@ -353,6 +358,11 @@ export class Game {
           this.weapon = getEquippedWeapon();
           this.gunCd = this.weapon.cd * this.gunCdMul;
           this.hud.weaponName = `${this.weapon.name} MK${this.weapon.lvl}`;
+          applyGearVisuals(this.playerPM, {
+            weaponId: this.weapon.id,
+            armourLvl: this.career.upgrades.armour,
+            engineLvl: this.career.upgrades.engine,
+          });
           this.hud.message = this.hud.weaponName;
           this.hud.messageT = 1.2;
           this.audio.beep(760, 0.05);

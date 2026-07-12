@@ -93,7 +93,7 @@ export default function App() {
   const activeTrack = tourney ? TOURNAMENT_TRACKS[tourney.raceIdx] : trackId;
 
   if (screen === 'garage') {
-    return <Garage onBack={() => setScreen('menu')} />;
+    return <Garage bikeId={bikeId} onBack={() => setScreen('menu')} />;
   }
 
   if (screen === 'hub') {
