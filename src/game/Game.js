@@ -10,7 +10,7 @@ import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, loadArsenal, equipWeapon } from './weapons.js';
 import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
-  GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints } from './fx.js';
+  GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
@@ -47,6 +47,7 @@ export class Game {
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     const up = this.career.upgrades;
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
+    if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
     const pmod = rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
@@ -76,6 +77,10 @@ export class Game {
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
     this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
+    // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
+    // dimmed light, less grip for everyone, and a curtain of streaks
+    this.rain = Math.random() < 0.2;
+    if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     this.huntOpts = hunt; // assassination contract: { idx, name } or null
     this.contractOpts = contract; // counter/position objectives for the HUD
     // wasteland legs: the arches carry the place names you ride between
@@ -95,6 +100,18 @@ export class Game {
 
     this.track = new Track(this.trackDef);
     this.track.build(this.scene);
+    if (this.rain) {
+      // storm light: greyer fog pulled closer, dimmer sun, leaden sky
+      this.scene.fog.color.lerp(new THREE.Color(0x5c6570), 0.55);
+      this.scene.fog.far *= 0.72;
+      this.scene.traverse((o) => {
+        if (o.isHemisphereLight) o.intensity *= 0.65;
+        else if (o.isDirectionalLight) o.intensity *= 0.55;
+      });
+      if (this.track.skyDome) {
+        this.track.skyDome.material.color.setHex(0x77808c);
+      }
+    }
 
     // post pass (heat haze, blast shockwave ripples, grade/vignette) and
     // pooled world-space explosion detail (shader fireballs + ground rings)
@@ -140,7 +157,8 @@ export class Game {
     const other = favored === 'sport' ? 'cross' : 'sport';
     for (let i = 0; i < AI_COUNT; i++) {
       const type = i < 4 ? favored : i % 2 === 0 ? favored : other;
-      const bike = BIKES.find((b) => b.type === type);
+      let bike = BIKES.find((b) => b.type === type);
+      if (this.rain) bike = { ...bike, grip: bike.grip * 0.86 };
       const c = cal[type];
       // target lap time for this rank, inverted through T(s) = A + B/s
       const target = this.idealLap * (1.018 + (i / (AI_COUNT - 1)) * 0.19);
@@ -264,6 +282,19 @@ export class Game {
     this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
     // impact sparks: white-hot velocity-stretched glints (fx.SparkGlints)
     this.sparks = new SparkGlints(this.scene, 560);
+
+    if (this.rain) {
+      // the rain itself: a recycled box of streaks riding along with the
+      // camera — each drop is a thin StreakField sliver falling at 26 m/s
+      this.rainField = new StreakField(this.scene, 650, { additive: false, opacity: 0.38 });
+      this.rainDrops = new Float32Array(650 * 3);
+      for (let i = 0; i < 650; i++) {
+        this.rainDrops[i * 3] = (Math.random() - 0.5) * 70;
+        this.rainDrops[i * 3 + 1] = Math.random() * 26;
+        this.rainDrops[i * 3 + 2] = (Math.random() - 0.5) * 70;
+      }
+      this.rainFlashPending = true;
+    }
 
     // gunfire effects: muzzle flash + impact flash spheres
     const flashMat = () => new THREE.MeshBasicMaterial({
@@ -711,6 +742,27 @@ export class Game {
     this.updateAudio();
     this.boomFx.update(simDt);
     this.storm.update(simDt); // bullet time slows the ember storm too
+    if (this.rainField) {
+      if (this.rainFlashPending && racing) {
+        this.rainFlashPending = false;
+        this.flash('RAIN — SLICK ROAD');
+      }
+      const cx = this.camera.position.x, cy = this.camera.position.y,
+        cz = this.camera.position.z;
+      const wind = 3.5;
+      for (let i = 0; i < 650; i++) {
+        let dy = this.rainDrops[i * 3 + 1] - 26 * dt;
+        let dx = this.rainDrops[i * 3] + wind * dt;
+        if (dy < -6) { dy += 30; dx = (Math.random() - 0.5) * 70; }
+        if (dx > 35) dx -= 70;
+        this.rainDrops[i * 3] = dx;
+        this.rainDrops[i * 3 + 1] = dy;
+        const dz = this.rainDrops[i * 3 + 2];
+        const x = cx + dx, y = cy + dy, z = cz + dz;
+        this.rainField.set(i, x - 0.14, y + 1.3, z, x, y, z, 0.62, 0.68, 0.76, 0.02);
+      }
+      this.rainField.commit();
+    }
     this.swarm.update(simDt);
     this.updatePlumes(simDt);
     this.smoke.update(simDt, this.camera);

@@ -353,13 +353,14 @@ export class Track {
       this.applyWear(roadMat, { dirt: true });
     } else {
     const night2 = !!this.def.night;
+    const wet = !!this.def.wet; // rain: the road turns to dark mirror
     roadMat = new THREE.MeshPhongMaterial({
       map: this.makeRoadTexture(),
-      shininess: night2 ? 160 : 55,
-      specular: new THREE.Color(night2 ? 0x7f90b0 : 0x505050),
+      shininess: night2 ? 160 : wet ? 130 : 55,
+      specular: new THREE.Color(night2 ? 0x7f90b0 : wet ? 0x8a95a5 : 0x505050),
     });
     roadMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uSheen = { value: night2 ? 0.34 : 0.16 };
+      sh.uniforms.uSheen = { value: night2 ? 0.34 : this.def.wet ? 0.3 : 0.16 };
       // wet night tarmac is smoother; dry day chip-seal is rougher
       sh.uniforms.uBump = { value: night2 ? 0.0015 : 0.003 };
       sh.uniforms.uHalfW = { value: this.halfWidth };
