@@ -878,3 +878,93 @@ button { font-family: inherit; cursor: pointer; }
   color: rgba(255, 255, 255, 0.4);
   margin-top: 6px;
 }
+
+/* ---- variant browser: per-tier hardware previews in the garage cards ---- */
+.variant-box {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.v-arrow {
+  background: #1b1d24;
+  border: 1px solid #3a3d48;
+  color: #ffd23c;
+  width: 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+.v-arrow:hover { background: #262935; border-color: #ffd23c; }
+.v-thumb {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 42%, #232733, #15161c 78%);
+  border: 1px solid #2e313c;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.v-thumb img {
+  width: 100%;
+  height: 98px;
+  object-fit: contain;
+  display: block;
+}
+.v-thumb.locked img { filter: brightness(0.4) grayscale(0.85); }
+.v-tag {
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #cfd3dc;
+}
+.v-tag b { color: #ffd23c; }
+.v-lock { color: #e0503c; }
+.v-have { color: #57d98a; }
+.v-info {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  right: 4px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #9aa0ad;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- relics: named uniques paid out by wasteland contracts ---- */
+.relic-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 10px;
+  letter-spacing: 1px;
+}
+.relic-card { flex: 1 1 200px; }
+.relic-card.unknown { opacity: 0.55; border-style: dashed; }
+.relic-type {
+  font-size: 10px;
+  letter-spacing: 2px;
+  margin-top: 2px;
+}
+.wm-contract.relic { border-color: #ffd23c; }
+.wm-relic-tag {
+  display: inline-block;
+  background: #ffd23c;
+  color: #17181d;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  margin-right: 8px;
+  vertical-align: 2px;
+}

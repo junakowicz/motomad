@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import { AI_NAMES } from './Game.js';
+import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
 
 const KEY = 'motomad-rpg';
 
@@ -154,6 +155,43 @@ export function perkOffer(level, owned) {
 }
 
 // ------------------------------------------------------------------ contracts
+// PAYMENT IN IRON: each unique weapon has a home settlement. Once the rider
+// is level 3+, a contract heading there has a chance to harden into a relic
+// job — tougher goal, half the scrap, and the gun itself as payment.
+const RELIC_HOME = {};
+for (const [uid, u] of Object.entries(UNIQUES)) RELIC_HOME[u.home] = uid;
+
+function relicify(c, relicId, rnd) {
+  const u = UNIQUES[relicId];
+  // milkrun is too easy to gate a unique behind — promote it to a delivery
+  if (c.type === 'milkrun') {
+    c.type = 'delivery';
+    c.title = c.title.replace('ESCORT SEAT TO', 'RUN A CRATE TO');
+    c.goal = 'Win the package run';
+    delete c.pos;
+  }
+  if (c.type === 'delivery') {
+    c.needHits = 5;
+    c.goal = 'Win the run AND land 5 hits on riders';
+  } else if (c.type === 'gunships') {
+    c.n = 2;
+    c.goal = 'Down 2 gunships on the leg';
+    c.title = c.title.replace('THE BIRD', 'BOTH BIRDS');
+  } else if (c.type === 'launchers') {
+    c.n = 3;
+    c.goal = 'Destroy 3 launchers on the leg';
+  } else if (c.type === 'assassin') {
+    c.goal = `Eliminate ${c.targetName} AND finish top 3`;
+    c.title += ' — AND PLACE';
+  }
+  c.relicId = relicId;
+  c.relicName = u.name;
+  c.relicColor = DAMAGE_TYPES[u.damageType].color;
+  c.xp = Math.round(c.xp * 1.4);
+  c.desc += ` They are not paying scrap this time. They are paying iron: ${u.name}. ${u.blurb}`;
+  return c;
+}
+
 // quests are parameterized race modes on a specific road out of town
 export function contractsAt(loc, state) {
   const roads = roadsFrom(loc);
@@ -206,6 +244,13 @@ export function contractsAt(loc, state) {
         goal: 'Finish the leg top 5',
       });
     }
+    // relic roll: seasoned riders heading to a unique's home settlement
+    // may find the job pays in iron instead of scrap
+    const relicId = RELIC_HOME[road.dest];
+    if (relicId && !loadArsenal().owned[relicId]
+        && levelFromXp(state.xp) >= 3 && rnd() < 0.15) {
+      relicify(out[out.length - 1], relicId, rnd);
+    }
   }
   // dedupe same road+type rolls
   return out.filter((c, i) => out.findIndex(
@@ -216,9 +261,13 @@ export function contractsAt(loc, state) {
 export function contractDone(contract, results, earned) {
   const me = results.find((r) => r.isPlayer);
   if (!me) return false;
-  if (contract.type === 'delivery') return me.pos === 1;
+  if (contract.type === 'delivery') {
+    if (contract.needHits && (earned?.hits || 0) < contract.needHits) return false;
+    return me.pos === 1;
+  }
   if (contract.type === 'assassin') {
     const t = results.find((r) => r.name === contract.targetName);
+    if (contract.relicId && me.pos > 3) return false; // relic jobs want style
     return !!(t && t.out); // gone before the line — however it happened
   }
   if (contract.type === 'gunships') return (earned?.gunships || 0) >= contract.n;
@@ -266,10 +315,23 @@ export function applyLegResult(state, { road, contract }, results, earned) {
     + (earned?.gunships || 0) * 60 + (earned?.launchers || 0) * 25;
 
   let contractOk = null;
+  let relicWon = null;
   if (contract) {
     contractOk = contractDone(contract, results, earned);
     if (contractOk) {
-      scrap += Math.round(contract.reward * scrapMul);
+      if (contract.relicId) {
+        // payment in iron: the gun changes hands, scrap is a courtesy
+        const a = loadArsenal();
+        if (!a.owned[contract.relicId]) {
+          a.owned[contract.relicId] = 1;
+          a.equipped = contract.relicId;
+          saveArsenal(a);
+        }
+        relicWon = contract.relicName;
+        scrap += Math.round(contract.reward * 0.5 * scrapMul);
+      } else {
+        scrap += Math.round(contract.reward * scrapMul);
+      }
       xp += contract.xp;
     }
   }
@@ -282,6 +344,9 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   saveRpg(s);
   return {
     state: s,
-    summary: { pos, scrap, xp, contractOk, dest: SETTLEMENTS[road.dest].name, levelUp: after > before },
+    summary: {
+      pos, scrap, xp, contractOk, relicWon,
+      dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
+    },
   };
 }

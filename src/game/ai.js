@@ -14,6 +14,11 @@ export class AIRider {
     // life underneath the plate — at zero the rider is out of the stage
     this.hpMax = 100;
     this.hp = this.hpMax;
+    // elemental status timers (incendiary / shock / cryo)
+    this.burnT = 0;
+    this.burnDps = 0;
+    this.shockLock = 0;
+    this.slowT = 0;
     this.track = track;
     const mod = track.def.bikeMods[bike.type];
     this.vmax = bike.topSpeed * mod.topSpeed * 0.97;
@@ -73,23 +78,35 @@ export class AIRider {
 
   // weapon damage routes through the plate first, then starts draining
   // life. Returns 'armor' (clang), 'hit' (stunned, bleeding) or 'dead'.
-  takeHit(dmg, stunDur) {
+  takeHit(dmg, stunDur, type) {
     this.armorRegenDelay = 6;
     if (this.armor >= 1) {
-      const spill = dmg - this.armor; // what's left after the plate cracks
-      this.armor = Math.max(0, this.armor - dmg);
+      // corrosive dissolves plate twice as fast, then bites flesh gently
+      const aDmg = type === 'corrosive' ? dmg * 2 : dmg;
+      const spill = aDmg - this.armor; // what's left after the plate cracks
+      this.armor = Math.max(0, this.armor - aDmg);
       if (spill <= 0) return 'armor';
       // the hit broke through mid-swing: the remainder bites flesh
-      this.hp = Math.max(0, this.hp - spill);
+      this.hp = Math.max(0, this.hp - (type === 'corrosive' ? spill * 0.25 : spill));
       this.stun(stunDur * 0.6);
       return this.hp <= 0 ? 'dead' : 'hit';
     }
-    this.hp = Math.max(0, this.hp - dmg);
+    this.hp = Math.max(0, this.hp - (type === 'corrosive' ? dmg * 0.5 : dmg));
     this.stun(stunDur);
     return this.hp <= 0 ? 'dead' : 'hit';
   }
 
   step(dt, leaderProgress, raceT) {
+    // elemental aftereffects tick in both branches (stunned or riding).
+    // Burn never kills: elimination stays exclusive to the aiHit funnel so
+    // contract credit and the RIDER OUT flow need no special cases.
+    if (this.burnT > 0) {
+      this.burnT -= dt;
+      this.hp = Math.max(1, this.hp - this.burnDps * dt);
+      this.armorRegenDelay = Math.max(this.armorRegenDelay, 0.5);
+    }
+    if (this.shockLock > 0) this.shockLock -= dt;
+    if (this.slowT > 0) this.slowT -= dt;
     // armour knits back together once nobody has tagged them for a while
     if (this.armorRegenDelay > 0) this.armorRegenDelay -= dt;
     else this.armor = Math.min(this.armorMax, this.armor + 3 * dt);
@@ -135,6 +152,7 @@ export class AIRider {
       const vc = Math.sqrt(latCap / Math.max(Math.abs(sm.curv), 1e-4));
       allowed = Math.min(allowed, Math.sqrt(vc * vc + 2 * this.decel * d));
     }
+    if (this.slowT > 0) allowed *= 0.65; // cryo: the engine ices over
 
     // mild rubber band only — pacing comes from calibrated skill, and a
     // strong band would erase the field spread

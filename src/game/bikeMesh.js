@@ -725,3 +725,277 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engin
     box(g, 0.18, 0.05, 0.14, mat(0x8a2018), 0, 0.56, 0.3);
   }
 }
+
+// ---------------------------------------------------------------------------
+// makeVariantModel — garage upgrade-preview turntable models. One little
+// display piece per (kind, lvl), primitives only, centred on the origin and
+// sized for the ~200x140 thumbnail camera (z≈2.2, y≈0.55, fov 32). Levels
+// escalate visibly: more hardware at 2, glow accents at 3. Palettes rhyme
+// with applyGearVisuals so the preview matches the in-race furniture.
+// ---------------------------------------------------------------------------
+
+function vmMat(c, emissive = 0) {
+  return new THREE.MeshLambertMaterial(
+    emissive ? { color: c, emissive, emissiveIntensity: 0.8 } : { color: c });
+}
+
+function vmBox(parent, w, h, d, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z);
+  b.rotation.x = rx;
+  b.rotation.z = rz;
+  parent.add(b);
+  return b;
+}
+
+function vmCyl(parent, rTop, rBot, len, m, x = 0, y = 0, z = 0, axis = 'y', seg = 10) {
+  const geo = new THREE.CylinderGeometry(rTop, rBot, len, seg);
+  if (axis === 'x') geo.rotateZ(Math.PI / 2);
+  else if (axis === 'z') geo.rotateX(Math.PI / 2);
+  const c = new THREE.Mesh(geo, m);
+  c.position.set(x, y, z);
+  parent.add(c);
+  return c;
+}
+
+// ring in the XY plane (normal +Z, i.e. facing the thumbnail camera)
+function vmRing(parent, r, tube, m, x = 0, y = 0, z = 0, seg = 16) {
+  const t = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 7, seg), m);
+  t.position.set(x, y, z);
+  parent.add(t);
+  return t;
+}
+
+// engine block + exhaust hardware: 1 pipe -> twins + oil cooler -> quad
+// stack tips, race-red cam cover and a hint of header heat
+function vmEngine(g, lvl) {
+  const chrome = vmMat(0xb8bcc2);
+  vmBox(g, 0.48, 0.38, 0.4, vmMat(0x33363a), 0, -0.1, 0);            // crankcase
+  vmBox(g, 0.46, 0.03, 0.42, vmMat(0x474e55), 0, 0.1, 0);            // cooling fin
+  vmBox(g, 0.4, 0.12, 0.34, vmMat(0x646c74), 0, 0.17, 0);            // cylinder head
+  vmCyl(g, 0.11, 0.11, 0.5, vmMat(0x8a8f98), 0, -0.2, 0.12, 'x');    // clutch cases
+  for (const s of lvl >= 2 ? [1, -1] : [1]) {
+    vmCyl(g, 0.035, 0.045, 0.55, chrome, s * 0.22, -0.14, -0.12, 'z')
+      .rotation.x = -0.22;                                           // header pipe
+    if (lvl < 3) vmCyl(g, 0.06, 0.075, 0.3, chrome, s * 0.24, 0, -0.44, 'z')
+      .rotation.x = -0.3;                                            // muffler can
+  }
+  if (lvl >= 2) {
+    vmBox(g, 0.3, 0.14, 0.06, vmMat(0x22252a), 0, 0, 0.27, -0.12);   // oil cooler
+    if (lvl === 2) vmCyl(g, 0.015, 0.015, 0.3, chrome, 0.14, 0.1, 0.16, 'y')
+      .rotation.x = 0.6;                                             // braided line
+  }
+  if (lvl >= 3) {
+    for (let i = 0; i < 4; i++) vmCyl(g, 0.048, 0.036, 0.22,          // quad stack
+      vmMat(0x33363a), -0.18 + i * 0.12, 0.14, -0.38, 'z').rotation.x = -0.55;
+    vmBox(g, 0.34, 0.07, 0.3, vmMat(0x8a2018), 0, 0.27, 0);          // race cam cover
+    vmBox(g, 0.36, 0.05, 0.04, vmMat(0x551505, 0xff5a22), 0, -0.02, 0.23); // heat glow
+  }
+}
+
+// single wheel: street -> wider sport w/ blue sidewall -> widest slick w/
+// red sidewall and a hot brake-disc glow in the hub
+function vmTires(g, lvl) {
+  const width = lvl === 1 ? 1 : lvl === 2 ? 1.3 : 1.6;
+  const tube = lvl === 1 ? 0.12 : lvl === 2 ? 0.13 : 0.14;
+  const R = 0.36;
+  vmRing(g, R, tube, vmMat(0x1a1a1e), 0, 0, 0, 20).scale.z = width;  // tyre
+  const hubLen = 0.12 + 0.14 * width;
+  vmCyl(g, 0.085, 0.085, hubLen, vmMat(0x8a8f98), 0, 0, 0, 'z');     // hub
+  const spokeM = vmMat(0x22252a);
+  for (let i = 0; i < 3; i++)
+    vmBox(g, 0.05, (R - tube * 0.5) * 2, 0.055, spokeM, 0, 0, 0, 0, i * Math.PI / 3);
+  if (lvl >= 2) {
+    const bandM = vmMat(lvl === 3 ? 0xbb2418 : 0x2b5fc2);            // sidewall band
+    for (const s of [1, -1]) vmRing(g, R, 0.03, bandM, 0, 0, s * (tube * width - 0.01), 18);
+  }
+  if (lvl >= 3) for (const s of [1, -1]) vmCyl(g, 0.19, 0.19, 0.02,  // disc glow
+    vmMat(0x552200, 0xff6a22), 0, 0, s * (hubLen / 2 + 0.012), 'z', 18);
+  else if (lvl === 2) for (const s of [1, -1]) vmCyl(g, 0.15, 0.15, 0.015,
+    vmMat(0xb8bcc2), 0, 0, s * (hubLen / 2 + 0.01), 'z', 16);        // sport rotor
+}
+
+// brake disc + caliper on a hub: small steel -> big drilled + red caliper
+// -> twin discs, gold calipers, faintly hot rim
+function vmBrakes(g, lvl) {
+  const discR = lvl === 1 ? 0.3 : 0.42;
+  vmCyl(g, 0.08, 0.08, 0.22, vmMat(0x8a8f98), 0, 0, 0, 'z');         // hub
+  const discM = vmMat(lvl === 1 ? 0x9aa0a8 : 0xb8bcc2);
+  for (const z of lvl >= 3 ? [0.06, -0.06] : [0]) {
+    vmCyl(g, discR, discR, 0.025, discM, 0, 0, z, 'z', 24);          // rotor
+    if (lvl >= 2) vmCyl(g, discR * 0.72, discR * 0.72, 0.034,        // drilled band
+      vmMat(0x474e55), 0, 0, z, 'z', 22);
+  }
+  const calM = vmMat(lvl >= 3 ? 0xc9a227 : lvl === 2 ? 0xbb2418 : 0x474e55);
+  for (const s of lvl >= 3 ? [1, -1] : [1])
+    vmBox(g, 0.14, 0.16, lvl >= 3 ? 0.26 : 0.16, calM, 0, s * (discR - 0.03), 0);
+  if (lvl >= 3) vmRing(g, discR + 0.015, 0.014, vmMat(0x552200, 0xff6a22), 0, 0, 0, 26);
+}
+
+// torso bust wearing the tier — applyGearVisuals steel palette: pauldrons
+// -> chest/back slabs -> spine ridge + collar + status lamp
+function vmArmour(g, lvl) {
+  const steel = vmMat(0x646c74), steelDark = vmMat(0x474e55);
+  vmBox(g, 0.4, 0.52, 0.24, vmMat(0x2a2d33), 0, -0.14, 0);           // bust
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), vmMat(0x16161a));
+  head.position.set(0, 0.3, 0);
+  g.add(head);
+  for (const s of [1, -1]) {                                         // pauldrons
+    vmBox(g, 0.17, 0.07, 0.2, steel, s * 0.26, 0.1, 0);
+    vmBox(g, 0.15, 0.05, 0.18, steelDark, s * 0.28, 0.15, 0);
+  }
+  if (lvl >= 2) {
+    vmBox(g, 0.32, 0.3, 0.05, steel, 0, -0.1, 0.15);                 // chest slab
+    vmBox(g, 0.32, 0.34, 0.05, steelDark, 0, -0.1, -0.15);           // back slab
+  }
+  if (lvl >= 3) {
+    vmBox(g, 0.08, 0.34, 0.06, steelDark, 0, -0.04, -0.2);           // spine ridge
+    vmBox(g, 0.28, 0.07, 0.26, steel, 0, 0.14, 0);                   // collar
+    vmBox(g, 0.05, 0.05, 0.02, vmMat(0x0b3a42, 0x38f0ff), 0.09, -0.02, 0.18); // lamp
+  }
+}
+
+// the career service pistol: stock -> long slide + compensator -> reflex
+// sight + extended mag
+function vmGun(g, lvl) {
+  const dark = vmMat(0x22252a), metal = vmMat(0x8a8f98);
+  const slideLen = lvl >= 2 ? 0.6 : 0.48;
+  const slideZ = lvl >= 2 ? 0.06 : 0;
+  vmBox(g, 0.11, 0.14, 0.44, dark, 0, -0.02, 0);                     // frame
+  vmBox(g, 0.12, 0.12, slideLen, metal, 0, 0.11, slideZ);            // slide
+  vmBox(g, 0.03, 0.04, 0.05, metal, 0, 0.19, slideZ + slideLen / 2 - 0.04); // sight
+  vmBox(g, 0.1, 0.3, 0.15, dark, 0, -0.24, -0.14, 0.22);             // grip
+  vmBox(g, 0.03, 0.03, 0.14, dark, 0, -0.12, 0.1);                   // trigger guard
+  if (lvl >= 2)
+    vmBox(g, 0.13, 0.14, 0.14, vmMat(0xb8bcc2), 0, 0.11, slideZ + slideLen / 2 + 0.07);
+  if (lvl >= 3) {
+    vmBox(g, 0.09, 0.08, 0.13, dark, 0, 0.22, -0.12);                // reflex body
+    vmBox(g, 0.06, 0.05, 0.015, vmMat(0x0b3a42, 0x38f0ff), 0, 0.23, -0.05); // lens
+    vmBox(g, 0.08, 0.14, 0.12, metal, 0, -0.42, -0.22, 0.22);        // extended mag
+  }
+}
+
+// rider helmet with a HUD visor: plain -> side pod -> glowing strip + aerial
+function vmFocus(g, lvl) {
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 9), vmMat(0x474e55));
+  shell.scale.set(0.95, 1, 1.05);
+  g.add(shell);
+  vmBox(g, 0.32, 0.14, 0.18, vmMat(0x33363a), 0, -0.24, 0.24);       // chin bar
+  vmBox(g, 0.38, 0.16, 0.08, vmMat(0x14202c), 0, 0.02, 0.34);        // visor
+  if (lvl >= 2) {
+    vmBox(g, 0.08, 0.13, 0.2, vmMat(0x22252a), 0.36, -0.04, 0.1);    // HUD side pod
+    vmBox(g, 0.02, 0.05, 0.05, vmMat(0xb8bcc2), 0.41, 0, 0.16);      // pod lens
+  }
+  if (lvl >= 3) {
+    vmBox(g, 0.4, 0.045, 0.02, vmMat(0x0b3a42, 0x38f0ff), 0, 0.07, 0.39); // HUD strip
+    vmCyl(g, 0.012, 0.012, 0.3, vmMat(0x22252a), 0.36, 0.14, 0.04, 'y', 6); // antenna
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), vmMat(0x0b3a42, 0x38f0ff));
+    tip.position.set(0.36, 0.3, 0.04);
+    g.add(tip);
+  }
+}
+
+// ---- armory weapons, standalone and bigger than the on-arm furniture ----
+
+// slab-sided sidearm, bronze grip; MK2 suppressor, MK3 scope block
+function vmWPistol(g, lvl) {
+  const dark = vmMat(0x22252a), gun = vmMat(0x33363a);
+  vmBox(g, 0.12, 0.13, 0.48, gun, 0, 0.1, 0);                        // slide
+  vmBox(g, 0.11, 0.13, 0.42, dark, 0, -0.03, 0);                     // frame
+  vmCyl(g, 0.04, 0.04, 0.18, dark, 0, 0.1, 0.3, 'z');                // barrel
+  vmBox(g, 0.1, 0.28, 0.15, vmMat(0x6a4f30), 0, -0.24, -0.13, 0.2);  // bronze grip
+  vmBox(g, 0.03, 0.03, 0.14, dark, 0, -0.13, 0.08);                  // trigger guard
+  if (lvl >= 2) vmCyl(g, 0.06, 0.06, 0.3, dark, 0, 0.1, 0.5, 'z');   // suppressor
+  if (lvl >= 3) {
+    vmBox(g, 0.09, 0.1, 0.18, gun, 0, 0.23, -0.08);                  // scope block
+    vmBox(g, 0.05, 0.05, 0.015, vmMat(0x0b3a42, 0x38f0ff), 0, 0.24, 0.02); // lens
+  }
+}
+
+// stick-mag machine pistol; MK2 extended stick, MK3 drum + muzzle brake
+function vmWSmg(g, lvl) {
+  const dark = vmMat(0x22252a), gun = vmMat(0x33363a);
+  vmBox(g, 0.13, 0.15, 0.55, dark, 0, 0.05, -0.02);                  // receiver
+  vmCyl(g, 0.05, 0.05, 0.32, gun, 0, 0.07, 0.4, 'z');                // barrel shroud
+  vmBox(g, 0.09, 0.2, 0.12, dark, 0, -0.13, -0.2, 0.15);             // pistol grip
+  vmBox(g, 0.1, 0.05, 0.24, gun, 0, 0.05, -0.4);                     // wire stock
+  if (lvl < 3) {
+    const magLen = lvl === 2 ? 0.4 : 0.26;                           // stick magazine
+    vmBox(g, 0.05, magLen, 0.09, dark, 0, -0.05 - magLen / 2, 0.1, 0.12);
+  } else {
+    vmCyl(g, 0.13, 0.13, 0.08, dark, 0, -0.14, 0.1, 'x');            // drum mag
+    vmBox(g, 0.07, 0.06, 0.1, vmMat(0xb8bcc2), 0, 0.07, 0.6);        // muzzle brake
+    vmBox(g, 0.04, 0.04, 0.02, vmMat(0x0b3a42, 0x38f0ff), 0, 0.16, -0.15); // hot sight
+  }
+}
+
+// twin bronze tubes + pump; MK2 one barrel band, MK3 three
+function vmWScatter(g, lvl) {
+  const wood = vmMat(0x54401f), band = vmMat(0x33363a);
+  const bronze = vmMat(0x6a4f30);
+  for (const s of [1, -1]) vmCyl(g, 0.05, 0.05, 0.72, bronze, 0, 0.05 + s * 0.055, 0.08, 'z');
+  vmBox(g, 0.13, 0.19, 0.28, vmMat(0x22252a), 0, 0.03, -0.3);        // receiver
+  vmBox(g, 0.1, 0.2, 0.16, wood, 0, -0.15, -0.44, 0.35);             // grip stock
+  vmBox(g, 0.12, 0.09, 0.2, wood, 0, -0.07, 0.12);                   // pump slide
+  vmBox(g, 0.03, 0.04, 0.03, lvl >= 3 ? vmMat(0x553311, 0xffaa33) : vmMat(0xb8bcc2),
+    0, 0.17, 0.42);                                                  // bead sight
+  if (lvl >= 2) vmBox(g, 0.13, 0.24, 0.06, band, 0, 0.05, 0.24);     // barrel band
+  if (lvl >= 3) {
+    vmBox(g, 0.13, 0.24, 0.06, band, 0, 0.05, 0.02);                 // second band
+    vmBox(g, 0.13, 0.24, 0.06, band, 0, 0.05, 0.4);                  // muzzle band
+  }
+}
+
+// long rod with cyan coils; MK2 an extra coil, MK3 a glowing capacitor
+function vmWRail(g, lvl) {
+  const dark = vmMat(0x22252a), rodM = vmMat(0x3a4048);
+  vmBox(g, 0.14, 0.17, 0.4, dark, 0, 0.02, -0.3);                    // receiver
+  vmBox(g, 0.08, 0.19, 0.11, dark, 0, -0.15, -0.38, 0.15);           // grip
+  vmCyl(g, 0.024, 0.024, 0.68, rodM, 0, 0.06, 0.24, 'z');            // rail rod
+  vmCyl(g, 0.035, 0.02, 0.09, rodM, 0, 0.06, 0.6, 'z');              // emitter tip
+  const coilM = vmMat(0x224448, 0x38f0ff);
+  for (let i = 0; i < (lvl === 1 ? 2 : 3); i++)
+    vmRing(g, 0.07, 0.018, coilM, 0, 0.06, 0.02 + i * 0.18, 12);     // coil rings
+  if (lvl >= 3) vmCyl(g, 0.055, 0.055, 0.16, vmMat(0x0b3a42, 0x38f0ff),
+    0, 0.15, -0.2, 'z');                                             // capacitor
+}
+
+// fat olive tube + drum; MK2 bigger drum, MK3 shoulder stock + hot sight
+function vmWThumper(g, lvl) {
+  const olive = vmMat(0x4a5238), oliveD = vmMat(0x3a4030), dark = vmMat(0x22252a);
+  vmCyl(g, 0.105, 0.105, 0.55, olive, 0, 0.05, 0.1, 'z');            // launch tube
+  vmCyl(g, 0.115, 0.115, 0.07, dark, 0, 0.05, 0.36, 'z');            // muzzle collar
+  vmBox(g, 0.13, 0.16, 0.24, oliveD, 0, 0.03, -0.3);                 // receiver
+  const drumR = lvl >= 2 ? 0.17 : 0.13;
+  vmCyl(g, drumR, drumR, lvl >= 2 ? 0.11 : 0.09, oliveD, 0, -0.08, -0.05, 'x'); // drum
+  vmBox(g, 0.09, 0.19, 0.11, dark, 0, -0.14, -0.34, 0.15);           // grip
+  vmBox(g, 0.07, 0.13, 0.09, dark, 0, -0.09, 0.22);                  // foregrip
+  if (lvl >= 3) {
+    vmBox(g, 0.09, 0.12, 0.28, dark, 0, 0.03, -0.54);                // shoulder stock
+    vmBox(g, 0.11, 0.17, 0.05, oliveD, 0, 0.03, -0.7);               // butt pad
+    vmBox(g, 0.04, 0.04, 0.02, vmMat(0x553311, 0xffaa33), 0, 0.17, 0.3); // hot sight
+  }
+}
+
+export function makeVariantModel(kind, lvl) {
+  const L = Math.max(1, Math.min(3, Math.round(lvl) || 1));
+  const g = new THREE.Group();
+  const build = {
+    engine: vmEngine, tires: vmTires, brakes: vmBrakes, armour: vmArmour,
+    gun: vmGun, focus: vmFocus,
+    'w:pistol': vmWPistol, 'w:smg': vmWSmg, 'w:scatter': vmWScatter,
+    'w:rail': vmWRail, 'w:thumper': vmWThumper,
+  }[kind];
+  if (build) build(g, L);
+  else vmBox(g, 0.4, 0.4, 0.4, vmMat(0x22252a));                     // unknown: crate
+  // centre on the origin, cap the footprint for the turntable camera
+  const bb = new THREE.Box3().setFromObject(g);
+  const c = bb.getCenter(new THREE.Vector3());
+  const size = bb.getSize(new THREE.Vector3());
+  const d = Math.max(size.x, size.y, size.z);
+  const root = new THREE.Group();
+  g.position.set(-c.x, -c.y, -c.z);
+  root.add(g);
+  if (d > 1.05) root.scale.setScalar(1.05 / d);
+  return root;
+}

@@ -116,6 +116,9 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
               Last leg: P{lastLeg.pos} into {lastLeg.dest} · +{lastLeg.scrap} scrap · +{lastLeg.xp} xp
               {lastLeg.contractOk === true && ' · CONTRACT PAID'}
               {lastLeg.contractOk === false && ' · contract failed'}
+              {lastLeg.relicWon && (
+                <b style={{ color: '#ffd23c' }}> · {lastLeg.relicWon} IS YOURS</b>
+              )}
             </div>
           )}
           <div className="wm-actions">
@@ -130,12 +133,20 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
         <div className="wm-panel">
           <div className="wm-h">CONTRACTS</div>
           {contracts.map((c, i) => (
-            <button key={i} className="wm-contract"
+            <button key={i} className={`wm-contract ${c.relicId ? 'relic' : ''}`}
               disabled={!canRide(c.road)}
               onClick={() => onRide(c.road, c)}>
-              <div className="wm-ct">{c.title}</div>
+              <div className="wm-ct">
+                {c.relicId && <span className="wm-relic-tag">PAYMENT IN IRON</span>}
+                {c.title}
+              </div>
               <div className="wm-cd">{c.desc}</div>
-              <div className="wm-cg">{c.goal} · {c.reward} scrap · via {trackName(c.road.trackId)}
+              <div className="wm-cg">{c.goal} ·{' '}
+                {c.relicId
+                  ? <b style={{ color: c.relicColor }}>{c.relicName}</b>
+                  : `${c.reward} scrap`}
+                {c.relicId ? ` + ${Math.round(c.reward * 0.5)} scrap` : ''}
+                {' '}· via {trackName(c.road.trackId)}
                 {c.road.reversed ? ' (return leg)' : ''} · {fuelCost(c.road, rpg)} fuel</div>
             </button>
           ))}

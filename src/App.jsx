@@ -173,7 +173,10 @@ export default function App() {
         ? { idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName }
         : null}
       contract={rpgLeg?.contract
-        ? { type: rpgLeg.contract.type, n: rpgLeg.contract.n, pos: rpgLeg.contract.pos }
+        ? {
+          type: rpgLeg.contract.type, n: rpgLeg.contract.n,
+          pos: rpgLeg.contract.pos, needHits: rpgLeg.contract.needHits,
+        }
         : null}
       onFinished={rpgLeg ? finishLeg : null}
       tournament={tourney ? {

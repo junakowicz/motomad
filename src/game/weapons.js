@@ -58,6 +58,70 @@ export const WEAPONS = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// The Tyrian layer, part 2: elemental damage types and named unique weapons.
+// Uniques are never sold — the wasteland pays them out as "PAYMENT IN IRON"
+// relic contracts, one homed to each settlement. They live in the same
+// arsenal.owned map as the factory guns, at a single fixed power level.
+// ---------------------------------------------------------------------------
+
+export const DAMAGE_TYPES = {
+  kinetic: { name: 'KINETIC', color: '#d8d8d8' },
+  incendiary: { name: 'INCENDIARY', color: '#ff7a2f' },
+  shock: { name: 'SHOCK', color: '#5fd7ff' },
+  corrosive: { name: 'CORROSIVE', color: '#a8e63c' },
+  cryo: { name: 'CRYO', color: '#b9c8ff' },
+};
+
+export const UNIQUES = {
+  matchstick: {
+    base: 'pistol', name: 'MATCHSTICK', damageType: 'incendiary', home: 'gorge',
+    blurb: 'Standard rounds dipped in something the miners will not name. Warranty void.',
+    stats: { cd: 0.26, pellets: 1, spread: 0, dmg: 1.6, stun: 1.17, cost: 6.9 },
+  },
+  whitenoise: {
+    base: 'smg', name: 'WHITE NOISE', damageType: 'shock', home: 'neon',
+    blurb: 'Tuned to the old city’s hum. Targets stop arguing mid-sentence.',
+    stats: { cd: 0.085, pellets: 1, spread: 0.016, dmg: 0.6, stun: 0.45, cost: 2.64 },
+  },
+  brinedog: {
+    base: 'scatter', name: 'BRINE DOG', damageType: 'corrosive', home: 'brine',
+    blurb: 'Loaded with evaporator salt. Plate rusts faster than reputations.',
+    stats: { cd: 0.75, pellets: 8, spread: 0.075, dmg: 0.6, stun: 0.65, range: 110, cost: 13 },
+  },
+  thelull: {
+    base: 'rail', name: 'THE LULL', damageType: 'cryo', home: 'highcliff',
+    blurb: 'Cliff wind in a barrel. Whatever it touches slows down to reconsider.',
+    stats: { cd: 0.81, pellets: 1, spread: 0, dmg: 5, stun: 2.04, cost: 23.1 },
+  },
+  hearthbreaker: {
+    base: 'thumper', name: 'HEARTHBREAKER', damageType: 'incendiary', home: 'pinehollow',
+    blurb: 'Pine Hollow banned it after one demonstration. The stump is still warm.',
+    stats: { cd: 1.27, pellets: 1, spread: 0.008, dmg: 2.7, stun: 1.4, boom: 0.95, blast: 9, cost: 30.8 },
+  },
+  thetaxman: {
+    base: 'pistol', name: 'THE TAXMAN', damageType: 'kinetic', home: 'kampong',
+    special: 'killRefund', // eliminations feed 8 charge back to the generator
+    blurb: 'Collects on every hit. Remits nothing.',
+    stats: { cd: 0.29, pellets: 1, spread: 0, dmg: 2, stun: 1.43, cost: 6.9 },
+  },
+  peckingorder: {
+    base: 'smg', name: 'PECKING ORDER', damageType: 'corrosive', home: 'gullport',
+    blurb: 'Spits like a gull defending the one working pier. Paint first, plate second.',
+    stats: { cd: 0.085, pellets: 1, spread: 0.02, dmg: 0.54, stun: 0.45, cost: 2.76 },
+  },
+  thunderhead: {
+    base: 'rail', name: 'THUNDERHEAD', damageType: 'shock', home: 'verde',
+    blurb: 'Jungle storm, bottled. The parrots learned to duck.',
+    stats: { cd: 0.98, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 24.2 },
+  },
+};
+
+// gear visuals and slot keys care about the frame, not the name on it
+export function weaponBase(id) {
+  return UNIQUES[id] ? UNIQUES[id].base : id;
+}
+
 export function upgradeCost(id, lvl) {
   // lvl is the CURRENT level (1-based); cost to reach lvl+1
   const base = Math.max(150, WEAPONS[id].price);
@@ -114,6 +178,16 @@ export function equipWeapon(id) {
 export function getEquippedWeapon() {
   const a = loadArsenal();
   const id = a.owned[a.equipped] ? a.equipped : 'pistol';
+  const u = UNIQUES[id];
+  if (u) {
+    return {
+      id, lvl: 1, unique: true, base: u.base, name: u.name,
+      damageType: u.damageType, special: u.special || null, ...u.stats,
+    };
+  }
   const lvl = Math.min(a.owned[id] || 1, WEAPONS[id].levels.length);
-  return { id, lvl, name: WEAPONS[id].name, ...WEAPONS[id].levels[lvl - 1] };
+  return {
+    id, lvl, base: id, name: WEAPONS[id].name, damageType: 'kinetic',
+    special: null, ...WEAPONS[id].levels[lvl - 1],
+  };
 }

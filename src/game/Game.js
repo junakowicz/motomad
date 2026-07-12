@@ -7,7 +7,7 @@ import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
-import { getEquippedWeapon, WEAPONS, loadArsenal, equipWeapon } from './weapons.js';
+import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon } from './weapons.js';
 import { styledColors } from './style.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
@@ -139,7 +139,7 @@ export class Game {
     this.playerPM = pm;
     // wear what you bought: weapon furniture, armour plate, engine hardware
     applyGearVisuals(pm, {
-      weaponId: this.weapon.id, armourLvl: up.armour, engineLvl: up.engine });
+      weaponId: weaponBase(this.weapon.id), armourLvl: up.armour, engineLvl: up.engine });
     this.playerMesh = pm.group;
     this.playerWheels = pm.wheels;
     this.playerRider = pm.rider;
@@ -347,19 +347,25 @@ export class Game {
     window.addEventListener('pointerdown', this._gesture);
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
-      // 1-5 swap between owned guns mid-ride (Tyrian style)
+      // 1-5 swap between owned guns mid-ride (Tyrian style). A relic built
+      // on that frame takes the slot first; the same key again toggles back
+      // to the factory gun when both are owned.
       const wi = parseInt(e.key, 10);
       if (wi >= 1 && wi <= 5) {
-        const ids = Object.keys(WEAPONS);
-        const id = ids[wi - 1];
+        const baseId = Object.keys(WEAPONS)[wi - 1];
         const a = loadArsenal();
-        if (id && a.owned[id]) {
+        const uid = Object.keys(UNIQUES).find(
+          (u) => UNIQUES[u].base === baseId && a.owned[u]);
+        let id = uid && this.weapon.id !== uid ? uid : baseId;
+        if (!a.owned[id]) id = uid && a.owned[uid] ? uid : null;
+        if (id) {
           equipWeapon(id);
           this.weapon = getEquippedWeapon();
           this.gunCd = this.weapon.cd * this.gunCdMul;
-          this.hud.weaponName = `${this.weapon.name} MK${this.weapon.lvl}`;
+          this.hud.weaponName = this.weapon.unique
+            ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
           applyGearVisuals(this.playerPM, {
-            weaponId: this.weapon.id,
+            weaponId: weaponBase(this.weapon.id),
             armourLvl: this.career.upgrades.armour,
             engineLvl: this.career.upgrades.engine,
           });
@@ -391,7 +397,8 @@ export class Game {
       message: '', messageT: 0, finished: false, results: null,
       lapTimes: [], airborne: false, wheelie: 0,
       gunOut: false, hitT: 0, mouseX: 0, mouseY: 0,
-      weaponName: `${this.weapon.name} MK${this.weapon.lvl}`,
+      weaponName: this.weapon.unique
+        ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`,
       mini: { player: [0, 0], ais: this.ais.map(() => [0, 0]) },
       aiColors: this.aiColors,
     };
@@ -477,6 +484,9 @@ export class Game {
         this.hud.objective = { kind: 'gunships', need: c.n, have: 0, label: 'DOWN GUNSHIPS' };
       } else if (c.type === 'milkrun') {
         this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: `FINISH TOP ${c.pos}` };
+      } else if (c.type === 'delivery' && c.needHits) {
+        // relic deliveries want the crate first AND blood on the road
+        this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
       }
     }
     this.playerDowned = false;
@@ -635,6 +645,15 @@ export class Game {
       steps++;
     }
 
+    // incendiary victims trail embers while the burn ticks
+    for (const ai of this.ais) {
+      if (ai.eliminated || !(ai.burnT > 0)) continue;
+      if (Math.random() < simDt * 9) {
+        const p = ai.pose();
+        this.sparks.burst(new THREE.Vector3(p.x, p.y + 0.7, p.z), 4, 3.5);
+      }
+    }
+
     // knockout clock
     if (racing && this.mode === 'knockout' && this.raceT > 0) {
       this.elimT -= simDt;
@@ -697,6 +716,7 @@ export class Game {
         const wasDone = o.done;
         if (o.kind === 'launchers') o.have = this.statLaunchers;
         else if (o.kind === 'gunships') o.have = this.statGunships;
+        else if (o.kind === 'hits') o.have = this.statHits;
         else if (o.kind === 'milkrun') o.have = this.hud.position;
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
         if (o.done && !wasDone && o.kind !== 'milkrun') {
@@ -1135,9 +1155,25 @@ export class Game {
   }
 
   // AI damage funnel: routes through their plate, and a drained life bar
-  // takes them out of the stage for good
-  aiHit(ai, dmg, stunDur) {
-    const r = ai.takeHit(dmg, stunDur);
+  // takes them out of the stage for good. Elemental types trade raw damage
+  // for one clean mechanic each; everything non-player-fired stays kinetic.
+  aiHit(ai, dmg, stunDur, type = 'kinetic') {
+    if (type === 'shock') { dmg *= 0.7; stunDur *= 1.5; }
+    else if (type === 'cryo') dmg *= 0.85;
+    const r = ai.takeHit(dmg, stunDur, type);
+    if (r !== 'armor') {
+      if (type === 'incendiary') {
+        ai.burnT = Math.max(ai.burnT || 0, 3.0); // refresh, never stack
+        ai.burnDps = 8;
+      } else if (type === 'cryo') {
+        ai.slowT = Math.max(ai.slowT || 0, 2.5);
+      }
+    } else if (type === 'shock' && (ai.shockLock || 0) <= 0) {
+      // shock alone staggers through an intact plate — at half strength,
+      // rate-limited so an SMG stream can't chain-stunlock a rider
+      ai.stun(stunDur * 0.5);
+      ai.shockLock = 0.8;
+    }
     if (r === 'dead' && !ai.eliminated) this.riderDown(ai);
     return r;
   }
@@ -1300,7 +1336,10 @@ export class Game {
       if (bestZone === 'rider') {
         // 25 armour damage per point of weapon dmg: pistol MK1 strips a
         // full plate in 4 rounds, the 5th puts them down
-        const verdict = this.aiHit(best, w.dmg * 25, stun);
+        const verdict = this.aiHit(best, w.dmg * 25, stun, w.damageType);
+        if (verdict === 'dead' && w.special === 'killRefund') {
+          this.ammo = Math.min(this.ammoMax, this.ammo + 8); // the Taxman collects
+        }
         if (verdict !== 'armor') {
           best.speed *= 0.7; // the hit itself costs them pace
           best.hitReactT = 0.9; // body flinch instead of a red flash
@@ -1369,7 +1408,7 @@ export class Game {
         if (ai.eliminated) continue;
         const p = ai.pose();
         if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
-          if (this.aiHit(ai, w.dmg * 20, stun * 0.8) !== 'armor') this.statHits++;
+          if (this.aiHit(ai, w.dmg * 20, stun * 0.8, w.damageType) !== 'armor') this.statHits++;
           ai.hitReactT = 0.9;
         }
       }
