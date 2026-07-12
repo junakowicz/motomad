@@ -8,7 +8,7 @@ import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, loadArsenal, equipWeapon } from './weapons.js';
-import { TankerFleet, GunshipSquad, LauncherBattery } from './vehicles.js';
+import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
@@ -214,6 +214,8 @@ export class Game {
     // static roadside rocket emplacements: slow lead-aimed rockets you dodge
     // by turning; two pistol hits kill one for the rest of the stage
     this.launchers = new LauncherBattery(this.scene, this.track);
+    // bomb drones shadowing the pack from above
+    this.drones = new DroneSwarm(this.scene, this.track, 2);
 
     // Tyrian ground targets: explosive barrels along the shoulders — shoot
     // them (or clip one) and they go up, chaining to their neighbours
@@ -470,6 +472,8 @@ export class Game {
     this.playerDowned = false;
     this.statKills = 0;
     this.statIntercepts = 0;
+    this.statDrones = 0;
+    if (this.drones) this.drones.reset();
     for (const ai of this.ais || []) {
       ai.armor = ai.armorMax;
       ai.hp = ai.hpMax;
@@ -1000,7 +1004,7 @@ export class Game {
     const earned = racePayout(pos) + 15 * this.statHits +
       5 * this.statBikeHits + 40 * this.statTankers + 120 * this.statGunships +
       30 * this.statLaunchers + 8 * this.statBarrels + 60 * this.statKills +
-      12 * this.statIntercepts;
+      12 * this.statIntercepts + 45 * this.statDrones;
     const bank = addPoints(earned);
     this.hud.earned = {
       total: earned,
@@ -1013,6 +1017,7 @@ export class Game {
       barrels: this.statBarrels,
       kills: this.statKills,
       intercepts: this.statIntercepts,
+      drones: this.statDrones,
       balance: bank.points,
     };
   }
@@ -1245,6 +1250,24 @@ export class Game {
         bestZone = 'barrel';
       }
     }
+    for (const d of this.drones.list) {
+      if (d.dead) continue;
+      const t = hitSphere(d.mesh.position.x, d.mesh.position.y, d.mesh.position.z, 1.2, 220);
+      if (t !== null && t < bestT) {
+        best = d;
+        bestT = t;
+        bestZone = 'drone';
+      }
+    }
+    for (const d of this.drones.list) {
+      if (d.dead) continue;
+      const t = hitSphere(d.mesh.position.x, d.mesh.position.y, d.mesh.position.z, 1.2, 220);
+      if (t !== null && t < bestT) {
+        best = d;
+        bestT = t;
+        bestZone = 'drone';
+      }
+    }
     for (const r of this.launchers.rockets) {
       // point defence: a generous sphere — hitting a rocket should feel
       // like sharp shooting, not pixel hunting
@@ -1311,6 +1334,12 @@ export class Game {
       } else if (bestZone === 'rocket') {
         this.interceptRocket(best);
         this.hud.hitT = 0.35;
+      } else if (bestZone === 'drone') {
+        best.hp -= w.dmg;
+        this.sparks.burst(end, 14, 7);
+        this.hud.hitT = 0.25;
+        this.audio.beep(700, 0.05);
+        if (best.hp <= 0) this.downDrone(best);
       } else {
         // machine hit: metal sparks and a clank, rider keeps control
         this.sparks.burst(end, 14, 6);
@@ -1342,6 +1371,15 @@ export class Game {
       const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
       if (pd < w.blast * 0.8) this.damagePlayer(12, 0.9 * this.selfStunMul); // own shrapnel
     }
+  }
+
+  downDrone(d) {
+    d.dead = true;
+    d.mesh.visible = false;
+    const p = d.mesh.position;
+    this.airBurst({ x: p.x, y: p.y, z: p.z });
+    this.statDrones++;
+    this.flash('DRONE DOWN');
   }
 
   // point defence: the rocket dies in the air — a flak burst, not a
@@ -1596,6 +1634,17 @@ export class Game {
     this.launchers.update(dt, target,
       racing && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
       riders, this.missileMul);
+    this.drones.update(dt, riders, this.player.info.s,
+      racing && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
+      this.missileMul);
+    for (const ev of this.drones.events) {
+      if (ev.type === 'drop') {
+        this.audio.beep(340, 0.1); // the release click overhead
+      } else {
+        this.nadeBlast(ev);
+      }
+    }
+    this.drones.events.length = 0;
     this.audio.updateRockets(this.launchers.rockets);
 
     // smoke trail + shed embers behind every rocket in flight
@@ -1626,6 +1675,41 @@ export class Game {
       }
     }
     this.launchers.events.length = 0;
+  }
+
+  // a dropped grenade going off: smaller than a rocket, still a bad day
+  nadeBlast(p) {
+    this.boom(p, 0.55);
+    this.audio.explosion(new THREE.Vector3(p.x, p.y, p.z));
+    this.sparks.burst(p, 30, 10);
+    const P = this.player;
+    const pd = Math.hypot(P.x - p.x, P.y + 0.8 - p.y, P.z - p.z);
+    if (!P.crashed) {
+      if (pd < 1.7) {
+        if (this.armor >= 1) {
+          this.damagePlayer(45, 1.3);
+          P.speed *= 0.55;
+          this.flash('GRENADE!');
+        } else {
+          P.crash();
+        }
+      } else if (pd < 3.6) {
+        this.damagePlayer(18, 0.9);
+        P.speed *= 0.75;
+      }
+    }
+    this.shake = Math.max(this.shake, clamp(1.4 - pd / 10, 0.2, 0.9));
+    for (const ai of this.ais) {
+      const q = ai.pose();
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < 1.7) { if (this.aiHit(ai, 45, 1.6) !== 'armor') ai.speed *= 0.5; }
+      else if (d < 3.6) this.aiHit(ai, 18, 0.9);
+    }
+    for (const b of this.barrels) {
+      if (b.alive && Math.hypot(b.x - p.x, b.z - p.z) < 6) {
+        this.barrelChain.push({ b, t: 0.12 + Math.random() * 0.1 });
+      }
+    }
   }
 
   rocketBlast(p) {

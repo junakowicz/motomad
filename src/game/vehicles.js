@@ -747,3 +747,138 @@ export class LauncherBattery {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// DroneSwarm — quad-rotor bomb drones that shadow the rider pack from ~13 m
+// up and roll grenades onto whoever is underneath. Slow drift, audible rotor
+// position, and a blinking belly light telegraph the next drop; grenades
+// fall ballistically so speed changes dodge them. Three pistol rounds each.
+// ---------------------------------------------------------------------------
+
+export class DroneSwarm {
+  constructor(scene, track, n = 2) {
+    this.scene = scene;
+    this.track = track;
+    this.list = [];
+    this.nades = [];
+    this.events = [];
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2e3236 });
+    const armMat = new THREE.MeshLambertMaterial({ color: 0x1c1f22 });
+    const rotorMat = new THREE.MeshLambertMaterial({
+      color: 0x888c90, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < n; i++) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.55), bodyMat);
+      grp.add(body);
+      const rotors = [];
+      for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.07), armMat);
+        arm.position.set(ax * 0.32, 0.04, az * 0.32);
+        arm.rotation.y = Math.atan2(az, ax);
+        grp.add(arm);
+        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.015, 10), rotorMat);
+        rotor.position.set(ax * 0.44, 0.09, az * 0.44);
+        grp.add(rotor);
+        rotors.push(rotor);
+      }
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5),
+        new THREE.MeshBasicMaterial({ color: 0xff2820 }));
+      eye.position.y = -0.11;
+      grp.add(eye);
+      scene.add(grp);
+      this.list.push({
+        mesh: grp, rotors, eye,
+        s: 40 + i * 55, lateral: (i % 2 ? 2.5 : -2.5), alt: 12.5 + i * 1.5,
+        hp: 3, maxHp: 3, dead: false,
+        dropCd: 4 + Math.random() * 3, phase: Math.random() * 9,
+      });
+    }
+    this.nadeGeo = new THREE.SphereGeometry(0.13, 7, 6);
+    this.nadeMat = new THREE.MeshLambertMaterial({ color: 0x35452c });
+  }
+
+  reset() {
+    for (let i = 0; i < this.list.length; i++) {
+      const d = this.list[i];
+      d.dead = false;
+      d.hp = d.maxHp;
+      d.mesh.visible = true;
+      d.s = 40 + i * 55;
+      d.dropCd = 4 + Math.random() * 3;
+    }
+    for (const nd of this.nades) this.scene.remove(nd.mesh);
+    this.nades.length = 0;
+    this.events.length = 0;
+  }
+
+  update(dt, riders, playerS, active, rateMul = 1) {
+    const t = performance.now() / 1000;
+    for (const d of this.list) {
+      if (d.dead) continue;
+      d.phase += dt;
+      // shadow the pack: hold a slot ahead of the player, weave gently
+      const wantS = playerS + 25 + this.list.indexOf(d) * 45;
+      d.s += clamp(wantS - d.s, -14 * dt, 20 * dt);
+      d.lateral = Math.sin(d.phase * 0.45) * 3.2;
+      const sm = this.track.interpAt(d.s);
+      const bob = Math.sin(d.phase * 1.7) * 0.4;
+      d.mesh.position.set(
+        sm.x + sm.nx * d.lateral,
+        sm.y + d.alt + bob,
+        sm.z + sm.nz * d.lateral);
+      d.mesh.rotation.y = sm.angle;
+      d.mesh.rotation.z = Math.sin(d.phase * 0.9) * 0.08;
+      for (const r of d.rotors) r.rotation.y += dt * 40;
+      // belly light blinks faster as the drop comes due
+      d.eye.material.color.setHex(
+        Math.sin(t * (d.dropCd < 1.2 ? 22 : 6)) > 0 ? 0xff2820 : 0x551008);
+
+      d.dropCd -= dt * rateMul;
+      if (d.dropCd <= 0 && active) {
+        // only bomb when somebody is actually underneath-ish
+        let below = false;
+        for (const b of riders) {
+          const dx = b.x - d.mesh.position.x, dz = b.z - d.mesh.position.z;
+          if (dx * dx + dz * dz < 30 * 30) { below = true; break; }
+        }
+        d.dropCd = 3.6 + Math.random() * 2.6;
+        if (below) {
+          const mesh = new THREE.Mesh(this.nadeGeo, this.nadeMat);
+          mesh.position.copy(d.mesh.position);
+          mesh.position.y -= 0.3;
+          this.scene.add(mesh);
+          this.nades.push({
+            mesh,
+            pos: mesh.position,
+            vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, -1.5, (Math.random() - 0.5) * 1.5),
+            hint: 0,
+          });
+          this.events.push({ type: 'drop', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z });
+        }
+      }
+    }
+
+    // grenades: pure ballistics — a burst on the deck or against a bike
+    for (let i = this.nades.length - 1; i >= 0; i--) {
+      const nd = this.nades[i];
+      nd.vel.y -= 9.81 * dt;
+      nd.pos.addScaledVector(nd.vel, dt);
+      nd.mesh.rotation.x += dt * 7;
+      let hit = false;
+      for (const b of riders) {
+        const dx = b.x - nd.pos.x, dy = (b.y + 0.8) - nd.pos.y, dz = b.z - nd.pos.z;
+        if (dx * dx + dy * dy + dz * dz < 1.4 * 1.4) { hit = true; break; }
+      }
+      const q = this.track.nearest(nd.pos.x, nd.pos.z, nd.hint);
+      nd.hint = q.index;
+      if (hit || nd.pos.y <= q.sample.y + 0.25) {
+        this.events.push({
+          type: 'boom',
+          x: nd.pos.x, y: Math.max(nd.pos.y, q.sample.y + 0.3), z: nd.pos.z,
+        });
+        this.scene.remove(nd.mesh);
+        this.nades.splice(i, 1);
+      }
+    }
+  }
+}

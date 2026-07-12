@@ -282,6 +282,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
                 ['BARRELS', e.barrels, 8, (e.barrels || 0) * 8],
                 ['RIDERS DOWNED', e.kills, 60, (e.kills || 0) * 60],
                 ['ROCKETS INTERCEPTED', e.intercepts, 12, (e.intercepts || 0) * 12],
+                ['DRONES DOWNED', e.drones, 45, (e.drones || 0) * 45],
               ].filter(([, n]) => n === null || n > 0);
               return (
                 <div className="earned">
