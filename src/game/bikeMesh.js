@@ -73,17 +73,18 @@ function makeFender(M, { r, tube = 0.045, arc = Math.PI * 0.55, start = Math.PI 
 }
 
 function buildSportBody(grp, M) {
-  // raked front forks + triple clamp
-  const forkGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.78, 8);
+  // raked front forks + triple clamp — tubes run from the steering head
+  // DOWN AND FORWARD to the front axle (top back, bottom front: caster)
+  const forkGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.72, 8);
   for (const side of [1, -1]) {
     const fork = new THREE.Mesh(forkGeo, M.chrome);
-    fork.position.set(0.085 * side, 0.62, 0.6);
-    fork.rotation.x = 0.45;
+    fork.position.set(0.085 * side, 0.63, 0.58); // midpoint clamp->axle
+    fork.rotation.x = -0.425;
     grp.add(fork);
   }
   const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.14), M.dark);
-  clamp.position.set(0, 0.94, 0.44);
-  clamp.rotation.x = 0.45;
+  clamp.position.set(0, 0.945, 0.435);
+  clamp.rotation.x = -0.425;
   grp.add(clamp);
 
   // front fender
@@ -178,16 +179,17 @@ function buildSportBody(grp, M) {
 }
 
 function buildCrossBody(grp, M) {
-  // long exposed forks
+  // long exposed forks: steering head (0,1.02,0.42) down to the axle at
+  // (0,0.32,0.72), tops poking past the clamps the MX way
   const forkGeo = new THREE.CylinderGeometry(0.034, 0.038, 0.95, 8);
   for (const side of [1, -1]) {
     const fork = new THREE.Mesh(forkGeo, M.chrome);
-    fork.position.set(0.085 * side, 0.72, 0.55);
-    fork.rotation.x = 0.4;
+    fork.position.set(0.085 * side, 0.67, 0.57); // midpoint head->axle
+    fork.rotation.x = -0.405;
     grp.add(fork);
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.08), M.accent);
-    guard.position.set(0.085 * side, 0.68, 0.58);
-    guard.rotation.x = 0.4;
+    guard.position.set(0.085 * side, 0.72, 0.585); // upper tube cover
+    guard.rotation.x = -0.405;
     grp.add(guard);
   }
 
