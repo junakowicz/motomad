@@ -170,7 +170,10 @@ export default function App() {
         finish: SETTLEMENTS[rpgLeg.road.dest].name,
       } : null}
       hunt={rpgLeg?.contract?.type === 'assassin'
-        ? { idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName }
+        ? {
+          idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName,
+          needPos: rpgLeg.contract.relicId ? 3 : null,
+        }
         : null}
       contract={rpgLeg?.contract
         ? {

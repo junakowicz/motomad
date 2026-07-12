@@ -12,6 +12,14 @@ function ensure() {
   if (renderer) return;
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(220, 150);
+  // if the browser evicts our context (live-context cap, GPU reset), drop
+  // the renderer so the next snapshot rebuilds on a fresh one instead of
+  // rendering blanks forever
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (renderer) renderer.dispose();
+    renderer = null;
+  });
   scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xdde4ee, 0x2e2b26, 1.25));
   const key = new THREE.DirectionalLight(0xfff0da, 1.5);
@@ -27,6 +35,14 @@ function ensure() {
   scene.add(mount);
 }
 
+// the snapshot lives on as a data URL; the model's GPU buffers need not
+function disposeModel(model) {
+  model.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+}
+
 // dataURL for (kind, lvl); angle lets arrows nudge the pose so browsing
 // feels alive even though thumbnails are stills
 export function variantThumb(kind, lvl, angle = 0.6) {
@@ -39,6 +55,15 @@ export function variantThumb(kind, lvl, angle = 0.6) {
   mount.add(model);
   renderer.render(scene, cam);
   const url = renderer.domElement.toDataURL();
+  mount.remove(model);
+  disposeModel(model);
+  // a dead context renders nothing and toDataURL yields a blank — show it
+  // this paint, but don't cache it; the next call retries on a fresh renderer
+  if (renderer.getContext().isContextLost()) {
+    renderer.dispose();
+    renderer = null;
+    return url;
+  }
   cache.set(k, url);
   return url;
 }

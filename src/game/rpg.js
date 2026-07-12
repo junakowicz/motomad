@@ -252,9 +252,15 @@ export function contractsAt(loc, state) {
       relicify(out[out.length - 1], relicId, rnd);
     }
   }
-  // dedupe same road+type rolls
-  return out.filter((c, i) => out.findIndex(
-    (q) => q.type === c.type && q.road.trackId === c.road.trackId) === i);
+  // dedupe same road+type rolls — but a successful relic roll always wins
+  // the slot, so PAYMENT IN IRON is never silently swallowed by a plain twin
+  const slots = new Map();
+  for (const c of out) {
+    const k = `${c.type}:${c.road.trackId}`;
+    const prev = slots.get(k);
+    if (!prev || (c.relicId && !prev.relicId)) slots.set(k, c);
+  }
+  return [...slots.values()];
 }
 
 // did the finished leg satisfy the contract?

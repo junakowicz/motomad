@@ -136,6 +136,8 @@ button { font-family: inherit; cursor: pointer; }
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7);
 }
 .ko-banner.urgent { color: #ff5a3c; animation: pop 1s infinite; }
+/* second row when the package banner already holds the top slot */
+.ko-banner.ko-second { top: 54px; }
 
 .pts-badge {
   font-family: 'Arial Black', sans-serif;

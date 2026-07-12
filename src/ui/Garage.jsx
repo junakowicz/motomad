@@ -60,6 +60,10 @@ function BikeViewer({ bikeId, career, arsenal, style }) {
       alive = false;
       cancelAnimationFrame(raf);
       renderer.dispose();
+      // dispose() alone never frees the context slot (r166); without this,
+      // paint-swatch clicks rebuild viewers until the browser's live-context
+      // cap evicts the shared thumbnail renderer
+      renderer.forceContextLoss();
       if (renderer.domElement.parentNode) mount.removeChild(renderer.domElement);
     };
   }, [bikeId, career, arsenal, style]);

@@ -204,22 +204,35 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
         </div>
       )}
 
-      {/* counter contracts: towers, birds, escort position — live progress */}
+      {/* counter contracts: towers, birds, escort position — live progress.
+          'hits' is half a relic delivery: green only once the win is also in
+          hand, and it drops a row when the package banner holds the top slot */}
       {hud.objective && hud.mode === 'race' && (
-        <div className={`ko-banner ${hud.objective.done ? '' : 'urgent'}`}>
+        <div className={`ko-banner ${hud.package ? 'ko-second' : ''} ${
+          hud.objective.done && !(hud.objective.kind === 'hits' && hud.position !== 1)
+            ? '' : 'urgent'}`}>
           {hud.objective.kind === 'milkrun'
             ? `CONTRACT: ${hud.objective.label} — NOW P${hud.objective.have}`
-            : hud.objective.done
-              ? `CONTRACT FILLED — ${hud.objective.label} ${hud.objective.need}/${hud.objective.need}`
-              : `CONTRACT: ${hud.objective.label} ${hud.objective.have}/${hud.objective.need}`}
+            : hud.objective.kind === 'hits' && hud.objective.done
+              ? `BLOOD PAID ${hud.objective.need}/${hud.objective.need} — ${
+                hud.position === 1 ? 'BRING IT HOME' : 'NOW WIN THE RUN'}`
+              : hud.objective.done
+                ? `CONTRACT FILLED — ${hud.objective.label} ${hud.objective.need}/${hud.objective.need}`
+                : `CONTRACT: ${hud.objective.label} ${hud.objective.have}/${hud.objective.need}`}
         </div>
       )}
 
-      {/* assassination contract: the mark, and how it went */}
+      {/* assassination contract: the mark, and how it went. Relic jobs keep
+          the banner amber after the kill until the top-3 clause is safe */}
       {hud.hunt && hud.mode === 'race' && (
-        <div className={`ko-banner ${hud.hunt.down ? '' : 'urgent'}`}>
+        <div className={`ko-banner ${
+          hud.hunt.down && !(hud.hunt.needPos && hud.position > hud.hunt.needPos)
+            ? '' : 'urgent'}`}>
           {hud.hunt.down
-            ? `CONTRACT FILLED — ${hud.hunt.name} IS DOWN`
+            ? hud.hunt.needPos
+              ? `${hud.hunt.name} IS DOWN — ${hud.position <= hud.hunt.needPos
+                ? `HOLD TOP ${hud.hunt.needPos}` : `FINISH TOP ${hud.hunt.needPos} (NOW P${hud.position})`}`
+              : `CONTRACT FILLED — ${hud.hunt.name} IS DOWN`
             : hud.hunt.failed
               ? `CONTRACT FAILED — ${hud.hunt.name} FINISHED`
               : `☠ ELIMINATE ${hud.hunt.name}${hud.hunt.dist != null

@@ -347,17 +347,19 @@ export class Game {
     window.addEventListener('pointerdown', this._gesture);
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
-      // 1-5 swap between owned guns mid-ride (Tyrian style). A relic built
-      // on that frame takes the slot first; the same key again toggles back
-      // to the factory gun when both are owned.
+      // 1-5 swap between owned guns mid-ride (Tyrian style). Each key cycles
+      // its frame: relics first (some frames carry two), factory gun last.
       const wi = parseInt(e.key, 10);
       if (wi >= 1 && wi <= 5) {
         const baseId = Object.keys(WEAPONS)[wi - 1];
         const a = loadArsenal();
-        const uid = Object.keys(UNIQUES).find(
-          (u) => UNIQUES[u].base === baseId && a.owned[u]);
-        let id = uid && this.weapon.id !== uid ? uid : baseId;
-        if (!a.owned[id]) id = uid && a.owned[uid] ? uid : null;
+        const candidates = [
+          ...Object.keys(UNIQUES).filter((u) => UNIQUES[u].base === baseId && a.owned[u]),
+          ...(a.owned[baseId] ? [baseId] : []),
+        ];
+        const id = candidates.length
+          ? candidates[(candidates.indexOf(this.weapon.id) + 1) % candidates.length]
+          : null;
         if (id) {
           equipWeapon(id);
           this.weapon = getEquippedWeapon();
@@ -720,7 +722,8 @@ export class Game {
         else if (o.kind === 'milkrun') o.have = this.hud.position;
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
         if (o.done && !wasDone && o.kind !== 'milkrun') {
-          this.flash('CONTRACT FILLED');
+          // 'hits' is only half a relic delivery — the win still has to land
+          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW WIN THE RUN' : 'CONTRACT FILLED');
           this.audio.beep(980, 0.3);
         }
       }
@@ -1188,7 +1191,9 @@ export class Game {
     const h = this.hud.hunt;
     if (h && !h.down && !h.failed && ai === this.ais[h.idx]) {
       h.down = true;
-      this.flash('CONTRACT FILLED');
+      // relic assassin jobs also demand a top-3 finish — don't call it
+      // filled while the placement clause is still open
+      this.flash(h.needPos ? `MARK DOWN — FINISH TOP ${h.needPos}` : 'CONTRACT FILLED');
       this.audio.beep(980, 0.3);
     }
   }
