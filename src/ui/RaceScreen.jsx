@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game.js';
 import HUD from './HUD.jsx';
+import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 
 export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, reverse = false, banners = null, hunt = null, contract = null, onFinished, onExit }) {
   const mountRef = useRef(null);
@@ -71,9 +72,10 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
   };
 
   return (
-    <div className="race-screen">
+    <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} />
       {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} tournament={tournament} />}
+      {ready && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {paused && (
         <div className="overlay">
           <div className="panel">

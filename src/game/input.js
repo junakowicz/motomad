@@ -6,6 +6,8 @@ export class Input {
     this.keys = new Set();
     this.state = { throttle: 0, brake: 0, steer: 0, rear: false, reset: false, oneHanded: false };
     this.mouse = { x: 0, y: 0 };
+    // on-screen sticks write here (TouchControls); merged in update()
+    this.touch = { steer: 0, throttle: 0, brake: 0, focus: false };
     this.onLeftClick = null;  // fire
     this.onRightClick = null; // draw / holster
     this.fireHeld = false;    // true while the left button is down (auto weapons)
@@ -64,13 +66,16 @@ export class Input {
     const s = this.state;
     const throttleOn = this.has('ArrowUp', 'w');
     const brakeOn = this.has('ArrowDown', 's');
-    s.throttle = throttleOn ? Math.min(1, s.throttle + dt * 5) : 0;
-    s.brake = brakeOn ? Math.min(1, s.brake + dt * 6) : 0;
+    // the stick is analog: no ramp, its deflection IS the value
+    s.throttle = throttleOn ? Math.min(1, s.throttle + dt * 5) : this.touch.throttle;
+    s.brake = brakeOn ? Math.min(1, s.brake + dt * 6) : this.touch.brake;
     // steer: +1 is LEFT (positive yaw in our convention)
     const dir = (this.has('ArrowLeft', 'a') ? 1 : 0) + (this.has('ArrowRight', 'd') ? -1 : 0);
     if (dir !== 0) {
       s.steer += dir * dt * 4.5;
       if (Math.sign(s.steer) !== Math.sign(dir)) s.steer += dir * dt * 6; // faster crossover
+    } else if (Math.abs(this.touch.steer) > 0.02) {
+      s.steer = this.touch.steer;
     } else {
       const back = dt * 6;
       s.steer = Math.abs(s.steer) <= back ? 0 : s.steer - Math.sign(s.steer) * back;
