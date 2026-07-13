@@ -102,7 +102,9 @@ export class AIRider {
     // contract credit and the RIDER OUT flow need no special cases.
     if (this.burnT > 0) {
       this.burnT -= dt;
-      this.hp = Math.max(1, this.hp - this.burnDps * dt);
+      // drain toward the 1 hp floor, never up to it — a rider already under
+      // it (fractional spill math) must not be healed by catching fire
+      if (this.hp > 1) this.hp = Math.max(1, this.hp - this.burnDps * dt);
       this.armorRegenDelay = Math.max(this.armorRegenDelay, 0.5);
     }
     if (this.shockLock > 0) this.shockLock -= dt;

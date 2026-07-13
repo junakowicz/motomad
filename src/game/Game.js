@@ -500,6 +500,11 @@ export class Game {
       ai.armor = ai.armorMax;
       ai.hp = ai.hpMax;
       ai.armorRegenDelay = 0;
+      // nobody restarts still on fire / iced over from the previous race
+      ai.burnT = 0;
+      ai.burnDps = 0;
+      ai.shockLock = 0;
+      ai.slowT = 0;
     }
     if (this.barrels) {
       this.barrelChain.length = 0;
@@ -595,7 +600,8 @@ export class Game {
 
     // bullet time: hold SHIFT with the pistol out — the world slows and the
     // camera swings round so you can shoot at whoever's chasing you
-    const btWant = racing && this.gunOut && this.input.has('Shift') &&
+    const btWant = racing && this.gunOut &&
+      (this.input.has('Shift') || this.input.touch.focus) &&
       this.btMeter > 0.02 && !this.player.crashed;
     this.btActive = btWant;
     if (btWant) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
@@ -1073,6 +1079,15 @@ export class Game {
       if (b.time !== null) return 1;
       return b.progress - a.progress;
     });
+    // package mode: delivering IS winning. AIs cross the empty line on the
+    // clock, but the cargo outranks the stopwatch — mirror of packageOver,
+    // which already force-ranks an AI deliverer first. The finish-line check
+    // keeps a RIDER DOWN finish (player killed holding the crate) honest.
+    if (this.mode === 'package' && this.pkg && this.pkg.holder === 'player'
+        && this.player.info.s >= this.track.finishS) {
+      const meIdx = entries.findIndex((e) => e.isPlayer);
+      if (meIdx > 0) entries.unshift(entries.splice(meIdx, 1)[0]);
+    }
     this.hud.results = entries.map((e, i) => ({
       pos: i + 1, name: e.name, isPlayer: e.isPlayer, out: !!e.out,
       time: e.out ? 'OUT' : e.time !== null ? formatTime(e.time) : '—',
@@ -1212,7 +1227,7 @@ export class Game {
     }
     this.ammo -= w.cost;
     this.shootCd = this.gunCd;
-    this.audio.gunshot(w.id === 'smg' ? 0.55 : 1);
+    this.audio.gunshot((w.base || w.id) === 'smg' ? 0.55 : 1);
     const { origin, dir } = this.aimRay();
     this.playerMesh.updateWorldMatrix(true, true);
     const muzzle = new THREE.Vector3();
@@ -1224,7 +1239,7 @@ export class Game {
     this.muzzleFlash.visible = true;
     this.sparks.spray(muzzle, dir, w.pellets > 2 ? 9 : 5, 11, 0.35);
     this.muzzleT = 0.06;
-    this.shake = Math.max(this.shake, w.id === 'thumper' ? 0.45 : 0.25);
+    this.shake = Math.max(this.shake, (w.base || w.id) === 'thumper' ? 0.45 : 0.25);
 
     // each pellet is its own ray inside the weapon's cone
     for (let pk = 0; pk < w.pellets; pk++) {
