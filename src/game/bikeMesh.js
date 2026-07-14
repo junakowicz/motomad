@@ -608,7 +608,9 @@ export function createBlobShadow() {
 // Shared by the race (player mesh) and the garage viewer.
 // ---------------------------------------------------------------------------
 
-export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engineLvl = 0 } = {}) {
+export function applyGearVisuals(pm, {
+  weaponId = 'pistol', armourLvl = 0, engineLvl = 0, rank = 0,
+} = {}) {
   const mat = (c, emissive = 0) => new THREE.MeshLambertMaterial(
     emissive ? { color: c, emissive, emissiveIntensity: 0.8 } : { color: c });
   const strip = (host, key) => {
@@ -692,6 +694,17 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engin
       box(g, 0.08, 0.3, 0.07, steelDark, 0, 0.28, -0.16);
       box(g, 0.24, 0.07, 0.2, steel, 0, 0.42, 0.02);
     }
+    // rank chevrons: steel on dark leather is hard to read from a chase
+    // camera, so the pack wears its plate count in amber you can COUNT at
+    // 30 m. Bare back = nothing to chew through but flesh.
+    const amber = mat(0xffb020, 0x4a2a00);
+    for (let k = 0; k < rank; k++) {
+      const y = 0.34 - k * 0.075;
+      for (const side of [1, -1]) {
+        const v = box(g, 0.09, 0.022, 0.02, amber, side * 0.035, y, -0.185);
+        v.rotation.z = side * 0.55;
+      }
+    }
   }
 
   // ---- engine hardware by level -----------------------------------------
@@ -723,6 +736,52 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engin
       g.add(tip);
     }
     box(g, 0.18, 0.05, 0.14, mat(0x8a2018), 0, 0.56, 0.3);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// markBounty — the Guild has a price on this rider. Hazard-striped tail plate,
+// a blood-red X across their back, and a warpaint helmet, so the mark reads
+// from behind at speed even before the skull pin swims into view.
+// ---------------------------------------------------------------------------
+
+export function markBounty(pm) {
+  if (pm.group.userData.bountyMark) return; // once per mesh
+  const g = new THREE.Group();
+  pm.group.userData.bountyMark = g;
+  pm.group.add(g);
+
+  const red = new THREE.MeshLambertMaterial({ color: 0xc21f1f, emissive: 0x3a0000, emissiveIntensity: 0.7 });
+  const black = new THREE.MeshLambertMaterial({ color: 0x141414 });
+
+  // hazard-striped plate bolted over the tail
+  for (let i = 0; i < 5; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.19),
+      i % 2 ? black : red);
+    s.position.set(-0.1 + i * 0.05, 0.66, -0.66);
+    s.rotation.y = 0.5;
+    g.add(s);
+  }
+
+  // red X across the rider's back — the part you stare at while chasing
+  const upper = pm.rider.upper;
+  if (upper) {
+    const x = new THREE.Group();
+    upper.userData.bountyX = x;
+    upper.add(x);
+    for (const rot of [0.72, -0.72]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.02), red);
+      bar.position.set(0, 0.2, -0.15);
+      bar.rotation.z = rot;
+      x.add(bar);
+    }
+  }
+  // warpaint stripe over the helmet
+  const head = pm.rider.head;
+  if (head) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.2), red);
+    stripe.position.set(0, 0.11, 0);
+    head.add(stripe);
   }
 }
 

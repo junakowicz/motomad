@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
-import { createBikeMesh, createBlobShadow, applyGearVisuals } from './bikeMesh.js';
+import { createBikeMesh, createBlobShadow, applyGearVisuals, markBounty } from './bikeMesh.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, BIKES } from './bikes.js';
@@ -21,6 +21,8 @@ export const AI_NAMES = [
   'A. RAPTOR', 'S. COBRA', 'L. DUSTER', 'P. HAIRPIN', 'G. CHICANE', 'B. WOBBLE',
 ];
 const AI_COUNT = 12;
+// weapon frames the pack carries — visible furniture on their gun arms
+const AI_GUNS = ['pistol', 'smg', 'scatter', 'rail', 'thumper'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const _fwd = new THREE.Vector3();
 const _tail = new THREE.Vector3();
@@ -183,6 +185,22 @@ export class Game {
       };
       this.aiColors.push('#' + body.getHexString());
       const mesh = createBikeMesh(colors, bike.style || bike.type, i + 2);
+      // dress the pack: the grid is ranked, so the front of it rides in
+      // heavier plate and better hardware. The silhouette is honest — the
+      // armour you can see is the armour you have to chew through.
+      const tier = i < 2 ? 3 : i < 5 ? 2 : i < 9 ? 1 : 0;
+      ai.armorMax = 70 + 30 * tier; // 70 at the tail, 160 for the leaders
+      ai.armor = ai.armorMax;
+      ai.gearTier = tier;
+      // each rider carries a visible frame, spread deterministically
+      ai.gunId = AI_GUNS[(i * 3 + 1) % AI_GUNS.length];
+      applyGearVisuals(mesh, {
+        weaponId: ai.gunId,
+        armourLvl: tier,
+        engineLvl: i < 3 ? 3 : i < 7 ? 2 : i < 10 ? 1 : 0,
+        rank: tier, // amber chevrons: count them, that's their plate
+      });
+      if (this.huntOpts && this.huntOpts.idx === i) markBounty(mesh);
       this.aiMeshes.push(mesh);
       this.scene.add(mesh.group);
       const mats = [];
