@@ -161,14 +161,23 @@ export class Game {
     const cal = this.calibrateSkills();
     const favored = this.trackDef.bikeMods.sport.topSpeed >= this.trackDef.bikeMods.cross.topSpeed
       ? 'sport' : 'cross';
-    const other = favored === 'sport' ? 'cross' : 'sport';
     for (let i = 0; i < AI_COUNT; i++) {
-      const type = i < 4 ? favored : i % 2 === 0 ? favored : other;
+      // The pack rides the right tool for the surface. The mixed grid only
+      // worked while the AI ignored aero drag — with an honest envelope a
+      // motocrosser is ~20% off the pace on asphalt (and a superbike is
+      // hopeless in the dunes), so an off-type rider is not a rival, just a
+      // rolling roadblock. Variety now comes from paint, plate and gear.
+      const type = favored;
       let bike = BIKES.find((b) => b.type === type);
       if (this.rain) bike = { ...bike, grip: bike.grip * 0.86 };
       const c = cal[type];
-      // target lap time for this rank, inverted through T(s) = A + B/s
-      const target = this.idealLap * (1.018 + (i / (AI_COUNT - 1)) * 0.19);
+      // Target lap for this rank, inverted through T(s) = A + B/s. Anchored
+      // to THIS BIKE's ideal, not the field's: now that the AI pay aero drag,
+      // a motocrosser genuinely cannot run a superbike's pace on asphalt, and
+      // asking it to only pinned it against the skill clamp. Pacing each
+      // rider against their own machine keeps the ladder feasible — and lets
+      // the wrong bike for the surface lose honestly, on merit.
+      const target = c.ideal * (1.018 + (i / (AI_COUNT - 1)) * 0.19);
       const skill = clamp(c.B / Math.max(1, target - c.A), 0.68, 0.995);
       const slot = this.gridSlot(i);
       const ai = new AIRider(this.track, bike, { skill, startS: slot.s, startLat: slot.lat * 0.4 });

@@ -38,6 +38,8 @@ export class AIRider {
     this.stunPhase = 0;
     this.aiming = false; // pistol out: one hand on the bars, less cornering
     this.latVel = 0; // sideways speed — drives the visual heading
+    // throttle hand: rolls back on after a hit instead of snapping to full
+    this.throttleRamp = 1;
     // vertical state: AI take jumps ballistically, same rule as the player
     this.y = 0;
     this.vy = 0;
@@ -134,6 +136,7 @@ export class AIRider {
         this.speed = Math.max(this.speed - 7 * dt, 4); // on the grass
       }
       this.lean = Math.sin(this.stunPhase * 9) * 0.25;
+      this.throttleRamp = 0.2; // hands off the bars: no drive to roll on yet
       const dp = this.speed * dt;
       this.s = Math.min(this.s + dp, track.length - 4);
       this.progress += dp;
@@ -164,8 +167,33 @@ export class AIRider {
     // past the finish line: cruise out and pull up before the road ends
     if (this.progress > track.finishS) target = Math.min(target, 10);
 
-    if (this.speed < target) this.speed = Math.min(target, this.speed + this.accel * dt);
-    else this.speed = Math.max(target, this.speed - this.decel * 1.4 * dt);
+    // Longitudinal envelope — the same shape the player rides under
+    // (physics.js). AI stay kinematic (they pick a target speed and hold a
+    // line), but they no longer BUY that speed for free: torque tapers
+    // toward terminal, air pushes back, and a leaned-over bike puts less
+    // thrust on the road. Without this they pulled 7x the player's
+    // acceleration at 230 km/h and could cruise past the player's
+    // drag-imposed ceiling.
+    const v = this.speed;
+    if (v < target) {
+      // throttle rolls back on after a hit rather than snapping to full
+      this.throttleRamp = Math.min(1, this.throttleRamp + dt * 0.9);
+      // torque tapers as the bike approaches its terminal velocity
+      let drive = this.accel * Math.max(0, 1 - Math.pow(Math.max(0, v) / this.vmax, 3));
+      // friction ellipse: grip spent on cornering isn't available to drive.
+      // Softened the same way the player's is — half the thrust survives
+      // full lean, arcade forgiveness over strict physics.
+      if (v > 2) {
+        const latFrac = Math.min(1, (9.81 * Math.tan(Math.abs(this.lean))) / latCap);
+        drive *= 0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - latFrac * latFrac));
+      }
+      drive *= this.throttleRamp;
+      const a = drive - (0.0011 * v * v + 0.4); // aero drag + rolling resistance
+      this.speed = Math.min(target, Math.max(0, v + a * dt));
+    } else {
+      this.throttleRamp = Math.min(1, this.throttleRamp + dt * 0.9);
+      this.speed = Math.max(target, v - this.decel * 1.4 * dt);
+    }
 
     const dp = this.speed * dt;
     this.s = Math.min(this.s + dp, track.length - 4);
