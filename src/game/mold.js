@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+// ---------------------------------------------------------------------------
+// Mold — a tiny sculpting kit for hero props. Shapes are lofted, swept,
+// turned or draped, each vertex carries colour + (roughness, metalness, rust,
+// glow), and a whole machine merges down to one mesh with one material.
+// ---------------------------------------------------------------------------
+
+const tmpC = new THREE.Color();
+const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+
+// finish: { c: hex | (x,y,z)=>hex, r, m, rust, e }
+export const fin = (c, r = 0.5, m = 0, rust = 0, e = 0) => ({ c, r, m, rust, e });
+
+const crom = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+
+// sections: [t, cx, cy, rx, ry, e] — superellipse rings strung along `axis`
+// ('z': ring in xy; 'y': ring in xz). e: 1 = ellipse, <1 = boxier.
+export function loft(sections, { axis = 'z', seg = 18, sub = 3 } = {}) {
+  const S = [];
+  for (let i = 0; i < sections.length - 1; i++) {
+    const p = sections;
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, o = [];
+      for (let j = 0; j < 6; j++) o.push(crom(a[j] ?? 1, b[j] ?? 1, c[j] ?? 1, d[j] ?? 1, t));
+      o[3] = Math.max(0.0005, o[3]); o[4] = Math.max(0.0005, o[4]);
+      S.push(o);
+    }
+  }
+  const l = sections[sections.length - 1];
+  S.push([l[0], l[1], l[2], l[3], l[4], l[5] ?? 1]);
+  const pos = [], idx = [];
+  const put = (u, v, t) => (axis === 'z' ? pos.push(u, v, t) : pos.push(u, t, v));
+  for (const [t, cx, cy, rx, ry, e] of S) for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2;
+    put(cx + rx * spow(Math.cos(a), e), cy + ry * spow(Math.sin(a), e), t);
+  }
+  for (let j = 0; j < S.length - 1; j++) for (let i = 0; i < seg; i++) {
+    const a = j * seg + i, b = j * seg + ((i + 1) % seg), c = a + seg, d = b + seg;
+    idx.push(a, b, c, b, d, c);
+  }
+  for (const [j, f] of [[0, 1], [S.length - 1, 0]]) { // caps: own ring, own normal
+    const base = pos.length / 3; const s = S[j]; put(s[1], s[2], s[0]);
+    for (let i = 0; i < seg; i++) { const o = (j * seg + i) * 3; pos.push(pos[o], pos[o + 1], pos[o + 2]); }
+    for (let i = 0; i < seg; i++) { const a = base + 1 + i, b = base + 1 + ((i + 1) % seg); if (f) idx.push(base, b, a); else idx.push(base, a, b); }
+  }
+  return orient(geo(pos, idx));
+}
+
+function geo(pos, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+function orient(g) { // closed shapes: make sure outside is outside
+  const p = g.attributes.position.array, ix = g.index.array; let v = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+    v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  if (v < 0) flip(g);
+  return g;
+}
+function flip(g) {
+  const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+  const n = g.attributes.normal.array; for (let i = 0; i < n.length; i++) n[i] = -n[i];
+}
+
+// swept pipe; r is a number or t => radius
+export function tube(points, r = 0.02, seg = 16, rad = 8) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const g = new THREE.TubeGeometry(curve, seg, 1, rad), P = g.attributes.position, N = g.attributes.normal, c = new THREE.Vector3();
+  for (let i = 0; i <= seg; i++) {
+    curve.getPointAt(i / seg, c); const R = typeof r === 'function' ? r(i / seg) : r;
+    for (let j = 0; j <= rad; j++) { const k = i * (rad + 1) + j; P.setXYZ(k, c.x + N.getX(k) * R, c.y + N.getY(k) * R, c.z + N.getZ(k) * R); }
+  }
+  return g;
+}
+export const rod = (a, b, r, rad = 8) => tube([a, b], r, 1, rad);
+
+// turned part: profile [[radius, height]...] about `axis`
+export function turn(profile, seg = 20, axis = 'x') {
+  const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(r, 0.0001), h)), seg);
+  if (axis === 'x') g.rotateZ(-Math.PI / 2); else if (axis === 'z') g.rotateX(Math.PI / 2);
+  return g;
+}
+
+// draped sheet from f(u,v) -> [x,y,z]
+export function sheet(f, nu = 10, nv = 8) {
+  const pos = [], idx = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...f(i / nu, j / nv));
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  return geo(pos, idx);
+}
+
+export function rbox(w, h, d, b = 0.012, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const g = new RoundedBoxGeometry(w, h, d, 1, Math.min(b, w * 0.45, h * 0.45, d * 0.45));
+  return place(g, x, y, z, rx, ry, rz);
+}
+const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
+export function place(g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  return g.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s));
+}
+
+export class Mold {
+  constructor() { this.parts = []; }
+
+  add(g, f) {
+    if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.clearGroups(); g.morphAttributes = {};
+    const P = g.attributes.position, n = P.count, col = new Float32Array(n * 3), sf = new Float32Array(n * 4);
+    const fn = typeof f.c === 'function'; if (!fn) tmpC.set(f.c);
+    for (let i = 0; i < n; i++) {
+      if (fn) tmpC.set(f.c(P.getX(i), P.getY(i), P.getZ(i)));
+      col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
+      sf[i * 4] = f.r; sf[i * 4 + 1] = f.m; sf[i * 4 + 2] = f.rust; sf[i * 4 + 3] = f.e;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4));
+    this.parts.push(g);
+    return this;
+  }
+
+  // the part and its reflection across the bike's centreline
+  both(g, f) {
+    const h = g.clone(); h.scale(-1, 1, 1);
+    if (!h.index) h.setIndex([...Array(h.attributes.position.count).keys()]);
+    const ix = h.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; }
+    // scale() leaves the normals pointing the old way in x only if inverted twice
+    const n = g.attributes.normal, m = h.attributes.normal; for (let i = 0; i < n.count; i++) m.setXYZ(i, -n.getX(i), n.getY(i), n.getZ(i));
+    return this.add(g, f).add(h, f);
+  }
+
+  mesh(material) {
+    const g = mergeGeometries(this.parts.map((p) => { // uniform index type
+      const a = p.index.array; if (!(a instanceof Uint32Array)) p.setIndex(new THREE.BufferAttribute(Uint32Array.from(a), 1)); return p;
+    }));
+    this.parts.forEach((p) => p.dispose()); this.parts = [];
+    const m = new THREE.Mesh(g, material); m.castShadow = true; m.receiveShadow = true;
+    return m;
+  }
+}

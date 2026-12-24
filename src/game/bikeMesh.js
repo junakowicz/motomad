@@ -1,587 +1,465 @@
 import * as THREE from 'three';
-import { makeLivery, makeSuit, makeHelmet, makeTire } from './textures.js';
+import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
+import { grunge, maskMotion } from './materials.js';
 
-// Procedural motorcycle + rider, still asset-free but with real silhouettes:
-// torus tyres with hubs/discs/spokes, raked forks, fenders, fairing or MX
-// plastics depending on `style`, a segmented rider (helmet+visor, two-piece
-// arms, thigh/shin/boot legs), and a proper pistol for the gun arm.
+// Procedural motorcycle + rider, asset-free but sculpted: lofted bodywork,
+// swept pipes and turned metal, all merged into a handful of meshes that share
+// one aged material per machine.
 //
 // Built facing +Z, pivot at the ground contact point. Interface used by
-// Game: { group, wheels[front,rear], rider: { group, upper, legL, legR,
-// shinL, shinR, armR, gunArm, muzzle, pose } }.
+// Game: { group, wheels[front,rear], rider: { group, upper, back, legL, legR,
+// shinL, shinR, armR, gunArm, muzzle, pose }, tailOffset, mat }.
 
-function makeMaterials(colors, number = 0) {
+const RAKE = 0.425;
+
+function machineMat() {
+  return grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    { attr: true, local: true, amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012 });
+}
+
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
+
+function palette(colors) {
   return {
-    paint: new THREE.MeshPhongMaterial({ color: colors.body, shininess: 70, specular: 0x666666 }),
-    // race-number livery: goes on the tank/tail (road), shrouds/plate (MX),
-    // rear cowl (akira)
-    livery: new THREE.MeshPhongMaterial({
-      map: makeLivery(colors.body, colors.accent, number),
-      shininess: 70, specular: 0x666666,
-    }),
-    accent: new THREE.MeshPhongMaterial({ color: colors.accent, shininess: 50, specular: 0x444444 }),
-    metal: new THREE.MeshPhongMaterial({ color: 0x8a8f98, shininess: 90, specular: 0x888888 }),
-    chrome: new THREE.MeshPhongMaterial({ color: 0xcfd4dc, shininess: 130, specular: 0xaaaaaa }),
-    dark: new THREE.MeshLambertMaterial({ color: 0x1a1a1e }),
-    tire: new THREE.MeshLambertMaterial({ map: makeTire() }),
-    seat: new THREE.MeshLambertMaterial({ color: 0x15151a }),
-    suit: new THREE.MeshLambertMaterial({ map: makeSuit(colors.rider) }),
-    suitDark: new THREE.MeshLambertMaterial({ color: 0x0e0e12 }),
-    helmet: new THREE.MeshPhongMaterial({
-      map: makeHelmet(colors.helmet, colors.accent),
-      shininess: 100, specular: 0x999999,
-    }),
-    visor: new THREE.MeshPhongMaterial({ color: 0x1a2a3a, shininess: 150, specular: 0xbbbbbb }),
-    glass: new THREE.MeshPhongMaterial({
-      color: 0x88aacc, shininess: 150, specular: 0xffffff,
-      transparent: true, opacity: 0.45,
-    }),
+    paint: fin(mix(colors.body, 0x2a2018, 0.14), 0.34, 0.05, 0.36), accent: fin(mix(colors.accent, 0x8a7a62, 0.22), 0.42, 0.05, 0.36),
+    alloy: fin(0x9a9ea4, 0.38, 0.95, 0.12), chrome: fin(0xc9ccd0, 0.16, 1, 0.1), steel: fin(0x5a5d62, 0.42, 0.9, 0.3),
+    cast: fin(0x3a3c40, 0.55, 0.75, 0.22), gold: fin(0xb8883a, 0.3, 0.95, 0.06), dark: fin(0x17181b, 0.6, 0.1, 0.05),
+    carbon: fin(0x101113, 0.34, 0.2, 0), rubber: fin(0x121214, 0.88, 0, 0), seat: fin(0x15140f, 0.82, 0, 0),
+    burnt: fin(0x7d5f49, 0.34, 0.95, 0.35), glass: fin(0x0b1016, 0.08, 0.4, 0),
+    tail: fin(0xff2014, 0.4, 0, 0, 5), lamp: fin(0xfff0cf, 0.3, 0, 0, 3.2),
   };
 }
 
-// wheel: tyre torus + hub + brake disc + three spoke bars (they spin too)
-function makeWheel(M, { r = 0.32, tube = 0.07, disc = true }) {
-  const w = new THREE.Group();
-  const tyreGeo = new THREE.TorusGeometry(r - tube * 0.7, tube, 8, 18);
-  tyreGeo.rotateY(Math.PI / 2); // axle along X
-  w.add(new THREE.Mesh(tyreGeo, M.tire));
-  const hubGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.14, 10);
-  hubGeo.rotateZ(Math.PI / 2);
-  w.add(new THREE.Mesh(hubGeo, M.metal));
-  if (disc) {
-    const discGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.015, 16);
-    discGeo.rotateZ(Math.PI / 2);
-    const d = new THREE.Mesh(discGeo, M.chrome);
-    d.position.x = 0.055;
-    w.add(d);
-  }
-  const spokeGeo = new THREE.BoxGeometry(0.025, (r - tube * 0.6) * 2, 0.045);
-  for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(spokeGeo, M.dark);
-    s.rotation.x = (i * Math.PI) / 3;
-    w.add(s);
-  }
-  return w;
+// racing number on a scuffed roundel, cut out of transparency
+function numberMat(number, dark = false) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = dark ? '#1b1b1d' : '#ddd8cc'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill();
+  g.fillStyle = dark ? '#e6dfcf' : '#151517'; g.font = 'bold 74px "Arial Black", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(number), 64, 70);
+  g.globalCompositeOperation = 'destination-out'; let s = number * 97 + 13; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 46; i++) { g.beginPath(); g.ellipse(r() * 128, r() * 128, 1 + r() * 5, 0.6 + r() * 1.6, r() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: t, color: 0xb4aea2, alphaTest: 0.5, roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+function decal(grp, mat, w, x, y, z, rx, ry, rz = 0) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); m.receiveShadow = true; grp.add(m); return m;
 }
 
-// fender: torus arc hugging the wheel
-function makeFender(M, { r, tube = 0.045, arc = Math.PI * 0.55, start = Math.PI * 0.25 }, mat) {
-  const geo = new THREE.TorusGeometry(r, tube, 6, 10, arc);
-  geo.rotateZ(start);
-  geo.rotateY(Math.PI / 2);
-  return new THREE.Mesh(geo, mat || M.paint);
+// ---- wheels ----------------------------------------------------------------
+function makeWheel(mat, M, { r = 0.32, w = 0.12, kind = 'sport', discs = 2, rim = M.dark, tape = null }) {
+  const K = new Mold();
+  const rr = r - (kind === 'cross' ? 0.075 : 0.07), h = w / 2;
+  // carcass: beads, bulging sidewalls and a properly round crown
+  const crown = [];
+  for (let i = 0; i <= 8; i++) { const a = -1.12 + (2.24 * i) / 8; crown.push([r - 0.05 + 0.05 * Math.cos(a), h * Math.sin(a) / Math.sin(1.12)]); }
+  const tyre = turn([[rr, -h * 0.7], [rr + 0.012, -h * 0.9], ...crown, [rr + 0.012, h * 0.9], [rr, h * 0.7]], 48);
+  // worn slick strip down the middle, scrubbed blue-grey shoulders
+  K.add(tyre, { ...M.rubber, c: (x) => (Math.abs(x) < h * 0.4 ? 0x1c1b1a : Math.abs(x) < h * 0.85 ? 0x111113 : 0x18181a) });
+  if (kind === 'cross') {
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2, off = i % 2 ? 0.25 : -0.25;
+      for (const [x, t] of [[off * w, 0.0], [h * 0.82, 0.35], [-h * 0.82, -0.35]]) {
+        const g = new THREE.BoxGeometry(w * 0.27, 0.03, 0.034); place(g, x, r - Math.abs(t) * 0.05 + 0.004, 0, 0, 0, -t); K.add(place(g, 0, 0, 0, a), M.rubber);
+      }
+    }
+  } else {
+    for (let i = 0; i < 22; i++) for (const s of [1, -1]) { // tread cuts
+      const g = new THREE.BoxGeometry(h * 0.8, 0.004, 0.009); place(g, s * h * 0.45, r - 0.0065, 0, 0, s * 0.75, -s * 0.42); K.add(place(g, 0, 0, 0, ((i + (s > 0 ? 0.5 : 0)) / 22) * Math.PI * 2), fin(0x050505, 1));
+    }
+  }
+  // rim: drop centre with rolled lips
+  K.add(turn([[rr + 0.012, -h * 0.74], [rr + 0.006, -h * 0.8], [rr - 0.008, -h * 0.74], [rr - 0.014, -h * 0.6], [rr - 0.034, -h * 0.3], [rr - 0.034, h * 0.3], [rr - 0.014, h * 0.6], [rr - 0.008, h * 0.74], [rr + 0.006, h * 0.8], [rr + 0.012, h * 0.74]], 44), rim);
+  if (tape) for (const s of [1, -1]) K.add(turn([[rr + 0.002, s * h * 0.815], [rr - 0.009, s * h * 0.76]], 44), tape);
+  if (kind === 'cross') {
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2, s = i % 2 ? 1 : -1, b = a + (i % 4 < 2 ? 0.42 : -0.42);
+      K.add(rod([s * 0.035, Math.cos(b) * 0.04, Math.sin(b) * 0.04], [0, Math.cos(a) * (rr - 0.03), Math.sin(a) * (rr - 0.03)], 0.0028, 4), M.steel);
+    }
+    K.add(turn([[0.012, -0.07], [0.028, -0.066], [0.044, -0.045], [0.026, -0.03], [0.026, 0.03], [0.044, 0.045], [0.028, 0.066], [0.012, 0.07]], 16), M.alloy);
+  } else {
+    for (let i = 0; i < 5; i++) for (const d of [-0.13, 0.13]) { // split five-spoke
+      const g = loft([[0.03, 0, 0, 0.02, 0.017, 0.7], [0.1, 0, 0, 0.012, 0.011, 0.7], [rr - 0.02, 0, 0, 0.015, 0.012, 0.7]], { axis: 'y', seg: 8, sub: 1 });
+      place(g, 0, 0, 0, d * 0.9); K.add(place(g, 0, 0, d * 0.06, (i / 5) * Math.PI * 2), rim);
+    }
+    K.add(turn([[0.014, -0.08], [0.03, -0.078], [0.036, -0.05], [0.05, -0.03], [0.05, 0.03], [0.036, 0.05], [0.03, 0.078], [0.014, 0.08]], 18), M.cast);
+  }
+  if (discs) for (const s of discs === 2 ? [1, -1] : [1]) {
+    const x = s * (discs === 2 ? 0.066 : 0.06), R = discs === 2 ? 0.15 : 0.11;
+    K.add(turn([[R * 0.68, x - 0.0025], [R, x - 0.0025], [R, x + 0.0025], [R * 0.68, x + 0.0025], [R * 0.68, x - 0.0025]], 36), { ...M.chrome, r: 0.3, c: (a, y, z) => (Math.sin(Math.atan2(y, z) * 18) > 0.4 ? 0x8d8f92 : 0xc0c2c4) });
+    for (let i = 0; i < 6; i++) K.add(place(new THREE.BoxGeometry(0.005, R * 0.75, 0.016), x, 0, 0, (i / 6) * Math.PI), M.gold);
+  }
+  const m = K.mesh(mat), g = new THREE.Group(); g.add(m); return g;
 }
 
-function buildSportBody(grp, M) {
-  // raked front forks + triple clamp — tubes run from the steering head
-  // DOWN AND FORWARD to the front axle (top back, bottom front: caster)
-  const forkGeo = new THREE.CylinderGeometry(0.032, 0.036, 0.72, 8);
-  for (const side of [1, -1]) {
-    const fork = new THREE.Mesh(forkGeo, M.chrome);
-    fork.position.set(0.085 * side, 0.63, 0.58); // midpoint clamp->axle
-    fork.rotation.x = -0.425;
-    grp.add(fork);
+// tyre-hugging mudguard: a curved sheet around the axle
+function guard(cy, cz, r, w, a0, a1, drop = 0.05) {
+  return sheet((u, v) => { // u across, v around (0 = up, + = forward)
+    const a = a0 + (a1 - a0) * v, s = u * 2 - 1, end = Math.min(1, Math.min(v, 1 - v) * 6 + 0.45), R = r - Math.pow(Math.abs(s), 2.6) * drop;
+    return [s * w * end, cy + Math.cos(a) * R, cz + Math.sin(a) * R];
+  }, 10, 16);
+}
+
+function forks(K, M, { usd = true, top = 0.98, x = 0.1, ay = 0.32, az = 0.72, tubeF, slideF }) {
+  const dir = (y) => az - (y - ay) * Math.tan(RAKE);
+  for (const s of [1, -1]) {
+    K.add(rod([s * x, 0.6, dir(0.6)], [s * x, top, dir(top)], usd ? 0.029 : 0.023, 14), tubeF);
+    K.add(rod([s * x, ay + 0.02, dir(ay + 0.02)], [s * x, 0.64, dir(0.64)], usd ? 0.021 : 0.03, 14), slideF);
+    K.add(turn([[0.03, -0.012], [0.034, -0.008], [0.034, 0.008], [0.03, 0.012]], 14, 'y').rotateX(-RAKE).translate(s * x, 0.6, dir(0.6)), M.dark);
+    K.add(rbox(0.045, 0.1, 0.06, 0.014, s * x, ay + 0.025, dir(ay + 0.025), -RAKE), M.cast); // axle foot
+    K.add(turn([[0.001, -0.012], [0.016, -0.012], [0.016, 0.012], [0.001, 0.012]], 10).translate(s * (x + 0.03), ay, az), M.steel);
   }
-  const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.14), M.dark);
-  clamp.position.set(0, 0.945, 0.435);
-  clamp.rotation.x = -0.425;
-  grp.add(clamp);
+  for (const y of [top - 0.02, top - 0.15]) { K.add(rbox(x * 2 + 0.07, 0.03, 0.075, 0.012, 0, y, dir(y) - 0.012, -RAKE), M.cast); }
+  K.add(rod([-x, ay, az], [x, ay, az], 0.012), M.steel);
+}
 
-  // front fender
-  const fFender = makeFender(M, { r: 0.4, arc: Math.PI * 0.6, start: Math.PI * 0.2 });
-  fFender.position.set(0, 0.32, 0.72);
-  grp.add(fFender);
+function caliper(K, M, x, y, z, a, f) { K.add(rbox(0.04, 0.095, 0.05, 0.012, x, y, z, a), f); K.add(rbox(0.05, 0.07, 0.022, 0.006, x, y, z, a), M.dark); }
 
-  // fairing nose + headlight + windscreen
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.55), M.paint);
-  nose.position.set(0, 0.74, 0.42);
-  nose.rotation.x = -0.28;
-  grp.add(nose);
-  const light = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.03), M.accent);
-  light.position.set(0, 0.72, 0.7);
-  light.rotation.x = -0.28;
-  grp.add(light);
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.02), M.glass);
-  screen.position.set(0, 0.97, 0.38);
-  screen.rotation.x = -0.62;
-  grp.add(screen);
-
-  // side fairings (taper the body)
-  for (const side of [1, -1]) {
-    const fair = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.72), M.paint);
-    fair.position.set(0.155 * side, 0.52, 0.12);
-    fair.rotation.z = -0.12 * side;
-    grp.add(fair);
-  }
-
-  // tank + seat + tail unit
-  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.48), M.livery);
-  tank.position.set(0, 0.86, 0.02);
-  tank.rotation.x = 0.12;
-  grp.add(tank);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.42), M.seat);
-  seat.position.set(0, 0.84, -0.42);
-  grp.add(seat);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.4), M.livery);
-  tail.position.set(0, 0.9, -0.72);
-  tail.rotation.x = 0.32;
-  grp.add(tail);
-  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xdd2222 }));
-  tailLight.position.set(0, 0.95, -0.9);
-  grp.add(tailLight);
-
-  // engine + radiator
-  const engine = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.44), M.dark);
-  engine.position.set(0, 0.42, 0.02);
-  grp.add(engine);
-  const caseGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.3, 10);
-  caseGeo.rotateZ(Math.PI / 2);
-  const cases = new THREE.Mesh(caseGeo, M.metal);
-  cases.position.set(0, 0.34, -0.08);
-  grp.add(cases);
-  const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.04), M.dark);
-  radiator.position.set(0, 0.52, 0.34);
-  radiator.rotation.x = -0.2;
-  grp.add(radiator);
-
-  // swingarm + chain side
-  for (const side of [1, -1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.07, 0.5), M.metal);
-    arm.position.set(0.09 * side, 0.32, -0.45);
-    grp.add(arm);
-  }
-
-  // upswept exhaust
-  const pipeGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.55, 8);
-  pipeGeo.rotateX(Math.PI / 2);
-  const pipe = new THREE.Mesh(pipeGeo, M.chrome);
-  pipe.position.set(0.13, 0.32, 0.02);
-  grp.add(pipe);
-  const mufGeo = new THREE.CylinderGeometry(0.055, 0.07, 0.42, 9);
-  mufGeo.rotateX(Math.PI / 2);
-  const muffler = new THREE.Mesh(mufGeo, M.chrome);
-  muffler.position.set(0.16, 0.5, -0.55);
-  muffler.rotation.x = -0.35;
-  grp.add(muffler);
-
-  // clip-on bars
-  const barGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6);
-  barGeo.rotateZ(Math.PI / 2);
-  const bar = new THREE.Mesh(barGeo, M.dark);
-  bar.position.set(0, 1.0, 0.42);
-  grp.add(bar);
-  // rearset footpegs (the IK feet pin here)
-  for (const side of [1, -1]) {
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.12), M.dark);
-    peg.position.set(0.21 * side, 0.39, -0.18);
-    grp.add(peg);
+function lump(K, M, { z = 0.05, y = 0.44, tilt = 0.32, head = 0.3 }) { // the engine: cases, finned barrel, covers
+  K.add(loft([[-0.25, 0, y - 0.09, 0.1, 0.075, 0.6], [-0.2, 0, y - 0.08, 0.125, 0.1, 0.6], [0.06, 0, y - 0.1, 0.13, 0.1, 0.6], [0.13, 0, y - 0.09, 0.1, 0.08, 0.6]], { seg: 20, sub: 2 }), M.cast);
+  for (let i = 0; i < 7; i++) { const t = 0.02 + i * 0.026; K.add(rbox(0.25 - (i % 2) * 0.012, 0.012, 0.2, 0.004, 0, y + t * Math.cos(tilt), z + 0.02 + t * Math.sin(tilt), tilt), i > 4 ? M.alloy : M.cast); }
+  K.add(rbox(0.24, 0.17, 0.165, 0.012, 0, y + 0.08, z + 0.045, tilt), M.cast);
+  K.add(rbox(0.26, 0.055, 0.19, 0.02, 0, y + 0.21 * Math.cos(tilt), z + 0.02 + 0.21 * Math.sin(tilt), tilt), M.steel);
+  // side covers: clutch one way, alternator the other, with bolts
+  for (const [s, zz, R] of [[1, -0.12, 0.085], [-1, -0.05, 0.075], [1, 0.03, 0.05]]) {
+    K.add(turn([[R, 0], [R, 0.022], [R * 0.86, 0.036], [R * 0.4, 0.04], [0.001, 0.036]].map(([a, b]) => [a, s * b]), 22).translate(s * 0.122, y - 0.08, zz), M.alloy);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; K.add(turn([[0.007, 0], [0.007, s * 0.03], [0.001, s * 0.031]], 6).translate(s * 0.122, y - 0.08 + Math.cos(a) * R * 0.93, zz + Math.sin(a) * R * 0.93), M.steel); }
   }
 }
 
-function buildCrossBody(grp, M) {
-  // long exposed forks: steering head (0,1.02,0.42) down to the axle at
-  // (0,0.32,0.72), tops poking past the clamps the MX way
-  const forkGeo = new THREE.CylinderGeometry(0.034, 0.038, 0.95, 8);
-  for (const side of [1, -1]) {
-    const fork = new THREE.Mesh(forkGeo, M.chrome);
-    fork.position.set(0.085 * side, 0.67, 0.57); // midpoint head->axle
-    fork.rotation.x = -0.405;
-    grp.add(fork);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.08), M.accent);
-    guard.position.set(0.085 * side, 0.72, 0.585); // upper tube cover
-    guard.rotation.x = -0.405;
-    grp.add(guard);
+function drive(K, M, { py = 0.42, pz = -0.2, ay = 0.32, az = -0.68, x = 0.085, f }) { // swingarm, sprocket, chain, shock
+  for (const s of [1, -1]) {
+    K.add(loft([[pz, s * (x + 0.005), py, 0.022, 0.045, 0.6], [pz - 0.18, s * (x + 0.03), py - 0.015, 0.02, 0.048, 0.6], [az + 0.08, s * (x + 0.035), ay + 0.01, 0.017, 0.034, 0.6], [az - 0.07, s * (x + 0.035), ay, 0.015, 0.03, 0.6]], { seg: 12, sub: 3 }), f);
+    K.add(turn([[0.001, 0], [0.018, 0], [0.018, s * 0.016], [0.001, s * 0.018]], 8).translate(s * (x + 0.05), ay, az), M.steel);
   }
-
-  // high MX front fender + number plate
-  const fFender = makeFender(M, { r: 0.42, arc: Math.PI * 0.5, start: Math.PI * 0.28 });
-  fFender.position.set(0, 0.62, 0.62);
-  fFender.scale.set(1, 1, 1.25);
-  grp.add(fFender);
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.02), M.livery);
-  plate.position.set(0, 0.98, 0.62);
-  plate.rotation.x = 0.35;
-  grp.add(plate);
-
-  // small tank + long flat seat rising over the rear fender
-  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.32), M.paint);
-  tank.position.set(0, 0.86, 0.14);
-  tank.rotation.x = 0.15;
-  grp.add(tank);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.8), M.seat);
-  seat.position.set(0, 0.87, -0.32);
-  seat.rotation.x = 0.08;
-  grp.add(seat);
-  const rFender = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.45), M.paint);
-  rFender.position.set(0, 0.93, -0.78);
-  rFender.rotation.x = 0.25;
-  grp.add(rFender);
-
-  // shrouds (radiator plastics)
-  for (const side of [1, -1]) {
-    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.34), M.livery);
-    shroud.position.set(0.15 * side, 0.72, 0.22);
-    shroud.rotation.z = -0.22 * side;
-    shroud.rotation.y = 0.18 * side;
-    grp.add(shroud);
-  }
-
-  // compact engine + skid plate
-  const engine = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.36), M.dark);
-  engine.position.set(0, 0.42, 0.0);
-  grp.add(engine);
-  const skid = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.5), M.metal);
-  skid.position.set(0, 0.24, 0.02);
-  grp.add(skid);
-
-  // swingarm
-  for (const side of [1, -1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.08, 0.5), M.metal);
-    arm.position.set(0.08 * side, 0.33, -0.42);
-    grp.add(arm);
-  }
-
-  // two-stroke expansion chamber + stubby silencer
-  const chamber1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.1, 0.32, 8), M.metal);
-  chamber1.position.set(0.14, 0.56, 0.22);
-  chamber1.rotation.x = 1.35;
-  grp.add(chamber1);
-  const chamber2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.05, 0.3, 8), M.metal);
-  chamber2.position.set(0.15, 0.6, -0.08);
-  chamber2.rotation.x = 1.72;
-  grp.add(chamber2);
-  const silencer = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), M.chrome);
-  silencer.position.set(0.14, 0.72, -0.5);
-  silencer.rotation.x = 1.62;
-  grp.add(silencer);
-
-  // MX footpegs (the IK feet pin here)
-  for (const side of [1, -1]) {
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.12), M.dark);
-    peg.position.set(0.22 * side, 0.37, -0.08);
-    grp.add(peg);
-  }
-  // wide MX bars with crossbrace
-  const barGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6);
-  barGeo.rotateZ(Math.PI / 2);
-  const bar = new THREE.Mesh(barGeo, M.dark);
-  bar.position.set(0, 1.06, 0.4);
-  grp.add(bar);
-  const braceGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.3, 5);
-  braceGeo.rotateZ(Math.PI / 2);
-  const brace = new THREE.Mesh(braceGeo, M.accent);
-  brace.position.set(0, 1.11, 0.42);
-  grp.add(brace);
+  K.add(rbox(x * 2, 0.07, 0.07, 0.02, 0, py - 0.01, pz - 0.06), f);
+  const cx = -(x + 0.012), R = 0.095, q = 0.035;
+  K.add(turn([[R * 0.6, cx - 0.003], [R, cx - 0.003], [R, cx + 0.003], [R * 0.6, cx + 0.003]], 30).translate(0, ay, az), M.steel);
+  K.add(tube([[cx, ay + R, az], [cx, py - 0.05 + q, pz + 0.06], [cx, py - 0.05, pz + 0.06 + q], [cx, py - 0.05 - q, pz + 0.05], [cx, ay - R, az], [cx, ay, az - R], [cx, ay + R, az]], 0.0075, 60, 5), fin(0x3a2c20, 0.6, 0.7, 0.5));
+  const sx = 0, a = [sx, 0.72, -0.3], b = [sx, 0.42, -0.31]; K.add(rod(a, b, 0.02, 10), M.dark);
+  K.add(tube(Array.from({ length: 41 }, (_, i) => { const t = i / 40, w = t * 6 * 6.283; return [Math.cos(w) * 0.036, 0.69 - t * 0.2, -0.302 + Math.sin(w) * 0.036]; }), 0.0065, 120, 5), fin(0xb02a18, 0.45, 0.2, 0.15));
 }
 
-function buildRider(M, style) {
-  const akira = style === 'akira';
+const cable = (K, M, pts, r = 0.0055) => K.add(tube(pts, r, 14, 5), M.rubber);
+
+// ---- superbike -------------------------------------------------------------
+function buildSportBody(grp, mat, M, number) {
+  const K = new Mold(), P = M.paint, A = M.accent;
+  const two = (cut) => ({ ...P, c: (x, y, z) => (cut(x, y, z) ? A.c : P.c) });
+  forks(K, M, { top: 1.0, tubeF: M.gold, slideF: M.chrome });
+  caliper(K, M, 0.078, 0.33, 0.585, 0.5, M.gold); caliper(K, M, -0.078, 0.33, 0.585, 0.5, M.gold);
+  K.add(guard(0.32, 0.72, 0.352, 0.076, -0.95, 0.75), P);
+  for (const s of [1, -1]) K.add(rod([s * 0.072, 0.6, 0.6], [s * 0.1, 0.5, 0.64], 0.007, 6), M.dark);
+
+  // nose cone with paired lamps and an intake mouth
+  const nose = loft([[0.95, 0, 0.8, 0.02, 0.012, 0.9], [0.925, 0, 0.805, 0.075, 0.04, 0.85], [0.86, 0, 0.82, 0.125, 0.075, 0.8], [0.74, 0, 0.845, 0.168, 0.108, 0.78], [0.58, 0, 0.86, 0.192, 0.125, 0.78], [0.44, 0, 0.855, 0.2, 0.13, 0.8]], { seg: 28, sub: 4 });
+  K.add(nose, two((x, y, z) => Math.abs(x) < 0.035 && y > 0.82));
+  for (const s of [1, -1]) {
+    K.add(loft([[0, 0, 0, 0.044, 0.02, 0.8], [0.02, 0, 0, 0.036, 0.013, 0.8]], { seg: 14, sub: 1 }).rotateY(s * 0.62).rotateX(-0.25).translate(s * 0.083, 0.838, 0.875), M.lamp);
+    K.add(loft([[0, 0, 0, 0.055, 0.03, 0.8], [0.012, 0, 0, 0.05, 0.025, 0.8]], { seg: 14, sub: 1 }).rotateY(s * 0.62).rotateX(-0.25).translate(s * 0.081, 0.838, 0.868), M.dark);
+  }
+  K.add(rbox(0.085, 0.032, 0.05, 0.012, 0, 0.788, 0.915), M.dark);
+  // bubble screen: smoked, wrapping the dash
+  K.add(sheet((u, v) => { const s = u * 2 - 1, z = 0.74 - v * 0.33, w = 0.105 + v * 0.05; return [Math.sin(s * 1.35) * w, 0.93 + v * 0.17 - (1 - Math.cos(s * 1.35)) * (0.07 + v * 0.07), z - (1 - Math.cos(s * 1.35)) * 0.1]; }, 14, 8), M.glass);
+  K.add(rbox(0.13, 0.06, 0.035, 0.012, 0, 0.985, 0.47, -0.5), M.dark); K.add(rbox(0.1, 0.04, 0.004, 0.001, 0, 0.999, 0.452, -0.5), fin(0x9fd6c0, 0.3, 0, 0, 0.5));
+
+  // side panels: one draped sheet a side, waisted, vented, with a scarred lower lip
+  const panel = (s, u, v) => {
+    const y = 0.93 - v * 0.63, lead = 0.62 - v * 0.34 + Math.sin(v * 3.1) * 0.05, trail = 0.18 - v * 0.24 - Math.sin(v * 3.14) * 0.1, z = lead + (trail - lead) * u;
+    const bulge = 0.19 + 0.028 * Math.sin(v * 2.6 + 0.4) - 0.075 * Math.pow(v, 3.5) - 0.014 * Math.cos(u * 3.14) - (v > 0.38 && v < 0.6 ? 0.016 * Math.sin((v - 0.38) / 0.22 * Math.PI) : 0);
+    return [s * bulge, y, z];
+  };
+  const side = (s) => sheet((u, v) => panel(s, u, v), 18, 24);
+  // livery flash: its own skin a hair above the panel, so the edge stays crisp
+  const flash = (s, d0, d1) => sheet((u, w) => {
+    const d = d0 + (d1 - d0) * w; let v = 0.6; const uu = 0.012 + u * 0.976;
+    for (let i = 0; i < 12; i++) { const lead = 0.62 - v * 0.34 + Math.sin(v * 3.1) * 0.05, trail = 0.18 - v * 0.24 - Math.sin(v * 3.14) * 0.1, z = lead + (trail - lead) * uu; v += ((0.93 - (0.52 + (z - 0.2) * 0.7 + d)) / 0.63 - v) * 0.6; }
+    const p = panel(s, uu, Math.min(0.99, Math.max(0.01, v))); p[0] += s * 0.0022; return p;
+  }, 24, 5);
+  for (const s of [1, -1]) {
+    K.add(side(s), P); K.add(flash(s, 0, 0.06), A); K.add(flash(s, 0.072, 0.084), A);
+    for (let i = 0; i < 3; i++) K.add(rbox(0.012, 0.016, 0.13, 0.005, s * 0.196, 0.66 - i * 0.038, 0.24 - i * 0.012, -0.35), M.dark);
+    for (const [y, z] of [[0.86, 0.5], [0.8, 0.22], [0.5, 0.3], [0.38, 0.1]]) K.add(turn([[0.001, 0], [0.008, 0], [0.008, 0.006], [0.001, 0.007]].map(([a, b]) => [a, b * s]), 8).translate(s * 0.202, y, z), M.steel);
+  }
+  // belly pan
+  K.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.35, w = 0.135 * (1 - 0.3 * v); return [Math.sin(a) * w, 0.3 - Math.cos(a) * 0.115 + v * 0.03, 0.3 - v * 0.52]; }, 16, 8), P);
+
+  // twin-spar frame + subframe
+  for (const s of [1, -1]) {
+    K.add(loft([[0.4, s * 0.045, 0.88, 0.022, 0.05, 0.6], [0.26, s * 0.125, 0.83, 0.02, 0.052, 0.6], [0.0, s * 0.142, 0.68, 0.019, 0.05, 0.6], [-0.2, s * 0.115, 0.44, 0.02, 0.07, 0.6]], { seg: 12, sub: 4 }), M.alloy);
+    K.add(tube([[s * 0.11, 0.7, -0.12], [s * 0.1, 0.8, -0.45], [s * 0.05, 0.93, -0.82]], 0.013, 12, 8), M.steel);
+    K.add(tube([[s * 0.11, 0.5, -0.22], [s * 0.1, 0.72, -0.5]], 0.011, 6, 8), M.steel);
+  }
+  lump(K, M, { y: 0.45 });
+  K.add(rbox(0.27, 0.24, 0.035, 0.008, 0, 0.56, 0.36, -0.28), M.dark);
+  for (let i = 0; i < 9; i++) K.add(rbox(0.25, 0.006, 0.01, 0.002, 0, 0.47 + i * 0.022, 0.352 + i * 0.0064 + 0.021, -0.28), M.steel);
+  drive(K, M, { f: M.alloy });
+
+  // tank: long shoulders, knee cut-outs, filler cap
+  K.add(loft([[0.36, 0, 0.9, 0.08, 0.05, 0.8], [0.3, 0, 0.915, 0.135, 0.085, 0.8], [0.18, 0, 0.92, 0.165, 0.105, 0.78], [0.04, 0, 0.9, 0.15, 0.105, 0.8], [-0.1, 0, 0.87, 0.105, 0.085, 0.85], [-0.19, 0, 0.845, 0.085, 0.05, 0.9]], { seg: 28, sub: 4 }), two((x, y, z) => Math.abs(x) > 0.05 && Math.abs(x) < 0.085 && y > 0.93));
+  K.add(turn([[0.045, 0], [0.045, 0.008], [0.03, 0.012], [0.001, 0.012]], 20, 'y').rotateX(0.06).translate(0, 1.02, 0.17), M.steel);
+  // seat + kicked-up tail, taped and patched
+  K.add(loft([[-0.12, 0, 0.8, 0.08, 0.03, 0.8], [-0.2, 0, 0.8, 0.115, 0.036, 0.8], [-0.42, 0, 0.812, 0.135, 0.04, 0.75], [-0.55, 0, 0.85, 0.115, 0.05, 0.8]], { seg: 20, sub: 3 }), M.seat);
+  K.add(loft([[-0.38, 0, 0.8, 0.14, 0.035, 0.75], [-0.52, 0, 0.845, 0.145, 0.055, 0.72], [-0.7, 0, 0.92, 0.115, 0.05, 0.72], [-0.86, 0, 0.965, 0.07, 0.032, 0.75], [-0.92, 0, 0.975, 0.05, 0.018, 0.8]], { seg: 22, sub: 4 }), two((x, y, z) => z < -0.6 && z > -0.68));
+  K.add(rbox(0.095, 0.022, 0.012, 0.005, 0, 0.962, -0.918, 0.2), M.tail);
+  // plate hanger, bent, one indicator missing
+  K.add(tube([[0, 0.9, -0.82], [0.004, 0.8, -0.94], [0.012, 0.7, -0.98]], 0.008, 8, 6), M.dark);
+  K.add(rbox(0.15, 0.1, 0.005, 0.002, 0.014, 0.7, -0.99, 0.25, 0, 0.1), fin(0x8d8a7a, 0.6, 0.4, 0.5));
+  K.add(rbox(0.06, 0.018, 0.026, 0.008, 0.07, 0.79, -0.935), fin(0xb55a10, 0.4, 0, 0, 0.4));
+  K.add(guard(0.32, -0.68, 0.36, 0.1, -0.35, 0.95, 0.04), M.carbon);
+
+  // 4-2-1 system: headers dive ahead of the engine, sweep under, can kicks up
+  for (const x of [-0.075, -0.025, 0.025, 0.075]) K.add(tube([[x, 0.63, 0.17], [x, 0.57, 0.27], [x * 0.95, 0.4, 0.27], [x * 0.6, 0.27, 0.17], [x * 0.3, 0.24, 0.0]], 0.0165, 18, 8), M.burnt);
+  K.add(tube([[0, 0.24, 0.02], [0.04, 0.235, -0.14], [0.12, 0.29, -0.3], [0.165, 0.4, -0.42]], 0.027, 16, 10), M.burnt);
+  K.add(loft([[-0.36, 0, 0, 0.03, 0.03, 1], [-0.4, 0, 0, 0.05, 0.058, 0.85], [-0.7, 0, 0, 0.052, 0.06, 0.85], [-0.74, 0, 0, 0.04, 0.046, 0.9]], { seg: 18, sub: 2 }).rotateX(0.42).translate(0.172, 0.21, -0.025), M.carbon);
+  K.add(turn([[0.03, -0.02], [0.034, 0], [0.026, 0.012], [0.024, -0.02]], 16, 'z').rotateX(0.42).translate(0.172, 0.522, -0.71), M.burnt);
+  K.add(rbox(0.008, 0.09, 0.03, 0.003, 0.14, 0.52, -0.52), M.steel);
+
+  // clip-ons, levers, lines, rearsets
+  for (const s of [1, -1]) {
+    K.add(rod([s * 0.1, 0.965, 0.445], [s * 0.3, 0.99, 0.4], 0.0115, 8), M.dark); K.add(rod([s * 0.2, 0.978, 0.422], [s * 0.31, 0.992, 0.398], 0.0175, 10), M.rubber);
+    K.add(tube([[s * 0.17, 0.98, 0.45], [s * 0.22, 0.985, 0.475], [s * 0.3, 0.985, 0.46]], 0.0055, 8, 6), M.alloy);
+    K.add(rbox(0.09, 0.012, 0.03, 0.004, s * 0.215, 0.39, -0.18), M.alloy); K.add(rbox(0.01, 0.16, 0.05, 0.004, s * 0.16, 0.45, -0.2, 0.4), M.cast);
+    cable(K, M, [[s * 0.17, 0.98, 0.45], [s * 0.15, 0.9, 0.56], [s * 0.1, 0.7, 0.57], [s * 0.085, 0.4, 0.6]]);
+  }
+  K.add(turn([[0.018, 0], [0.02, 0.035], [0.001, 0.037]], 10, 'y').translate(-0.15, 1.0, 0.45), M.gold);
+  grp.add(K.mesh(mat));
+  const nm = numberMat(number);
+  decal(grp, nm, 0.15, 0.2, 0.44, 0.2, 0, Math.PI / 2); decal(grp, nm, 0.15, -0.2, 0.44, 0.2, 0, -Math.PI / 2);
+  decal(grp, nm, 0.105, 0, 0.99, -0.72, -Math.PI / 2 - 0.36, 0, Math.PI);
+}
+
+// ---- motocrosser -----------------------------------------------------------
+function buildCrossBody(grp, mat, M, number) {
+  const K = new Mold(), P = M.paint, A = M.accent;
+  forks(K, M, { top: 1.08, tubeF: M.gold, slideF: M.chrome });
+  caliper(K, M, 0.075, 0.34, 0.6, 0.5, M.cast);
+  for (const s of [1, -1]) K.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.2, y = 0.36 + v * 0.26, z = 0.72 - (y - 0.32) * 0.4523; return [s * (0.1 + Math.cos(a) * 0.036), y, z + Math.sin(a) * 0.045 + 0.014]; }, 8, 6), A);
+  // beak fender
+  K.add(sheet((u, v) => { const s = u * 2 - 1, w = 0.05 + 0.055 * Math.sin(Math.min(1, v * 1.25) * 2.6), z = 1.08 - v * 0.68; return [s * w, 0.765 + Math.sin(v * 2.7) * 0.05 - Math.pow(Math.abs(s), 2.4) * 0.035 - (1 - v) * 0.03, z]; }, 10, 16), P);
+  // number plate with lamp zip-tied on
+  K.add(sheet((u, v) => { const s = u * 2 - 1, w = 0.1 - Math.abs(v - 0.4) * 0.05; return [s * w, 1.1 - v * 0.25, 0.545 + v * 0.105 - s * s * 0.03]; }, 8, 8), fin(0xd8d2c2, 0.45, 0, 0.15));
+  K.add(turn([[0.001, 0.02], [0.04, 0.015], [0.045, 0], [0.045, -0.05], [0.02, -0.075]], 18, 'z').translate(0, 0.865, 0.68), M.dark); K.add(turn([[0.001, 0.024], [0.037, 0.018]], 18, 'z').translate(0, 0.865, 0.682), M.lamp);
+  // cradle frame
+  for (const s of [1, -1]) {
+    K.add(tube([[s * 0.03, 0.9, 0.42], [s * 0.1, 0.78, 0.2], [s * 0.115, 0.68, -0.08], [s * 0.11, 0.45, -0.2]], 0.021, 16, 10), M.steel);
+    K.add(tube([[s * 0.02, 0.84, 0.42], [s * 0.08, 0.5, 0.29], [s * 0.1, 0.26, 0.18], [s * 0.1, 0.25, -0.12], [s * 0.11, 0.43, -0.21]], 0.016, 20, 8), M.steel);
+    K.add(tube([[s * 0.1, 0.72, -0.1], [s * 0.09, 0.84, -0.45], [s * 0.05, 0.88, -0.72]], 0.012, 10, 8), M.steel); K.add(tube([[s * 0.11, 0.5, -0.2], [s * 0.09, 0.8, -0.5]], 0.01, 6, 6), M.steel);
+    // radiator + shroud
+    K.add(rbox(0.05, 0.22, 0.12, 0.008, s * 0.115, 0.7, 0.26, -0.2), M.dark); for (let i = 0; i < 6; i++) K.add(rbox(0.052, 0.007, 0.115, 0.002, s * 0.116, 0.62 + i * 0.032, 0.276 - i * 0.0064, -0.2), M.steel);
+    K.add(sheet((u, v) => { const lead = 0.43 - v * 0.22, trail = -0.06 + v * 0.18, z = lead + (trail - lead) * u, y = 0.93 - v * 0.4 - u * 0.02; return [s * (0.145 + 0.04 * Math.sin((1 - u) * 2.2) * (1 - v * 0.55)), y, z]; }, 14, 12), P);
+    for (const [o, w] of [[0.34, 0.2], [0.6, 0.07]]) K.add(sheet((u, v) => { v = 0.05 + v * 0.9; const q = Math.min(0.97, Math.max(0.03, o + u * w - v * 0.22 + 0.08)), lead = 0.43 - v * 0.22, trail = -0.06 + v * 0.18, z = lead + (trail - lead) * q, y = 0.93 - v * 0.4 - q * 0.02; return [s * (0.1475 + 0.04 * Math.sin((1 - q) * 2.2) * (1 - v * 0.55)), y, z]; }, 4, 14), A);
+    // side plate
+    K.add(sheet((u, v) => { const z = -0.28 - u * 0.34 - v * 0.02, y = 0.86 - v * (0.27 - u * 0.12) + u * 0.02; return [s * (0.12 + 0.018 * Math.sin(u * 3.1)), y, z]; }, 10, 8), fin(0xd2ccbc, 0.5, 0, 0.15));
+    K.add(rbox(0.1, 0.014, 0.045, 0.004, s * 0.22, 0.375, -0.08), M.steel); for (let i = 0; i < 4; i++) K.add(rbox(0.008, 0.012, 0.045, 0.002, s * (0.18 + i * 0.025), 0.386, -0.08), M.steel);
+  }
+  // tank + bench + rear fender
+  K.add(loft([[0.33, 0, 0.88, 0.06, 0.04, 0.85], [0.24, 0, 0.9, 0.12, 0.075, 0.8], [0.08, 0, 0.88, 0.125, 0.075, 0.8], [-0.04, 0, 0.86, 0.09, 0.05, 0.85]], { seg: 22, sub: 4 }), P);
+  K.add(turn([[0.034, 0], [0.036, 0.02], [0.03, 0.026], [0.001, 0.026]], 14, 'y').translate(0, 0.972, 0.16), M.dark);
+  K.add(loft([[0.12, 0, 0.925, 0.05, 0.02, 0.8], [0.0, 0, 0.9, 0.09, 0.05, 0.75], [-0.3, 0, 0.87, 0.115, 0.05, 0.72], [-0.6, 0, 0.9, 0.11, 0.045, 0.72], [-0.72, 0, 0.92, 0.09, 0.025, 0.8]], { seg: 20, sub: 4 }), M.seat);
+  for (const z of [-0.18, -0.38, -0.56]) K.add(loft([[z, 0, 0.885, 0.116, 0.052, 0.72], [z - 0.045, 0, 0.885, 0.116, 0.052, 0.72]], { seg: 20, sub: 1 }), fin(0x55534e, 0.7)); // duct tape
+  K.add(sheet((u, v) => { const s = u * 2 - 1, w = 0.115 - v * 0.03; return [s * w, 0.9 + v * 0.12 - Math.pow(v, 3) * 0.02 - Math.pow(Math.abs(s), 2.5) * 0.045, -0.6 - v * 0.44]; }, 10, 10), P);
+  K.add(rbox(0.07, 0.022, 0.014, 0.005, 0, 0.965, -0.96, 0.2), M.tail);
+  lump(K, M, { y: 0.44, z: 0.02, tilt: 0.12 });
+  K.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.1; return [Math.sin(a) * 0.14, 0.275 - Math.cos(a) * 0.05 + Math.pow(1 - v, 3) * 0.12, 0.25 - v * 0.4]; }, 10, 8), M.alloy); // skid plate
+  drive(K, M, { f: M.alloy, x: 0.08 });
+  // two-stroke expansion chamber: the fat snaking belly is the whole point
+  K.add(tube([[0.03, 0.6, 0.12], [0.06, 0.54, 0.26], [0.13, 0.4, 0.3], [0.165, 0.42, 0.14], [0.155, 0.58, 0.0], [0.145, 0.68, -0.18], [0.14, 0.72, -0.34]], (t) => 0.02 + 0.045 * Math.pow(Math.sin(Math.min(1, t * 1.12) * Math.PI), 1.5), 44, 14), M.burnt);
+  K.add(loft([[-0.32, 0, 0, 0.018, 0.018, 1], [-0.35, 0, 0, 0.036, 0.042, 0.85], [-0.58, 0, 0, 0.036, 0.042, 0.85], [-0.61, 0, 0, 0.016, 0.016, 1]], { seg: 16, sub: 2 }).rotateX(0.14).translate(0.142, 0.68, -0.02), M.alloy);
+  // tall bars, crossbrace pad, wrapped handguards
+  K.add(tube([[-0.36, 1.05, 0.36], [-0.22, 1.07, 0.4], [-0.09, 1.07, 0.42], [0, 1.065, 0.42], [0.09, 1.07, 0.42], [0.22, 1.07, 0.4], [0.36, 1.05, 0.36]], 0.0125, 24, 8), M.dark);
+  K.add(rod([-0.14, 1.12, 0.415], [0.14, 1.12, 0.415], 0.024, 10), A);
+  for (const s of [1, -1]) {
+    K.add(rod([s * 0.1, 1.07, 0.42], [s * 0.14, 1.12, 0.415], 0.009, 6), M.dark); K.add(rod([s * 0.25, 1.067, 0.39], [s * 0.37, 1.049, 0.357], 0.018, 10), M.rubber);
+    K.add(sheet((u, v) => { const a = u * 2.2 - 0.4; return [s * (0.37 - Math.sin(u * 1.5) * 0.17), 1.115 - v * 0.12, 0.37 + Math.sin(u * 2.4) * 0.085]; }, 10, 4), P);
+    cable(K, M, [[s * 0.2, 1.07, 0.43], [s * 0.15, 1.0, 0.56], [s * 0.11, 0.8, 0.55], [s * 0.09, 0.42, 0.62]]);
+  }
+  grp.add(K.mesh(mat));
+  const nm = numberMat(number, true);
+  decal(grp, nm, 0.15, 0, 1.0, 0.594, -0.4, 0); decal(grp, nm, 0.15, 0.142, 0.77, -0.42, 0, Math.PI / 2); decal(grp, nm, 0.15, -0.142, 0.77, -0.42, 0, -Math.PI / 2);
+}
+
+// ---- Kaneda-class prototype --------------------------------------------------
+function buildAkiraBody(grp, mat, M, number) {
+  const K = new Mold(), P = M.paint, A = M.accent;
+  // great sloping cowl flowing from the wheel up to the bars
+  K.add(loft([[1.2, 0, 0.36, 0.05, 0.03, 0.8], [1.14, 0, 0.4, 0.15, 0.08, 0.72], [1.0, 0, 0.48, 0.2, 0.13, 0.68], [0.8, 0, 0.57, 0.235, 0.15, 0.66], [0.6, 0, 0.64, 0.255, 0.145, 0.66], [0.4, 0, 0.67, 0.25, 0.11, 0.7], [0.28, 0, 0.66, 0.22, 0.07, 0.75]], { seg: 32, sub: 4 }), { ...P, c: (x, y, z) => (z > 0.5 && z < 0.56 ? A.c : P.c) });
+  for (const s of [1, -1]) {
+    K.add(sheet((u, v) => { const z = 1.12 - u * 0.72, y = 0.5 - v * (0.2 + 0.1 * Math.sin(u * 3)); return [s * (0.19 + 0.06 * Math.sin(u * 2.2) - v * 0.03), y, z]; }, 14, 8), P);
+    K.add(rbox(0.008, 0.09, 0.14, 0.003, s * 0.262, 0.6, 0.52), A);
+    K.add(rbox(0.05, 0.016, 0.22, 0.006, s * 0.23, 0.47, 0.24), M.dark);
+  }
+  K.add(loft([[0, 0, 0, 0.13, 0.03, 0.7], [0.022, 0, 0, 0.12, 0.02, 0.7]], { seg: 18, sub: 1 }).rotateX(-0.6).translate(0, 0.485, 1.105), M.lamp);
+  K.add(sheet((u, v) => { const s = u * 2 - 1; return [Math.sin(s * 1.3) * (0.17 + v * 0.02), 0.76 + v * 0.17 - (1 - Math.cos(s * 1.3)) * 0.09, 0.6 - v * 0.2 - (1 - Math.cos(s * 1.3)) * 0.12]; }, 14, 6), M.glass);
+  // hub-steer arms and deck
+  for (const s of [1, -1]) {
+    K.add(loft([[0.98, s * 0.125, 0.3, 0.018, 0.035, 0.6], [0.7, s * 0.15, 0.34, 0.02, 0.05, 0.6], [0.4, s * 0.17, 0.36, 0.02, 0.05, 0.6]], { seg: 10, sub: 3 }), M.steel);
+    K.add(loft([[-0.98, s * 0.155, 0.34, 0.018, 0.035, 0.6], [-0.7, s * 0.165, 0.34, 0.02, 0.05, 0.6], [-0.4, s * 0.17, 0.36, 0.02, 0.05, 0.6]], { seg: 10, sub: 3 }), M.steel);
+    K.add(rbox(0.09, 0.02, 0.2, 0.006, s * 0.265, 0.285, 0.05), M.dark); K.add(rbox(0.03, 0.05, 0.95, 0.012, s * 0.215, 0.25, -0.03), A);
+    K.add(loft([[-1.3, s * 0.14, 0.27, 0.036, 0.036, 1], [-1.27, s * 0.14, 0.27, 0.05, 0.05, 1], [-0.95, s * 0.14, 0.27, 0.045, 0.045, 1]], { seg: 14, sub: 1 }), M.burnt);
+  }
+  K.add(loft([[0.52, 0, 0.36, 0.19, 0.09, 0.6], [0.3, 0, 0.34, 0.215, 0.1, 0.55], [-0.3, 0, 0.33, 0.215, 0.1, 0.55], [-0.6, 0, 0.36, 0.19, 0.1, 0.6]], { seg: 24, sub: 2 }), P);
+  for (let i = 0; i < 5; i++) K.add(rbox(0.444, 0.012, 0.03, 0.004, 0, 0.3 + i * 0.026, -0.1), M.dark);
+  lump(K, M, { y: 0.45, z: 0.12 });
+  // bucket seat against the bulbous rear cowl
+  K.add(loft([[-0.06, 0, 0.49, 0.12, 0.03, 0.75], [-0.3, 0, 0.5, 0.17, 0.045, 0.7], [-0.5, 0, 0.54, 0.17, 0.06, 0.7], [-0.6, 0, 0.62, 0.16, 0.07, 0.75]], { seg: 20, sub: 3 }), M.seat);
+  K.add(loft([[-0.52, 0, 0.6, 0.16, 0.12, 0.8], [-0.64, 0, 0.61, 0.24, 0.2, 0.78], [-0.86, 0, 0.6, 0.27, 0.22, 0.76], [-1.1, 0, 0.58, 0.235, 0.17, 0.78], [-1.26, 0, 0.56, 0.16, 0.09, 0.8], [-1.31, 0, 0.555, 0.11, 0.05, 0.8]], { seg: 30, sub: 4 }), { ...P, c: (x, y, z) => (Math.abs(x) < 0.05 && y > 0.6 ? A.c : P.c) });
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) K.add(rbox(0.014, 0.02, 0.15, 0.004, s * (0.262 - i * 0.004), 0.7 - i * 0.035, -0.74, 0.1), M.dark);
+  K.add(rbox(0.21, 0.035, 0.02, 0.008, 0, 0.57, -1.315), M.tail);
+  K.add(tube([[-0.3, 0.75, 0.33], [-0.15, 0.77, 0.4], [0, 0.77, 0.42], [0.15, 0.77, 0.4], [0.3, 0.75, 0.33]], 0.0125, 16, 8), M.dark);
+  for (const s of [1, -1]) K.add(rod([s * 0.21, 0.76, 0.365], [s * 0.31, 0.748, 0.325], 0.018, 10), M.rubber);
+  K.add(rbox(0.2, 0.05, 0.05, 0.015, 0, 0.77, 0.45, -0.5), M.dark); K.add(rbox(0.16, 0.03, 0.004, 0.001, 0, 0.785, 0.424, -0.5), fin(0x4fe0ff, 0.3, 0, 0, 1.6));
+  grp.add(K.mesh(mat));
+  const nm = numberMat(number);
+  decal(grp, nm, 0.19, 0.277, 0.58, -0.92, 0, Math.PI / 2 + 0.06); decal(grp, nm, 0.19, -0.277, 0.58, -0.92, 0, -Math.PI / 2 - 0.06);
+}
+
+// ---- rider -----------------------------------------------------------------
+const limb = (sec) => loft(sec, { axis: 'y', seg: 14, sub: 3 });
+
+function buildRider(colors, M, mat, style) {
+  const akira = style === 'akira', cross = style === 'cross';
+  const base = colors.rider, suitC = mix(base, 0x4a3f34, 0.35), dk = mix(base, 0x0a0a0b, 0.6), acc = mix(colors.body, 0x2a2420, 0.25);
+  const suit = fin(suitC, 0.62, 0, 0), dark = fin(dk, 0.7), stripe = fin(acc, 0.55), strap = fin(0x4a3420, 0.75), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05);
   const riderGroup = new THREE.Group();
-  // akira: low seat, further back, reclined against the rear cowl
-  riderGroup.position.set(0, akira ? 0.62 : 0.8, akira ? -0.36 : -0.3);
+  riderGroup.position.set(0, akira ? 0.62 : 0.8, akira ? -0.36 : -0.3); // akira: low, reclined
+  const hips = new Mold();
+  hips.add(loft([[-0.14, 0, 0.0, 0.1, 0.06, 0.85], [-0.08, 0, 0.02, 0.16, 0.1, 0.85], [0.04, 0, 0.04, 0.155, 0.105, 0.85], [0.12, 0, 0.05, 0.11, 0.07, 0.9]], { seg: 20, sub: 3 }), suit);
+  riderGroup.add(hips.mesh(mat));
 
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.26), M.suit);
-  pelvis.position.set(0, 0.02, 0);
-  riderGroup.add(pelvis);
+  // --- upper body (pivots at the hips); `back` is the torso's own frame, so
+  // anything strapped to the rider lies flat on the leathers
+  const tilt = akira ? 0.32 : 0.8, upper = new THREE.Group(), back = new THREE.Group();
+  back.position.set(0, akira ? 0.36 : 0.32, akira ? 0.05 : 0.12); back.rotation.x = tilt; upper.add(back);
+  const T = new Mold();
+  T.add(loft([[-0.33, 0, -0.01, 0.125, 0.085, 0.9], [-0.2, 0, 0, 0.142, 0.1, 0.85], [-0.05, 0, 0, 0.158, 0.115, 0.82], [0.08, 0, 0, 0.178, 0.12, 0.8], [0.17, 0, -0.005, 0.18, 0.105, 0.82], [0.235, 0, 0, 0.125, 0.075, 0.9], [0.27, 0, 0.01, 0.07, 0.062, 1]], { axis: 'y', seg: 32, sub: 5 }),
+    { ...suit, c: (x, y) => (Math.abs(x) > 0.135 && y < 0.12 ? dk : y > 0.105 && y < 0.135 ? acc : suitC) });
+  T.add(loft([[0.22, 0, 0.01, 0.075, 0.07, 1], [0.29, 0, 0.015, 0.064, 0.062, 1]], { axis: 'y', seg: 16, sub: 1 }), dark); // collar
+  // spine protector segments, kidney belt, bandolier
+  for (let i = 0; i < 5; i++) T.add(rbox(0.105 - Math.abs(i - 2) * 0.01, 0.05, 0.022, 0.009, 0, 0.115 - i * 0.062, -0.117 + Math.abs(i - 1.5) * 0.004), plate);
+  T.add(loft([[-0.27, 0, -0.005, 0.142, 0.104, 0.86], [-0.2, 0, 0, 0.152, 0.111, 0.85]], { axis: 'y', seg: 28, sub: 1 }), strap); T.add(rbox(0.05, 0.05, 0.012, 0.005, 0, -0.235, 0.108), buckle);
+  T.add(tube(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return [Math.cos(a) * 0.172, 0.0 + Math.cos(a) * 0.17, Math.sin(a) * 0.128]; }), 0.011, 40, 6), strap);
+  for (let i = 0; i < 5; i++) { const a = 0.5 + i * 0.32; T.add(rbox(0.022, 0.045, 0.02, 0.006, Math.cos(a) * 0.174, Math.cos(a) * 0.17, Math.sin(a) * 0.136, 0, 0, -0.75), i % 2 ? buckle : strap); }
+  for (const s of [1, -1]) T.add(loft([[-0.05, 0, 0, 0.045, 0.05, 0.9], [0.02, 0, 0, 0.068, 0.066, 0.85], [0.055, 0, 0, 0.03, 0.03, 0.9]], { axis: 'y', seg: 16, sub: 3 }).rotateZ(-s * 0.55).translate(s * 0.182, 0.16, 0), plate);
+  if (style === 'sport') T.add(loft([[-0.02, 0, -0.1, 0.02, 0.01, 0.9], [0.06, 0, -0.115, 0.07, 0.035, 0.85], [0.17, 0, -0.105, 0.085, 0.05, 0.85], [0.235, 0, -0.08, 0.05, 0.03, 0.9]], { axis: 'y', seg: 18, sub: 4 }), { ...stripe, c: (x) => (Math.abs(x) < 0.014 ? 0xc9c2b0 : acc) });
+  back.add(T.mesh(mat));
 
-  // --- upper body (pivots at the hips for tuck / standing)
-  const torsoTilt = akira ? 0.32 : 0.8; // Kaneda sits UP, racers lie down
-  const upper = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.46, 0.22), M.suit);
-  torso.position.set(0, akira ? 0.36 : 0.32, akira ? 0.05 : 0.12);
-  torso.rotation.x = torsoTilt;
-  upper.add(torso);
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.06), M.suitDark);
-  chest.position.set(0, akira ? 0.37 : 0.33, akira ? 0.17 : 0.26);
-  chest.rotation.x = torsoTilt;
-  upper.add(chest);
-  for (const side of [1, -1]) {
-    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.14), M.suitDark);
-    shoulder.position.set(0.2 * side, akira ? 0.5 : 0.44, akira ? 0.1 : 0.26);
-    upper.add(shoulder);
-  }
-  if (style === 'sport') {
-    // aero hump on the back
-    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), M.suit);
-    hump.scale.set(1, 0.8, 1.3);
-    hump.position.set(0, 0.42, -0.02);
-    upper.add(hump);
-  }
-  // helmet + visor (+ peak for MX); upright akira posture carries it higher
-  const helmetGrp = new THREE.Group();
-  helmetGrp.position.set(0, akira ? 0.68 : 0.54, akira ? 0.18 : 0.48);
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 9), M.helmet);
-  shell.scale.set(0.95, 1, 1.05);
-  helmetGrp.add(shell);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.05), M.visor);
-  visor.position.set(0, 0.02, 0.15);
-  helmetGrp.add(visor);
-  if (style === 'cross') {
-    const peak = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.14), M.helmet);
-    peak.position.set(0, 0.12, 0.15);
-    peak.rotation.x = -0.35;
-    helmetGrp.add(peak);
-    const chin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 0.1), M.helmet);
-    chin.position.set(0, -0.08, 0.13);
-    helmetGrp.add(chin);
-  }
-  upper.add(helmetGrp);
-  riderGroup.add(upper);
+  // helmet: shell, chin bar, smoked visor on hinges, vents, scuffed stripe
+  const head = new THREE.Group(); head.position.set(0, akira ? 0.68 : 0.54, akira ? 0.18 : 0.48);
+  const H = new Mold(), hc = colors.helmet, ac = colors.accent, hcw = mix(hc, 0x3a3024, 0.16);
+  const sph = (a, e, r = 1) => { // azimuth from +z, elevation -> helmet surface
+    let x = Math.sin(a) * Math.cos(e) * 0.148, y = Math.sin(e) * 0.163, z = Math.cos(a) * Math.cos(e) * 0.172;
+    if (z > 0 && y < 0.0) z += 0.03 * Math.min(1, -y * 14) * (z / 0.172); // chin bar juts
+    if (z < 0) z *= 1.04;
+    return [x * r, Math.max(y, -0.125) * r, z * r];
+  };
+  H.add(sheet((u, v) => sph((u * 2 - 1) * Math.PI, (v - 0.5) * Math.PI), 56, 34), { c: () => hcw, r: 0.3, m: 0.05, rust: 0.3, e: 0 });
+  for (const [x0, x1, f] of [[-0.02, 0.02, fin(mix(ac, 0x8a7a62, 0.2), 0.34, 0.05, 0.3)], [0.026, 0.032, fin(0xb8b0a0, 0.4)], [-0.032, -0.026, fin(0xb8b0a0, 0.4)]]) H.add(sheet((u, v) => { // stripe over the crown
+    const x = x0 + (x1 - x0) * u, t = 0.62 + v * 1.9, k = Math.sqrt(Math.max(0, 1 - (x / 0.148) ** 2)) * 1.006; return [x, Math.sin(t) * 0.163 * k, Math.cos(t) * 0.172 * k * (Math.cos(t) < 0 ? 1.04 : 1)]; }, 2, 24), f);
+  const vw = cross ? 0.95 : 1.12, e0 = cross ? -0.12 : -0.08, e1 = 0.5;
+  H.add(sheet((u, v) => sph((u * 2 - 1) * (vw + 0.07), e0 - 0.06 + v * (e1 - e0 + 0.12), 1.006), 24, 8), M.dark);
+  H.add(sheet((u, v) => sph((u * 2 - 1) * vw * (1 - 0.1 * v), e0 + v * (e1 - e0), 1.018), 24, 8), cross ? fin(0xb06a1c, 0.1, 0.75) : M.glass);
+  for (const s of [1, -1]) { H.add(turn([[0.001, 0.012], [0.02, 0.01], [0.022, 0]].map(([a, b]) => [a, b * s]), 14).translate(s * 0.147, 0.018, 0.02), M.steel); H.add(rbox(0.022, 0.012, 0.055, 0.005, s * 0.062, 0.137, 0.05, 0.25), M.dark); }
+  for (let i = 0; i < 3; i++) H.add(rbox(0.05, 0.007, 0.012, 0.002, 0, -0.045 - i * 0.017, 0.196 - i * 0.002), M.dark);
+  if (cross) H.add(sheet((u, v) => { const s = u * 2 - 1; return [s * (0.115 - v * 0.03), 0.128 + v * 0.035 - s * s * 0.03, 0.09 + v * 0.17]; }, 10, 6), { ...M.paint, c: (x) => (Math.abs(x) < 0.02 ? ac : hc) });
+  else H.add(sheet((u, v) => { const s = u * 2 - 1; return [s * (0.07 - v * 0.012), 0.105 - v * 0.012 - s * s * 0.02, -0.145 - v * 0.062]; }, 8, 4), M.dark);
+  head.add(H.mesh(mat)); upper.add(head); riderGroup.add(upper);
 
-  // --- legs: clean two-bone chains for IK (hip pivot > thigh 0.3 m >
-  // knee pivot > shin 0.3 m + boot at the bone end). Game.solveLegIK pins
-  // the boot to the footpeg every frame — the pose emerges from physics,
-  // not baked angles.
+  // --- legs: two-bone chains (hip pivot > thigh 0.3 m > knee pivot > shin
+  // 0.3 m + boot). Game.solveLegIK pins the boot to the footpeg every frame.
   const legs = {};
   for (const side of [1, -1]) {
-    const leg = new THREE.Group();
-    leg.position.set(0.17 * side, -0.02, 0);
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.32, 0.15), M.suit);
-    thigh.position.set(0, -0.15, 0);
-    leg.add(thigh);
-    const shin = new THREE.Group();
-    shin.position.set(0, -0.3, 0); // the knee
-    const shinMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.12), M.suit);
-    shinMesh.position.set(0, -0.14, 0);
-    shin.add(shinMesh);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.24), M.suitDark);
-    boot.position.set(0, -0.29, 0.06);
-    shin.add(boot);
-    leg.add(shin);
-    riderGroup.add(leg);
-    if (side === 1) { legs.legL = leg; legs.shinL = shin; }
-    else { legs.legR = leg; legs.shinR = shin; }
+    const leg = new THREE.Group(), shin = new THREE.Group(); leg.position.set(0.17 * side, -0.02, 0); shin.position.set(0, -0.3, 0);
+    const A = new Mold(), B = new Mold(), out = side;
+    A.add(limb([[0.06, -0.03 * side, 0, 0.062, 0.075], [-0.03, -0.012 * side, 0, 0.082, 0.094], [-0.14, 0, 0, 0.078, 0.086], [-0.25, 0, 0, 0.06, 0.066], [-0.325, 0, 0, 0.05, 0.055]]), { ...suit, c: (x) => (x * out > 0.045 ? dk : suitC) });
+    if (side === -1) { A.add(rbox(0.036, 0.13, 0.085, 0.014, -0.082, -0.1, 0), strap); A.add(rbox(0.03, 0.06, 0.03, 0.01, -0.088, -0.02, 0.01), M.dark); } // holster
+    else A.add(limb([[-0.12, 0, 0, 0.083, 0.091], [-0.15, 0, 0, 0.081, 0.089]]), strap);
+    leg.add(A.mesh(mat));
+    B.add(limb([[0.04, 0, 0, 0.046, 0.05], [0, 0, 0, 0.056, 0.06], [-0.09, 0, -0.012, 0.056, 0.064], [-0.18, 0, -0.004, 0.048, 0.054], [-0.24, 0, 0, 0.042, 0.048]]), suit);
+    B.add(loft([[0.07, 0, 0.032, 0.03, 0.016, 0.8], [0.02, 0, 0.048, 0.05, 0.028, 0.75], [-0.04, 0, 0.044, 0.048, 0.026, 0.75], [-0.1, 0, 0.034, 0.034, 0.018, 0.8]], { axis: 'y', seg: 16, sub: 3 }), plate);
+    B.add(loft([[-0.1, 0, 0.03, 0.036, 0.024, 0.8], [-0.24, 0, 0.032, 0.034, 0.024, 0.8]], { axis: 'y', seg: 12, sub: 1 }), plate);
+    B.add(limb([[-0.13, 0, 0, 0.06, 0.066], [-0.2, 0, 0, 0.054, 0.062], [-0.26, 0, 0.002, 0.048, 0.062], [-0.3, 0, 0.01, 0.046, 0.07]]), dark);
+    B.add(loft([[-0.065, 0, -0.292, 0.036, 0.034, 0.8], [0.0, 0, -0.285, 0.044, 0.045, 0.8], [0.08, 0, -0.3, 0.046, 0.032, 0.8], [0.15, 0, -0.306, 0.036, 0.022, 0.85]], { seg: 16, sub: 3 }), dark);
+    B.add(rbox(0.088, 0.018, 0.22, 0.008, 0, -0.327, 0.045), M.rubber);
+    for (const y of [-0.17, -0.225]) { B.add(limb([[y, 0, 0, 0.062, 0.068], [y - 0.02, 0, 0, 0.061, 0.067]]), strap); B.add(rbox(0.012, 0.024, 0.03, 0.004, side * 0.06, y - 0.01, 0.01), buckle); }
+    shin.add(B.mesh(mat)); leg.add(shin); riderGroup.add(leg);
+    if (side === 1) { legs.legL = leg; legs.shinL = shin; } else { legs.legR = leg; legs.shinR = shin; }
   }
   // where the feet live, in BIKE space (rearsets / MX pegs / feet-forward)
-  const footY = akira ? 0.32 : style === 'cross' ? 0.4 : 0.42;
-  const footZ = akira ? 0.05 : style === 'cross' ? -0.08 : -0.18;
-  const footX = akira ? 0.26 : style === 'cross' ? 0.21 : 0.2;
+  const footY = akira ? 0.32 : cross ? 0.4 : 0.42, footZ = akira ? 0.05 : cross ? -0.08 : -0.18, footX = akira ? 0.26 : cross ? 0.21 : 0.2;
 
-  // --- arms: two-bone chains for IK (shoulder pivot > upper arm > elbow
-  // pivot > forearm + glove). Game.solveArmIK pins the glove to the grip
-  // every frame, so the hands never leave the bars however far the body
-  // hangs off.
-  const armL1 = akira ? 0.3 : 0.26;
-  const armL2 = akira ? 0.34 : 0.3;
+  // --- arms: Game.solveArmIK pins the glove to the grip every frame
+  const armL1 = akira ? 0.3 : 0.26, armL2 = akira ? 0.34 : 0.3;
   let armL = null, armR = null, elbowL = null, elbowR = null;
+  const glove = (K, y) => {
+    K.add(limb([[y + 0.12, 0, 0, 0.052, 0.054], [y + 0.05, 0, 0, 0.038, 0.042], [y + 0.02, 0, 0, 0.036, 0.04]]), dark);
+    K.add(rbox(0.078, 0.085, 0.062, 0.022, 0, y - 0.005, 0.012), dark); K.add(rbox(0.074, 0.03, 0.018, 0.008, 0, y + 0.002, 0.048), plate);
+    for (let i = 0; i < 4; i++) K.add(rbox(0.017, 0.045, 0.05, 0.008, -0.029 + i * 0.0193, y - 0.04, 0.024), dark);
+  };
   for (const side of [1, -1]) {
-    const arm = new THREE.Group(); // shoulder pivot; positioned by the IK
-    arm.position.set(0.19 * side, 0.42, 0.15);
-    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, armL1, 0.09), M.suit);
-    upperArm.position.set(0, -armL1 / 2, 0);
-    arm.add(upperArm);
-    const elbow = new THREE.Group();
-    elbow.position.set(0, -armL1, 0);
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.08, armL2, 0.08), M.suit);
-    forearm.position.set(0, -armL2 / 2, 0);
-    elbow.add(forearm);
-    const glove = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.11), M.suitDark);
-    glove.position.set(0, -armL2, 0.02);
-    elbow.add(glove);
-    arm.add(elbow);
-    riderGroup.add(arm);
-    if (side === -1) { armR = arm; elbowR = elbow; }
-    else { armL = arm; elbowL = elbow; }
+    const arm = new THREE.Group(), elbow = new THREE.Group(); arm.position.set(0.19 * side, 0.42, 0.15); elbow.position.set(0, -armL1, 0);
+    const A = new Mold(), B = new Mold();
+    A.add(limb([[0.045, 0, 0, 0.045, 0.045], [0, 0, 0, 0.066, 0.066], [-0.1, 0, 0, 0.058, 0.06], [-armL1 - 0.02, 0, 0, 0.044, 0.046]]), { ...suit, c: (x, y) => (y < -0.1 && y > -0.13 ? acc : suitC) });
+    B.add(limb([[0.035, 0, 0, 0.038, 0.04], [0, 0, 0, 0.049, 0.051], [-0.09, 0, 0, 0.051, 0.052], [-armL2 + 0.04, 0, 0, 0.035, 0.037]]), suit);
+    B.add(loft([[0.05, 0, -0.03, 0.026, 0.014, 0.8], [0, 0, -0.042, 0.038, 0.022, 0.8], [-0.12, 0, -0.038, 0.03, 0.02, 0.8]], { axis: 'y', seg: 12, sub: 2 }), plate); glove(B, -armL2);
+    arm.add(A.mesh(mat)); elbow.add(B.mesh(mat)); arm.add(elbow); riderGroup.add(arm);
+    if (side === -1) { armR = arm; elbowR = elbow; } else { armL = arm; elbowL = elbow; }
   }
-  // grip targets in BIKE space, matching each style's handlebar build
-  const gripX = akira ? 0.26 : style === 'cross' ? 0.29 : 0.24;
-  const gripY = akira ? 0.75 : style === 'cross' ? 1.06 : 1.0;
-  const gripZ = akira ? 0.34 : style === 'cross' ? 0.4 : 0.42;
-  // shoulder anchors in UPPER-BODY space (they ride the torso's rotations)
-  const shX = 0.19, shY = akira ? 0.5 : 0.44, shZ = akira ? 0.1 : 0.24;
+  const gripX = akira ? 0.26 : cross ? 0.29 : 0.24, gripY = akira ? 0.75 : cross ? 1.06 : 1.0, gripZ = akira ? 0.34 : cross ? 0.4 : 0.42;
+  const shX = 0.19, shY = akira ? 0.5 : 0.44, shZ = akira ? 0.1 : 0.24; // upper-body space
 
   // --- gun arm, built along +Z so lookAt aims it
-  const gunArm = new THREE.Group();
-  gunArm.position.set(-0.19, akira ? 0.48 : 0.42, akira ? 0.12 : 0.28);
-  const gUpper = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.28), M.suit);
-  gUpper.position.set(0, 0, 0.14);
-  gunArm.add(gUpper);
-  const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 6), M.suitDark);
-  elbow.position.set(0, 0, 0.28);
-  gunArm.add(elbow);
-  const gFore = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.3), M.suit);
-  gFore.position.set(0, 0, 0.43);
-  gunArm.add(gFore);
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.1, 0.09), M.suitDark);
-  hand.position.set(0, -0.01, 0.58);
-  gunArm.add(hand);
-  // the pistol: frame + slide + grip
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.06, 0.17), M.dark);
-  frame.position.set(0, 0.035, 0.66);
-  gunArm.add(frame);
-  const slide = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.2), M.metal);
-  slide.position.set(0, 0.085, 0.65);
-  gunArm.add(slide);
-  const gripBox = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.1, 0.05), M.dark);
-  gripBox.position.set(0, -0.02, 0.6);
-  gripBox.rotation.x = 0.25;
-  gunArm.add(gripBox);
-  const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.075, 0.76);
-  gunArm.add(muzzle);
-  gunArm.visible = false;
-  riderGroup.add(gunArm);
+  const gunArm = new THREE.Group(); gunArm.position.set(-0.19, akira ? 0.48 : 0.42, akira ? 0.12 : 0.28);
+  const G = new Mold();
+  G.add(loft([[-0.04, 0, 0, 0.045, 0.045, 1], [0, 0, 0, 0.064, 0.064, 1], [0.12, 0, 0, 0.057, 0.058, 1], [0.28, 0, 0, 0.047, 0.05, 1], [0.38, 0, 0, 0.05, 0.05, 1], [0.54, 0, 0, 0.036, 0.037, 1]], { seg: 16, sub: 3 }), suit);
+  G.add(loft([[0.44, 0, 0, 0.053, 0.054, 1], [0.53, 0, 0, 0.04, 0.042, 1], [0.56, 0, 0, 0.036, 0.04, 1]], { seg: 14, sub: 2 }), dark);
+  G.add(rbox(0.07, 0.085, 0.075, 0.022, 0, -0.005, 0.585), dark); for (let i = 0; i < 3; i++) G.add(rbox(0.06, 0.02, 0.03, 0.008, 0, -0.03 + i * 0.022, 0.627), dark);
+  G.add(rbox(0.034, 0.045, 0.19, 0.006, 0, 0.042, 0.665), M.dark); G.add(rbox(0.038, 0.04, 0.21, 0.006, 0, 0.086, 0.655), M.steel);
+  for (let i = 0; i < 5; i++) G.add(rbox(0.0395, 0.03, 0.004, 0.001, 0, 0.086, 0.565 + i * 0.009), M.dark);
+  G.add(rod([0, 0.086, 0.75], [0, 0.086, 0.772], 0.0095, 10), M.dark); G.add(rbox(0.006, 0.012, 0.012, 0.002, 0, 0.111, 0.745), M.alloy); G.add(rbox(0.032, 0.11, 0.048, 0.008, 0, -0.025, 0.595, 0.25), M.dark);
+  gunArm.add(G.mesh(mat));
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.075, 0.76); gunArm.add(muzzle);
+  gunArm.visible = false; riderGroup.add(gunArm);
 
   return {
-    group: riderGroup,
-    upper,
-    head: helmetGrp,
-    legL: legs.legL,
-    legR: legs.legR,
-    shinL: legs.shinL,
-    shinR: legs.shinR,
-    armR,
-    gunArm,
-    muzzle,
+    group: riderGroup, upper, back, head,
+    legL: legs.legL, legR: legs.legR, shinL: legs.shinL, shinR: legs.shinR,
+    armR, gunArm, muzzle,
     // per-style pose baselines consumed by Game.applyRiderPose
     baseY: akira ? 0.62 : 0.8,
-    footL: new THREE.Vector3(footX, footY, footZ),
-    footR: new THREE.Vector3(-footX, footY, footZ),
-    armL, elbowL, elbowR,
-    armL1, armL2,
-    gripL: new THREE.Vector3(gripX, gripY, gripZ),
-    gripR: new THREE.Vector3(-gripX, gripY, gripZ),
-    shoulderL: new THREE.Vector3(shX, shY, shZ),
-    shoulderR: new THREE.Vector3(-shX, shY, shZ),
+    footL: new THREE.Vector3(footX, footY, footZ), footR: new THREE.Vector3(-footX, footY, footZ),
+    armL, elbowL, elbowR, armL1, armL2,
+    gripL: new THREE.Vector3(gripX, gripY, gripZ), gripR: new THREE.Vector3(-gripX, gripY, gripZ),
+    shoulderL: new THREE.Vector3(shX, shY, shZ), shoulderR: new THREE.Vector3(-shX, shY, shZ),
     // where the left boot plants on the ground when stopped (bike space)
     footDownL: new THREE.Vector3(akira ? 0.28 : 0.25, 0.04, akira ? -0.3 : -0.28),
-    pose: {
-      roll: 0, offX: 0, offY: 0, headRoll: 0,
-      stand: 0, tuck: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0, legDown: 0,
-    },
+    pose: { roll: 0, offX: 0, offY: 0, headRoll: 0, stand: 0, tuck: 0, legL: 0, legR: 0, kneeL: 0, kneeR: 0, legDown: 0 },
   };
 }
 
 export function createBikeMesh(colors, style = 'sport', number = 0) {
   const grp = new THREE.Group();
   grp.rotation.order = 'YXZ'; // yaw, then pitch (wheelie), then roll (lean)
-  const M = makeMaterials(colors, number);
-
-  let frontWheel, rearWheel, tailOffset;
-  if (style === 'akira') {
-    // long, low, wheels shrouded in full disc covers
-    frontWheel = makeWheel(M, { r: 0.3, tube: 0.07, disc: false });
-    const fCoverGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.02, 14);
-    fCoverGeo.rotateZ(Math.PI / 2);
-    for (const side of [1, -1]) {
-      const c = new THREE.Mesh(fCoverGeo, M.accent);
-      c.position.x = 0.08 * side;
-      frontWheel.add(c);
+  const M = palette(colors), mat = machineMat();
+  let front, rear, tailOffset;
+  if (style === 'akira') { // long, low, wheels shrouded in full disc covers
+    front = makeWheel(mat, M, { r: 0.3, w: 0.15, discs: 0, rim: M.accent }); rear = makeWheel(mat, M, { r: 0.34, w: 0.22, discs: 0, rim: M.accent });
+    for (const [w, R, x] of [[front, 0.215, 0.062], [rear, 0.255, 0.094]]) {
+      const K = new Mold();
+      for (const s of [1, -1]) { K.add(turn([[0.001, s * (x + 0.02)], [R * 0.3, s * (x + 0.02)], [R * 0.34, s * (x + 0.008)], [R * 0.9, s * x], [R, s * (x - 0.012)]], 36), { ...M.accent, c: (a, y, z) => (Math.abs(Math.atan2(y, z)) < 0.22 ? colors.body : colors.accent) }); }
+      w.add(K.mesh(mat));
     }
-    frontWheel.position.set(0, 0.3, 0.95);
-    rearWheel = makeWheel(M, { r: 0.34, tube: 0.1, disc: false });
-    const rCoverGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.02, 14);
-    rCoverGeo.rotateZ(Math.PI / 2);
-    for (const side of [1, -1]) {
-      const c = new THREE.Mesh(rCoverGeo, M.accent);
-      c.position.x = 0.13 * side;
-      rearWheel.add(c);
-    }
-    rearWheel.position.set(0, 0.34, -0.95);
-    grp.add(frontWheel, rearWheel);
-    buildAkiraBody(grp, M);
-    tailOffset = new THREE.Vector3(0, 0.6, -1.2);
+    front.position.set(0, 0.3, 0.95); rear.position.set(0, 0.34, -0.95); grp.add(front, rear);
+    buildAkiraBody(grp, mat, M, number); tailOffset = new THREE.Vector3(0, 0.57, -1.3);
   } else {
-    const knobby = style === 'cross';
-    frontWheel = makeWheel(M, { r: 0.32, tube: knobby ? 0.08 : 0.065 });
-    frontWheel.position.set(0, 0.32, 0.72);
-    rearWheel = makeWheel(M, { r: 0.32, tube: knobby ? 0.09 : 0.075, disc: false });
-    rearWheel.position.set(0, 0.32, -0.68);
-    grp.add(frontWheel, rearWheel);
-
-    // main frame spine, shared
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.85), M.metal);
-    spine.position.set(0, 0.66, -0.1);
-    spine.rotation.x = 0.1;
-    grp.add(spine);
-
-    if (style === 'cross') buildCrossBody(grp, M);
-    else buildSportBody(grp, M);
-    tailOffset = new THREE.Vector3(0, 0.92, -0.88);
+    const cross = style === 'cross';
+    front = makeWheel(mat, M, cross ? { w: 0.1, kind: 'cross', discs: 1, rim: M.dark } : { w: 0.125, tape: M.accent });
+    rear = makeWheel(mat, M, cross ? { w: 0.135, kind: 'cross', discs: 1, rim: M.dark } : { w: 0.175, discs: 1, tape: M.accent });
+    front.position.set(0, 0.32, 0.72); rear.position.set(0, 0.32, -0.68); grp.add(front, rear);
+    (cross ? buildCrossBody : buildSportBody)(grp, mat, M, number); tailOffset = new THREE.Vector3(0, 0.96, -0.92);
   }
-
-  const rider = buildRider(M, style);
-  grp.add(rider.group);
-
-  return { group: grp, wheels: [frontWheel, rearWheel], rider, tailOffset };
-}
-
-// Kaneda-class prototype: enormous sloping front cowl over the wheel, low
-// flat footwell deck, laid-back seat against a bulbous rear cowl.
-function buildAkiraBody(grp, M) {
-  // front cowl: big wedge sweeping up from the wheel toward the bars
-  const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.85), M.paint);
-  cowl.position.set(0, 0.56, 0.6);
-  cowl.rotation.x = -0.38;
-  grp.add(cowl);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.5), M.paint);
-  nose.position.set(0, 0.36, 0.92);
-  nose.rotation.x = -0.12;
-  grp.add(nose);
-  const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.04),
-    new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
-  headlight.position.set(0, 0.47, 1.08);
-  headlight.rotation.x = -0.35;
-  grp.add(headlight);
-  // laid-back tinted screen
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.02), M.glass);
-  screen.position.set(0, 0.76, 0.42);
-  screen.rotation.x = -0.95;
-  grp.add(screen);
-  // wide low bars
-  const barGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.58, 6);
-  barGeo.rotateZ(Math.PI / 2);
-  const bar = new THREE.Mesh(barGeo, M.dark);
-  bar.position.set(0, 0.74, 0.4);
-  grp.add(bar);
-
-  // long low deck with footwells
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 1.15), M.paint);
-  deck.position.set(0, 0.33, -0.05);
-  grp.add(deck);
-  for (const side of [1, -1]) {
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.1, 0.9), M.accent);
-    skirt.position.set(0.225 * side, 0.3, -0.02);
-    grp.add(skirt);
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.16), M.dark);
-    peg.position.set(0.26 * side, 0.28, 0.05); // feet-forward, under the shins
-    grp.add(peg);
-    // the iconic little decals on the cowl flanks
-    const decal = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.16), M.accent);
-    decal.position.set(0.25 * side, 0.55, 0.55);
-    decal.rotation.x = -0.38;
-    grp.add(decal);
-  }
-
-  // low seat + the big rounded rear cowl the rider reclines against
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.55), M.seat);
-  seat.position.set(0, 0.5, -0.32);
-  grp.add(seat);
-  const hump = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 9), M.livery);
-  hump.scale.set(0.56, 0.52, 1.05);
-  hump.position.set(0, 0.55, -0.85);
-  grp.add(hump);
-  const humpStripe = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.5), M.accent);
-  humpStripe.position.set(0, 0.62, -0.85);
-  grp.add(humpStripe);
-  for (const side of [1, -1]) {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.24), M.dark);
-    vent.position.set(0.22 * side, 0.66, -0.75);
-    grp.add(vent);
-  }
-  // taillight bar across the back of the cowl
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.02),
-    new THREE.MeshBasicMaterial({ color: 0xff2222 }));
-  tail.position.set(0, 0.58, -1.28);
-  grp.add(tail);
-  // twin low exhausts
-  const exGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.32, 8);
-  exGeo.rotateX(Math.PI / 2);
-  for (const side of [1, -1]) {
-    const ex = new THREE.Mesh(exGeo, M.chrome);
-    ex.position.set(0.15 * side, 0.28, -1.1);
-    grp.add(ex);
-  }
+  const rider = buildRider(colors, M, mat, style); grp.add(rider.group);
+  maskMotion(grp);
+  return { group: grp, wheels: [front, rear], rider, tailOffset, mat, style };
 }
 
 export function createBlobShadow() {
@@ -589,7 +467,7 @@ export function createBlobShadow() {
   cv.width = 64; cv.height = 64;
   const g = cv.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(0,0,0,0.42)');
+  grad.addColorStop(0, 'rgba(0,0,0,0.34)');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
@@ -608,135 +486,66 @@ export function createBlobShadow() {
 // Shared by the race (player mesh) and the garage viewer.
 // ---------------------------------------------------------------------------
 
-export function applyGearVisuals(pm, {
-  weaponId = 'pistol', armourLvl = 0, engineLvl = 0, rank = 0,
-} = {}) {
-  const mat = (c, emissive = 0) => new THREE.MeshLambertMaterial(
-    emissive ? { color: c, emissive, emissiveIntensity: 0.8 } : { color: c });
-  const strip = (host, key) => {
-    if (host.userData[key]) {
-      host.remove(host.userData[key]);
-      host.userData[key] = null;
-    }
-    const g = new THREE.Group();
-    host.userData[key] = g;
-    host.add(g);
-    return g;
-  };
-  const box = (parent, w, h, d, m, x, y, z, rx = 0) => {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    b.position.set(x, y, z);
-    if (rx) b.rotation.x = rx;
-    parent.add(b);
-    return b;
-  };
+function mount(host, key, build, mat) {
+  const old = host.userData[key];
+  if (old) { host.remove(old); old.geometry?.dispose(); host.userData[key] = null; }
+  const K = new Mold(); build(K);
+  if (!K.parts.length) return;
+  const m = K.mesh(mat); host.userData[key] = m; host.add(m);
+}
+
+export function applyGearVisuals(pm, { weaponId = 'pistol', armourLvl = 0, engineLvl = 0, rank = 0 } = {}) {
+  const dark = fin(0x22252a, 0.5, 0.6, 0.15), olive = fin(0x4a5238, 0.6, 0.2, 0.3), bronze = fin(0x7a5a34, 0.38, 0.9, 0.2), wood = fin(0x54331a, 0.6), glow = fin(0x38f0ff, 0.4, 0, 0, 4), steelB = fin(0x3a4048, 0.35, 0.9, 0.1);
 
   // ---- weapon furniture on the gun arm (stock pistol stays underneath) --
-  const gunArm = pm.rider.gunArm;
-  if (gunArm) {
-    const g = strip(gunArm, 'gearGun');
-    const dark = mat(0x22252a), olive = mat(0x4a5238), bronze = mat(0x6a4f30);
+  if (pm.rider.gunArm) mount(pm.rider.gunArm, 'gearGun', (K) => {
     if (weaponId === 'smg') {
-      box(g, 0.05, 0.05, 0.3, dark, 0, 0.085, 0.72);        // long barrel shroud
-      box(g, 0.035, 0.16, 0.06, dark, 0, -0.06, 0.68, 0.15); // stick magazine
-      box(g, 0.04, 0.05, 0.08, dark, 0, 0.0, 0.75);          // foregrip
+      K.add(rod([0, 0.085, 0.6], [0, 0.085, 0.9], 0.025, 12), dark); K.add(rod([0, 0.085, 0.9], [0, 0.085, 0.95], 0.014, 10), steelB);
+      for (let i = 0; i < 6; i++) K.add(turn([[0.026, -0.004], [0.028, 0], [0.026, 0.004]], 12, 'z').translate(0, 0.085, 0.72 + i * 0.03), steelB);
+      K.add(rbox(0.028, 0.19, 0.045, 0.006, 0, -0.07, 0.69, 0.15), dark); K.add(rbox(0.036, 0.075, 0.04, 0.01, 0, 0.02, 0.8), wood); K.add(tube([[0, 0.09, 0.56], [0, 0.1, 0.42], [0, 0.03, 0.38]], 0.007, 10, 6), steelB);
     } else if (weaponId === 'scatter') {
-      const tube = new THREE.CylinderGeometry(0.022, 0.022, 0.34, 7);
-      tube.rotateX(Math.PI / 2);
-      for (const dy of [0.1, 0.055]) {
-        const t = new THREE.Mesh(tube, bronze);
-        t.position.set(0, dy, 0.78);
-        g.add(t);
-      }
-      box(g, 0.045, 0.06, 0.14, mat(0x54401f), 0, 0.02, 0.72); // pump slide
+      for (const x of [0.02, -0.02]) K.add(rod([x, 0.088, 0.6], [x, 0.088, 0.98], 0.019, 12), bronze);
+      K.add(rbox(0.07, 0.055, 0.14, 0.014, 0, 0.045, 0.78), wood); for (const z of [0.74, 0.92]) K.add(rbox(0.084, 0.046, 0.016, 0.004, 0, 0.088, z), dark);
     } else if (weaponId === 'rail') {
-      const rod = new THREE.CylinderGeometry(0.018, 0.018, 0.52, 7);
-      rod.rotateX(Math.PI / 2);
-      const r = new THREE.Mesh(rod, mat(0x3a4048));
-      r.position.set(0, 0.085, 0.88);
-      g.add(r);
-      const ring = new THREE.TorusGeometry(0.045, 0.012, 6, 12);
-      for (const dz of [0.72, 0.84, 0.96]) {
-        const rr = new THREE.Mesh(ring, mat(0x224448, 0x38f0ff));
-        rr.position.set(0, 0.085, dz);
-        g.add(rr);
-      }
+      for (const y of [0.105, 0.065]) K.add(rbox(0.014, 0.012, 0.52, 0.003, 0, y, 0.89), steelB);
+      for (let i = 0; i < 5; i++) K.add(turn([[0.034, -0.009], [0.042, -0.005], [0.042, 0.005], [0.034, 0.009], [0.034, -0.009]], 14, 'z').translate(0, 0.085, 0.7 + i * 0.09), i % 2 ? dark : glow);
+      K.add(rbox(0.06, 0.08, 0.13, 0.012, 0, 0.0, 0.72), dark); cable(K, { rubber: dark }, [[0.03, 0.0, 0.7], [0.08, 0.04, 0.5], [0.05, 0.02, 0.3]], 0.007);
     } else if (weaponId === 'thumper') {
-      const fat = new THREE.CylinderGeometry(0.05, 0.055, 0.3, 9);
-      fat.rotateX(Math.PI / 2);
-      const t = new THREE.Mesh(fat, olive);
-      t.position.set(0, 0.075, 0.78);
-      g.add(t);
-      const drum = new THREE.CylinderGeometry(0.06, 0.06, 0.07, 10);
-      const dr = new THREE.Mesh(drum, olive);
-      dr.rotation.x = Math.PI / 2;
-      dr.position.set(0, -0.02, 0.68);
-      g.add(dr);
+      K.add(turn([[0.04, 0.62], [0.052, 0.64], [0.05, 0.92], [0.058, 0.925], [0.058, 0.95], [0.043, 0.95], [0.043, 0.8]], 18, 'z').translate(0, 0.075, 0), olive);
+      K.add(turn([[0.001, -0.045], [0.07, -0.045], [0.074, -0.03], [0.074, 0.03], [0.07, 0.045], [0.001, 0.045]], 18, 'z').translate(0, -0.005, 0.7), olive); for (let i = 0; i < 6; i++) K.add(rod([Math.cos(i * 1.047) * 0.045, -0.005 + Math.sin(i * 1.047) * 0.045, 0.74], [Math.cos(i * 1.047) * 0.045, -0.005 + Math.sin(i * 1.047) * 0.045, 0.75], 0.017, 10), dark);
     }
-  }
+  }, pm.mat);
 
-  // ---- armour plate on the rider, one tier at a time --------------------
-  const upper = pm.rider.upper;
-  if (upper) {
-    const g = strip(upper, 'gearArmor');
-    const steel = mat(0x646c74), steelDark = mat(0x474e55);
-    if (armourLvl >= 1) { // shoulder pauldrons
-      for (const side of [1, -1]) {
-        box(g, 0.17, 0.07, 0.16, steel, side * 0.19, 0.42, 0.12);
-        box(g, 0.15, 0.05, 0.14, steelDark, side * 0.2, 0.47, 0.12);
-      }
+  // ---- armour plate, one tier at a time, laid on the torso's own frame ----
+  if (pm.rider.back) mount(pm.rider.back, 'gearArmor', (K) => {
+    const steel = fin(0x767c82, 0.4, 0.85, 0.42), steelD = fin(0x4a5056, 0.45, 0.85, 0.5), amber = fin(0xff9a18, 0.5, 0, 0.05, 0.9), rivet = fin(0x9a968c, 0.4, 0.9, 0.2);
+    const curved = (w, h, z0, bow, f, y0, s = -1) => K.add(sheet((u, v) => { const a = u * 2 - 1, k = 1 - Math.pow(Math.abs(v * 2 - 1), 4) * 0.12; return [a * w * k, y0 + (0.5 - v) * h, s * (z0 - a * a * bow)]; }, 12, 8), f);
+    if (armourLvl >= 1) for (const s of [1, -1]) for (let i = 0; i < 3; i++) { // lapped pauldrons
+      K.add(sheet((u, v) => { const a = -1.25 + u * 2.5, r = 0.088 + i * 0.007; return [Math.sin(v * 1.1 + 0.05 + i * 0.32) * r, Math.cos(v * 1.1 + 0.05 + i * 0.32) * r * Math.cos(a * 0.75), Math.sin(a) * r]; }, 10, 5).scale(s, 1, 1).rotateZ(-s * 0.2).translate(s * 0.165, 0.15 - i * 0.012, 0), i % 2 ? steelD : steel);
     }
-    if (armourLvl >= 2) { // chest + back slab
-      box(g, 0.3, 0.3, 0.05, steel, 0, 0.2, 0.28);
-      box(g, 0.3, 0.34, 0.05, steelDark, 0, 0.2, -0.1);
-    }
-    if (armourLvl >= 3) { // spine ridge + collar
-      box(g, 0.08, 0.3, 0.07, steelDark, 0, 0.28, -0.16);
-      box(g, 0.24, 0.07, 0.2, steel, 0, 0.42, 0.02);
-    }
-    // rank chevrons: steel on dark leather is hard to read from a chase
-    // camera, so the pack wears its plate count in amber you can COUNT at
+    if (armourLvl >= 2) { curved(0.155, 0.34, 0.152, 0.035, steelD, 0.0); curved(0.15, 0.24, 0.142, 0.035, steel, 0.05, 1); for (const s of [1, -1]) for (const y of [0.13, -0.13]) K.add(turn([[0.001, 0.006], [0.01, 0.003], [0.011, 0]], 8, 'z').rotateY(Math.PI).translate(s * 0.115, y, -0.142), rivet); }
+    if (armourLvl >= 3) { for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }
+    // rank chevrons: the pack wears its plate count in amber you can COUNT at
     // 30 m. Bare back = nothing to chew through but flesh.
-    const amber = mat(0xffb020, 0x4a2a00);
-    for (let k = 0; k < rank; k++) {
-      const y = 0.34 - k * 0.075;
-      for (const side of [1, -1]) {
-        const v = box(g, 0.09, 0.022, 0.02, amber, side * 0.035, y, -0.185);
-        v.rotation.z = side * 0.55;
-      }
-    }
-  }
+    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, armourLvl >= 3 ? -0.185 : -0.163, 0, 0, s * 0.55), amber);
+  }, pm.mat);
 
   // ---- engine hardware by level -----------------------------------------
-  const g = strip(pm.group, 'gearEngine');
-  const chrome = mat(0xb8bcc2), darkm = mat(0x33363a);
-  const pipe = new THREE.CylinderGeometry(0.03, 0.04, 0.5, 8);
-  pipe.rotateX(Math.PI / 2);
-  const muf = new THREE.CylinderGeometry(0.05, 0.062, 0.38, 9);
-  muf.rotateX(Math.PI / 2);
-  if (engineLvl >= 1) { // second pipe, left side
-    const p = new THREE.Mesh(pipe, chrome);
-    p.position.set(-0.13, 0.32, 0.02);
-    g.add(p);
-    const m = new THREE.Mesh(muf, chrome);
-    m.position.set(-0.16, 0.5, -0.55);
-    m.rotation.x = -0.35;
-    g.add(m);
-  }
-  if (engineLvl >= 2) { // oil cooler + braided line
-    box(g, 0.26, 0.12, 0.05, darkm, 0, 0.72, 0.42);
-    box(g, 0.03, 0.03, 0.34, chrome, 0.1, 0.62, 0.28, 0.5);
-  }
-  if (engineLvl >= 3) { // twin upswept stack tips, race-red cam accent
-    for (const side of [1, -1]) {
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.2, 8), darkm);
-      tip.geometry.rotateX(Math.PI / 2);
-      tip.position.set(side * 0.16, 0.6, -0.72);
-      tip.rotation.x = -0.5;
-      g.add(tip);
+  const chrome = fin(0xb8bcc2, 0.2, 1, 0.12), hot = fin(0x7d5f49, 0.34, 0.95, 0.35);
+  mount(pm.group, 'gearEngine', (K) => {
+    if (engineLvl >= 1) { // second pipe, left side
+      K.add(tube([[-0.05, 0.25, 0.08], [-0.1, 0.25, -0.12], [-0.15, 0.33, -0.32], [-0.17, 0.43, -0.44]], 0.025, 16, 10), hot);
+      K.add(loft([[-0.38, 0, 0, 0.03, 0.03, 1], [-0.42, 0, 0, 0.048, 0.055, 0.85], [-0.7, 0, 0, 0.05, 0.057, 0.85], [-0.74, 0, 0, 0.036, 0.042, 0.9]], { seg: 16, sub: 2 }).rotateX(0.42).translate(-0.175, 0.21, -0.025), chrome);
     }
-    box(g, 0.18, 0.05, 0.14, mat(0x8a2018), 0, 0.56, 0.3);
-  }
+    if (engineLvl >= 2) for (const s of [1, -1]) { // supercharger snouts + braided lines
+      K.add(turn([[0.018, -0.03], [0.036, -0.02], [0.04, 0.02], [0.03, 0.03], [0.026, 0.0]], 14, 'z').translate(s * 0.215, 0.62, 0.1), chrome); K.add(tube([[s * 0.205, 0.62, 0.06], [s * 0.21, 0.54, 0.0], [s * 0.15, 0.48, -0.02]], 0.013, 10, 8), steelB);
+    }
+    if (engineLvl >= 3) { // open zoomie stacks, race-red cam cover
+      for (const s of [1, -1]) for (let i = 0; i < 2; i++) K.add(tube([[s * 0.12, 0.5, -0.1 - i * 0.05], [s * 0.19, 0.56, -0.26 - i * 0.05], [s * 0.21, 0.68, -0.42 - i * 0.06]], 0.017, 10, 8), hot);
+      K.add(rbox(0.27, 0.03, 0.15, 0.01, 0, 0.67, 0.13, 0.32), fin(0x9a2014, 0.4, 0.1, 0.2));
+    }
+  }, pm.mat);
+  maskMotion(pm.group);
 }
 
 // ---------------------------------------------------------------------------
@@ -747,42 +556,15 @@ export function applyGearVisuals(pm, {
 
 export function markBounty(pm) {
   if (pm.group.userData.bountyMark) return; // once per mesh
-  const g = new THREE.Group();
-  pm.group.userData.bountyMark = g;
-  pm.group.add(g);
-
-  const red = new THREE.MeshLambertMaterial({ color: 0xc21f1f, emissive: 0x3a0000, emissiveIntensity: 0.7 });
-  const black = new THREE.MeshLambertMaterial({ color: 0x141414 });
-
-  // hazard-striped plate bolted over the tail
-  for (let i = 0; i < 5; i++) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.19),
-      i % 2 ? black : red);
-    s.position.set(-0.1 + i * 0.05, 0.66, -0.66);
-    s.rotation.y = 0.5;
-    g.add(s);
+  const red = fin(0xd81c14, 0.5, 0, 0, 0.7), black = fin(0x141414, 0.6);
+  const K = new Mold(); // hazard-striped plate bolted over the tail
+  for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03, 0.15, 0, -0.35), i % 2 ? black : red);
+  const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.group.add(g);
+  if (pm.rider.back) { // red X — the part you stare at while chasing
+    const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19, 0, 0, r), red);
+    const m = X.mesh(pm.mat); pm.rider.back.userData.bountyX = m; pm.rider.back.add(m);
   }
-
-  // red X across the rider's back — the part you stare at while chasing
-  const upper = pm.rider.upper;
-  if (upper) {
-    const x = new THREE.Group();
-    upper.userData.bountyX = x;
-    upper.add(x);
-    for (const rot of [0.72, -0.72]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.02), red);
-      bar.position.set(0, 0.2, -0.15);
-      bar.rotation.z = rot;
-      x.add(bar);
-    }
-  }
-  // warpaint stripe over the helmet
-  const head = pm.rider.head;
-  if (head) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.2), red);
-    stripe.position.set(0, 0.11, 0);
-    head.add(stripe);
-  }
+  if (pm.rider.head) { const W = new Mold(); for (const s of [1, -1]) W.add(rbox(0.03, 0.012, 0.22, 0.004, s * 0.05, 0.158, -0.01), red); pm.rider.head.add(W.mesh(pm.mat)); }
 }
 
 // ---------------------------------------------------------------------------

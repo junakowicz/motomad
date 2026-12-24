@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
+import { barrelGeo, ironMat } from './hardware.js';
 import { createBikeMesh, createBlobShadow, applyGearVisuals, markBounty } from './bikeMesh.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
@@ -10,7 +11,7 @@ import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon } from './weapons.js';
 import { styledColors } from './style.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
-import { PostFX, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
+import { PostFX, RoadDust, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
@@ -40,7 +41,7 @@ const POSE_RATES = {
 };
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     // career upgrades tune the player's machine, armour, pistol and focus
@@ -49,6 +50,10 @@ export class Game {
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     const up = this.career.upgrades;
+    // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
+    // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
+    // before anything reads it, the player's grip included
+    this.rain = Math.random() < 0.2;
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
@@ -80,17 +85,17 @@ export class Game {
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
     this.trackDef = reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
-    // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
-    // dimmed light, less grip for everyone, and a curtain of streaks
-    this.rain = Math.random() < 0.2;
     if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     this.huntOpts = hunt; // assassination contract: { idx, name } or null
     this.contractOpts = contract; // counter/position objectives for the HUD
     // wasteland legs: the arches carry the place names you ride between
     if (banners) this.trackDef = { ...this.trackDef, banners };
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // phones and tablets get the light build: fewer plants, smaller maps
+    const handheld = window.matchMedia?.('(pointer: coarse)').matches;
+    this.quality = quality ?? (handheld ? 0 : 2);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, handheld ? 1.25 : 1.5));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
 
@@ -99,27 +104,16 @@ export class Game {
     // so only a ~1 km bubble of the stage is ever processed
     this.camera = new THREE.PerspectiveCamera(
       64, container.clientWidth / container.clientHeight, 0.1,
-      Math.max(750, this.trackDef.fogDist * 1.45));
+      this.trackDef.fogDist * 1.04);
 
     this.track = new Track(this.trackDef);
-    this.track.build(this.scene);
-    if (this.rain) {
-      // storm light: greyer fog pulled closer, dimmer sun, leaden sky
-      this.scene.fog.color.lerp(new THREE.Color(0x5c6570), 0.55);
-      this.scene.fog.far *= 0.72;
-      this.scene.traverse((o) => {
-        if (o.isHemisphereLight) o.intensity *= 0.65;
-        else if (o.isDirectionalLight) o.intensity *= 0.55;
-      });
-      if (this.track.skyDome) {
-        this.track.skyDome.material.color.setHex(0x77808c);
-      }
-    }
+    this.track.build(this.scene, this.renderer, { quality: this.quality });
+    const world = (this.world = this.track.world);
 
-    // post pass (heat haze, blast shockwave ripples, grade/vignette) and
-    // pooled world-space explosion detail (shader fireballs + ground rings)
-    this.fx = new PostFX(this.renderer, container.clientWidth, container.clientHeight,
-      { night: !!this.trackDef.night });
+    // post pass: HDR bloom, AO, shafts, motion blur, grade, blast ripples
+    this.fx = new PostFX(this.renderer, container.clientWidth, container.clientHeight, {
+      night: !!this.trackDef.night, grade: world.look.grade, exposure: world.exposure,
+      sunDir: world.sky.sunDir, sunColor: world.sky.sunGlow, quality: this.quality, wet: world.wetness });
     // half-res ground depth prepass: particles sample it to fade out where
     // they meet the road/terrain (soft particles) instead of slicing it
     this.gdepth = new GroundDepth(this.renderer, container.clientWidth, container.clientHeight);
@@ -223,9 +217,9 @@ export class Game {
       mesh.group.rotation.y = p.heading;
     }
 
-    this.dust = new DustParticles(this.scene, this.trackDef.surface === 'dirt' ? 0xc9a86a : 0x9a9a9a,
-      { map: hardDotTexture() });
-    makeSoft(this.dust.mat, this.gdepth, this.camera, 0.9);
+    this.dust = new RoadDust(this.scene, this.gdepth, this.camera, {
+      color: new THREE.Color(world.look.road.dirt).lerp(new THREE.Color(world.look.ground.soil), 0.5)
+        .multiplyScalar(this.trackDef.night ? 0.12 : this.rain ? 0.5 : 1.05), sunDir: world.sky.sunDir.clone() });
     // blast smoke: lit, noise-eroded billows (see SmokePlumes in fx.js)
     const nightSmoke = !!this.trackDef.night;
     this.smoke = new SmokePlumes(this.scene, this.gdepth, this.camera, {
@@ -233,7 +227,7 @@ export class Game {
       dark: 0x0c0b0a, lit: nightSmoke ? 0x2a2c36 : 0x8d8478,
       dustLit: nightSmoke ? 0x33343c : 0x9c8c72,
       dustDark: nightSmoke ? 0x16171c : 0x4b4238,
-      sunDir: new THREE.Vector3(-200, 108, 150).normalize(),
+      sunDir: world.sky.sunDir.clone(),
     });
     // active blast plumes: each keeps feeding the convection column for a
     // second or two so the cloud PUNCHES upward instead of one static puff
@@ -260,9 +254,7 @@ export class Game {
         bseed = (bseed * 1664525 + 1013904223) >>> 0;
         return bseed / 4294967296;
       };
-      const barrelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.95, 10);
-      const sideMat = new THREE.MeshLambertMaterial({ color: 0xa32c1a });
-      const capMat = new THREE.MeshLambertMaterial({ color: 0x2a2018 });
+      const drum = barrelGeo(), drumMat = ironMat(0.9);
       const n = Math.round(this.track.length / 240);
       for (let k = 0; k < n * 3 && this.barrels.length < n; k++) {
         const s0 = brng() * this.track.length;
@@ -271,7 +263,7 @@ export class Game {
         const sm = this.track.interpAt(s0);
         const side = brng() > 0.5 ? 1 : -1;
         const dd = this.track.halfWidth + 0.9 + brng() * 4.5;
-        const mesh = new THREE.Mesh(barrelGeo, [sideMat, capMat, capMat]);
+        const mesh = new THREE.Mesh(drum, drumMat); mesh.castShadow = mesh.receiveShadow = true;
         const x = sm.x + sm.nx * dd * side, z = sm.z + sm.nz * dd * side;
         mesh.position.set(x, sm.y + 0.48, z);
         mesh.rotation.y = brng() * Math.PI;
@@ -286,7 +278,7 @@ export class Game {
       const grp = new THREE.Group();
       const crate = new THREE.Mesh(
         new THREE.BoxGeometry(0.7, 0.7, 0.7),
-        new THREE.MeshPhongMaterial({ color: 0xffb020, emissive: 0x804400, shininess: 60 }));
+        new THREE.MeshStandardMaterial({ color: 0xc98a20, emissive: 0xff8a10, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.3 }));
       crate.rotation.y = 0.6;
       grp.add(crate);
       const band = new THREE.Mesh(
@@ -335,7 +327,7 @@ export class Game {
       color: 0xffeeaa, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     });
     this.muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), flashMat());
-    this.impactFlash = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 5), flashMat());
+    this.impactFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDotTexture(), color: new THREE.Color(1.9, 1.05, 0.45), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.muzzleFlash.visible = this.impactFlash.visible = false;
     this.scene.add(this.muzzleFlash, this.impactFlash);
     this.muzzleT = 0;
@@ -608,14 +600,30 @@ export class Game {
     this.paused = false;
   }
 
+  // Hold the frame rate, not the pixel count: when a machine cannot keep up,
+  // step the render resolution down until it can. One-way within a race, so
+  // the picture never pumps back and forth.
+  governResolution(ms) {
+    if (ms > 120 || this.paused || this.raceT < 2) { this._slowT = 0; this._msAvg = 16; return; } // hidden tab, load and compile hitches
+    this._msAvg = (this._msAvg ?? 16) + (ms - (this._msAvg ?? 16)) * 0.05;
+    this._slowT = this._msAvg > 20.5 ? (this._slowT || 0) + ms : 0;
+    if (this._slowT < 1500) return;
+    const r = this.renderer, pr = r.getPixelRatio(), next = Math.max(0.6, pr * 0.82);
+    this._slowT = 0; this._msAvg = 16;
+    if (next > pr - 0.02) return;
+    r.setPixelRatio(next);
+    this._resize();
+  }
+
   frame() {
     const now = performance.now();
     let dt = Math.min((now - this._last) / 1000, 0.05);
+    this.governResolution(now - this._last);
     this._last = now;
     if (this.paused) {
       this.audio.setEngine(0, 0, 1, 0);
       this.audio.setSlide(0);
-      this.renderer.render(this.scene, this.camera);
+      this.fx.render(this.scene, this.camera, 0);
       return;
     }
 
@@ -807,12 +815,15 @@ export class Game {
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
-    if (this.track.skyDome) this.track.skyDome.position.copy(this.camera.position);
+    const wsm = this.track.sampleAt(this.player.info.s);
+    this.world.headlight(this.player.x, this.player.y, this.player.z, this.player.heading);
+    this.world.update(this.camera.position, wsm, simDt, this.player.info.s);
     this.updateHud(dt);
     this.updateAudio();
     this.boomFx.update(simDt);
     this.storm.update(simDt); // bullet time slows the ember storm too
     if (this.rainField) {
+      const rc = (this._rainCol ||= this.scene.fog.color.clone().multiplyScalar(1.5));
       if (this.rainFlashPending && racing) {
         this.rainFlashPending = false;
         this.flash('RAIN — SLICK ROAD');
@@ -829,7 +840,7 @@ export class Game {
         this.rainDrops[i * 3 + 1] = dy;
         const dz = this.rainDrops[i * 3 + 2];
         const x = cx + dx, y = cy + dy, z = cz + dz;
-        this.rainField.set(i, x - 0.14, y + 1.3, z, x, y, z, 0.62, 0.68, 0.76, 0.02);
+        this.rainField.set(i, x - 0.14, y + 1.3, z, x, y, z, rc.r, rc.g, rc.b, 0.016);
       }
       this.rainField.commit();
     }
@@ -2187,8 +2198,8 @@ export class Game {
     }
     if (this.impactT > 0) {
       this.impactT -= dt;
-      this.impactFlash.material.opacity = Math.max(0, this.impactT / 0.12);
-      this.impactFlash.scale.multiplyScalar(1 + dt * 10); // bloom outward
+      this.impactFlash.material.opacity = clamp(this.impactT / 0.12, 0, 1);
+      this.impactFlash.scale.multiplyScalar(1 + dt * 7); // bloom outward
       if (this.impactT <= 0) this.impactFlash.visible = false;
     }
     this.sparks.update(dt);
@@ -2239,6 +2250,12 @@ export class Game {
         };
       }
       this.applyRiderPose(this.aiMeshes[i].rider, aiPose, dt);
+      // distant bikes are a few pixels tall: skip them in the shadow pass
+      const mesh = this.aiMeshes[i], far = mesh.group.position.distanceToSquared(this.camera.position) > 75 * 75;
+      if (mesh.noShadow !== far) {
+        mesh.noShadow = far;
+        mesh.group.traverse((o) => { if (o.isMesh) { o.userData.casts ??= o.castShadow; o.castShadow = !far && o.userData.casts; } });
+      }
       // shot reaction: applied DIRECTLY to the bones after the smoothed
       // pose pass (the channel filter would eat it) — a violent torso
       // twist, thrown-back recoil, and a hard head shake for ~0.6 s
@@ -2457,6 +2474,7 @@ export class Game {
     rider.group.position.y = baseY + p.stand * 0.14 + p.offY - p.legDown * 0.12;
     rider.upper.rotation.x = p.tuck * 0.18 - p.stand * 0.5;
     rider.upper.rotation.z = p.headRoll;
+    if (rider.head) rider.head.rotation.x = p.stand * 0.52 - p.tuck * 0.12; // eyes stay on the road
     // legs: two-bone IK with the feet PINNED to the pegs. Standing, hanging
     // off, knee-down, foot-down-at-rest — the articulation emerges from the
     // constraint instead of baked angles, so nothing can clip the road.
@@ -2565,6 +2583,7 @@ export class Game {
     this.camera.position.set(
       P.x - Math.sin(P.heading) * 8, P.y + 3.4, P.z - Math.cos(P.heading) * 8);
     this.camera.lookAt(P.x, P.y + 1.2, P.z);
+    this.fx.cut();
   }
 
   updateCamera(dt) {
@@ -2590,8 +2609,16 @@ export class Game {
     // low and close, pulling back and widening with speed — this is where
     // most of the sensation of speed comes from
     const frac = clamp(Math.abs(P.speed) / this.player.spec.topSpeed, 0, 1);
-    const dist = 6.4 + 1.4 * frac;
-    const height = 2.45 + 0.5 * frac;
+    const dist = 4.7 + 0.5 * frac;
+    const height = 1.85 + 0.2 * frac;
+    // carry the camera along with the bike first, then ease the remainder:
+    // plain easing trails v/k metres behind, which at 200 km/h left the rider
+    // a speck in the distance. A little of that lag is kept on purpose.
+    const carry = P.speed * dt * 0.86;
+    if (Math.abs(P.speed) > 1) {
+      this.camera.position.x += Math.sin(P.heading) * carry;
+      this.camera.position.z += Math.cos(P.heading) * carry;
+    }
     const tx = P.x - Math.sin(P.heading) * dist;
     const tz = P.z - Math.cos(P.heading) * dist;
     const ty = P.y + height;
@@ -2823,8 +2850,8 @@ class LightTrail {
       const p = this.pts[k];
       const fade = Math.pow(Math.max(0, 1 - (now - p.t) / this.life), 1.6) * p.i;
       const o = k * 6;
-      this.posArr[o] = p.x; this.posArr[o + 1] = p.y + 0.09; this.posArr[o + 2] = p.z;
-      this.posArr[o + 3] = p.x; this.posArr[o + 4] = p.y - 0.09; this.posArr[o + 5] = p.z;
+      this.posArr[o] = p.x; this.posArr[o + 1] = p.y + 0.02; this.posArr[o + 2] = p.z;
+      this.posArr[o + 3] = p.x; this.posArr[o + 4] = p.y - 0.02; this.posArr[o + 5] = p.z;
       const r = this.color.r * fade, g = this.color.g * fade, b = this.color.b * fade;
       this.colArr[o] = r; this.colArr[o + 1] = g; this.colArr[o + 2] = b;
       this.colArr[o + 3] = r; this.colArr[o + 4] = g; this.colArr[o + 5] = b;

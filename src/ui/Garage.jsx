@@ -5,6 +5,9 @@ import {
   WEAPONS, UNIQUES, DAMAGE_TYPES, weaponBase,
   loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost,
 } from '../game/weapons.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SurfaceBakery } from '../game/surfaces.js';
+import { shared, skin } from '../game/materials.js';
 import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
 import { getBike } from '../game/bikes.js';
 import { SWATCHES, loadStyle, saveStyle, styledColors } from '../game/style.js';
@@ -17,26 +20,53 @@ function BikeViewer({ bikeId, career, arsenal, style }) {
   useEffect(() => {
     const mount = mountRef.current;
     const W = mount.clientWidth || 360, H = 300;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(W, H);
     mount.appendChild(renderer.domElement);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
+    // the same baked grime and image light the race uses, so the bike in the
+    // garage is the bike on the road
+    const bakery = new SurfaceBakery(renderer, { size: 512 });
+    const grime = bakery.get('grime', { relief: 0.03, metres: 3 });
+    shared.grime.value = grime.map; shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.03);
+    scene.environment = env.texture; scene.environmentIntensity = 0.55;
     const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 30);
-    cam.position.set(0, 1.4, 4.2);
+    cam.position.set(0, 1.25, 3.7);
     cam.lookAt(0, 0.75, 0);
-    scene.add(new THREE.HemisphereLight(0xcfd6e0, 0x33302a, 1.1));
-    const key = new THREE.DirectionalLight(0xfff0da, 1.6);
+    scene.add(new THREE.HemisphereLight(0xcfd6e0, 0x33302a, 0.35));
+    const key = new THREE.DirectionalLight(0xffdcb0, 4.2);
     key.position.set(3, 4, 2.5);
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 12 });
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8ab0ff, 0.7);
+    const rim = new THREE.DirectionalLight(0x8ab0ff, 2.6);
     rim.position.set(-3, 2, -3);
     scene.add(rim);
     const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.7, 0.08, 40),
-      new THREE.MeshLambertMaterial({ color: 0x24262c }));
-    disc.position.y = -0.05;
+      new THREE.CylinderGeometry(1.45, 1.5, 0.1, 72),
+      new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.55, metalness: 0.6 }));
+    disc.receiveShadow = true;
+    disc.position.y = -0.05; // turntable, flush with the slab
     scene.add(disc);
+    // a lock-up at the end of the world: oil-black floor, scabbed wall
+    scene.background = new THREE.Color(0x0b0a09);
+    scene.fog = new THREE.Fog(0x0b0a09, 6, 16);
+    const slab = (kind, w, h, rep) => {
+      const set = bakery.get(kind, { relief: 0.03, metres: 3 });
+      const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / rep, uv.getY(i) * h / rep);
+      const m = new THREE.Mesh(geo, skin(set, { color: 0x6b645c }));
+      m.receiveShadow = true; scene.add(m); return m;
+    };
+    const floor = slab('aggregate', 14, 12, 1.4); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03;
+    slab('brick', 14, 7, 4.6).position.set(0, 3.2, -3.4);
 
     const bike = getBike(bikeId);
     const pm = createBikeMesh(styledColors(bike.colors), bike.style || bike.type, 7);
@@ -46,6 +76,7 @@ function BikeViewer({ bikeId, career, arsenal, style }) {
       engineLvl: career.upgrades.engine,
     });
     if (pm.rider.gunArm) pm.rider.gunArm.visible = true; // show the hardware
+    pm.group.rotation.y = 0.9;
     scene.add(pm.group);
 
     let raf, alive = true;
@@ -59,6 +90,7 @@ function BikeViewer({ bikeId, career, arsenal, style }) {
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      bakery.dispose(); env.dispose(); pmrem.dispose(); shared.grime.value = null;
       renderer.dispose();
       // dispose() alone never frees the context slot (r166); without this,
       // paint-swatch clicks rebuild viewers until the browser's live-context

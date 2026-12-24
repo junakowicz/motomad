@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { gunship, tanker, launcher, drone, rocketGeo, ironMat } from './hardware.js';
+import { maskMotion } from './materials.js';
 
 // Attack helicopter: hunts the pack from the air at bike pace, strafing
 // across the road and firing the same slow lead-aimed rockets as the
@@ -38,111 +40,7 @@ export class GunshipSquad {
     }
   }
 
-  buildGunship(i) {
-    const grp = new THREE.Group();
-    grp.rotation.order = 'YXZ';
-    const body = new THREE.MeshPhongMaterial({ color: 0x3b463a, shininess: 40 });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x181c18 });
-    const glass = new THREE.MeshPhongMaterial({ color: 0x1a2630, shininess: 120, specular: 0x88aacc });
-    const gunMetal = new THREE.MeshPhongMaterial({ color: 0x2c3034, shininess: 70 });
-
-    // fuselage: tapered nose + main body
-    const fuse = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 3.6), body);
-    fuse.position.set(0, 0, 0.2);
-    grp.add(fuse);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 1.2), body);
-    nose.position.set(0, -0.1, 2.0);
-    grp.add(nose);
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.3), glass);
-    canopy.position.set(0, 0.35, 1.7);
-    grp.add(canopy);
-    // engine hump under the rotor
-    const hump = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 1.8), dark);
-    hump.position.set(0, 0.9, -0.1);
-    grp.add(hump);
-
-    // tail boom + fin
-    const boom = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.5, 3.4), body);
-    boom.position.set(0, 0.4, -3.0);
-    grp.add(boom);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.2, 0.8), body);
-    fin.position.set(0, 0.9, -4.5);
-    grp.add(fin);
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.6), body);
-    stab.position.set(0, 0.55, -4.2);
-    grp.add(stab);
-
-    // stub wings with rocket pods (menace)
-    for (const side of [1, -1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.18, 0.7), dark);
-      wing.position.set(1.0 * side, -0.15, 0.1);
-      grp.add(wing);
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.0, 8), gunMetal);
-      pod.rotation.x = Math.PI / 2;
-      pod.position.set(1.55 * side, -0.25, 0.1);
-      grp.add(pod);
-    }
-
-    // landing skids
-    for (const side of [1, -1]) {
-      const skid = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.6), dark);
-      skid.position.set(0.7 * side, -1.0, 0.1);
-      grp.add(skid);
-      for (const z of [1.0, -0.8]) {
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), dark);
-        strut.position.set(0.7 * side, -0.75, z);
-        grp.add(strut);
-      }
-    }
-
-    // chin gun turret (yaws toward the target, like the old truck turret)
-    const turret = new THREE.Group();
-    turret.position.set(0, -0.7, 2.0);
-    turret.add(new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), gunMetal));
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.0), dark);
-    barrel.position.set(0, -0.05, 0.6);
-    turret.add(barrel);
-    const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, -0.05, 1.2);
-    turret.add(muzzle);
-    grp.add(turret);
-
-    // main rotor: hub + long blades, spins around Y
-    const rotor = new THREE.Group();
-    rotor.position.set(0, 1.35, -0.1);
-    rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 8), gunMetal));
-    for (let b = 0; b < 4; b++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.05, 8.4), dark);
-      blade.rotation.y = (b * Math.PI) / 2;
-      rotor.add(blade);
-    }
-    grp.add(rotor);
-    // tail rotor spins around X on the fin
-    const tailRotor = new THREE.Group();
-    tailRotor.position.set(0.2, 0.9, -4.6);
-    for (let b = 0; b < 2; b++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.5, 0.14), dark);
-      blade.rotation.z = b * (Math.PI / 2);
-      tailRotor.add(blade);
-    }
-    grp.add(tailRotor);
-
-    // red belly beacon
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xff2222 }));
-    beacon.position.set(0, -0.85, -0.2);
-    grp.add(beacon);
-
-    const mats = [];
-    const seen = new Set();
-    grp.traverse((o) => {
-      if (o.material && !seen.has(o.material) && o.material !== glass) {
-        seen.add(o.material);
-        mats.push({ m: o.material, hex: o.material.color.getHex() });
-      }
-    });
-    return { mesh: grp, mats, turret, muzzle, rotor, tailRotor };
-  }
+  buildGunship() { const v = gunship(); maskMotion(v.mesh); return v; }
 
   update(dt, playerS) {
     const L = this.track.length;
@@ -293,69 +191,7 @@ export class TankerFleet {
     }
   }
 
-  buildTanker(i) {
-    const grp = new THREE.Group();
-    const cabMat = new THREE.MeshPhongMaterial({
-      color: [0x3a6ea5, 0xa53a3a, 0x3aa56e, 0xa5883a, 0x7a3aa5][i % 5],
-      shininess: 60,
-    });
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x1c1c22 });
-    const tankMat = new THREE.MeshPhongMaterial({ color: 0xd8d8de, shininess: 110, specular: 0x999999 });
-    const bandMat = new THREE.MeshLambertMaterial({ color: 0xd42b1e });
-
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 7.6), darkMat);
-    chassis.position.set(0, 0.55, -0.4);
-    grp.add(chassis);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 1.7), cabMat);
-    cab.position.set(0, 1.55, 2.9);
-    grp.add(cab);
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 0.06), darkMat);
-    windshield.position.set(0, 1.95, 3.78);
-    grp.add(windshield);
-
-    // the cistern
-    const tankGeo = new THREE.CylinderGeometry(1.0, 1.0, 5.6, 14);
-    tankGeo.rotateX(Math.PI / 2);
-    const tank = new THREE.Mesh(tankGeo, tankMat);
-    tank.position.set(0, 1.9, -1.0);
-    grp.add(tank);
-    for (const z of [-2.4, 0.4]) {
-      const bandGeo = new THREE.CylinderGeometry(1.03, 1.03, 0.32, 14);
-      bandGeo.rotateX(Math.PI / 2);
-      const band = new THREE.Mesh(bandGeo, bandMat);
-      band.position.set(0, 1.9, z - 1.0 + 1.0);
-      band.position.z = z;
-      grp.add(band);
-    }
-    // hazard diamond on the back
-    const hazard = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.05),
-      new THREE.MeshLambertMaterial({ color: 0xe8a01c }));
-    hazard.position.set(0, 1.7, -4.0);
-    hazard.rotation.z = Math.PI / 4;
-    grp.add(hazard);
-
-    // wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10);
-    wheelGeo.rotateZ(Math.PI / 2);
-    for (const z of [2.7, -1.7, -3.3]) {
-      for (const side of [1, -1]) {
-        const w = new THREE.Mesh(wheelGeo, darkMat);
-        w.position.set(0.95 * side, 0.5, z);
-        grp.add(w);
-      }
-    }
-
-    // remember original colours so wrecks can be re-painted on respawn
-    const mats = [];
-    const seen = new Set();
-    grp.traverse((o) => {
-      if (o.material && !seen.has(o.material)) {
-        seen.add(o.material);
-        mats.push({ m: o.material, hex: o.material.color.getHex() });
-      }
-    });
-    return { mesh: grp, mats };
-  }
+  buildTanker(i) { return tanker(i); }
 
   update(dt, playerS) {
     for (const v of this.list) {
@@ -460,98 +296,7 @@ export class LauncherBattery {
     }
   }
 
-  buildLauncher(i) {
-    const grp = new THREE.Group();
-    const concrete = new THREE.MeshLambertMaterial({ color: 0x8d8d86 });
-    const metal = new THREE.MeshPhongMaterial({ color: 0x4a5348, shininess: 45 });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x22251f });
-    const hazard = new THREE.MeshLambertMaterial({ color: 0xe0b020 });
-
-    // concrete pad + sandbag lip
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 2.6), concrete);
-    pad.position.y = 0.25;
-    grp.add(pad);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.3, 2.9), dark);
-    lip.position.y = 0.15;
-    grp.add(lip);
-    // hazard stripes on the pad edge facing the road
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.1), hazard);
-    stripe.position.set(0, 0.42, 1.31);
-    grp.add(stripe);
-
-    // lattice tower — the launcher sits high so it reads from hundreds of
-    // metres out and can be engaged long before it fires
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.55, 3.4, 0.55), concrete);
-    mast.position.y = 2.1;
-    grp.add(mast);
-    for (const [bx, bz] of [[0.55, 0.55], [-0.55, 0.55], [0.55, -0.55], [-0.55, -0.55]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.4, 0.14), dark);
-      leg.position.set(bx, 2.1, bz);
-      leg.rotation.z = -bx * 0.09;
-      leg.rotation.x = bz * 0.09;
-      grp.add(leg);
-    }
-    // hazard band mid-mast + crew platform on top
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.62), hazard);
-    band.position.y = 2.6;
-    grp.add(band);
-    const platform = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.22, 1.9), metal);
-    platform.position.y = 3.85;
-    grp.add(platform);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 2.0), hazard);
-    rail.position.y = 4.35;
-    grp.add(rail);
-
-    // blinking beacon so it pops at range (pulsed in update)
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xff2222 }));
-    beacon.position.set(0.75, 4.35, 0.75);
-    grp.add(beacon);
-
-    // pedestal on the platform
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 0.9, 10), metal);
-    pedestal.position.y = 4.4;
-    grp.add(pedestal);
-
-    // rotating head: twin rocket tubes + sight block — oversized on purpose,
-    // it's the pistol target and has to be easy to hit from a moving bike
-    const head = new THREE.Group();
-    head.position.y = 5.0;
-    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.75, 1.3), metal);
-    head.add(cradle);
-    const muzzles = [];
-    for (const sx of [0.5, -0.5]) {
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 2.3, 10), dark);
-      tube.rotation.x = Math.PI / 2;
-      tube.position.set(sx, 0.15, 0.35);
-      head.add(tube);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 6, 12), hazard);
-      ring.position.set(sx, 0.15, 1.5);
-      head.add(ring);
-      const m = new THREE.Object3D();
-      m.position.set(sx, 0.15, 1.55);
-      head.add(m);
-      muzzles.push(m);
-    }
-    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.45), dark);
-    sight.position.set(0, 0.62, -0.2);
-    head.add(sight);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xff3322 }));
-    eye.position.set(0, 0.62, 0.06);
-    head.add(eye);
-    grp.add(head);
-
-    const mats = [];
-    const seen = new Set();
-    grp.traverse((o) => {
-      if (o.material && o.material.color && !seen.has(o.material)) {
-        seen.add(o.material);
-        mats.push({ m: o.material, hex: o.material.color.getHex() });
-      }
-    });
-    return { mesh: grp, head, muzzles, beacon, nextTube: 0, mats };
-  }
+  buildLauncher() { return launcher(); }
 
   // target: {x, y, z, vx, vz, valid} — the player (tower aiming/lead).
   // riders: [{x, y, z}] — every live bike; rockets lazily home on the
@@ -686,20 +431,14 @@ export class LauncherBattery {
       px + target.vx * t, py, pz + target.vz * t).normalize();
 
     if (!this.rocketGeo) {
-      this.rocketGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.9, 6);
-      this.rocketGeo.translate(0, 0.45, 0);
-      const nose = new THREE.ConeGeometry(0.09, 0.25, 6);
-      nose.translate(0, 1.0, 0);
-      this.noseGeo = nose;
-      this.rocketMat = new THREE.MeshLambertMaterial({ color: 0xd8d4c8 });
+      this.rocketGeo = rocketGeo();
       this.flameMat = new THREE.MeshBasicMaterial({
-        color: 0xffaa33, transparent: true, opacity: 0.95,
+        color: new THREE.Color(9, 3.6, 0.8), transparent: true, opacity: 0.95,
         blending: THREE.AdditiveBlending, depthWrite: false,
       });
     }
     const grp = new THREE.Group();
-    grp.add(new THREE.Mesh(this.rocketGeo, this.rocketMat));
-    grp.add(new THREE.Mesh(this.noseGeo, this.rocketMat));
+    grp.add(new THREE.Mesh(this.rocketGeo.geometry, this.rocketGeo.material));
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.17, 6, 5), this.flameMat);
     flame.position.y = -0.08;
     grp.add(flame);
@@ -762,28 +501,12 @@ export class DroneSwarm {
     this.list = [];
     this.nades = [];
     this.events = [];
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2e3236 });
-    const armMat = new THREE.MeshLambertMaterial({ color: 0x1c1f22 });
-    const rotorMat = new THREE.MeshLambertMaterial({
-      color: 0x888c90, transparent: true, opacity: 0.55 });
+    const iron = ironMat(1.5);
     for (let i = 0; i < n; i++) {
-      const grp = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.55), bodyMat);
-      grp.add(body);
-      const rotors = [];
-      for (const [ax, az] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.07), armMat);
-        arm.position.set(ax * 0.32, 0.04, az * 0.32);
-        arm.rotation.y = Math.atan2(az, ax);
-        grp.add(arm);
-        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.015, 10), rotorMat);
-        rotor.position.set(ax * 0.44, 0.09, az * 0.44);
-        grp.add(rotor);
-        rotors.push(rotor);
-      }
+      const { grp, rotors } = drone(iron); grp.scale.setScalar(1.35);
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5),
         new THREE.MeshBasicMaterial({ color: 0xff2820 }));
-      eye.position.y = -0.11;
+      eye.position.y = -0.24;
       grp.add(eye);
       scene.add(grp);
       this.list.push({
@@ -794,7 +517,7 @@ export class DroneSwarm {
       });
     }
     this.nadeGeo = new THREE.SphereGeometry(0.13, 7, 6);
-    this.nadeMat = new THREE.MeshLambertMaterial({ color: 0x35452c });
+    this.nadeMat = new THREE.MeshStandardMaterial({ color: 0x35452c, roughness: 0.6, metalness: 0.4 });
   }
 
   reset() {

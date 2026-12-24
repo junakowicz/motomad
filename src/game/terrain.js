@@ -1,0 +1,402 @@
+import * as THREE from 'three';
+import { shared } from './materials.js';
+
+// ---------------------------------------------------------------------------
+// Terrain — one heightfield the whole stage agrees on. height(x,z) is the
+// single source of truth: the mesh is built from it and every prop is stood
+// on it. Near the road it follows the roadbed, then rolls out into hills,
+// cuttings, river gorges and coastline depending on the stage and the zone.
+// ---------------------------------------------------------------------------
+
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function hash(ix, iz) {
+  let h = (ix * 374761393 + iz * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function vnoise(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  let fx = x - ix, fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  return lerp(lerp(hash(ix, iz), hash(ix + 1, iz), fx), lerp(hash(ix, iz + 1), hash(ix + 1, iz + 1), fx), fz);
+}
+export function fbm(x, z, o = 4) {
+  let s = 0, a = 0.5, n = 0;
+  for (let i = 0; i < o; i++) {
+    s += a * vnoise(x, z); n += a; a *= 0.5;
+    const t = x * 1.62 - z * 1.18 + 13.7; z = x * 1.18 + z * 1.62 + 5.1; x = t;
+  }
+  return s / n;
+}
+
+export class Terrain {
+  constructor(track, look) {
+    this.t = track; this.look = look;
+    this.off = (track.def.id.length * 137.7 + track.def.id.charCodeAt(0) * 31.3) % 1000;
+    const S = track.samples, N = track.N;
+    this.step = 4;
+    const nC = Math.ceil(N / this.step);
+    this.cx = new Float32Array(nC); this.cz = new Float32Array(nC); this.cy = new Float32Array(nC);
+    for (let k = 0; k < nC; k++) { const s = S[Math.min(N - 1, k * this.step)]; this.cx[k] = s.x; this.cz[k] = s.z; this.cy[k] = s.y; }
+    this.nC = nC;
+
+    // per-sample ground recipe, blurred so zones dissolve into each other
+    const keys = ['ash', 'crack', 'grass', 'rubble', 'mud', 'rock', 'field', 'sand', 'cut', 'lake', 'tunnel', 'urban'];
+    this.rec = {};
+    for (const k of keys) this.rec[k] = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const s = i * track.ds;
+      const m = track.moodAt ? track.moodAt(s) : null;
+      if (m && m.ground) for (const k in m.ground) this.rec[k][i] = m.ground[k];
+      const z = track.zoneAt(s / track.length);
+      if (z === 'cut') this.rec.cut[i] = 1;
+      if (z === 'lake') this.rec.lake[i] = 1;
+      if (track.isInTunnel(s)) this.rec.tunnel[i] = 1;
+      const d = track.districtAt ? track.districtAt(s) : null;
+      if (d && d.urban) this.rec.urban[i] = d.urban;
+    }
+    const W = Math.round(28 / track.ds);
+    for (const k of keys) {
+      if (k === 'tunnel') continue;
+      const src = this.rec[k], dst = new Float32Array(N);
+      let acc = 0;
+      for (let i = -W; i < N + W; i++) {
+        acc += src[Math.min(N - 1, Math.max(0, i + W))] || 0;
+        acc -= src[Math.min(N - 1, Math.max(0, i - W - 1))] || 0;
+        if (i >= 0 && i < N) dst[i] = Math.max(0, Math.min(1, acc / (2 * W + 1)));
+      }
+      this.rec[k] = dst;
+    }
+
+    // river gorges under the bridges
+    this.rivers = (track.def.bridges || []).map((b) => {
+      const i0 = Math.max(0, Math.floor(b.from * (N - 1))), i1 = Math.min(N - 1, Math.floor(b.to * (N - 1)));
+      const m = S[(i0 + i1) >> 1];
+      let minY = Infinity;
+      for (let i = i0; i <= i1; i++) minY = Math.min(minY, S[i].y);
+      const len = (i1 - i0) * track.ds;
+      return { x: m.x, z: m.z, tx: m.tx, tz: m.tz, nx: m.nx, nz: m.nz, half: len * 0.42, i0, i1,
+        waterY: minY - Math.max(9, Math.min(17, len * 0.1)), water: !!b.water };
+    });
+    this.sea = track.def.island ? -3.2 : null;
+    // lakes: water sits below the lowest road in the flooded stretch
+    this.lakes = [];
+    for (const z of track.def.zones || []) {
+      if (z.kind !== 'lake') continue;
+      let minY = Infinity;
+      for (let i = Math.floor(z.from * (N - 1)); i <= Math.floor(z.to * (N - 1)); i++) minY = Math.min(minY, S[i].y);
+      this.lakes.push({ ...z, y: minY - 1.5 });
+    }
+    this._q = { d: 0, i: 0, base: 0, side: 1 };
+  }
+
+  // nearest road sample, signed side, and a smooth regional elevation
+  query(x, z) {
+    let best = Infinity, bi = 0, sw = 0, sy = 0;
+    const { cx, cz, cy, nC } = this;
+    for (let k = 0; k < nC; k++) {
+      const dx = x - cx[k], dz = z - cz[k], d2 = dx * dx + dz * dz;
+      if (d2 < best) { best = d2; bi = k; }
+      const w = 1 / ((d2 + 2500) * (d2 + 2500));
+      sw += w; sy += w * cy[k];
+    }
+    const S = this.t.samples, N = this.t.N;
+    let b2 = Infinity, si = 0;
+    const c = bi * this.step;
+    for (let i = Math.max(0, c - this.step); i <= Math.min(N - 1, c + this.step); i++) {
+      const dx = x - S[i].x, dz = z - S[i].z, d2 = dx * dx + dz * dz;
+      if (d2 < b2) { b2 = d2; si = i; }
+    }
+    const s = S[si];
+    const along = (x - s.x) * s.tx + (z - s.z) * s.tz;
+    const lat = (x - s.x) * s.nx + (z - s.z) * s.nz;
+    const q = this._q;
+    q.i = si; q.base = sy / sw; q.side = lat >= 0 ? 1 : -1;
+    q.d = Math.abs(along) <= this.t.ds ? Math.abs(lat) : Math.sqrt(b2);
+    // interpolate road height so slopes don't terrace
+    const j = Math.max(0, Math.min(N - 1, si + (along >= 0 ? 1 : -1)));
+    q.y = lerp(s.y, S[j].y, Math.min(1, Math.abs(along) / this.t.ds));
+    return q;
+  }
+
+  height(x, z) { return this.heightQ(x, z, this.query(x, z)); }
+
+  heightQ(x, z, q) {
+    const T = this.t, L = this.look, wd = T.wallDist, dd = q.d - wd, i = q.i, o = this.off;
+    const R = this.rec;
+    const cut = R.cut[i], lake = R.lake[i], urban = R.urban[i];
+    // rolling country
+    const n1 = fbm(x / 310 + o, z / 310 - o, 4), n2 = fbm(x / 46 + o, z / 46, 3), n3 = vnoise(x / 9, z / 9);
+    let far = q.base - 0.6 + (Math.pow(n1, 1.6) * 1.9 - 0.42) * L.hills * sstep(12 + urban * 50, 300, dd);
+    if (T.def.valley) far += (24 + 36 * n1) * sstep(16, 125, dd) * (1 - R.lake[i]);
+    far += (n2 - 0.42) * (5.2 - 3.5 * urban) * sstep(3, 34, dd);
+    const near = q.y - 0.32 + (n3 - 0.5) * 0.34 * sstep(-2, 4, dd);
+    let h = lerp(near, far, sstep(5 + urban * 14, 64 + urban * 60, dd));
+    // blasted cutting: benches of raw rock right behind the fence
+    if (cut > 0.01) {
+      const jag = fbm(x / 13 + 3, z / 13, 3);
+      const f1 = sstep(2.0 + jag * 3.5, 6.5 + jag * 3, dd) * 7.5, f2 = sstep(12 + jag * 5, 18 + jag * 5, dd) * (6 + 9 * n1), f3 = sstep(30 + jag * 9, 42 + jag * 9, dd) * 10 * n1;
+      h += (f1 + f2 + f3) * cut * (0.72 + 0.55 * n2);
+    }
+    // sand waves
+    if (R.sand[i] > 0.01) {
+      const w = x * 0.021 + z * 0.012 + n2 * 0.9;
+      const r = Math.pow(0.5 + 0.5 * Math.sin(w * 6.283), 1.7);
+      h += r * 7.5 * R.sand[i] * sstep(4, 46, dd);
+    }
+    if (R.rubble[i] > 0.01) h += Math.max(0, n2 - 0.5) * 6 * R.rubble[i] * sstep(2, 10, dd);
+    if (lake > 0.01) {
+      let ly = -1e9; const f = i / (T.N - 1);
+      for (const k of this.lakes) if (f > k.from - 0.03 && f < k.to + 0.03) ly = k.y;
+      if (ly > -1e8) h = lerp(h, Math.min(h, ly - 2.6 + (n2 - 0.4) * 5.0), lake * sstep(1.5, 13, dd));
+    }
+    if (this.sea != null) {
+      // ragged coastline: headlands and coves
+      const reach = 58 + (n1 - 0.35) * 150 + n2 * 18;
+      h = lerp(h, this.sea - 7 - n2 * 3, sstep(reach, reach + 36, dd));
+    }
+    for (const r of this.rivers) {
+      const dx = x - r.x, dz = z - r.z, u = dx * r.tx + dz * r.tz, v = dx * r.nx + dz * r.nz;
+      if (Math.abs(v) > 460 || Math.abs(u) > r.half * 2.4 + 40) continue;
+      const me = Math.sin(v * 0.012 + o) * 16 * sstep(20, 120, Math.abs(v)) + (n2 - 0.5) * 10;
+      const inB = i >= r.i0 - 3 && i <= r.i1 + 3;
+      const guard = inB ? 1 : sstep(3, 42, dd);
+      const c2 = sstep(r.half + 9, r.half * 0.45, Math.abs(u + me)) * guard * sstep(460, 300, Math.abs(v));
+      h = lerp(h, Math.min(h, r.waterY - 3.4), c2);
+    }
+    // mountain over a tunnel; the mesh drops its mouth triangles
+    if (R.tunnel[i]) h = Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1));
+    else if (dd < 0) h -= sstep(2.5, -2, dd) * 0.9; // duck under the verge ribbon
+    return h;
+  }
+
+  // ---- mesh --------------------------------------------------------------
+
+  build(scene, bakery, grimeSet) {
+    const T = this.t, L = this.look, S = T.samples;
+    this.mat = this.makeMaterial(bakery, grimeSet);
+    this.group = new THREE.Group();
+    const reach = T.def.fogDist * 0.98;
+    const ROOT = 384;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const s of S) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); }
+    const cd = (x, z, half) => { // distance from the road to a cell
+      let b = Infinity;
+      for (let k = 0; k < this.nC; k++) {
+        const dx = Math.max(0, Math.abs(x - this.cx[k]) - half), dz = Math.max(0, Math.abs(z - this.cz[k]) - half);
+        const d = dx * dx + dz * dz; if (d < b) b = d;
+      }
+      return Math.sqrt(b);
+    };
+    const rec = (x, z, size) => {
+      const half = size / 2, d = cd(x + half, z + half, half);
+      if (d > reach) return;
+      if (size > 96 && d < size * 0.42) {
+        for (const [a, b] of [[0, 0], [half, 0], [0, half], [half, half]]) rec(x + a, z + b, half);
+        return;
+      }
+      this.chunk(x, z, size, size === 96 ? 32 : 24);
+    };
+    for (let x = Math.floor((x0 - reach) / ROOT) * ROOT; x < x1 + reach; x += ROOT)
+      for (let z = Math.floor((z0 - reach) / ROOT) * ROOT; z < z1 + reach; z += ROOT) rec(x, z, ROOT);
+    scene.add(this.group);
+  }
+
+  // ground recipe at a point -> layer weights + tint
+  paint(q, x, z, out) {
+    const M = this.look.mix, R = this.rec, i = q.i, dd = q.d - this.t.wallDist;
+    const n = fbm(x / 58 + 7, z / 58, 3);
+    const ash = R.ash[i], crack = R.crack[i], gz = R.grass[i], rub = R.rubble[i], mud = R.mud[i], field = R.field[i], sand = R.sand[i], rock = R.rock[i], urb = R.urban[i];
+    out[0] = Math.max(0, Math.min(1, M.grass * (0.55 + 0.9 * n) + gz * 0.35 + field * 0.6 - ash * 0.6 - crack * 0.7 - rub * 0.35 - sand * 0.9 - urb * 0.2 - rock * 0.3));
+    out[1] = Math.max(0, Math.min(1, M.gravel * (0.5 + n) + rub * 0.55 + rock * 0.35 + ash * 0.15 + urb * 0.25 - sand * 0.4 - field * 0.3));
+    out[2] = Math.max(0, Math.min(1, M.sand * (0.4 + 1.1 * n) + sand * 0.9 + (this.sea != null ? sstep(8, 0, this._h - this.sea) * 0.9 : 0) - gz * 0.3));
+    out[3] = Math.max(0, Math.min(1, rock * 0.25));
+    let r = 1, g = 1, b = 1;
+    const mixc = (cr, cg, cb, k) => { r = lerp(r, cr, k); g = lerp(g, cg, k); b = lerp(b, cb, k); };
+    mixc(0.26, 0.23, 0.21, ash * 0.92 * (0.6 + 0.4 * n)); mixc(1.12, 1.06, 0.96, crack * 0.6); mixc(0.62, 0.58, 0.5, mud * 0.8);
+    mixc(1.22, 1.05, 0.68, field * 0.6); mixc(0.78, 0.85, 0.68, gz * 0.6); mixc(0.74, 0.72, 0.71, Math.max(rub, urb * 0.6) * 0.7);
+    const v = 0.82 + 0.36 * fbm(x / 21, z / 21 + 9, 2);
+    // wet shoreline
+    if (this.sea != null) { const w = sstep(2.2, 0.2, this._h - this.sea); r *= 1 - 0.5 * w; g *= 1 - 0.45 * w; b *= 1 - 0.4 * w; }
+    out[4] = r * v; out[5] = g * v; out[6] = b * v;
+    void dd;
+  }
+
+  chunk(x0, z0, size, div) {
+    const n = div + 3, st = size / div; // one-cell apron for seamless normals
+    const H = new Float32Array(n * n), out = new Float32Array(7);
+    const cols = new Float32Array((div + 1) * (div + 1) * 3), mix = new Float32Array((div + 1) * (div + 1) * 4);
+    const dist = new Float32Array((div + 1) * (div + 1)), tun = new Uint8Array((div + 1) * (div + 1));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st;
+      const q = this.query(x, z), h = this.heightQ(x, z, q);
+      H[j * n + i] = h;
+      if (i >= 1 && j >= 1 && i <= div + 1 && j <= div + 1) {
+        const k = (j - 1) * (div + 1) + i - 1;
+        this._h = h; this.paint(q, x, z, out);
+        mix.set([out[0], out[1], out[2], out[3]], k * 4); cols.set([out[4], out[5], out[6]], k * 3);
+        dist[k] = q.d; tun[k] = this.rec.tunnel[q.i] ? 1 : 0;
+      }
+    }
+    const m = div + 1, V = m * m + m * 4;
+    const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), aM = new Float32Array(V * 4), aC = new Float32Array(V * 3);
+    let k = 0;
+    const put = (i, j, drop) => {
+      const c = (j + 1) * n + i + 1, l = H[c - 1], r = H[c + 1], u = H[c - n], d = H[c + n];
+      const nx = l - r, ny = 2 * st, nz = u - d, il = 1 / Math.hypot(nx, ny, nz), s = j * m + i;
+      pos.set([x0 + i * st, H[c] - drop, z0 + j * st], k * 3); nor.set([nx * il, ny * il, nz * il], k * 3);
+      aM.set(mix.subarray(s * 4, s * 4 + 4), k * 4); aC.set(cols.subarray(s * 3, s * 3 + 3), k * 3);
+      return k++;
+    };
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(i, j, 0);
+    const idx = [];
+    const mouth = this.t.halfWidth + 4.5;
+    for (let j = 0; j < div; j++) for (let i = 0; i < div; i++) {
+      const a = j * m + i, b = a + 1, c = a + m, d = c + 1;
+      const mixT = tun[a] + tun[b] + tun[c] + tun[d];
+      if (mixT > 0 && mixT < 4 && Math.min(dist[a], dist[b], dist[c], dist[d]) < mouth) continue; // tunnel mouth
+      idx.push(a, c, b, b, c, d);
+    }
+    // skirts hide the seams between resolutions
+    const drop = size * 0.05;
+    for (const e of [0, 1, 2, 3]) {
+      const b0 = k;
+      for (let t = 0; t < m; t++) put(e === 0 ? t : e === 1 ? div : e === 2 ? t : 0, e === 0 ? 0 : e === 1 ? t : e === 2 ? div : t, drop);
+      for (let t = 0; t < div; t++) {
+        const g = (u) => (e === 0 ? u : e === 1 ? u * m + div : e === 2 ? div * m + u : u * m);
+        const a = g(t), b = g(t + 1), c = b0 + t, d = b0 + t + 1;
+        if ((tun[a] || tun[b]) && Math.min(dist[a], dist[b]) < mouth + 6) continue; // never hang into a bore
+        if (e === 0 || e === 1) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('aMix', new THREE.BufferAttribute(aM, 4));
+    geo.setAttribute('color', new THREE.BufferAttribute(aC, 3));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, this.mat);
+    mesh.receiveShadow = true;
+    mesh.castShadow = size === 96;
+    mesh.layers.enable(1);
+    this.group.add(mesh);
+    this.t.disposables.push(geo);
+  }
+
+  // roadside strip sharing the terrain material: exact against the road
+  // edge where a 3 m grid would poke through the tarmac
+  buildVerge(scene) {
+    const T = this.t, S = T.samples, hw = T.halfWidth, wd = T.wallDist;
+    const offs = [hw - 0.7, hw + 0.15, hw + 0.7, hw + 1.6, hw + 3, hw + 4.8, wd - 0.6, wd + 1.4, wd + 4.5];
+    const out = new Float32Array(7);
+    const CH = 60;
+    for (const side of [1, -1]) for (let c0 = 0; c0 < T.N - 1; c0 += CH) {
+      const c1 = Math.min(T.N - 1, c0 + CH), rows = c1 - c0 + 1, m = offs.length;
+      const pos = new Float32Array(rows * m * 3), aM = new Float32Array(rows * m * 4), aC = new Float32Array(rows * m * 3);
+      const idx = [];
+      for (let r = 0; r < rows; r++) {
+        const i = c0 + r, s = S[i];
+        for (let k = 0; k < m; k++) {
+          const d = offs[k], x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, v = r * m + k;
+          const e = d - hw;
+          let y = s.y - 0.05 - 0.23 * sstep(0.1, 2.6, e) + (fbm(x / 2.7, z / 2.7, 3) - 0.5) * 0.34 * sstep(0.3, 2.5, e);
+          const q = { d, i, y: s.y, base: s.y, side };
+          if (k >= m - 2) y = Math.max(y, Math.min(this.height(x, z), s.y + 1.2)) - (k === m - 1 ? 0.35 : 0);
+          pos.set([x, y, z], v * 3);
+          this._h = y; this.paint(q, x, z, out);
+          const w = sstep(2.6, 0.2, e); // spilled gravel and dust right at the edge
+          aM.set([out[0] * (1 - w * 0.85), Math.min(1, out[1] + w * 0.55), out[2], out[3]], v * 4);
+          aC.set([out[4], out[5], out[6]], v * 3);
+          if (r && k && !T.isOnBridge(i * T.ds) && !T.isOnBridge((i - 1) * T.ds)) {
+            const a = v - m - 1, b = v - m, c = v - 1;
+            if (side > 0) idx.push(a, c, b, b, c, v); else idx.push(a, b, c, b, v, c);
+          }
+        }
+      }
+      if (!idx.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('aMix', new THREE.BufferAttribute(aM, 4));
+      g.setAttribute('color', new THREE.BufferAttribute(aC, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, this.mat);
+      mesh.receiveShadow = true; mesh.layers.enable(1);
+      scene.add(mesh); T.disposables.push(g);
+    }
+  }
+
+  makeMaterial(bakery, grime) {
+    const G = this.look.ground, c = (x) => new THREE.Color(x).multiplyScalar(1.55);
+    const s = {}; for (const k of ['soil', 'grass', 'gravel', 'rock', 'sand']) s[k] = bakery.get(k, { relief: k === 'grass' ? 0.07 : k === 'rock' ? 0.22 : 0.09, metres: 4 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    mat.onBeforeCompile = (sh) => {
+      const U = sh.uniforms;
+      for (const k in s) {
+        U['t_' + k] = { value: s[k].map }; U['n_' + k] = { value: s[k].normal };
+        U['c_' + k] = { value: c(G[k]) };
+      }
+      U.tGrime = { value: grime.map }; U.uWetK = shared.wet;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vTW; varying vec3 vTN;')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMix=aMix; vTW=(modelMatrix*vec4(transformed,1.0)).xyz; vTN=objectNormal;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec4 vMix; varying vec3 vTW; varying vec3 vTN; uniform sampler2D tGrime; uniform float uWetK;
+          ${Object.keys(s).map((k) => `uniform sampler2D t_${k}, n_${k}; uniform vec3 c_${k};`).join('\n')}
+          vec3 gNrm; float gRough; float gPud;`)
+        .replace('#include <color_fragment>', `
+          { vec2 p=vTW.xz; vec3 N=normalize(vTN); vec2 u1=p*0.25, u2=mat2(0.8,-0.6,0.6,0.8)*p*0.061; float dist=length(vViewPosition);
+            vec4 g1=texture2D(tGrime,p*0.021), g2=texture2D(tGrime,p*0.0043+0.3);
+            float farK=smoothstep(14.0,70.0,dist)*0.6;
+            // rock on the steeps, projected from the side it faces
+            vec3 aN=abs(N); vec2 rp=(aN.x>aN.z?vTW.zy:vTW.xy)*vec2(0.16,0.16); float steep=smoothstep(0.80,0.58,N.y+(g1.a-0.6)*0.25);
+            vec4 so=mix(texture2D(t_soil,u1),texture2D(t_soil,u2),farK);
+            vec4 gr=mix(texture2D(t_grass,u1*1.1),texture2D(t_grass,u2*1.7),farK);
+            vec4 gv=mix(texture2D(t_gravel,u1*0.8),texture2D(t_gravel,u2),farK);
+            vec4 sa=mix(texture2D(t_sand,u1*0.7),texture2D(t_sand,u2*0.9),farK*0.8);
+            vec4 ro=mix(texture2D(t_rock,rp),texture2D(t_rock,rp*0.23+0.4),0.45);
+            float ng=g1.r*0.6+g1.a*0.4, nb=g2.r;
+            float wG=smoothstep(0.0,0.35,vMix.x*1.25-ng*0.75-nb*0.15+0.12), wV=smoothstep(0.0,0.3,vMix.y*1.15-g1.g*0.4-(1.0-ng)*0.72+0.05), wS=smoothstep(0.0,0.4,vMix.z*1.3-ng*0.7);
+            vec4 W=vec4(1.0,wV*1.6,wS*1.8,wG*1.9); W*=vec4(0.35+so.a,0.25+gv.a,0.45+sa.a*0.7,0.3+gr.a); W=pow(W,vec4(3.0)); W/=dot(W,vec4(1.0));
+            float wR=clamp(max(steep,vMix.w*step(0.5,ng)),0.0,1.0); wR=smoothstep(0.25,0.75,wR+(ro.a-0.5)*0.35*step(0.01,wR));
+            vec3 col=so.rgb*c_soil*W.x+gv.rgb*c_gravel*W.y+sa.rgb*c_sand*W.z+gr.rgb*c_grass*W.w; col=mix(col,ro.rgb*c_rock,wR);
+            col*=0.78+0.44*g2.a; col*=0.84+0.32*g1.a; col*=1.0-0.22*smoothstep(0.35,0.8,g2.r);
+            float hh=mix(so.a*W.x+gv.a*W.y+sa.a*W.z+gr.a*W.w,ro.a,wR);
+            vec2 t=(texture2D(n_soil,u1).xy*W.x+texture2D(n_gravel,u1*0.8).xy*W.y+texture2D(n_sand,u1*0.7).xy*W.z+texture2D(n_grass,u1*1.1).xy*W.w)*2.0-1.0;
+            float nf=clamp(1.0-dist/120.0,0.15,1.0); vec3 flatN=normalize(N+vec3(t.x,0.0,-t.y)*1.15*nf);
+            vec2 tr=(texture2D(n_rock,rp).xy*2.0-1.0)*1.5; vec3 rN=normalize(N+(aN.x>aN.z?vec3(0.0,tr.y,tr.x):vec3(tr.x,tr.y,0.0)));
+            gNrm=normalize(mix(flatN,rN,wR)); gRough=mix(0.96,0.88,wR);
+            gPud=uWetK*smoothstep(0.52,0.36,ng*0.7+hh*0.45)*smoothstep(0.93,0.99,N.y); col*=1.0-uWetK*0.38; gRough=mix(gRough,0.6,uWetK*0.7); gRough=mix(gRough,0.05,gPud); gNrm=normalize(mix(gNrm,N,gPud)); col*=1.0-gPud*0.45;
+            diffuseColor.rgb*=col*vColor; }`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
+        .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNrm,0.0)).xyz);');
+    };
+    this.t.disposables.push(mat);
+    return mat;
+  }
+}
+
+// ---- open water -------------------------------------------------------------
+export function waterMaterial(color, { rough = 0.09 } = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.0, transparent: true, opacity: 0.94 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = shared.time; sh.uniforms.tGrime = shared.grime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWW; uniform float uTime; uniform sampler2D tGrime;
+        float wh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+        vec3 wn(vec2 p){ vec2 i=floor(p),f=fract(p); vec2 u=f*f*(3.-2.*f), du=6.*f*(1.-f); float a=wh(i),b=wh(i+vec2(1,0)),c=wh(i+vec2(0,1)),d=wh(i+1.);
+          return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y,du*(vec2(b-a,c-a)+(a-b-c+d)*u.yx)); }`)
+      .replace('#include <normal_fragment_maps>', `
+        { vec2 p=vWW.xz; vec2 g=vec2(0.0); float d=length(vViewPosition); float t=uTime;
+          g+=wn(p*0.23+vec2(t*.22,t*.13)).yz*.40; g+=wn(p*0.71-vec2(t*.31,-t*.2)).yz*.32; g+=wn(p*2.3+vec2(-t*.7,t*.5)).yz*.22*clamp(1.-d/90.,0.,1.); g+=wn(p*6.1+vec2(t*1.1,t*.9)).yz*.12*clamp(1.-d/30.,0.,1.);
+          g*=0.30/(1.+d*.008); normal=normalize((viewMatrix*vec4(normalize(vec3(-g.x,1.,-g.y)),0.)).xyz); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float sc=texture2D(tGrime,vWW.xz*.012+uTime*.0006).r; float sc2=texture2D(tGrime,vWW.xz*.09).a; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*2.1+vec3(.012,.012,.004),smoothstep(.5,.75,sc)*sc2); }`);
+  };
+  return m;
+}

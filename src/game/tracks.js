@@ -885,6 +885,7 @@ export function reverseTrack(def) {
     tunnels: (def.tunnels || []).map(flip),
     bridges: (def.bridges || []).map(flip),
     villages: def.villages ? def.villages.map(flip) : def.villages,
+    zones: def.zones ? def.zones.map(flip) : def.zones,
     jumps: (def.jumps || []).map((j) => ({ ...j, sFrac: 1 - j.sFrac })),
   };
 }
