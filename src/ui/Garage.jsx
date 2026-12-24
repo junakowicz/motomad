@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { loadCareer, buyUpgrade, UPGRADES } from '../game/career.js';
-import { WEAPONS, UNIQUES, DAMAGE_TYPES, weaponBase, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost } from '../game/weapons.js';
+import { WEAPONS, UNIQUES, DAMAGE_TYPES, weaponBase, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost, BIKE_GUNS, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
 import { shared, skin } from '../game/materials.js';
@@ -62,16 +62,18 @@ export class Workshop {
   }
   setBike(bikeId, career, arsenal, style) {
     this.drop(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()));
-    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades });
+    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
     pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
     for (let i = 0; i < 90; i++) this.ride.update(1 / 60, STILL);
     pm.group.rotation.y = this.spin;
   }
-  drag(dx) { this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
+  face(a) { this.want = a; } // swing round to show one side; a drag takes over
+  drag(dx) { this.want = null; this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
   frame() {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!this.pm) return;
-    this.idle -= dt; this.spinV *= Math.exp(-3 * dt); this.spin += this.spinV * dt * (this.idle < 1.45 ? 1 : 0) + (this.idle < 0 ? 0.3 * dt : 0);
+    this.idle -= dt; this.spinV *= Math.exp(-3 * dt); this.spin += this.spinV * dt * (this.idle < 1.45 ? 1 : 0) + (this.idle < 0 && this.want == null ? 0.3 * dt : 0);
+    if (this.want != null) this.spin += Math.atan2(Math.sin(this.want - this.spin), Math.cos(this.want - this.spin)) * (1 - Math.exp(-4 * dt));
     this.ride.wantGun = this.gun; const g = this.pm.group; g.rotation.y = 0; g.updateMatrixWorld(true); this.ride.update(dt, STILL); g.rotation.y = this.spin;
     this.renderer.render(this.scene, this.cam);
   }
@@ -104,7 +106,6 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
     return () => { w?.dispose(); shop.current = null; };
   }, []);
   useEffect(() => { shop.current?.setBike(bikeId, career, arsenal, style); }, [bikeId, career, arsenal, style]);
-  useEffect(() => { if (shop.current) shop.current.gun = tab === 'guns' || tab === 'relics'; }, [tab]);
 
   const rows = useMemo(() => {
     if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
@@ -112,12 +113,18 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
       return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + '.', kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
         acts: [cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `UPGRADE, ${cost} PTS`, cost, test: `buy-${id}`, go: () => { const c = buyUpgrade(id); if (c) setCareer(c); return !!c; } }] };
     });
-    if (tab === 'guns') return Object.entries(WEAPONS).map(([id, d]) => {
+    if (tab === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) : null, on = lvl > 0 && arsenal.equipped === id;
       const buy = cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `${lvl ? 'POWER UP' : 'BUY'}, ${cost} PTS`, cost, test: `weapon-${id}`, go: () => { const r = buyOrUpgrade(id); if (r) { setArsenal(r.arsenal); setCareer(r.career); } return !!r; } };
       const take = { label: 'CARRY THIS GUN', go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; }, test: `equip-${id}` };
-      return { id, name: d.name, text: d.blurb, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
-    });
+      return { id, sec: 'hand', name: d.name, text: d.blurb, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
+    }), ...Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; sold and tuned out there, only fitted here
+      const lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, town = SETTLEMENTS[g.town].name;
+      const put = (want) => { const a = fitBikeGun(want); if (a) setArsenal({ ...a }); return !!a; };
+      return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${g.blurb} ${g.does}.${lvl && lvl < 3 ? ` They can make it faster in ${town}.` : ''}`, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : lvl ? 'OWNED' : town,
+        tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => [['TYPE', g.what.toUpperCase()], ['A SHOT EVERY', `${g.cd[v - 1]} s`], ['DAMAGE', g.dmg], ['REACH', `${g.range} m`]],
+        acts: [!lvl ? { label: `SOLD ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
+    })];
     if (tab === 'relics') return Object.entries(UNIQUES).map(([id, u]) => {
       const own = !!arsenal.owned[id], on = own && arsenal.equipped === id, dt = DAMAGE_TYPES[u.damageType], base = WEAPONS[u.base].name.toLowerCase();
       return { id, name: own ? u.name : 'UNKNOWN', dim: !own, tint: dt.color, note: on ? 'CARRIED' : dt.name, on, one: own ? `w:${u.base}` : null, stats: own ? () => gunStats(u.stats) : null,
@@ -127,6 +134,8 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
     if (tab === 'rider') return FORM.map(([id, name]) => ({ id, name, opts: BODY[id], def: id === 'sex' ? 'm' : BODY[id][0][0] === null ? null : 'mid' }));
     return SLOTS.map(([id, name]) => ({ id, name, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }));
   }, [tab, career, arsenal]);
+  const onBike = tab === 'guns' && rows[sel]?.sec === 'bike';
+  useEffect(() => { if (!shop.current) return; shop.current.gun = tab === 'relics' || (tab === 'guns' && !onBike); shop.current.face(onBike ? -0.95 : null); }, [tab, onBike]);
   const picks = tab === 'paint' || tab === 'rider';
   const row = rows[Math.max(0, sel)] || rows[0], view = tier ?? Math.min(row.max || 1, Math.max(1, row.lvl || 1));
 
@@ -169,9 +178,14 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
 
         {!picks ? (
           <>
-            <div className="gx-list" ref={listEl} key={tab}>
-              {rows.map((r, i) => (
-                <button key={r.id} className={`gx-row ${i === sel ? 'on' : ''} ${r.dim ? 'dim' : ''}`} style={{ '--i': i }} onClick={press(() => pick(i))}>
+            {row.sec && (
+              <div className="gx-secs">
+                {[['hand', 'IN YOUR HAND', 'you aim'], ['bike', 'ON THE BIKE', 'aims and fires by itself']].map(([id, name, how]) => <button key={id} className={row.sec === id ? 'on' : ''} data-testid={`sec-${id}`} onClick={press(() => { if (row.sec !== id) pick(rows.findIndex((r) => r.sec === id)); })}><b>{name}</b><span>{how}</span></button>)}
+              </div>
+            )}
+            <div className="gx-list" ref={listEl} key={`${tab}${row.sec || ''}`}>
+              {rows.map((r, i) => r.sec === row.sec && (
+                <button key={r.id} className={`gx-row ${i === sel ? 'on' : ''} ${r.dim ? 'dim' : ''}`} style={{ '--i': i % 5 }} onClick={press(() => pick(i))}>
                   {r.tint && <u style={{ background: r.tint }} />}<b>{r.name}</b>
                   {r.max && <i>{Array.from({ length: r.max }, (_, n) => <s key={n} className={n < r.lvl ? 'on' : ''} />)}</i>}
                   <span className={typeof r.note === 'number' && career.points < r.note ? 'poor' : ''}>{typeof r.note === 'number' ? r.note || 'FREE' : r.note}</span>
@@ -207,7 +221,7 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
           </div>
         )}
       </div>
-      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (tab === 'paint' ? 'Colour' : 'Change') : 'Section'}</Key><Key k="↑↓">Select</Key>{!picks && <Key k="ENTER">{tab === 'relics' ? 'Carry' : 'Buy or carry'}</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Menu</Key></footer>}
+      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (tab === 'paint' ? 'Colour' : 'Change') : 'Section'}</Key><Key k="↑↓">Select</Key>{!picks && <Key k="ENTER">{tab === 'relics' ? 'Carry' : row.sec === 'bike' ? 'Fit or take off' : 'Buy or carry'}</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Menu</Key></footer>}
     </div>
   );
 }

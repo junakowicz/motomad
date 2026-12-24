@@ -22,12 +22,12 @@ const Rival = ({ at, mark, color }) => (at && at.gap < 400 ? (
 
 // The HUD polls the game's mutable hud object once per animation frame.
 // a gauge you can read at 200 km/h: notched fill, number only where it helps
-const Bar = ({ name, v, max, kind, low }) => {
+const Bar = ({ name, v, max, kind, low, color }) => {
   const f = Math.max(0, Math.min(1, (v ?? 0) / (max || 1)));
-  return <div className={`h-bar ${kind} ${f < low ? 'low' : ''}`}><span>{name}</span><i><b style={{ transform: `scaleX(${f})` }} /></i></div>;
+  return <div className={`h-bar ${kind} ${f < low ? 'low' : ''}`} style={color && { '--c': color }}><span>{name}</span><i><b style={{ transform: `scaleX(${f})` }} /></i></div>;
 };
 const REVS = 22;
-const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|CONTRACT FAILED|HARD LANDING)/;
+const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', hits: 'HIT RIDERS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
 
@@ -107,6 +107,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg
         <Bar name="LIFE" kind="life" v={hud.hp} max={hud.hpMax} low={0.35} />
         <Bar name="ARMOUR" kind="arm" v={hud.armor} max={hud.armorMax} low={0.01} />
         <Bar name="CHARGE" kind="chg" v={hud.ammo} max={hud.ammoMax} low={0.15} />
+        {hud.auto && <Bar name={hud.auto.what} kind={`auto ${hud.auto.frac >= 1 ? 'full' : ''}`} v={hud.auto.frac} max={1} low={0} color={hud.auto.color} />}
       </div>
 
       {mini && (

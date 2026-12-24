@@ -69,6 +69,9 @@ export function planDistricts(track) {
   return out;
 }
 
+// barriers a rider thrown at them goes over, not through
+const LOW = { parapet: 1, bollards: 1, sleepers: 1, boulders: 1, tyres: 1 };
+
 export class Dresser {
   constructor(track, terrain, kit, flora, look, { density = 1 } = {}) {
     this.t = track; this.g = terrain; this.k = kit; this.f = flora; this.look = look; this.density = density;
@@ -257,13 +260,29 @@ export class Dresser {
 
   // ---- the fence line: what physically holds the rider in ---------------------
   barriers() {
-    const t = this.t, K = this.k, wd = t.wallDist; this.fence = [new Uint8Array(t.N), new Uint8Array(t.N)];
+    const t = this.t, K = this.k, wd = t.wallDist; this.fence = [new Uint8Array(t.N), new Uint8Array(t.N)]; this.hard = [new Uint8Array(t.N), new Uint8Array(t.N)];
     for (const D of t.plan) for (const [si, side] of [[0, 1], [1, -1]]) { const r = (this.r = mulberry(D.seed ^ (77 + si))); let s = D.a; const opts = { skyline: ['jersey', 'cars', 'fence', 'rubble'], blocks: ['jersey', 'cars', 'rubble', 'fence'], factory: ['fence', 'wall', 'jersey', 'fence'], refinery: ['fence', 'fence', 'jersey'], power: ['fence', 'wall', 'fence'], port: ['jersey', 'fence', 'tyres'], railyard: ['fence', 'wall', 'sleepers'], viaduct: ['jersey', 'cars', 'jersey', 'rubble'], slum: ['tyres', 'cars', 'sheet', 'sheet'], village: ['sleepers', 'sheet', 'none', 'wall'], overgrown: ['rubble', 'none', 'cars', 'wall'], burnt: ['cars', 'none', 'rubble'], forest: ['none', 'boulders', 'sleepers', 'none'], cut: ['boulders', 'none'], drowned: ['sleepers', 'boulders', 'none'], open: ['none', 'sleepers', 'boulders', 'fence', 'none'], dunes: ['none', 'tyres', 'none'], spires: ['boulders', 'none'], ...WONDER_FENCE }[D.kind] || ['none'];
-      while (s < D.b) { const len = 35 + r() * 75, e = Math.min(D.b, s + len), k = opts[Math.floor(r() * opts.length)]; this.barrier(k, s, e, side, si, r); s = e; } }
+      while (s < D.b) { const len = 35 + r() * 75, e = Math.min(D.b, s + len), k = opts[Math.floor(r() * opts.length)]; this.barrier(this.lost(k, s, e, side) ? 'gone' : k, s, e, side, si, r); s = e; } }
     void K; void wd;
   }
+  // above a cliff every other length of low wall has gone down it (fall.js opens
+  // the way there). What is left says so from a long way off.
+  lost(k, a, b, side) {
+    const t = this.t, m = Math.floor((a + b) / 2 / t.ds); if (!LOW[k] || b - a < 40) return false;
+    if (this.g.seaSide !== side && !(t.def.dropSide === side && this.g.rec.drop[m] > 0.5)) return false;
+    this.nLost = (this.nLost || 0) + 1; return t.def.snow ? this.nLost % 3 !== 1 : this.nLost % 2 === 0;
+  }
+  gone(a, b, side, r) {
+    const t = this.t, K = this.k, snow = !!t.def.snow, wall = snow ? COL.concD : tint3(CHALK, 0.66); let post = a + 5;
+    for (let s = a + 1; s < b; s += 1.6 + r() * 3.4) {
+      if (this.blocked(s)) continue; const [x, z, m] = this.pt(s, side, 0.15 + r() * 0.9), ry = Math.atan2(-m.nx * side, -m.nz * side), end = Math.min(s - a, b - s) < 7, low = (px, pz) => Math.min(m.y - 0.34, ...[-0.7, 0, 0.7].map((q) => this.g.height(px + m.nx * q, pz + m.nz * q))) - 0.06, y = low(x, z); K.stretch(s);
+      if (y > m.y - 1) K.at(x, y, z, ry + (r() - 0.5) * (end ? 0.5 : 2.4), () => { if (end || r() < 0.3) K.box('kit', 0.7 + r() * 1.3, (end ? 0.3 : 0.12) + r() * 0.26, 0.5, { rz: (r() - 0.5) * 0.35, col: wall, ao: 0.6 }); else for (let i = 0; i < 3; i++) K.box('kit', 0.16 + r() * 0.34, 0.1 + r() * 0.16, 0.16 + r() * 0.3, { x: (r() - 0.5) * 1.8, z: (r() - 0.5) * 0.9, ry: r() * 3, col: wall }); });
+      if (s < post) continue; post = s + 10 + r() * 4; // a rusty marker, whoever still cared: bands of old red and white
+      const [px, pz] = this.pt(s, side, 0.2), py = low(px, pz); if (py > m.y - 1) K.at(px, py, pz, m.angle + Math.PI - side * 0.35, () => { K.box('kit', 0.14, 1.75, 0.14, { col: COL.rust, surf: S.rust }); for (let i = 0; i < 4; i++) K.box('kit', 0.46, 0.2, 0.06, { y: 0.86 + i * 0.2, z: 0.1, col: i % 2 ? [0.8, 0.77, 0.7] : [0.7, 0.07, 0.03], surf: S.paint }); }, (r() - 0.5) * 0.3, (r() - 0.6) * 0.45);
+    }
+  }
   barrier(k, a, b, side, si, r) {
-    const t = this.t, K = this.k; if (k === 'none') return;
+    const t = this.t, K = this.k; if (k === 'none') return; if (k === 'gone') { this.gone(a, b, side, r); return; } this.hard[si].fill(LOW[k] ? 2 : 1, Math.max(0, Math.floor(a / t.ds) - 1), Math.ceil(b / t.ds) + 2);
     if (k === 'fence') { for (let i = Math.ceil(a / t.ds); i < b / t.ds && i < t.N; i++) if (!this.blocked(i * t.ds)) this.fence[si][i] = 1; return; }
     const step = { jersey: 4, cars: 6.4, rubble: 4.5, wall: 5, tyres: 2.3, sheet: 3.1, sleepers: 3.6, boulders: 3.4, parapet: 3.05, bollards: 7 }[k];
     for (let s = a + step / 2; s < b; s += step * (0.95 + r() * 0.15)) { if (this.blocked(s) || r() < 0.07) continue; const [x, z, m] = this.pt(s, side, k === 'cars' ? 1.1 : k === 'rubble' ? 1.2 : 0.35); const q = this.g.query(x, z); if (q.d < t.wallDist - 0.4) continue; const y = m.y - 0.28, ry = Math.atan2(-m.nx * side, -m.nz * side); K.stretch(s);

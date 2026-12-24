@@ -16,7 +16,7 @@ import { getBike } from '../game/bikes.js';
 import { ownedBikes } from '../game/career.js';
 import { CUSTOMS } from '../game/customs.js';
 import { styledColors, playerLook } from '../game/style.js';
-import { weaponBase } from '../game/weapons.js';
+import { weaponBase, fittedBikeGun } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
 
 const BASE = `${import.meta.env.BASE_URL}plates/`;
@@ -274,7 +274,7 @@ export class MenuScene {
     if (this.pm) { this.bikes.remove(this.pm.group); const mats = new Set(); this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.isSprite) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); }
     const b = getBike(bikeId), mine = ownedBikes(career).includes(b), same = this.bikeId === b.id; this.reveal = !mine ? 0 : same && this.reveal < 1 ? 0.01 : 1; this.locked = !mine; this.bikeId = b.id;
     const st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
-    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades });
+    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
     pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.room = CUSTOMS[st]?.room || ROOM[st] || 1; this.lamps = (CUSTOMS[st]?.lamps || LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;

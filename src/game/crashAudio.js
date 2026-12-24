@@ -16,7 +16,7 @@ function blow(a, sr, at, f, g, dead = 3) {
   for (let i = 0; i < n; i++) { lp += k * (white() - lp); a[i0 + i] += (Math.sin(w * i + p) * 0.45 + lp * 1.5) * Math.exp(-i / (tau * sr)) * Math.min(1, i / (0.0006 * sr)) * g; }
 }
 // low noise with a fast fall: weight, not a drum
-function weight(a, sr, at, cut, tau, g) { const k = 1 - Math.exp(-6.283 * cut / sr), i0 = Math.floor(at * sr); let y = 0, z = 0; for (let i = 0; i0 + i < a.length; i++) { y += k * (white() - y); z += k * (y - z); a[i0 + i] += z * Math.exp(-i / (tau * sr)) * Math.min(1, i / (0.002 * sr)) * g / Math.sqrt(k); } }
+export function weight(a, sr, at, cut, tau, g) { const k = 1 - Math.exp(-6.283 * cut / sr), i0 = Math.floor(at * sr); let y = 0, z = 0; for (let i = 0; i0 + i < a.length; i++) { y += k * (white() - y); z += k * (y - z); a[i0 + i] += z * Math.exp(-i / (tau * sr)) * Math.min(1, i / (0.002 * sr)) * g / Math.sqrt(k); } }
 export const crush = (a, sr, n, spread, lo, hi, g, at = 0) => { for (let i = 0; i < n; i++) { const u = Math.random(); blow(a, sr, at + u * u * spread, lo * Math.pow(hi / lo, Math.random()), g * R(0.3, 1) * (1 - 0.6 * u)); } };
 const loose = (a, sr, n, from, to, g) => { for (let i = 0; i < n; i++) { const u = Math.random(); blow(a, sr, from + (to - from) * u * u, R(500, 3400), g * R(0.15, 1) * (1 - u) * (1 - u), 4); } };
 
@@ -25,9 +25,10 @@ const KINDS = {
   wall: [0.9, (a, sr) => { weight(a, sr, 0, 120, 0.09, 3); crush(a, sr, 46, 0.13, 180, 2400, 0.55); loose(a, sr, 20, 0.1, 0.8, 0.22); }],
   fall: [1.4, (a, sr) => { weight(a, sr, 0, 100, 0.11, 3.2); crush(a, sr, 60, 0.18, 160, 2800, 0.55); weight(a, sr, 0.27, 130, 0.07, 1.6); crush(a, sr, 30, 0.12, 220, 3000, 0.34, 0.27); loose(a, sr, 40, 0.15, 1.3, 0.24); }],
   clank: [0.22, (a, sr) => { crush(a, sr, 7, 0.006, 900, 4200, 0.7); crush(a, sr, 8, 0.03, 380, 1700, 0.55); }], // a round on plate
+  splash: [1.1, (a, sr) => { weight(a, sr, 0, 95, 0.1, 3.2); weight(a, sr, 0.004, 480, 0.055, 2); weight(a, sr, 0.09, 230, 0.13, 1.3); weight(a, sr, 0.3, 700, 0.12, 0.32); }], // a slap and a gulp, seconds from silence
   body: [0.4, (a, sr) => { weight(a, sr, 0, 150, 0.05, 2.6); crush(a, sr, 9, 0.03, 140, 700, 0.35); }],
 };
-const LEVEL = { bike: 0.75, wall: 0.85, fall: 1, body: 0.6, clank: 0.6 };
+const LEVEL = { bike: 0.75, wall: 0.85, fall: 1, body: 0.6, clank: 0.6, splash: 0.9 };
 
 export class CrashAudio {
   constructor(ctx, out) {

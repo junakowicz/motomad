@@ -1,3 +1,4 @@
+import { AutoAudio } from './autoAudio.js';
 import { BlastAudio } from './blastAudio.js';
 import { TyreAudio } from './tyreAudio.js';
 import { CrashAudio } from './crashAudio.js';
@@ -1172,6 +1173,8 @@ export class GameAudio {
   // blows and scrapes (crashAudio.js). kind: bike, wall, fall, body
   hit(kind, k = 0.5) { if (this.ready && !this.muted) (this.crashes ||= new CrashAudio(this.ctx, this.master)).hit(kind, k); }
   // a rider's voice (voices.js). kind: hurt, die, shout, laugh
+  // the gun on the bike: its shot, or that shot landing
+  bikeGun(id, hit = false, near = 1) { if (this.ready && !this.muted) (this.autos?.id === id ? this.autos : (this.autos = new AutoAudio(this.ctx, this.master, id))).play(hit, near); }
   say(kind, who, delay = 0) { return !!(this.ready && !this.muted && this.voices.say(kind, who, this.blasts.pos, delay)); }
   clash(k = 0.5) { this.hit('bike', k); }
   thud(k = 0.6) { this.hit('body', k); }

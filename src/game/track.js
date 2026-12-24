@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { World } from './world.js';
 import { ZONE_MOODS } from './looks.js';
+import { openEdges } from './fall.js';
 
 // Track: an OPEN A->B Catmull-Rom spline sampled every ~3 m into a lookup
 // table. Everything queries this table: physics (nearest centreline point,
@@ -273,6 +274,9 @@ export class Track {
     }
   }
 
+  // can a rider go over the side here? (side: +1 left, -1 right)
+  openAt(sm, side) { return (side > 0 ? sm.wallL : sm.wallR) > this.wallDist + 2; }
+
   // ground/fog recipe and built-up district at a point of the stage
   moodAt(s) { return ZONE_MOODS[this.zoneAt(s / this.length)] || null; }
 
@@ -285,6 +289,7 @@ export class Track {
 
   build(scene, renderer, opts) {
     this.world = new World(this, scene, renderer, opts);
+    openEdges(this);
   }
 
   // fade the scene when the player is inside a tunnel (Game drives this)

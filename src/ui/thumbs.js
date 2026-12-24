@@ -57,7 +57,7 @@ export function variantThumb(kind, lvl, angle = 0.6) {
   ensure();
   while (mount.children.length) mount.remove(mount.children[0]);
   const model = makeVariantModel(kind, lvl);
-  const gun = kind === 'gun' || kind.startsWith('w:');
+  const gun = kind === 'gun' || kind.startsWith('w:') || kind.startsWith('a:');
   model.rotation.y = gun ? (lvl - 2) * 0.12 : kind === 'armour' ? 2.55 + lvl * 0.12 : kind === 'focus' ? -0.55 : kind === 'tires' ? 0.62 : kind === 'brakes' ? 1.0 : angle; // guns come side-on already; plate reads from behind
   mount.add(model);
   if (gun) { // a pistol and a rail gun both fill the card

@@ -86,7 +86,7 @@ export function Results({ hud, place, tournament, leg, onRestart, onExit }) {
         <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
-            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : `YOU MADE IT TO ${leg.dest}`}</b>
+            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `SOMEBODY HAULED YOU TO ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
             <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.levelUp && '. Level up: pick a perk on the map'}{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
           </div>
         )}

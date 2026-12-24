@@ -102,7 +102,7 @@ const EXTRAS = [
 ];
 
 export class HubWorld {
-  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, weapon = 'pistol', gear = [], owned = [] } = {}) {
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [] } = {}) {
     this.container = container; this.disp = [];
     const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, q = (this.q = handheld ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
@@ -134,7 +134,7 @@ export class HubWorld {
     this.fireLights = T.fires.map((f) => { const p = new THREE.PointLight(0xff7a2c, 30, 17, 1.6); p.position.copy(f.p).y += 0.7; scene.add(p); return p; }); this.motes();
 
     // ---- the player: same leathers, same helmet, off the bike
-    this.kitted = { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0, upgrades: career?.upgrades }; this.worn = gear; const pm = this.park(bikeId, C.bike);
+    this.kitted = { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0, upgrades: career?.upgrades, auto }; this.worn = gear; const pm = this.park(bikeId, C.bike);
     this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g);
     for (const o of [-0.62, 0, 0.62]) this.colliders.push({ x: C.bike[0] + Math.sin(C.bike[2]) * o, z: C.bike[1] + Math.cos(C.bike[2]) * o, r: 0.42 });
 
@@ -164,6 +164,7 @@ export class HubWorld {
     for (let i = 0; i < 3; i++) this.separate(this.player); requestAnimationFrame(this._tick);
   }
 
+  auto(g) { this.kitted.auto = g; applyGearVisuals(this.pm, this.kitted); } // the gun that aims itself
   gear(ids) { this.worn = ids; fitTownGear(this.pm, ids); } // a part goes on while you watch
 
   // your own machine on its stand, with everything you have bolted to it

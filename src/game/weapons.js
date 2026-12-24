@@ -117,6 +117,39 @@ export const UNIQUES = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// The second slot: a gun bolted to the bike that looks after itself. It turns
+// to whatever is closest ahead and fires when its own cells are full, so it
+// never drinks from the gun in your hand. Only ever sold in one settlement
+// each; the levels, bought from the same person, shorten the wait and change
+// nothing else. dmg is in rider hit points (a pistol round is 25), machine in
+// the hit points of trucks, aircraft and towers.
+// ---------------------------------------------------------------------------
+export const BIKE_GUNS = {
+  laser: { name: 'COAL EYE', what: 'Laser', town: 'ember', price: 180, more: [130, 210], cd: [5, 4, 3], dmg: 14, machine: 0.6, stun: 0.35, range: 80, color: '#ff5a34',
+    does: 'A beam that lands at once and leaves them burning', blurb: 'The eye out of a steelworks furnace door. It still looks for something to keep hot.' },
+  acid: { name: 'PICKLER', what: 'Acid', town: 'brine', price: 240, more: [160, 250], cd: [6, 4.8, 3.6], dmg: 12, machine: 0.8, stun: 0.3, range: 65, color: '#a8e63c',
+    does: 'Eats armour twice as fast as anything else', blurb: 'What the salt pans leave at the bottom, thrown with feeling.' },
+  ice: { name: 'COLD STORAGE', what: 'Ice', town: 'gullport', price: 300, more: [200, 300], cd: [6, 4.8, 3.6], dmg: 10, machine: 0.5, stun: 0.3, range: 80, color: '#b9dcff',
+    does: 'Slows whoever it hits, more once their armour is gone', blurb: 'The freezer off a trawler, taught to throw what it makes.' },
+  shock: { name: 'BAD WEATHER', what: 'Lightning', town: 'verde', price: 380, more: [240, 360], cd: [7, 5.6, 4.2], dmg: 10, machine: 0.7, stun: 0.6, range: 60, color: '#5fd7ff',
+    does: 'Jumps from the first rider to two more beside them', blurb: 'Thirty years of storms went into that airliner. This is where they come out.' },
+  plasma: { name: 'SMALL SUN', what: 'Plasma', town: 'gorge', price: 460, more: [290, 430], cd: [8, 6.4, 5], dmg: 26, machine: 1.5, stun: 0.8, range: 75, color: '#d58cff',
+    does: 'Slow, heavy, and it bursts on whoever is near', blurb: 'A rock cutter with the safety cage taken off. The rock never complained.' },
+};
+export const bikeGunIn = (town) => Object.keys(BIKE_GUNS).find((id) => BIKE_GUNS[id].town === town) || null;
+// what the next level costs from its seller (level 1 is the gun), null when there is none
+export const bikeGunPrice = (id, lvl, rpg) => { const g = BIKE_GUNS[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)); };
+// paid in scrap -> { arsenal, rpg }, or null
+export function buyBikeGun(id, rpg) {
+  const a = loadArsenal(), lvl = a.mounts[id] || 0, cost = bikeGunPrice(id, lvl, rpg);
+  if (cost == null || rpg.scrap < cost) return null;
+  a.mounts[id] = lvl + 1; if (!lvl) a.mount = id; // a new one goes straight on
+  saveArsenal(a); return { arsenal: a, rpg: { ...rpg, scrap: rpg.scrap - cost } };
+}
+export function fitBikeGun(id) { const a = loadArsenal(); if (id && !a.mounts[id]) return null; a.mount = id || null; saveArsenal(a); return a; }
+export const fittedBikeGun = (a = loadArsenal()) => (a.mounts?.[a.mount] && BIKE_GUNS[a.mount] ? { id: a.mount, lvl: Math.min(3, a.mounts[a.mount]) } : null);
+
 // gear visuals and slot keys care about the frame, not the name on it
 export function weaponBase(id) {
   return UNIQUES[id] ? UNIQUES[id].base : id;
@@ -130,17 +163,17 @@ export function upgradeCost(id, lvl) {
 
 const KEY = 'motomad-arsenal';
 
-const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol' };
+const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null };
 
 export function loadArsenal() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const a = JSON.parse(raw);
-      return { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) } };
+      return { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
     }
   } catch { /* fresh rider */ }
-  return { ...DEFAULTS, owned: { ...DEFAULTS.owned } };
+  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {} };
 }
 
 export function saveArsenal(a) {

@@ -74,6 +74,8 @@ export class BikePhysics {
     this.stunTimer = 0;
     this.hitV = this.shove = this.shoveWant = this.shoveLean = this.snapYaw = this.yawRate = 0;
     this.leanV = this.leanT = 0;
+    this.fell = false; // gone over an open edge (fall.js)
+    this.vault = 0; // thrown up by the wall they hit
     this.hintIdx = null;
     const q = this.track.nearest(this.x, this.z, null);
     this.hintIdx = q.index;
@@ -316,7 +318,17 @@ export class BikePhysics {
     // ---------------------------------------------------- vertical / jumps
     const q2 = this.track.nearest(this.x, this.z, this.hintIdx);
     this.hintIdx = q2.index;
-    const gy = this.track.heightAt(q2.s);
+    let gy = this.track.heightAt(q2.s);
+    // how far out we may go here. Past the verge of an open edge there is no
+    // wall: the wheels are on the real ground, for as long as there is any.
+    const smp0 = q2.sample, side = q2.lateral >= 0 ? 1 : -1;
+    let wd = (side > 0 ? smp0.wallL : smp0.wallR) ?? (smp0.wallD || this.track.wallDist);
+    if (this.guard) wd = Math.min(wd, smp0.wallD);
+    if (wd > this.track.wallDist && Math.abs(q2.lateral) > this.track.wallDist) {
+      const drop = gy - this.track.world.land.height(this.x, this.z);
+      if (drop > 3) { this.fell = true; this.info.s = q2.s; this.info.lateral = q2.lateral; return; }
+      gy -= clamp(drop - 0.35, 0, 3);
+    }
     this.vy -= G * dt;
     this.y += this.vy * dt;
     if (this.y <= gy) {
@@ -364,9 +376,6 @@ export class BikePhysics {
     // ---------------------------------------------------- barriers
     // corridor narrows inside tunnels, on bridge decks, and against
     // guardrails — which only exist on one side, hence per-side limits
-    const smp0 = q2.sample;
-    const wd = (q2.lateral >= 0 ? smp0.wallL : smp0.wallR)
-      ?? (smp0.wallD || this.track.wallDist);
     this.info.wall = -1; // sideways speed into a barrier while touching it
     if (Math.abs(q2.lateral) > wd) {
       const sm = q2.sample;
@@ -381,7 +390,11 @@ export class BikePhysics {
       this.info.wall = latSpeed;
       // only a grounded (or near-ground) hit can throw you off the bike;
       // clipping the barrier mid-flight is a glance, not a crash
-      if (latSpeed > 11 && this.y < gy + 1.4) { this.crash(); return; }
+      if (latSpeed > 11 && this.y < gy + 1.4) {
+        // a knee-high wall stops the wheels, not what sits on them
+        if (!this.guard && this.track.over?.[sign > 0 ? 0 : 1][q2.index]) { this.fell = true; this.vault = 3.2; this.info.s = q2.s; this.info.lateral = q2.lateral; return; }
+        this.crash(); return;
+      }
       this.speed *= 1 - 0.55 * clamp(latSpeed / 11, 0, 1);
       // glance off: pull heading toward the wall's direction
       const along = wrapAngle(sm.angle - this.heading);

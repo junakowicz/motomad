@@ -5,6 +5,7 @@ import { grunge, maskMotion } from './materials.js';
 import { buildRider } from './rider.js';
 import { buildGun } from './guns.js';
 import { RAKE, machineMat, mix, palette, numberMat, decal, makeWheel, guard, forks, caliper, lump, drive, cable, oddPaint, HP, numPlate, podFilter } from './bikeParts.js';
+import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
 import { CUSTOMS } from './customs.js';
 
 // Procedural motorcycle + rider, asset-free but sculpted: lofted bodywork,
@@ -409,8 +410,9 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
   if (pm.rider.head && (u.focusLvl || 0) !== focus) { mount(pm.rider.head, 'gearFocus', (K) => focusGear(K, M, focus), mat); u.focusLvl = focus; }
 }
 
-export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint = null, armourLvl = 0, engineLvl = 0, rank = 0, upgrades = {} } = {}) {
+export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint = null, armourLvl = 0, engineLvl = 0, rank = 0, upgrades = {}, auto } = {}) {
   fitUpgrades(pm, upgrades);
+  if (auto !== undefined) fitBikeGun(pm, auto); // left out: whatever is on there stays on
 
   // ---- the weapon itself, in the right fist
   const gm = pm.rider.gunMount, tag = `${weaponId}|${weaponLvl}|${tint}`;
@@ -499,6 +501,9 @@ function vmFocus(L) {
 
 export function makeVariantModel(kind, lvl) {
   const L = Math.max(1, Math.min(3, Math.round(lvl) || 1));
+  if (kind.startsWith('a:')) { // a gun for the bike, on the bench without its bracket
+    const w = buildBikeGun(kind.slice(2), L, machineMat()).root, root = new THREE.Group(), t = new THREE.Group(); w.position.set(0, 0.005, -0.02); t.add(w); t.rotation.set(0.12, -Math.PI / 2 + 0.62, 0); t.scale.setScalar(2.75); root.add(t); return root;
+  }
   const g = new THREE.Group(), frame = kind === 'gun' ? 'pistol' : kind.startsWith('w:') ? kind.slice(2) : null;
   if (frame) { // the very gun you will carry, side on
     const w = buildGun(frame, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide }), L).group, bb = new THREE.Box3().setFromObject(w), c = bb.getCenter(new THREE.Vector3()), n = bb.getSize(new THREE.Vector3());

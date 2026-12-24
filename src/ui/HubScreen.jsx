@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { HubWorld } from '../game/hub.js';
-import { loadArsenal, weaponBase } from '../game/weapons.js';
+import { loadArsenal, weaponBase, BIKE_GUNS, bikeGunIn, bikeGunPrice, buyBikeGun, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
 import { loadCareer, grantBike } from '../game/career.js';
 import { bikeIn, bikeStats } from '../game/bikes.js';
 import { saveRpg } from '../game/rpg.js';
 import { GEAR, DEEDS, deedLeft, gearPrice, buyGear, bikePrice } from '../game/gear.js';
 import { folkOf } from '../game/townTalk.js';
+import { variantThumb } from './thumbs.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import './menu.css';
@@ -13,7 +14,7 @@ import './wasteland.css';
 
 // What a person says next, worked out from who they are, what you have asked
 // this visit, and what your save says you have done.
-function scene(town, c, talk, s, mine) {
+function scene(town, c, talk, s, mine, guns) {
   const { at, asked, line } = talk, leave = { label: '[Leave]', end: true }, back = { label: 'Something else.', to: 'root' };
   if (at === 'test') return { text: c.test.q, options: c.test.a.map(([label, say, ok]) => ({ label, say, vouch: !!ok, spend: 'test' })) };
   if (at === 'gear') {
@@ -28,9 +29,17 @@ function scene(town, c, talk, s, mine) {
     if (got) return { text: c.ride.sold, bike: b, options: [back, leave] };
     return { text: c.ride.pitch, bike: b, options: [{ label: short ? `I will take it. ${cost} scrap, and you have ${s.scrap}.` : `I will take it. ${cost} scrap.`, ride: b, locked: short }, back, leave] };
   }
+  const gid = c.gun && bikeGunIn(town), gun = gid && BIKE_GUNS[gid], lvl = gid ? guns.mounts[gid] || 0 : 0;
+  if (at === 'gun') {
+    const cost = bikeGunPrice(gid, lvl, s), short = s.scrap < cost, say = lvl ? 'Make it faster.' : 'Bolt it to my bike.', options = [back, leave];
+    if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, gun: gid, locked: short });
+    if (lvl && guns.mount !== gid) options.unshift({ label: 'Put mine back on the bike.', fit: gid });
+    return { text: !lvl ? c.gun.pitch : cost != null ? c.gun.better : c.gun.done, gun: gid, options };
+  }
   const options = c.ask.filter((_, i) => !asked.includes(i)).map(([label, say]) => ({ label, say, spend: c.ask.findIndex((q) => q[0] === label) }));
   if (c.test && !s.vouch[town] && !asked.includes('test')) options.push({ label: 'Would you put in a word for me?', to: 'test' });
   if (c.gear) options.unshift({ label: s.gear.includes(c.gear) ? `About the ${GEAR[c.gear].name}.` : 'Got anything I will not find elsewhere?', to: 'gear' });
+  if (gid) options.unshift({ label: lvl ? `About the ${gun.name}.` : c.gun.ask, to: 'gun' });
   if (b) options.unshift({ label: got ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
   return { text: line, options: [...options, leave] };
 }
@@ -58,6 +67,19 @@ function BikePlate({ bike, rpg, own }) {
   );
 }
 
+// the picture, what it does, and the only thing a level changes: the wait
+function GunPlate({ id, rpg, guns }) {
+  const g = BIKE_GUNS[id], lvl = guns.mounts[id] || 0, cost = bikeGunPrice(id, lvl, rpg), full = lvl ? g.more[lvl - 1] : g.price;
+  return (
+    <div className={`wl-gear wl-gun ${lvl ? 'own' : ''}`} style={{ '--c': g.color }} data-testid="gun-plate">
+      <img src={variantThumb(`a:${id}`, Math.min(3, lvl + 1), 0.9)} alt="" draggable={false} />
+      <div><b>{g.name}</b><span>{g.does}. Aims and fires by itself.</span>
+        <ul>{g.cd.map((t, i) => <li key={t} className={i + 1 === lvl ? 'on' : i === lvl ? 'next' : ''}><small>MK{i + 1}</small>every {t} s</li>)}</ul></div>
+      <em>{cost == null ? 'MK3' : <>{cost}<small> scrap{cost < full ? `, was ${full}` : ''}</small></>}</em>
+    </div>
+  );
+}
+
 export default function HubScreen({ rpg, setRpg, onExit, onBike, townId = 'ember', bikeId, name = 'EMBER FLAT', subtitle = 'A crossroads town living off road tolls and burned coffee.' }) {
   const mountRef = useRef(null);
   const hubRef = useRef(null);
@@ -68,7 +90,7 @@ export default function HubScreen({ rpg, setRpg, onExit, onBike, townId = 'ember
     let raf, hub = null;
     const start = () => { // after the loading card has had a frame to show
     const arsenal = loadArsenal();
-    hub = new HubWorld(mountRef.current, townId, name, { bikeId, career: loadCareer(), weapon: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), gear: rpg.gear, owned: loadCareer().bikes });
+    hub = new HubWorld(mountRef.current, townId, name, { bikeId, career: loadCareer(), weapon: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), gear: rpg.gear, auto: fittedBikeGun(arsenal), owned: loadCareer().bikes });
     hub.onMeet = (id) => { if (id === 'bike') leaveRef.current?.(); else if (hub.state.near?.id === id) openRef.current?.(); };
     hubRef.current = hub;
     window.__hub = hub;
@@ -89,8 +111,8 @@ export default function HubScreen({ rpg, setRpg, onExit, onBike, townId = 'ember
 
   const [ready, setReady] = useState(false), openRef = useRef(null), leaveRef = useRef(null);
   const kit = useMemo(grunge, []);
-  const [pick, setPick] = useState(0), [mine, setMine] = useState(() => loadCareer().bikes);
-  const who = talk ? folkOf(townId, talk.id) : null, node = who ? scene(townId, who, talk, rpg, mine) : null;
+  const [pick, setPick] = useState(0), [mine, setMine] = useState(() => loadCareer().bikes), [guns, setGuns] = useState(loadArsenal);
+  const who = talk ? folkOf(townId, talk.id) : null, node = who ? scene(townId, who, talk, rpg, mine, guns) : null;
   const save = (s) => { saveRpg(s); setRpg(s); };
 
   const open = () => {
@@ -109,6 +131,10 @@ export default function HubScreen({ rpg, setRpg, onExit, onBike, townId = 'ember
     if (opt.end) { close(); return; }
     setPick(0);
     if (opt.buy) { const s = buyGear(rpg, opt.buy); if (!s) return; play('launch'); save(s); hubRef.current.gear(s.gear); return; }
+    if (opt.gun || opt.fit) { // on the bike while you watch
+      let a; if (opt.fit) a = fitBikeGun(opt.fit); else { const r = buyBikeGun(opt.gun, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
+      play('launch'); setGuns(a); hubRef.current.auto(fittedBikeGun(a)); return;
+    }
     if (opt.ride) { // paid in scrap, and it is the one you leave on
       const cost = bikePrice(opt.ride, rpg); if (rpg.scrap < cost || mine.includes(opt.ride.id)) return;
       play('launch'); setMine(grantBike(opt.ride.id).bikes); save({ ...rpg, scrap: rpg.scrap - cost }); onBike?.(opt.ride.id); hubRef.current.ride(opt.ride.id); return;
@@ -150,6 +176,7 @@ export default function HubScreen({ rpg, setRpg, onExit, onBike, townId = 'ember
           <div className="wl-who"><b>{talk.name}</b><span>{talk.role}</span></div>
           <p className="wl-says">{node.text}</p>
           {node.gear && <GearPlate id={node.gear} rpg={rpg} />}
+          {node.gun && <GunPlate id={node.gun} rpg={rpg} guns={guns} />}
           {node.bike && <BikePlate bike={node.bike} rpg={rpg} own={mine.includes(node.bike.id)} />}
           {node.options.map((o, i) => (
             <button key={o.label} className={`wl-opt ${o.locked ? 'locked' : ''} ${pick === i ? 'on' : ''}`} onPointerEnter={() => setPick(i)} onClick={(e) => { e.currentTarget.blur(); choose(o); }}><i>{i + 1}</i>{o.label}</button>

@@ -6,6 +6,7 @@ import {
 import { TRACKS } from '../game/tracks.js';
 import { GEAR, gearIn, bikePrice } from '../game/gear.js';
 import { bikeIn } from '../game/bikes.js';
+import { BIKE_GUNS, bikeGunIn, bikeGunPrice, loadArsenal } from '../game/weapons.js';
 import { loadCareer } from '../game/career.js';
 import { plateThumb, plateFull } from './menuScene.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
@@ -111,7 +112,10 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
   const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, wares = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
   const mine = loadCareer().bikes, forSale = (t) => { const b = bikeIn(t); return b && !mine.includes(b.id) ? b : null; };
   const metSeller = (t) => { const p = Object.values(TOWNSFOLK[t] || {}).find((x) => x?.ride); return p && rpg.met?.[p.id]; }; // a machine is a rumour until you have stood in front of it
-  const why = forSale(rpg.location) ? (metSeller(rpg.location) ? `${forSale(rpg.location).name}, ${bikePrice(forSale(rpg.location), rpg)} scrap` : 'There is a machine standing outside') : strangers ? `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met` : wares ? `${wares} ${wares > 1 ? 'parts' : 'part'} sold only here` : 'See who is talking';
+  const guns = loadArsenal().mounts, gunFor = (t) => { const id = bikeGunIn(t); return id && (guns[id] || 0) < 3 ? id : null; };
+  const metGunner = (t) => { const p = Object.values(TOWNSFOLK[t] || {}).find((x) => x?.gun); return p && rpg.met?.[p.id]; };
+  const gunLine = (t) => { const id = gunFor(t); return `${BIKE_GUNS[id].name}${guns[id] ? ` MK${guns[id] + 1}` : ''}, ${bikeGunPrice(id, guns[id] || 0, rpg)} scrap`; };
+  const why = forSale(rpg.location) ? (metSeller(rpg.location) ? `${forSale(rpg.location).name}, ${bikePrice(forSale(rpg.location), rpg)} scrap` : 'There is a machine standing outside') : gunFor(rpg.location) && !guns[gunFor(rpg.location)] ? (metGunner(rpg.location) ? gunLine(rpg.location) : 'Somebody here builds guns that aim themselves') : strangers ? `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met` : wares ? `${wares} ${wares > 1 ? 'parts' : 'part'} sold only here` : 'See who is talking';
   const here = at(rpg.location), path = routePath(road.trackId, road.reversed);
   return (
     <div className={`mm wl ${sheet ? 'ready' : ''} ${out ? 'out' : ''}`} ref={root} style={kit.vars}>
@@ -178,6 +182,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
           <div className="wl-text">
             {c ? <><p className="wl-goal">{c.goal}</p><p>{c.desc}</p></> : <><p className="wl-goal">Ride to {dest.name}</p><p>{dest.blurb}</p></>}
             {gearIn(road.dest).some((id) => !rpg.gear.includes(id)) && <p className="wl-goods">Only in {dest.name}: {gearIn(road.dest).filter((id) => !rpg.gear.includes(id)).map((id) => GEAR[id].name).join(', ')}</p>}
+            {gunFor(road.dest) && metGunner(road.dest) && <p className="wl-goods">For your bike in {dest.name}: {gunLine(road.dest)}</p>}
             {forSale(road.dest) && metSeller(road.dest) && <p className="wl-goods">For sale in {dest.name}: {forSale(road.dest).name}, {bikePrice(forSale(road.dest), rpg)} scrap</p>}
           </div>
           <dl>
