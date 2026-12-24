@@ -80,7 +80,7 @@ const FINAL_FRAG = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tC, tDepth, tAO, tBloom, tShaft, tEye, tSSR; uniform vec2 uKey; uniform float uWetR;
-uniform float uTime, uAspect, uExp, uNight, uMB, uQ, uSpeed, uBloomK, uSat, uCon, uRain;
+uniform float uFinish, uTime, uAspect, uExp, uNight, uMB, uQ, uSpeed, uBloomK, uSat, uCon, uRain;
 uniform vec2 uPx; uniform mat4 uReproj; uniform vec3 uLift, uGain, uShadow, uShaftC;
 uniform vec4 uRipples[${MAX_RIPPLES}];
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
@@ -101,12 +101,12 @@ void main(){
   if(uWetR>.001){ vec4 rf=texture2D(tSSR,uv)*.4+(texture2D(tSSR,uv+vec2(0.,uPx.y*3.))+texture2D(tSSR,uv-vec2(0.,uPx.y*3.))+texture2D(tSSR,uv+vec2(uPx.x*2.,0.))+texture2D(tSSR,uv-vec2(uPx.x*2.,0.)))*.15; col=mix(col,rf.rgb,rf.a*step(.5,c0.a)); }
   vec3 bloom=texture2D(tBloom,uv).rgb; float dirt=.55+1.6*smoothstep(.45,.95,vn(vUv*vec2(uAspect,1.)*7.)*.5+vn(vUv*vec2(uAspect,1.)*23.)*.35+vn(vUv*61.)*.2); col+=bloom*uBloomK*mix(1.,dirt,.45);
   if(uQ>.5) { vec3 sh=vec3(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) sh+=texture2D(tShaft,uv+vec2(x,y)*uPx*4.).rgb; col+=sh/9.*uShaftC; }
-  float eye=clamp(1.0*pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); float vg=dot(vd,vd); col*=1.-vg*.62; 
+  float eye=clamp(1.0*pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); float vg=dot(vd,vd); col*=1.-vg*.62*uFinish; 
   col=aces(col*1.12);
   // grade: split tone, contrast around mid grey, saturation
   float l=dot(col,vec3(.2126,.7152,.0722)); col=mix(col*uShadow,col,smoothstep(0.,.42,l)); col=col*uGain+uLift*(1.-l); 
   col=pow(max(col,0.),vec3(1.)); vec3 g=sqrt(max(col,0.)); g=(g-.45)*uCon+.45; col=max(g,0.); col*=col; l=dot(col,vec3(.2126,.7152,.0722)); col=mix(vec3(l),col,uSat*(1.+.0*l));
-  float gr=hash(gl_FragCoord.xy+fract(uTime*7.13)*431.)-.5; float gr2=hash(floor(gl_FragCoord.xy*.5)+fract(uTime*5.7)*173.)-.5; col+=(gr*.6+gr2*.4)*(.040-.022*l)*sqrt(max(l,.004)+.03);
+  float gr=hash(gl_FragCoord.xy+fract(uTime*7.13)*431.)-.5; float gr2=hash(floor(gl_FragCoord.xy*.5)+fract(uTime*5.7)*173.)-.5; col+=(gr*.6+gr2*.4)*(.040-.022*l)*sqrt(max(l,.004)+.03)*uFinish;
   gl_FragColor=vec4(max(col,0.),1.);
   #include <colorspace_fragment>
 }`;
@@ -131,6 +131,7 @@ export class PostFX {
     const v3 = (a, d) => new THREE.Vector3(...(a || d));
     this.uniforms = {
       tC: U(null), tDepth: U(null), tAO: U(null), tBloom: U(null), tShaft: U(null), tEye: U(null), tSSR: U(null), uWetR: U(wet), uKey: U(new THREE.Vector2(night ? 0.075 : 0.215, night ? 0.5 : 0.75)),
+      uFinish: U(1), // vignette + grain; 0 for menu plates, which get their own
       uTime: U(0), uAspect: U(1), uExp: U(exposure), uNight: U(night ? 1 : 0), uMB: U(0), uQ: U(quality > 0 ? 1 : 0), uSpeed: U(0),
       uBloomK: U(night ? 0.95 : 0.55), uSat: U((grade.sat ?? 1) * (night ? 1 : 1.16)), uCon: U((grade.con ?? 1.05) * (night ? 1.02 : 1.13)), uRain: U(0),
       uPx: U(new THREE.Vector2()), uReproj: U(new THREE.Matrix4()),
