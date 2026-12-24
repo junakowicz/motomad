@@ -4,15 +4,17 @@ import {
   PERKS, perkOffer, levelFromXp, xpForLevel, saveRpg,
 } from '../game/rpg.js';
 import { TRACKS } from '../game/tracks.js';
-import { GEAR, gearIn, bikePrice } from '../game/gear.js';
-import { bikeIn } from '../game/bikes.js';
+import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, bikeGunIn, bikeGunPrice, loadArsenal } from '../game/weapons.js';
-import { loadCareer } from '../game/career.js';
+import { wares, wanted } from '../game/wares.js';
+import { lyingIn } from '../game/parts.js';
+import { PartsList } from './Parts.jsx';
 import { plateThumb, plateFull } from './menuScene.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { grunge } from './grunge.js';
 import { play, toggleMute } from './uiSound.js';
 import { MW, MH, at, ROUTES, routePath, mapSheet } from './wastelandMap.js';
+import { QUARRY, quarryOf, canHunt } from '../game/quarry.js';
 import './menu.css';
 import './wasteland.css';
 
@@ -84,7 +86,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
   const jobs = useMemo(() => [...contracts.map((c) => ({ road: c.road, c })), ...roads.map((road) => ({ road, c: null }))], [contracts, roads]);
   const canRide = (road) => rpg.fuel >= fuelCost(road, rpg);
   const [sel, setSel] = useState(() => Math.max(0, jobs.findIndex((j) => canRide(j.road))));
-  const [sheet, setSheet] = useState(null), [out, setOut] = useState(false);
+  const [sheet, setSheet] = useState(null), [out, setOut] = useState(false), [listed, setListed] = useState(false);
   const root = useTilt(), list = useRef(null), kit = useMemo(grunge, []);
   useEffect(() => { const t = setTimeout(() => setSheet(mapSheet()), 40); return () => clearTimeout(t); }, []); // let the frame land before painting
   useEffect(() => { const L = list.current, r = L?.querySelector('.on'); if (r) L.scrollTop = Math.min(r.offsetTop - 30, Math.max(L.scrollTop, r.offsetTop + r.offsetHeight - L.clientHeight + 8)); }, [sel]);
@@ -94,7 +96,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
   const save = (patch) => { const s = { ...rpg, ...patch }; saveRpg(s); setRpg(s); };
   const canFuel = rpg.scrap >= 5 && rpg.fuel < rpg.fuelMax;
   const refuel = () => { if (!canFuel) return; play('pick'); save({ scrap: rpg.scrap - 5, fuel: Math.min(rpg.fuelMax, rpg.fuel + 10) }); };
-  const work = () => { play('pick'); save({ scrap: rpg.scrap + 12 }); };
+  const prey = QUARRY[quarryOf(rpg.location)], game = canHunt(rpg), shoot = () => { if (game) leave(() => onVisit(rpg.location, true), 'pick', 240); };
   const choose = (i) => { if (i !== sel) { play('move'); setSel(i); } };
   const leave = (fn, sound, ms) => { if (out) return; play(sound); setOut(true); setTimeout(fn, ms); };
   const ride = () => { if (ok) leave(() => onRide(road, c), 'launch', 420); else play('back'); };
@@ -103,19 +105,27 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
   const pending = rpg.pendingPerks > 0 && Object.keys(PERKS).some((id) => !rpg.perks.includes(id));
 
   useKeys((e) => {
-    if (out || pending) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 't') town(); else if (k === 'm') toggleMute();
+    if (out || pending || listed) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'p') { play('pick'); setListed(true); } else if (k === 'm') toggleMute();
   });
 
   if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 })} />;
 
-  const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, wares = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
-  const mine = loadCareer().bikes, forSale = (t) => { const b = bikeIn(t); return b && !mine.includes(b.id) ? b : null; };
-  const metSeller = (t) => { const p = Object.values(TOWNSFOLK[t] || {}).find((x) => x?.ride); return p && rpg.met?.[p.id]; }; // a machine is a rumour until you have stood in front of it
-  const guns = loadArsenal().mounts, gunFor = (t) => { const id = bikeGunIn(t); return id && (guns[id] || 0) < 3 ? id : null; };
-  const metGunner = (t) => { const p = Object.values(TOWNSFOLK[t] || {}).find((x) => x?.gun); return p && rpg.met?.[p.id]; };
-  const gunLine = (t) => { const id = gunFor(t); return `${BIKE_GUNS[id].name}${guns[id] ? ` MK${guns[id] + 1}` : ''}, ${bikeGunPrice(id, guns[id] || 0, rpg)} scrap`; };
-  const why = forSale(rpg.location) ? (metSeller(rpg.location) ? `${forSale(rpg.location).name}, ${bikePrice(forSale(rpg.location), rpg)} scrap` : 'There is a machine standing outside') : gunFor(rpg.location) && !guns[gunFor(rpg.location)] ? (metGunner(rpg.location) ? gunLine(rpg.location) : 'Somebody here builds guns that aim themselves') : strangers ? `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met` : wares ? `${wares} ${wares > 1 ? 'parts' : 'part'} sold only here` : 'See who is talking';
+  const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, upgrades = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
+  // a machine or a gun is a rumour until you have stood in front of whoever sells it
+  const shop = wares(rpg), hunt = wanted(shop), sale = (t) => shop.filter((w) => w.town === t && !w.own), partsIn = (t) => hunt.filter((p) => p.town === t), names = (l) => l.map((p) => p.name).join(' and ');
+  const mounts = loadArsenal().mounts, tuneIn = (t) => { const id = bikeGunIn(t), lvl = id ? mounts[id] || 0 : 0; return lvl && lvl < 3 ? `${BIKE_GUNS[id].name} MK${lvl + 1}, ${bikeGunPrice(id, lvl, rpg)} scrap` : null; };
+  const ready = (w) => w.known && !w.left, offer = (w) => (w.left ? `${w.name}, ${w.parts.length - w.left} of ${w.parts.length} parts found` : `${w.name}, ${w.price} scrap`);
+  const why = (() => {
+    const t = rpg.location, got = sale(t).filter(ready), bike = sale(t).find((w) => w.kind === 'bike' && !w.known), gun = sale(t).find((w) => w.kind === 'gun' && !w.known), litter = lyingIn(t);
+    if (partsIn(t).length) return `You need the ${names(partsIn(t))}`;
+    if (got.length) return got[0].parts.length ? `${got[0].name}: you have every part` : offer(got[0]);
+    if (bike) return 'There is a machine standing outside';
+    if (gun) return 'Somebody here builds guns that aim themselves';
+    if (strangers) return `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met`;
+    if (litter && !rpg.parts[litter]) return 'Something is lying about in there';
+    return upgrades ? `${upgrades} ${upgrades > 1 ? 'upgrades' : 'upgrade'} sold only here` : 'See who is talking';
+  })();
   const here = at(rpg.location), path = routePath(road.trackId, road.reversed);
   return (
     <div className={`mm wl ${sheet ? 'ready' : ''} ${out ? 'out' : ''}`} ref={root} style={kit.vars}>
@@ -138,6 +148,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
                 <g key={id} transform={`translate(${x} ${y})`} className={`wl-node ${isHere ? 'here' : reach ? 'reach' : 'far'} ${aim ? 'aim' : ''}`} onClick={() => (isHere ? town() : reach && pickTown(id))} data-testid={`town-${id}`}>
                   <circle r="5" className="hit" /><circle r="1.9" className="ring" /><circle r=".95" className="dot" />
                   <text y="-3.7">{s.name}</text>
+                  {partsIn(id).length > 0 && <g transform="translate(-3.6 -.3)" className="wl-nut" data-testid={`nut-${id}`}><title>{names(partsIn(id))}</title><path d="M-.95-1.65H.95L1.9 0 .95 1.65H-.95L-1.9 0z" /><circle r=".75" /></g>}
                   {work2.length > 0 && <g transform="translate(3.3 -.4)" className={`wl-job ${work2.some((q) => q.relicId) ? 'relic' : ''}`}><path d="M0-1.9 1.9 0 0 1.9-1.9 0z" /><path d="M0-1V.25M0 .85v.1" className="bang" /></g>}
                 </g>
               );
@@ -161,7 +172,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
         <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
         <div className="wl-serv">
           <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>+10 fuel, 5 scrap</span></button>
-          <button onClick={press(work)} data-testid="work"><b>WORK THE STILL</b><span>+12 scrap</span></button>
+          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{game ? `${prey.pay} scrap each` : 'back after your next ride'}</span></button>
+          <button className="list" onClick={press(() => { play('pick'); setListed(true); })} data-testid="parts-open"><b>PARTS LIST</b><span>{hunt.length ? `${hunt.length} to find` : shop.some((w) => ready(w) && !w.own) ? 'ready to build' : 'ask in the towns'}</span></button>
         </div>
       </div>
 
@@ -171,7 +183,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
             <React.Fragment key={i}>
               {(i === 0 || i === contracts.length) && <h3>{j.c ? 'CONTRACTS' : 'OPEN ROADS'}</h3>}
               <button className={`wl-row ${i === sel ? 'on' : ''} ${j.c?.relicId ? 'relic' : ''} ${canRide(j.road) ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={j.c ? `contract-${i}` : `road-${j.road.dest}`}>
-                <b>{j.c ? j.c.title : SETTLEMENTS[j.road.dest].name}</b>
+                <b>{j.c ? j.c.title : SETTLEMENTS[j.road.dest].name}{!j.c && partsIn(j.road.dest).length > 0 && <small>{partsIn(j.road.dest).length > 1 ? `${partsIn(j.road.dest).length} parts to find` : `for the ${partsIn(j.road.dest)[0].name}`}</small>}</b>
                 <span>{!canRide(j.road) ? `NEEDS ${fuelCost(j.road, rpg)} FUEL` : j.c ? (j.c.relicId ? 'IRON' : `${j.c.reward} SCRAP`) : `${fuelCost(j.road, rpg)} FUEL`}</span>
               </button>
             </React.Fragment>
@@ -181,9 +193,9 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
           <div className="wl-photo"><img src={plateFull(track.id)} alt="" draggable={false} style={{ background: `center/cover url(${plateThumb(track.id)})` }} /><div><small>{road.reversed ? 'RETURN LEG, REVERSED' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}</small><b>{track.name}</b></div></div>
           <div className="wl-text">
             {c ? <><p className="wl-goal">{c.goal}</p><p>{c.desc}</p></> : <><p className="wl-goal">Ride to {dest.name}</p><p>{dest.blurb}</p></>}
+            {partsIn(road.dest).length > 0 && <p className="wl-goods hunt">You need from {dest.name}: {names(partsIn(road.dest))}</p>}
+            {(sale(road.dest).some((w) => w.known) || tuneIn(road.dest)) && <p className="wl-goods">Built in {dest.name}: {[...sale(road.dest).filter((w) => w.known).map(offer), tuneIn(road.dest)].filter(Boolean).join('. ')}</p>}
             {gearIn(road.dest).some((id) => !rpg.gear.includes(id)) && <p className="wl-goods">Only in {dest.name}: {gearIn(road.dest).filter((id) => !rpg.gear.includes(id)).map((id) => GEAR[id].name).join(', ')}</p>}
-            {gunFor(road.dest) && metGunner(road.dest) && <p className="wl-goods">For your bike in {dest.name}: {gunLine(road.dest)}</p>}
-            {forSale(road.dest) && metSeller(road.dest) && <p className="wl-goods">For sale in {dest.name}: {forSale(road.dest).name}, {bikePrice(forSale(road.dest), rpg)} scrap</p>}
           </div>
           <dl>
             <div><dt>DISTANCE</dt><dd>{road.km.toFixed(1)} KM</dd></div><div className={ok ? '' : 'low'}><dt>FUEL</dt><dd>{cost}</dd></div>
@@ -198,7 +210,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onExit
 
       {rpg.perks.length > 0 && <div className="wl-owned">{rpg.perks.map((id) => PERKS[id] && <span key={id} title={`${PERKS[id].name}: ${PERKS[id].desc}`}><svg viewBox="0 0 64 64"><path d={GLYPH[id]} /></svg></span>)}</div>}
       {rpg.gear.length > 0 && <div className="wl-owned gear">{rpg.gear.map((id) => GEAR[id] && <span key={id} title={`${GEAR[id].name}: ${GEAR[id].does}`}><svg viewBox="0 0 64 64"><path d={GEAR[id].glyph} /></svg></span>)}</div>}
-      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="T">Enter town</Key><Key k="ESC">Menu</Key></footer>
+      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key><Key k="P">Parts list</Key><Key k="ESC">Menu</Key></footer>
+      {listed && <PartsList rpg={rpg} onClose={() => setListed(false)} />}
       <div className="mm-black" />
     </div>
   );

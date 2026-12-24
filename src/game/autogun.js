@@ -218,13 +218,13 @@ export class AutoGun {
   }
 
   // ---- telling the rider ----------------------------------------------------------------
-  _pin() { // four small corners round whoever is next
-    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 4; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const X = a ? 58 : 6, Y = b ? 58 : 6, sx = a ? -1 : 1, sy = b ? -1 : 1; x.beginPath(); x.moveTo(X + sx * 14, Y); x.lineTo(X, Y); x.lineTo(X, Y + sy * 14); x.stroke(); }
+  _pin() { // four small corners round whoever is next: a hint, barely there
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 2.5; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const X = a ? 58 : 6, Y = b ? 58 : 6, sx = a ? -1 : 1, sy = b ? -1 : 1; x.beginPath(); x.moveTo(X + sx * 14, Y); x.lineTo(X, Y); x.lineTo(X, Y + sy * 14); x.stroke(); }
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(this.w.color).multiplyScalar(this.k), transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false })); s.renderOrder = 20; s.visible = false; this.G.scene.add(s); return s;
   }
   _mark(live) {
     const on = live && this.lock && this.charge > 0.55 && this.at(this.lock, _q); this.pin.visible = !!on; if (!on) return; this.pin.position.copy(_q); const big = this.lock.kind === 'rider' || this.lock.kind === 'drone' ? 1.25 : 3, d = Math.max(4, _q.distanceTo(this.G.camera.position)); // closes in as it charges
-    this.pin.scale.setScalar(clamp((big / d) * 1.05, 0.03, 0.22) * (1.35 - 0.35 * clamp((this.charge - 0.55) / 0.45, 0, 1))); this.pin.material.opacity = 0.55 * clamp((this.charge - 0.55) / 0.25, 0, 1);
+    this.pin.scale.setScalar(clamp((big / d) * 0.75, 0.024, 0.12) * (1.35 - 0.35 * clamp((this.charge - 0.55) / 0.45, 0, 1))); this.pin.material.opacity = 0.2 * clamp((this.charge - 0.55) / 0.25, 0, 1);
   }
   _hud() { this.G.hud.auto = { what: this.w.what.toUpperCase(), color: this.w.color, frac: this.charge }; }
 }

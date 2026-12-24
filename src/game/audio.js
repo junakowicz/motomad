@@ -4,6 +4,7 @@ import { TyreAudio } from './tyreAudio.js';
 import { CrashAudio } from './crashAudio.js';
 import { VoiceAudio } from './voices.js';
 import { TunnelAudio } from './tunnelAudio.js';
+import { MotorAudio, rivalMotor } from './motorAudio.js';
 
 // WebAudio engine synth — no samples, but a lot more engine-shaped than a
 // bare oscillator:
@@ -45,7 +46,7 @@ const V2 = { ...PROFILES.sport, idle: 40, top: 170, thump: 0.9, filterBase: 340 
 Object.assign(PROFILES, {
   rat: { ...V2, pitch: 0.64, lump: 2.4, tone: 0.95, chug: 0.42 }, bob: { ...V2, pitch: 0.68, lump: 2, tone: 0.9, chug: 0.36 }, fat: { ...V2, pitch: 0.56, lump: 1.8, tone: 0.72, chug: 0.4 },
   motard: { ...PROFILES.cross, pitch: 0.94, lump: 1.3, tone: 1.12, chug: 0.12 }, board: { ...V2, pitch: 0.8, lump: 1.9, tone: 1.15, chug: 0.3 }, saint: { ...V2, pitch: 0.7, lump: 2.2, tone: 1, chug: 0.46 },
-  regent: { ...V2, pitch: 0.76, lump: 0.8, tone: 0.75, chug: 0.14 }, volt: { ...PROFILES.sport, electric: true }, fever: { ...PROFILES.sport, electric: true, pitch: 0.8 },
+  regent: { ...V2, pitch: 0.76, lump: 0.8, tone: 0.75, chug: 0.14 }, volt: { ...PROFILES.sport, electric: true }, fever: { ...PROFILES.sport, electric: true, pitch: 0.8, apart: 1.03 },
 });
 
 export class GameAudio {
@@ -612,8 +613,9 @@ export class GameAudio {
   setAIEngine(i, x, y, z, rpm, audible, style) {
     const e = this.aiEngines && this.aiEngines[i];
     if (!e) return;
-    const t = this.ctx.currentTime, p = PROFILES[style] || PROFILES.sport, big = p.pitch ?? 1, vol = p.electric ? 0.08 : 1; // you do not hear that one coming
+    const t = this.ctx.currentTime, p = PROFILES[style] || PROFILES.sport, big = p.pitch ?? 1, vol = p.electric ? 0 : 1;
     this.setPannerPos(e.panner, x, y + 0.5, z);
+    if (p.electric) (e.motor ||= rivalMotor(this.ctx, e.panner))(rpm, big, this.muted || !audible ? 0 : 0.14); else e.motor?.(0, 1, 0);
     if (e.mode === 'sample') {
       // pitched a touch above the player + per-bike offset so the pack reads
       // as many distinct engines, not one
@@ -792,12 +794,13 @@ export class GameAudio {
     this.noiseGain.gain.setTargetAtTime(nv, t, 0.07);
   }
 
-  // The electric one: no firing, no gears. Two low coils beating against each
-  // other under a closed filter that opens with load, and tyres over it all.
+  // The electric one: two low coils beating against each other for weight, and
+  // over them the gears, which climb with the road (motorAudio.js).
   setMotor(rpm, throttle, t) {
     if (!this.motor) {
       const c = this.ctx, g = c.createGain(), lp = c.createBiquadFilter(), mk = (type, v) => { const o = c.createOscillator(), k = c.createGain(); o.type = type; k.gain.value = v; o.connect(k); k.connect(lp); o.start(); return o; };
       g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 200; lp.Q.value = 0.5; lp.connect(g); g.connect(this.master); this._load = 0;
+      this.whine = new MotorAudio(c, this.master, this.noiseBuf, this.profile);
       this.motor = { g, lp, a: mk('sawtooth', 0.42), b: mk('sawtooth', 0.36), sub: mk('sine', 0.7) };
     }
     if (this.engSample) for (const k of ['g', 'mechG', 'whineG']) this.engSample[k].gain.setTargetAtTime(0, t, 0.02);
@@ -806,6 +809,7 @@ export class GameAudio {
     m.a.frequency.setTargetAtTime(f, t, 0.05); m.b.frequency.setTargetAtTime(f * 1.507, t, 0.05); m.sub.frequency.setTargetAtTime(f, t, 0.05);
     m.lp.frequency.setTargetAtTime(130 + rpm * 520 + L * 420, t, 0.08);
     this.lastVol = this.muted ? 0 : 0.035 + rpm * 0.12 + L * 0.13 * (0.4 + rpm); m.g.gain.setTargetAtTime(this.lastVol, t, 0.06);
+    this.whine.set(rpm, throttle, this.muted ? 0 : 0.42);
     this.noiseBP.frequency.setTargetAtTime(420 + rpm * 700, t, 0.08); this.noiseGain.gain.setTargetAtTime(this.muted ? 0 : rpm * 0.012, t, 0.1);
   }
 
@@ -1080,7 +1084,7 @@ export class GameAudio {
   }
 
   // the seconds before something huge lands: groan | jet
-  omen(pos, kind) { if (this.ready && !this.muted) this.blasts.omen(pos, kind); }
+  omen(pos, kind) { return this.ready && !this.muted ? this.blasts.omen(pos, kind) : null; }
 
   // spatial whoosh pool for rockets in flight: each voice is filtered noise
   // riding a panner; Game hands us the live rocket list every frame

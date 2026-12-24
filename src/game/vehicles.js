@@ -542,6 +542,7 @@ export class DroneSwarm {
       d.dead = false;
       d.hp = d.maxHp;
       d.mesh.visible = true;
+      d.high = 0;
       d.s = 40 + i * 55;
       d.dropCd = 4 + Math.random() * 3;
     }
@@ -553,7 +554,11 @@ export class DroneSwarm {
   update(dt, riders, playerS, active, rateMul = 1) {
     const t = performance.now() / 1000;
     for (const d of this.list) {
-      if (d.dead) continue;
+      if (d.dead) { // on a drone contract somebody keeps sending up replacements
+        if (!this.relief || (d.backT -= dt) > 0) continue;
+        d.dead = false; d.hp = d.maxHp; d.mesh.visible = true; d.high = 26; d.s = playerS + 70 + this.list.indexOf(d) * 45; d.dropCd = 5 + Math.random() * 3;
+      }
+      d.high = Math.max(0, (d.high || 0) - dt * 11);
       d.phase += dt;
       // shadow the pack: hold a slot ahead of the player, weave gently
       const wantS = playerS + 25 + this.list.indexOf(d) * 45;
@@ -563,7 +568,7 @@ export class DroneSwarm {
       const bob = Math.sin(d.phase * 1.7) * 0.4;
       d.mesh.position.set(
         sm.x + sm.nx * d.lateral,
-        sm.y + d.alt + bob,
+        sm.y + d.alt + d.high + bob,
         sm.z + sm.nz * d.lateral);
       d.mesh.rotation.y = sm.angle;
       d.mesh.rotation.z = Math.sin(d.phase * 0.9) * 0.08;

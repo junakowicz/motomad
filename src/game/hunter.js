@@ -155,7 +155,7 @@ export class HunterSquad {
     const to = hit ? end : end.clone().add(V().subVectors(end, from).normalize().multiplyScalar(6)); if (!hit) to.y = sm.y + 0.05;
     const tr = this.tracers[v.left % 3]; tr.visible = true; tr.life = 0.05; stretch(tr, from, to, 0.028); g.audio.gunshot(0.45, from);
     g.sparks.burst({ x: to.x, y: to.y, z: to.z }, hit ? 9 : 5, 6); if (!hit) g.dust.burst({ x: to.x, y: to.y, z: to.z }, 2, 2);
-    if (hit) { if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else g.aiHit(v.foe, DAMAGE, 0); }
+    if (hit) { if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else g.aiHit(v.foe, DAMAGE, 0, 'kinetic', false); }
     if (--v.left <= 0) { v.act = 'idle'; v.foe = null; v.cd = 3.2 + Math.random() * 1.2; v.hopT = 0; this._dark(v); }
   }
 
@@ -184,21 +184,33 @@ export class HunterSquad {
   }
 }
 
-// One aircraft every EVERY seconds, the first at FIRST. The order is drawn
-// from a shuffled bag: all three turn up, none twice running.
-const FIRST = 20, EVERY = 20;
+// Every race rolls its own sky: how many aircraft come, when, and which. Often
+// it is a single one, now and then a busy day. Never the same one twice
+// running, nor the one that opened the race before.
+const VISITS = [0.4, 0.33, 0.19, 0.08]; // chance of 1, 2, 3, 4 in a race
+const between = (a, b) => a + Math.random() * (b - a);
+const roll = () => { let r = Math.random(), n = 1; for (const p of VISITS) { if ((r -= p) < 0) return n; n++; } return 1; };
+let opener = null; // index of the squad that came first last time
 export class AirPatrol {
   constructor(squads) { this.squads = squads; this.resetAll(); }
-  resetAll() { this.t = FIRST; this.bag = []; this.last = null; this.due = null; for (const q of this.squads) q.resetAll(); }
+  // want: { squad, done() }, a contract on one of them: that one comes early, and keeps coming
+  wanted() { return this.want && !this.want.done() ? this.want.squad : null; }
+  resetAll() {
+    this.left = roll() - (this.want ? 1 : 0); // a contract brings its own, on top of at most the rest
+    // a lone visitor may show up almost anywhere on the road, company starts sooner
+    this.t = this.want ? 8 : this.left === 1 ? between(12, 70) : between(10, 35);
+    this.last = null; this.due = null; this.first = true; for (const q of this.squads) q.resetAll();
+  }
   update(dt, racing) {
     if (!racing) return;
-    if (this.due) { if (this.due.mode === 'wait') return; this.due = null; this.t = EVERY; } // held up by a tunnel: the clock waits too
+    if (this.due) { if (this.due.mode === 'wait') return; this.due = null; this.t = this.wanted() ? 6 : between(18, 50); } // held up by a tunnel: the clock waits too
     if ((this.t -= dt) > 0) return;
-    if (!this.bag.length) {
-      this.bag = [...this.squads]; for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
-      if (this.bag[0] === this.last) this.bag.push(this.bag.shift());
-    }
-    const i = this.bag.findIndex((q) => q.list[0].mode === 'wait'); if (i < 0) return; // still in the air or burning
-    [this.last] = this.bag.splice(i, 1); this.due = this.last.list[0]; this.due.wait = 0;
+    const w = this.wanted(); if (w) { if (w.list[0].mode === 'wait') this._send(w); return; }
+    if (this.left <= 0) return;
+    const free = this.squads.filter((q, i) => q.list[0].mode === 'wait' && q !== this.last && !(this.first && i === opener));
+    if (!free.length) return; // still in the air or burning
+    if (this.first) opener = this.squads.indexOf(this._send(free[Math.random() * free.length | 0])); else this._send(free[Math.random() * free.length | 0]);
+    this.first = false; this.left--;
   }
+  _send(q) { this.last = q; this.due = q.list[0]; this.due.wait = 0; return q; }
 }

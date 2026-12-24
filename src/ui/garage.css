@@ -14,6 +14,7 @@
 .gx-item p { font-size: calc(var(--u) * 2.6); line-height: 1.2; color: #e4d6b9; padding: 0 calc(var(--u) * .6); }
 .gx-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 1.4); }
 .mm .gx-tiers button { position: relative; height: calc(var(--u) * 15.5); overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #4a4038, #17110c 78%); box-shadow: inset 0 0 0 1px rgba(234,223,200,.16); } .mm .gx-tiers button.on { box-shadow: inset 0 0 0 calc(var(--u) * .35) var(--amber); }
+.mm .gx-tiers.low button { height: calc(var(--u) * 11.5); }
 .gx-tiers img { width: 100%; height: 100%; object-fit: contain; } .gx-tiers .locked img { filter: grayscale(.6) brightness(.7); } .gx-tiers b, .gx-tiers span { position: absolute; top: calc(var(--u) * .9); font-size: calc(var(--u) * 2.1); text-shadow: 0 1px 4px #000; } .gx-tiers b { left: calc(var(--u) * 1.1); font-family: var(--heavy); font-weight: 400; } .gx-tiers span { right: calc(var(--u) * 1.1); color: var(--amber); } .gx-tiers .locked span { color: #cdbb97; }
 .gx-one { display: block; height: calc(var(--u) * 17); margin: calc(var(--u) * 1) auto 0; }
 .gx .mm-sheet dl { display: flex; grid-template-columns: none; gap: calc(var(--u) * 5); margin: calc(var(--u) * 1.4) calc(var(--u) * .6) 0; }

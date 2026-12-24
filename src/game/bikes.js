@@ -3,28 +3,30 @@
 // (1.0 ~ street tyre on asphalt). `soil` 0..1 is how much of a dirt bike it is:
 // it slides the per-track surface numbers in tracks.js from road to motocross.
 //
-// price + pts   sold on the machine page for PTS
-// price + town  sold for scrap by one person in that settlement and nowhere
-//               else. `rider` is the one regular who already owns one, so you
-//               meet it on the road first; `clue` is all the machine page says.
+// town, price   sold for scrap by one person in that settlement and nowhere
+//               else: one machine to a town. The first four are ready made; the
+//               rest are built once you have brought the parts (parts.js).
+// rider         the one regular who already has one, so you meet it on the road
+//               first. `stock`: they never repainted it.
+// clue          all the machine page says until you have met the seller
 // style         body, seat, sound and wheels (bikeMesh.js, customs.js)
 const B = (id, name, tagline, style, soil, [topSpeed, accel, brake, grip, maxLean, leanSpeed], deal, body, accent, helmet = body, rider = 0x2a2826) => ({
   id, name, tagline, style, soil, topSpeed, accel, brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
 });
 
 export const BIKES = [
-  B('mx250', 'VIPERA MX250', 'Two-stroke motocrosser. Slow, light, and eats dirt for breakfast.', 'cross', 1, [54, 12, 25.5, 1.12, 0.84, 3.5], { price: 0 }, 0xf2c000, 0x1c3fb0, 0xf2c000, 0x2a2a30),
-  B('rat', 'TETANUS 88', 'A chopper made of four dead bikes and one live one. Sit up, hold on, do not scratch yourself.', 'rat', 0.4, [60, 12.3, 25.5, 1.1, 0.83, 2.5], { price: 450, pts: true }, 0x7a4a2c, 0x4c5a4a, 0x57504a),
-  B('bob', 'STRAY DOG 45', 'A bobber. Everything that did not help it move was cut off.', 'bob', 0.3, [63, 12.6, 26, 1.12, 0.84, 2.7], { price: 800, pts: true }, 0x2c3a34, 0xb8a47a, 0xb8a47a),
-  B('fat', 'BIG DEACON', 'A church on two solid wheels. Slow to turn, slower to stop smiling.', 'fat', 0.15, [67, 12.9, 26.5, 1.14, 0.85, 2.3], { price: 1200, pts: true }, 0x4a1420, 0xc9b892, 0x4a1420),
-  B('motard', 'SCALPEL SM', 'Naked supermoto. Short, sharp, happiest where the road ties itself in knots.', 'motard', 0.6, [69, 13.8, 28.5, 1.22, 0.93, 3.4], { price: 1800, pts: true }, 0xd9571a, 0x23262b, 0xe4e0d6),
-  B('board', 'SPLINTER', 'A board racer with a wooden tank. Built to run flat out before brakes were invented; somebody added brakes.', 'board', 0.5, [71, 13.6, 28, 1.18, 0.9, 2.9], { price: 260, town: 'pinehollow', rider: 'L. DUSTER', clue: 'Somebody out in the deep woods still builds them, one plank at a time.' }, 0x5a1c14, 0xc8a860, 0xc8a860),
-  B('saint', 'NICKEL SAINT', 'Forty kilos of nickel around one enormous cylinder. There is nothing left to take off.', 'saint', 0.2, [74, 14, 29, 1.21, 0.93, 3], { price: 380, town: 'highcliff', rider: 'J. APEX', clue: 'Polished by hand in a town so high up that the air is thin.' }, 0x8a2a1a, 0xb08a48, 0xc9c6bc),
-  B('gp500', 'FALCON GP500', 'Factory superbike. Brutal top end, needs asphalt.', 'sport', 0, [78, 14.2, 30, 1.24, 0.96, 2.8], { price: 2800, pts: true }, 0xd41f2c, 0xffffff, 0xd41f2c, 0x22222a),
-  B('regent', 'SILVER REGENT', 'A streamliner built like a boat. Long, heavy, and still pulling when the rest have run out.', 'regent', 0, [83, 14.6, 30.5, 1.25, 0.95, 2.5], { price: 520, town: 'lastlight', rider: 'T. VULTURE', clue: 'The hull was laid by a boat builder, within sight of the last lamp on the coast.' }, 0xb9b6a8, 0x8a5a2e, 0xd8d4c6),
-  B('akira', 'CYCLONE 2019', 'Two-wheel-drive prototype. The red legend of Neo-City.', 'akira', 0, [85, 15.4, 31.5, 1.27, 0.96, 2.5], { price: 4200, pts: true }, 0xd8101e, 0xf2f2f2, 0xd8101e, 0x9a1622),
-  B('volt', 'BLACK STATIC', 'Electric. No gears, no noise, no warning: it is simply somewhere else.', 'volt', 0, [88, 19, 33, 1.3, 1, 2.8], { price: 800, town: 'neon', electric: true, rider: 'K. BLAZE', tag: 0x9fb4c0, clue: 'Traded in silence, in a city that never turns its lights off.' }, 0x23262a, 0xaeb4b8, 0x23262a, 0x1c1e22),
-  B('fever', 'SCARLET FEVER', 'Electric, a motor in each wheel, and you climb down into it. It leaves a red line in the air behind it.', 'fever', 0, [92, 18.4, 33.5, 1.31, 1, 2.6], { price: 950, town: 'oracle', electric: true, trail: 2.6, rider: 'R. TORQUE', clue: 'Left humming at the top of a very long climb, among people who pray to machines.' }, 0xc4101a, 0xe8e2d4, 0xc4101a, 0x5a1218),
+  B('mx250', 'VIPERA MX250', 'Two-stroke motocrosser. Slow, light, and eats dirt for breakfast.', 'cross', 1, [54, 12, 25.5, 1.12, 0.84, 3.5], { price: 0, rider: 'M. SLIDER' }, 0xf2c000, 0x1c3fb0, 0xf2c000, 0x2a2a30),
+  B('rat', 'TETANUS 88', 'A chopper made of four dead bikes and one live one. Sit up, hold on, do not scratch yourself.', 'rat', 0.4, [60, 12.3, 25.5, 1.1, 0.83, 2.5], { price: 110, town: 'ember', rider: 'B. WOBBLE', clue: 'Welded up by people who deliver things, in the first town you ever rode into.' }, 0x7a4a2c, 0x4c5a4a, 0x57504a),
+  B('bob', 'STRAY DOG 45', 'A bobber. Everything that did not help it move was cut off.', 'bob', 0.3, [63, 12.6, 26, 1.12, 0.84, 2.7], { price: 170, town: 'brine', rider: 'A. RAPTOR', clue: 'Cut down to nothing by somebody who usually cuts up ships.' }, 0x2c3a34, 0xb8a47a, 0xb8a47a),
+  B('fat', 'BIG DEACON', 'A church on two solid wheels. Slow to turn, slower to stop smiling.', 'fat', 0.15, [67, 12.9, 26.5, 1.14, 0.85, 2.3], { price: 230, town: 'gullport', rider: 'G. CHICANE', clue: 'Last seen on a pier, among crates that belong to nobody.' }, 0x4a1420, 0xc9b892, 0x4a1420),
+  B('motard', 'SCALPEL SM', 'Naked supermoto. Short, sharp, happiest where the road ties itself in knots.', 'motard', 0.6, [69, 13.8, 28.5, 1.22, 0.93, 3.4], { price: 300, town: 'verde', rider: 'P. HAIRPIN', clue: 'A doctor operated on it, out where the parrots are.' }, 0xd9571a, 0x23262b, 0xe4e0d6),
+  B('board', 'SPLINTER', 'A board racer with a wooden tank. Built to run flat out before brakes were invented; somebody added brakes.', 'board', 0.5, [71, 13.6, 28, 1.18, 0.9, 2.9], { price: 340, town: 'pinehollow', stock: true, rider: 'L. DUSTER', clue: 'Somebody out in the deep woods still builds them, one plank at a time.' }, 0x5a1c14, 0xc8a860, 0xc8a860),
+  B('saint', 'NICKEL SAINT', 'Forty kilos of nickel around one enormous cylinder. There is nothing left to take off.', 'saint', 0.2, [74, 14, 29, 1.21, 0.93, 3], { price: 400, town: 'highcliff', stock: true, rider: 'J. APEX', clue: 'Polished by hand in a town so high up that the air is thin.' }, 0x8a2a1a, 0xb08a48, 0xc9c6bc),
+  B('gp500', 'FALCON GP500', 'Factory superbike. Brutal top end, needs asphalt.', 'sport', 0, [78, 14.2, 30, 1.24, 0.96, 2.8], { price: 460, town: 'gorge', rider: 'S. COBRA', clue: 'The company director kept it for Sundays, down in the red rocks. He left on a Monday.' }, 0xd41f2c, 0xffffff, 0xd41f2c, 0x22222a),
+  B('regent', 'SILVER REGENT', 'A streamliner built like a boat. Long, heavy, and still pulling when the rest have run out.', 'regent', 0, [83, 14.6, 30.5, 1.25, 0.95, 2.5], { price: 540, town: 'lastlight', stock: true, rider: 'T. VULTURE', clue: 'The hull was laid by a boat builder, within sight of the last lamp on the coast.' }, 0xb9b6a8, 0x8a5a2e, 0xd8d4c6),
+  B('akira', 'CYCLONE 2019', 'Two-wheel-drive prototype. The red legend of Neo-City.', 'akira', 0, [85, 15.4, 31.5, 1.27, 0.96, 2.5], { price: 680, town: 'kampong', rider: 'D. NITRO', clue: 'It went into the river in Neo-City with its lights on. Rivers go somewhere.' }, 0xd8101e, 0xf2f2f2, 0xd8101e, 0x9a1622),
+  B('volt', 'BLACK STATIC', 'Electric. No gears, no petrol, only a howl that keeps climbing.', 'volt', 0, [88, 19, 33, 1.3, 1, 2.8], { price: 820, town: 'neon', stock: true, electric: true, rider: 'K. BLAZE', tag: 0x9fb4c0, clue: 'Traded in silence, in a city that never turns its lights off.' }, 0x23262a, 0xaeb4b8, 0x23262a, 0x1c1e22),
+  B('fever', 'SCARLET FEVER', 'Electric, a motor in each wheel, and you climb down into it. It leaves a red line in the air behind it.', 'fever', 0, [92, 18.4, 33.5, 1.31, 1, 2.6], { price: 950, town: 'oracle', stock: true, electric: true, trail: 2.6, rider: 'R. TORQUE', clue: 'Left humming at the top of a very long climb, among people who pray to machines.' }, 0xc4101a, 0xe8e2d4, 0xc4101a, 0x5a1218),
 ];
 
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];

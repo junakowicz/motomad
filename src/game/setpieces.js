@@ -2,9 +2,13 @@ import * as THREE from 'three';
 import { Kit, S, COL } from './kit.js';
 import { grunge } from './materials.js';
 import { vergeY } from './terrain.js';
+import { DISASTERS } from './disasters.js';
+import { poolFor, freshFirst, saw } from './events.js';
 
 // ---------------------------------------------------------------------------
-// Set pieces — one to three times a race something enormous comes down.
+// Set pieces — two to four times a race something enormous blocks the road.
+// Which ones can happen on a road, and how they are shared out: events.js.
+// Ten more of them live in disasters.js; the four that began it are here:
 //   stack      a factory chimney cracks at the foot and topples over the road
 //   sphere     a gas sphere breaks off its legs and rolls straight across
 //   plane      an airliner comes in over your head and slides down one side
@@ -63,7 +67,10 @@ export class SetPieces {
     this.root = new THREE.Group(); scene.add(this.root);
     const add = (g) => { g.visible = false; this.root.add(g); return g; };
 
+    this.pool = poolFor(t.def.id); const has = (k) => this.pool.includes(k); this.night = !!game.trackDef.night; this.make = make; this.parts = {}; this.groups = {};
+
     // --- chimney: a stump that stays, and a shaft in three lengths
+    if (has('stack')) {
     const rad = (y) => 2.3 - (y / MODEL_H) * 0.95;
     this.stump = add(make((K) => { K.lathe('kit', [[3.3, -7], [3.3, 1.6], [2.5, 2.3], [2.4, 3.0]], 20, { col: COL.concD, inner: true, bite: (a, q, k, j) => j === 2 && Math.sin(k * 2.3) > 0.1 }); for (let i = 0; i < 16; i++) K.rock(0.4 + r() * 0.9, r, { x: (r() - 0.5) * 9, y: 0.1, z: (r() - 0.5) * 9, col: COL.concD }); }));
     this.shaft = add(new THREE.Group()); this.shaft.scale.setScalar(BIG); this.stump.scale.setScalar(BIG); this.lengths = [];
@@ -80,7 +87,10 @@ export class SetPieces {
       }); g.position.y = a; this.shaft.add(g); this.lengths.push(g);
     }
 
+    }
+
     // --- gas sphere, painted so the eye can read it rolling
+    if (has('sphere')) {
     this.ball = add(make((K) => {
       const p = []; for (let i = 0; i <= 18; i++) { const a = -Math.PI / 2 + (i / 18) * Math.PI; p.push([Math.max(0.02, Math.cos(a) * BALL), Math.sin(a) * BALL]); }
       K.lathe('kit', p, 32, { col: COL.cream, surf: S.rust, cap: false });
@@ -90,7 +100,10 @@ export class SetPieces {
     }));
     this.legs = add(make((K) => { for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, c = Math.cos(a) * BALL, s = Math.sin(a) * BALL; K.beam([c, -3, s], [c * 1.04, 1.1 + r() * 2, s * 1.04], 0.42, { round: 6, surf: S.rust }); } K.box('kit', 9.5, 3.5, 9.5, { y: -3.3, col: COL.concD }); }));
 
+    }
+
     // --- airliner: nose along +z; each wing is its own part, one tears off
+    if (has('plane')) {
     this.jet = add(make((K) => {
       const c = COL.white; K.lathe('kit', [[0.3, -21], [1.1, -16], [2, -9], [2, 12], [1.75, 15.5], [1.1, 18], [0.05, 19]], 24, { rx: Math.PI / 2, col: c, surf: S.paint, cap: false });
       K.lathe('kit', [[2.02, -7.5], [2.02, 11.5]], 24, { rx: Math.PI / 2, col: COL.red, surf: S.paint, cap: false, bite: (a) => Math.abs(a - 0.02) > 0.022 && Math.abs(a - 0.48) > 0.022 });
@@ -101,7 +114,10 @@ export class SetPieces {
     }));
     this.wings = [1, -1].map((s) => { const g = make((K) => { wing(K, s, 15, 6.5, 2, 6, 0.7, COL.white); K.lathe('kit', [[0.75, -2], [1.05, -1], [1.05, 0.9], [0.85, 1.6]], 18, { x: s * 5.6, y: -1.05, z: 1.2, rx: Math.PI / 2, col: COL.steel, surf: S.paint, inner: true }); K.box('kit', 0.25, 0.8, 2.4, { x: s * 5.6, y: -0.35, z: 0.2, col: COL.white, surf: S.paint }); }); g.position.set(s * 1.7, -0.9, 0.5); this.jet.add(g); return g; });
 
+    }
+
     // --- station module: hull, truss, shredded solar arrays
+    if (has('station')) {
     this.hulk = add(make((K) => {
       K.lathe('kit', [[0.6, -4.4], [1.9, -3.4], [2.1, -3], [2.1, 2.6], [1.5, 3.4], [1.5, 4.6]], 22, { rx: Math.PI / 2, col: COL.white, surf: S.steel, inner: true, bite: (a, q, k, j) => j > 2 && Math.sin(k * 1.9) > 0.2 });
       for (const z of [-2.9, -0.6, 1.8]) K.lathe('kit', [[2.2, 0], [2.2, 0.28]], 22, { z, rx: Math.PI / 2, col: COL.dark, surf: S.steel });
@@ -109,8 +125,10 @@ export class SetPieces {
       K.box('kit', 3.6, 0.08, 2, { x: -5.6, y: 1.2, z: 1.7, rx: 0.5, rz: 0.2, col: [0.03, 0.05, 0.13], surf: S.glass }); K.box('kit', 2.2, 0.08, 1.8, { x: -5.2, y: 0.9, z: -1.8, rx: -0.8, rz: -0.3, col: [0.03, 0.05, 0.13], surf: S.glass });
       K.lathe('kit', [[0.08, 0], [1.3, 0.55]], 16, { x: 0.6, y: 2.2, z: -1, rx: 0.5, col: COL.white, surf: S.paint, inner: true });
     }));
-    this.fires = new Fires(this.root); t.disposables.push(this.fires.geo, this.fires.mat); this.night = !!game.trackDef.night;
-    this.parts = { stack: [this.stump, this.shaft], sphere: [this.ball, this.legs], plane: [this.jet], station: [this.hulk] };
+    }
+    this.fires = new Fires(this.root); t.disposables.push(this.fires.geo, this.fires.mat);
+    for (const [k, list] of [['stack', [this.stump, this.shaft]], ['sphere', [this.ball, this.legs]], ['plane', [this.jet]], ['station', [this.hulk]]]) if (has(k)) this.parts[k] = list;
+    for (const k of this.pool) if (DISASTERS[k]) { const q = (this.groups[k] = new THREE.Group()); this.root.add(q); this.parts[k] = DISASTERS[k].build(this, make, r); q.add(...this.parts[k]); }
     this.list = []; this._v = new THREE.Vector3(); this.mown = [];
     for (const k in this.parts) for (const o of this.parts[k]) o.visible = true;
     game.renderer.compile(this.root, game.camera, scene); // no hitch when the sky falls in
@@ -123,36 +141,49 @@ export class SetPieces {
   // straight enough to see it coming, no bridge or tunnel, no second road, and
   // no building standing where the thing has to stand or fall
   site(kind, a, b) {
-    const t = this.t, W = this.g.world, out = { stack: 1, sphere: 0.7, plane: 0.25, station: 0 }[kind];
-    for (let n = 0; n < 60; n++) {
-      const s = R(a, b) * t.length, side = Math.random() < 0.5 ? 1 : -1, len = kind === 'plane' ? 120 : 20; let ok = s > 380 && s < t.length - 330;
-      for (let d = -170; ok && d <= len + 30; d += 10) { if (d > -60 && (t.isInTunnel(s + d) || t.isOnBridge(s + d))) ok = false; if (Math.abs(t.interpAt(s + d).curv) > (d > -70 ? 0.0045 : 0.009)) ok = false; }
-      const far = t.wallDist + (kind === 'stack' ? STACK_H - t.wallDist + 4 : 24) * (out ? 1 : 0);
-      for (const sg of kind === 'sphere' ? [side, -side] : [side]) for (let l = t.wallDist + 2; ok && l <= (kind === 'plane' ? t.wallDist + 9 : sg === side ? far : t.wallDist + 11); l += 3) for (let d = 0; ok && d <= len; d += 20) {
-        const p = this.at(s + d, l * sg), road = W.land.query(p.x, p.z).d; if (road < l - 3 || Math.abs(p.y - p.m.y) > (kind === 'stack' ? 7 : 4)) ok = false;
-        for (const o of W.dress.solid0) if (Math.hypot(p.x - o[0], p.z - o[1]) < o[2] + 2.5) { ok = false; break; }
-      }
-      if (ok) return { s, side };
+    const t = this.t, n = Math.max(1, Math.round((b - a) * t.length / 9)), from = Math.floor(Math.random() * n), hop = [7, 11, 13, 17].find((q) => n % q) || 1;
+    for (let i = 0; i < n; i++) { // every place in the stretch, in a scattered order
+      const s = a * t.length + ((from + i * hop) % n + Math.random()) * 9, side = Math.random() < 0.5 ? 1 : -1;
+      if (!this.open(kind, s)) continue; for (const sg of [side, -side]) if (this.room(kind, s, sg)) return { s, side: sg };
     }
     return null;
   }
+  open(kind, s) {
+    const t = this.t, len = kind === 'plane' ? 120 : 20; if (s < 380 || s > t.length - 330 || this.list.some((p) => Math.abs(p.s - s) < 420)) return false;
+    for (const j of t.def.jumps || []) { const d = s - j.sFrac * t.length; if (d > -50 && d < 150) return false; } // nobody should land in it
+    for (let d = -170; d <= len + 30; d += 10) { if (d > -60 && (t.isInTunnel(s + d) || t.isOnBridge(s + d))) return false; if (Math.abs(t.interpAt(s + d).curv) > (d > -70 ? 0.0045 : 0.009)) return false; }
+    return true;
+  }
+  clear(x, z, pad) { for (const o of this.g.world.dress.solid0) if (Math.hypot(x - o[0], z - o[1]) < o[2] + pad) return false; return true; }
+  room(kind, s, side) {
+    const t = this.t, W = this.g.world, D = DISASTERS[kind], tall = kind === 'stack' ? STACK_H : D ? D.reach : 0, len = kind === 'plane' ? 120 : 20, wd = t.wallDist;
+    if (kind === 'station' || (D && !D.reach)) return !D || D.fits(this, s, side);
+    for (const sg of kind === 'sphere' ? [side, -side] : [side]) for (let l = wd + 2; l <= (kind === 'plane' ? wd + 9 : sg !== side ? wd + 11 : tall ? tall + 4 : wd + 24); l += 3) for (let d = 0; d <= len; d += 20) {
+      const p = this.at(s + d, l * sg); if (W.land.query(p.x, p.z).d < l - 3 || Math.abs(p.y - p.m.y) > (tall ? 7 : 4) || !this.clear(p.x, p.z, 2.5)) return false;
+    }
+    return !D || D.fits(this, s, side);
+  }
+  near(p, d) { return Math.abs(p.s - this.g.player.info.s) < d; }
 
   reset() {
     for (const k in this.parts) for (const o of this.parts[k]) o.visible = false;
     for (const v of this.g.tankers?.list || []) if (v.lane !== undefined) v.lateral = v.lane;
     for (const [m, i, e] of this.mown) { m.instanceMatrix.array.set(e, i); m.instanceMatrix.needsUpdate = true; }
+    for (const k in this.groups) { this.groups[k].visible = false; DISASTERS[k].reset?.(this); } for (const p of this.list) p.voice?.stop?.();
     this.mown = []; this.list = []; this.fires.clear(); this.fires.mat.uniforms.uK.value = 1; this.g.boomFx.pyre = null;
-    const kinds = Object.keys(this.parts).sort(() => Math.random() - 0.5), q = Math.random(), want = q < 0.35 ? 1 : q < 0.75 ? 2 : 3;
-    const slots = [[0.14, 0.36], [0.42, 0.62], [0.68, 0.9]].sort(() => Math.random() - 0.5);
+    // the grid counts as well: no place in the first stretch, and room to race between them
+    const kinds = freshFirst(this.pool), q = Math.random(), want = q < 0.25 ? 2 : q < 0.72 ? 3 : 4;
+    const slots = [[0.1, 0.27], [0.33, 0.49], [0.55, 0.71], [0.77, 0.93]].sort(() => Math.random() - 0.5);
     for (const [a, b] of slots) { if (this.list.length >= want) break; for (let i = 0; i < kinds.length; i++) if (this.add(kinds[i], this.site(kinds[i], a, b))) { kinds.splice(i, 1); break; } }
   }
 
   add(kind, at) {
-    if (!at) return false; const t = this.t, hw = t.halfWidth, sg = at.side, p = { kind, s: at.s, side: sg, state: 'wait', t: 0, solids: [], near: at.s - 4, far: at.s + 4 };
+    if (!at) return false; const t = this.t, hw = t.halfWidth, sg = at.side, p = { kind, s: at.s, side: sg, state: 'wait', t: 0, solids: [], near: at.s - 4, far: at.s + 4 }, D = DISASTERS[kind];
+    if (D) { for (const o of this.parts[kind]) o.visible = true; D.place(this, p, this.make); this.list.push(p); return true; }
     if (kind === 'stack') { // falls from `side` and stops just over the middle
       const base = this.at(p.s, sg * (STACK_H + hw * 0.1)), tip = this.at(p.s, sg * hw * 0.1); p.gap = -sg * hw * 0.56; p.py = base.y + 2.6 * BIG;
       const dx = tip.x - base.x, dz = tip.z - base.z; this.stump.position.set(base.x, base.y, base.z); this.shaft.position.set(base.x, p.py, base.z); this.shaft.rotation.set(0, Math.atan2(dx, dz), 0, 'YXZ');
-      p.end = Math.PI / 2 + Math.asin(clamp((p.py - tip.y - 1.9) / STACK_H, -0.4, 0.4)); p.th = 0.02; p.w = 0; p.lead = this.fallTime(p.end) + 1.35; this.shaft.visible = this.stump.visible = true;
+      p.end = Math.PI / 2 + Math.asin(clamp((p.py - tip.y - 1.9) / STACK_H, -0.4, 0.4)); p.th = 0.02; p.w = 0; p.lead = this.fallTime(p.end, STACK_H) + 1.35; this.shaft.visible = this.stump.visible = true;
       this.lengths.forEach((g, i) => { g.rotation.set(0, 0, 0); g.position.set(0, [0, 14, 27][i], 0); });
     } else if (kind === 'sphere') { p.gap = sg * hw * 0.6; p.lat = sg * (t.wallDist + 17); p.v = 0; p.lead = 4.6; const b = this.at(p.s, p.lat); this.ball.position.set(b.x, b.y + BALL + 0.6, b.z); this.ball.quaternion.identity(); this.legs.position.set(b.x, b.y, b.z); this.ball.visible = this.legs.visible = true;
     } else if (kind === 'plane') { p.gap = -sg * hw * 0.5; p.lead = 4.4; p.d = -270; p.v = 100; p.near = p.s - 10; p.far = p.s + 130; for (const w of this.wings) w.visible = true;
@@ -160,20 +191,21 @@ export class SetPieces {
     this.list.push(p); return true;
   }
 
-  fallTime(end) { let th = 0.02, w = 0.14, t = 0; while (th < end && t < 12) { w += ((1.5 * 9.81 * 1.5) / STACK_H) * Math.sin(th) * 0.02; th += w * 0.02; t += 0.02; } return t; }
+  fallTime(end, H) { let th = 0.02, w = 0.14, t = 0; while (th < end && t < 12) { w += ((1.5 * 9.81 * 1.5) / H) * Math.sin(th) * 0.02; th += w * 0.02; t += 0.02; } return t; }
 
   // ---- what others need to know ---------------------------------------------
   // a rival's view: which lane to take, and to lift while not in it yet
   block(ai) {
     for (const p of this.list) {
-      if (p.state === 'wait' || p.state === 'gone') continue; const ds = p.near - ai.s; if (ds > 170 || ai.s > p.far + 3) continue;
+      if (p.state === 'wait' || p.state === 'gone') continue; const ds = p.near - ai.s, D = DISASTERS[p.kind]; if (ds > 170 || ai.s > p.far + 3) continue;
+      if (D?.tell) { const q = D.tell(this, p, ai, ds); if (q) { ai.passSide = 0; return q; } continue; }
       // spoken in the terms ai.js knows: a stopped truck, and the side to take
-      const sg = (ai.passSide = Math.sign(p.gap)), inLane = Math.abs(ai.lateral - p.gap) < this.t.halfWidth * 0.45;
-      if (p.kind === 'sphere') { // it is still moving: go behind it, or ahead of it if there is time
+      const sg = (ai.passSide = Math.sign(p.gap)), clear = (ai.lateral - p.gap) * sg > -1.5; // out of its reach
+      if (p.kind === 'sphere' || D?.cross) { // it is still moving: go behind it, or ahead of it if there is time
         const then = p.lat - p.side * p.v * clamp(ds / Math.max(ai.speed, 5), 0, 6), way = then * p.side > 0.5 ? -p.side : p.side, to = way * this.t.halfWidth * 0.62;
-        ai.passSide = way; return { ds, v: 0, lat: Math.abs(ai.lateral - to) < 1.6 && Math.abs(then) > 3.5 ? to - way * 3.5 : ai.lateral };
+        ai.passSide = way; return { ds, v: 4, lat: Math.abs(ai.lateral - to) < 1.6 && Math.abs(then) > 3.5 ? to - way * 3.5 : ai.lateral };
       }
-      return { ds, v: 0, lat: inLane ? p.gap - sg * 3.5 : ai.lateral };
+      return { ds, v: 4, lat: clear ? p.gap - sg * 4.1 : ai.lateral }; // whoever has come to a stop still rides round it, slowly
     }
     return null;
   }
@@ -182,28 +214,31 @@ export class SetPieces {
   update(dt, racing) {
     if (dt <= 0) return; const g = this.g, P = g.player; this.fires.t += dt; this.fires.mat.uniforms.uT.value = this.fires.t;
     for (const p of this.list) {
+      const D = DISASTERS[p.kind], off = p.s - P.info.s; if (D) this.groups[p.kind].visible = off < 1100 && off > -400;
       if (p.state === 'wait') {
-        const ds = p.s - P.info.s; if (ds < -5) { p.state = 'gone'; continue; }
+        const ds = off; if (ds < -5) { p.state = 'gone'; continue; } if (D?.idle && ds < 1100) D.idle(this, p, dt);
         // half a road is no place for a truck as well: send on, while still out of sight, any that would be there
         if (!p.cleared && ds < 700) { p.cleared = true; for (const v of g.tankers.list) if (!v.dead && v.s > P.info.s + 280 && v.s < p.far + 260) g.tankers.respawn(v, p.far); }
         if (racing && g.raceT > 0 && ds < p.lead * Math.max(P.speed, 17)) this.start(p);
         continue;
       }
       if (p.state === 'gone') continue;
-      p.t += dt; p.solids.length = 0; this[STEP[p.kind]](p, dt);
+      p.t += dt; p.solids.length = 0; if (D) { D.step(this, p, dt); if (p.state === 'gone') continue; } else this[STEP[p.kind]](p, dt);
       if (p.pyre) { const k = clamp(p.burn / 12, 0, 1), T = this.fires.t; this.fires.mat.uniforms.uK.value = k; g.boomFx.pyre.w = k * 3 * (0.8 + 0.16 * Math.sin(T * 11) + 0.12 * Math.sin(T * 17.3 + 1)); }
       if (p.burn > 0) { p.burn -= dt; const f = p.fire; if (Math.random() < dt * 12) g.smoke.spawn({ x: f.x + R(-1.5, 1.5), y: f.y + 1.5, z: f.z + R(-1.5, 1.5) }, 1); if (Math.random() < dt * 24) g.storm.ember(f.x + R(-2, 2), f.y + 1, f.z + R(-2, 2), R(-1.5, 1.5), R(2.5, 6), R(-1.5, 1.5), 1.1); }
       this.collide(p, dt);
     }
     // trucks take the open lane too
     for (const v of g.tankers.list) {
-      v.lane ??= v.lateral; const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && v.s > q.near - 110 && v.s < q.far + 12);
+      v.lane ??= v.lateral; const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && !DISASTERS[q.kind]?.shut && v.s > q.near - 110 && v.s < q.far + 12);
       const to = p ? p.gap : v.lane; v.lateral += clamp(to - v.lateral, -4.5 * dt, 4.5 * dt);
     }
   }
 
   start(p) {
-    p.state = 'live'; const g = this.g, name = { stack: 'CHIMNEY COMING DOWN', sphere: 'GAS SPHERE LOOSE', plane: 'AIRLINER GOING DOWN', station: 'LOOK UP' }[p.kind];
+    p.state = 'live'; const g = this.g, D = DISASTERS[p.kind]; saw(p.kind);
+    if (D) { g.flash(`${D.say} — ${D.way || 'KEEP'}${D.shut ? '' : p.gap > 0 ? ' LEFT' : ' RIGHT'}`); g.hud.messageT = 3.4; D.start?.(this, p); return; }
+    const name = { stack: 'CHIMNEY COMING DOWN', sphere: 'GAS SPHERE LOOSE', plane: 'AIRLINER GOING DOWN', station: 'LOOK UP' }[p.kind];
     g.flash(`${name} — KEEP ${p.gap > 0 ? 'LEFT' : 'RIGHT'}`); g.hud.messageT = 3.2;
     if (p.kind === 'stack') { const b = this.stump.position; p.w = 0.14; g.audio.omen(b, 'groan'); this.dust(b, 10, 1.6); g.smoke.haze({ x: b.x, y: b.y + 2, z: b.z }, 8, 2, 1.4); }
     else if (p.kind === 'sphere') { const b = this.ball.position; g.audio.omen(b, 'groan'); this.dust(b, 8, 1.4); g.sparks.burst(b, 40, 9); }
@@ -299,11 +334,16 @@ export class SetPieces {
   }
 
   collide(p, dt) {
-    const g = this.g, P = g.player, over = (x, y, z, pad) => p.solids.some(({ a, b, r }) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, k = L ? clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1) : 0; return Math.hypot(x - a.x - dx * k, z - a.z - dz * k) < r + pad && Math.abs(y + 0.7 - (a.y + (b.y - a.y) * k)) < r + 0.9; });
+    const g = this.g, P = g.player, D = DISASTERS[p.kind], over = (x, y, z, pad) => p.solids.find(({ a, b, r }) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, k = L ? clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1) : 0; return Math.hypot(x - a.x - dx * k, z - a.z - dz * k) < r + pad && Math.abs(y + 0.7 - (a.y + (b.y - a.y) * k)) < r + 0.9; }) || (D?.swallows?.(this, p, x, y, z) ? { hole: true } : null);
     if (P.crashed) p.hitP = 2.5; else {
-      p.hitP = Math.max(0, (p.hitP || 0) - dt);
-      if (over(P.x, P.y, P.z, 0.35)) { if (p.hitP > 0 || P.speed < 3) { P.placeAt(P.info.s, p.gap); g.snapCamera(); } else { P.crash(); p.struck = (p.struck || 0) + 1; this.quake(P.x, P.z, 0.7); g.audio.hit('wall', 1); } }
+      p.hitP = Math.max(0, (p.hitP || 0) - dt); const hit = over(P.x, P.y, P.z, 0.35);
+      if (hit) {
+        if (p.hitP > 0 || P.speed < 3) { P.placeAt(P.info.s - (D?.back || 0), p.gap); g.snapCamera(); }
+        else { P.again = { lat: p.gap, back: D?.back || 0 }; P.toss = hit.toss || 0; if (hit.hole) P.speed = Math.min(P.speed * 0.4, 13); P.crash(); p.struck = (p.struck || 0) + 1; this.quake(P.x, P.z, 0.7); g.audio.hit(hit.hole ? 'fall' : 'wall', 1); }
+      }
     }
-    for (const ai of g.ais) { if (ai.eliminated || ai.s < p.near - 60 || ai.s > p.far + 60 || ai.stunTimer > 0) continue; const q = ai.pose(); if (over(q.x, q.y, q.z, 0.3)) { ai.stun(1.1); ai.speed *= 0.35; } }
+    for (const ai of g.ais) { if (ai.eliminated || ai.s < p.near - 60 || ai.s > p.far + 60 || ai.stunTimer > 0) continue; const q = ai.pose(); if (over(q.x, q.y, q.z, 0.3)) { ai.stun(1.1); ai.speed *= 0.35; if (D && !D.shut) ai.hitV = Math.sign(p.gap - ai.lateral) * 5; } }
   }
+  // how far the ground has dropped away here
+  sag(x, z) { for (const p of this.list) if (p.state === 'live' && DISASTERS[p.kind]?.sag && this.near(p, 60)) return DISASTERS[p.kind].sag(this, p, x, z); return 0; }
 }

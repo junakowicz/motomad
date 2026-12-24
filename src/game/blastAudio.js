@@ -12,6 +12,7 @@
 // ducks and dulls for a moment, which is what makes it read as LOUD.
 // ---------------------------------------------------------------------------
 import { crush } from './crashAudio.js';
+import { disasterJobs, disasterVoice } from './disasterAudio.js';
 
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -40,7 +41,7 @@ export class BlastAudio {
     });
     this.send = ctx.createGain(); this.send.gain.value = 0.4; this.send.connect(this.hall); this.hall.connect(this.in);
     // spread the synthesis over a few ticks so loading never hitches
-    const jobs = [() => this._punch(), () => this._roar(0), () => this._rumble(), () => this._debris(0), () => this._roar(1), () => this._debris(1), () => this._debris(2), () => this._groan()];
+    const jobs = [() => this._punch(), () => this._roar(0), () => this._rumble(), () => this._debris(0), () => this._roar(1), () => this._debris(1), () => this._debris(2), ...disasterJobs(this)];
     const next = () => { const j = jobs.shift(); if (j) { j(); if (jobs.length) setTimeout(next, 30); } }; next();
   }
 
@@ -97,21 +98,15 @@ export class BlastAudio {
     });
   }
 
-  _groan() { // tonnes of steel and concrete letting go: stick-slip under load, then snapping bars
-    this.buf.groan = render(this.ctx, 4.6, 2, (d, n, sr) => {
-      const w = wander(1.7), j = wander(11); let ph = 0, lp = 0;
-      for (let i = 0; i < n; i++) { const t = i / sr, f = 38 + 46 * w(1 / sr) + 9 * j(1 / sr) + t * 6; ph += f / sr; const saw = 2 * (ph % 1) - 1; lp += 0.05 * (saw * Math.abs(saw) + (Math.random() - 0.5) * 0.7 - lp); d[i] = Math.tanh(lp * 4 * (0.35 + 0.65 * j(0))) * Math.min(1, t / 0.5) * Math.min(1, (4.6 - t) / 0.8) * 0.7; }
-      for (let k = 0; k < 11; k++) crush(d, sr, 10, 0.02, 300, 2200, R(0.2, 0.75), R(0.1, 4)); // dead snaps, no note in them
-    });
-  }
-
+  // some of them travel: what comes back can be moved and stopped
   omen(pos, kind) {
-    const c = this.ctx, jet = kind === 'jet', buf = jet ? this.buf.roar?.[0] : this.buf.groan; if (!buf) return;
-    const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = c.createPanner(), wet = c.createGain(); s.buffer = buf; s.loop = jet; if (jet) { s.loopStart = 0.15; s.loopEnd = 1.1; }
+    if (kind !== 'jet') return disasterVoice(this, pos, kind);
+    const c = this.ctx, buf = this.buf.roar?.[0]; if (!buf) return null;
+    const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = c.createPanner(), wet = c.createGain(); s.buffer = buf; s.loop = true; s.loopStart = 0.15; s.loopEnd = 1.1;
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 45; pan.rolloffFactor = 0.8; pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z; wet.gain.value = 0.4;
     s.connect(g); g.connect(pan); pan.connect(this.in); pan.connect(wet); wet.connect(this.send);
-    if (jet) { s.playbackRate.setValueAtTime(2.3, t); s.playbackRate.linearRampToValueAtTime(1.0, t + 2.8); g.gain.setValueAtTime(0.02, t); g.gain.exponentialRampToValueAtTime(1.0, t + 1.7); g.gain.setTargetAtTime(0, t + 2.7, 0.25); s.start(t); s.stop(t + 4.2); } else { g.gain.value = 1.1; s.start(t); }
-    s.onended = () => { pan.disconnect(); wet.disconnect(); };
+    s.playbackRate.setValueAtTime(2.3, t); s.playbackRate.linearRampToValueAtTime(1.0, t + 2.8); g.gain.setValueAtTime(0.02, t); g.gain.exponentialRampToValueAtTime(1.0, t + 1.7); g.gain.setTargetAtTime(0, t + 2.7, 0.25); s.start(t); s.stop(t + 4.2);
+    s.onended = () => { pan.disconnect(); wet.disconnect(); }; return null;
   }
 
   // kind: ground | air (flak: all crack and echo) | cookoff (muffled, inside something)

@@ -192,6 +192,21 @@ function relicify(c, relicId, rnd) {
     c.n = 2;
     c.goal = 'Down 2 gunships on the leg';
     c.title = c.title.replace('THE BIRD', 'BOTH BIRDS');
+  } else if (c.type === 'vertibirds') {
+    c.n = 2;
+    c.goal = 'Shoot down 2 vertibirds on the leg';
+    c.title = c.title.replace('VERTIBIRD', 'TWO VERTIBIRDS');
+  } else if (c.type === 'hunters') {
+    c.n = 2;
+    c.goal = 'Shoot down 2 hunter drones on the leg';
+    c.title = c.title.replace('HUNTER', 'TWO HUNTERS');
+  } else if (c.type === 'kills') {
+    c.n = 3;
+    c.title = c.title.replace(/^\S+ RIDERS?/, 'THREE RIDERS');
+    c.goal = 'Take out any 3 riders on the leg';
+  } else if (c.type === 'drones') {
+    c.n = 6;
+    c.goal = 'Shoot down 6 bomb drones on the leg';
   } else if (c.type === 'launchers') {
     c.n = 3;
     c.goal = 'Destroy 3 launchers on the leg';
@@ -216,7 +231,7 @@ export function contractsAt(loc, state) {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const types = ['delivery', 'gunships', 'launchers', 'milkrun', 'assassin'];
+  const types = ['delivery', 'gunships', 'launchers', 'milkrun', 'assassin', 'vertibirds', 'hunters', 'drones', 'kills'];
   for (let i = 0; i < Math.min(2, roads.length); i++) {
     const road = roads[Math.floor(rnd() * roads.length)];
     const type = types[Math.floor(rnd() * types.length)];
@@ -234,6 +249,35 @@ export function contractsAt(loc, state) {
         title: `BRING DOWN THE BIRD OVER ${destName} ROAD`,
         desc: 'A gunship has been taxing the convoys with rockets. The Guild pays for wreckage.',
         goal: 'Down 1 gunship on the leg',
+      });
+    } else if (type === 'vertibirds') {
+      out.push({
+        type, road, n: 1, reward: 130, xp: 160,
+        title: `VERTIBIRD OVER ${destName} ROAD`,
+        desc: 'It comes up low from behind with a gunner in the open door. Drop the gunner and it stops shooting. Drop the bird and you get paid.',
+        goal: 'Shoot down 1 vertibird on the leg',
+      });
+    } else if (type === 'hunters') {
+      out.push({
+        type, road, n: 1, reward: 125, xp: 155,
+        title: `HUNTER OVER ${destName} ROAD`,
+        desc: 'Four fans, one red beam and nobody inside to feel sorry for. When the beam stops moving, leave the line. Then shoot back.',
+        goal: 'Shoot down 1 hunter drone on the leg',
+      });
+    } else if (type === 'drones') {
+      out.push({
+        type, road, n: 4, reward: 110, xp: 140,
+        title: `DRONES OVER ${destName} ROAD`,
+        desc: 'Somebody is flying bombs over the pack, and sends up a new one for every one that falls. Bring down enough and they run out of patience.',
+        goal: 'Shoot down 4 bomb drones on the leg',
+      });
+    } else if (type === 'kills') {
+      const n = 1 + Math.floor(rnd() * 3); // anybody will do, unlike the assassin's mark
+      out.push({
+        type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
+        title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} FEWER TO ${destName}`,
+        desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.',
+        goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the leg`,
       });
     } else if (type === 'launchers') {
       out.push({
@@ -292,8 +336,7 @@ export function contractDone(contract, results, earned) {
     if (contract.relicId && me.pos > 3) return false; // relic jobs want style
     return !!(t && t.out); // gone before the line — however it happened
   }
-  if (contract.type === 'gunships') return (earned?.gunships || 0) >= contract.n;
-  if (contract.type === 'launchers') return (earned?.launchers || 0) >= contract.n;
+  if (['gunships', 'launchers', 'vertibirds', 'hunters', 'drones', 'kills'].includes(contract.type)) return (earned?.[contract.type] || 0) >= contract.n;
   if (contract.type === 'milkrun') return me.pos <= contract.pos;
   return false;
 }
@@ -303,7 +346,7 @@ const DEFAULTS = {
   scrap: 60, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
-  gear: [], met: {}, vouch: {}, deeds: {}, // the settlements' side of things
+  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, // the settlements' side of things
 };
 
 export function loadRpg() {

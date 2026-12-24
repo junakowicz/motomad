@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { SurfaceBakery } from './surfaces.js';
 import { Sky } from './sky.js';
 import { getLook, ZONE_MOODS } from './looks.js';
-import { shared, installFog, restoreFog, lam } from './materials.js';
+import { shared, installFog, restoreFog, lam, HOLE } from './materials.js';
+import { canSink } from './events.js';
 import { Terrain } from './terrain.js';
 import { Kit, S, COL, hex } from './kit.js';
 import { Flora } from './flora.js';
@@ -119,11 +120,13 @@ export class World {
     mat.normalScale.setScalar(dirt ? 1.25 : 1.0);
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { tAg: { value: agg.map }, tAn: { value: agg.normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust, uHW: { value: W / 2 } });
+      const hole = canSink(def.id); if (hole) HOLE.uniforms(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRW; uniform sampler2D tAg,tAn,tGrime; uniform float uWetK,uHW; uniform vec3 uDustC; float rPud; float rNear; vec4 rAg;')
-        .replace('#include <map_fragment>', `#include <map_fragment>
+        .replace('#include <common>', '#include <common>\n' + (hole ? HOLE.decl : '') + '\nvarying vec3 vRW; uniform sampler2D tAg,tAn,tGrime; uniform float uWetK,uHW; uniform vec3 uDustC; float rPud; float rNear; vec4 rAg;')
+        .replace('#include <map_fragment>', `${hole ? HOLE.cut('vRW') : ''}
+          #include <map_fragment>
           { vec2 p=vRW.xz; float d=length(vViewPosition); rNear=clamp(1.0-d/26.0,0.0,1.0); rAg=texture2D(tAg,p*${dirt ? '0.31' : '0.83'}); vec4 g1=texture2D(tGrime,p*0.031), g2=texture2D(tGrime,p*0.0071+0.4), g3=texture2D(tGrime,p*0.13+0.7);
             float ag=dot(rAg.rgb,vec3(0.333)); diffuseColor.rgb*=mix(1.0,0.62+ag*${dirt ? '1.5' : '1.9'},0.55*rNear+0.12);
             diffuseColor.rgb*=0.74+0.40*g2.a; diffuseColor.rgb*=1.0-0.34*smoothstep(0.35,0.75,g1.r)*g3.a; diffuseColor.rgb*=0.88+0.24*g3.a;
@@ -135,7 +138,7 @@ export class World {
           #include <normal_fragment_maps>
           { vec2 an=(texture2D(tAn,vRW.xz*${dirt ? '0.31' : '0.83'}).xy*2.0-1.0)*${dirt ? '0.7' : '0.55'}*rNear; normal=normalize(normal+(viewMatrix*vec4(an.x,0.0,-an.y,0.0)).xyz); normal=normalize(mix(normal,rN0,rPud*0.96+uWetK*0.25)); }`);
     };
-    t.disposables.push(mat);
+    this.roadMat = mat; t.disposables.push(mat);
     const N = t.N, CH = 60, hw = t.halfWidth, X = [-1, -0.5, 0, 0.5, 1];
     for (let c0 = 0; c0 < N - 1; c0 += CH) {
       const c1 = Math.min(c0 + CH, N - 1), P = [], U = [], I = [], Nn = [];

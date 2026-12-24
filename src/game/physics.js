@@ -91,7 +91,8 @@ export class BikePhysics {
     const q = this.track.nearest(this.x, this.z, this.hintIdx);
     this.crashed = false;
     this.crashTimer = 0;
-    this.placeAt(q.s, 0);
+    const a = this.again; this.again = null; // whatever they hit is still there: beside it, in the open lane
+    this.placeAt(q.s - (a?.back || 0), a?.lat || 0);
   }
 
   terrainVy(gy, dt) {

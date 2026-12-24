@@ -95,6 +95,11 @@ whole scene draws in a few hundred calls.
   localStorage. Spend them in the
   GARAGE on six upgrade lines: engine, tyres, brakes, armour, pistol,
   focus (three levels each).
+- **Machines and bike guns** are never sold for PTS. Each one has a single
+  seller in a wasteland town. Four bikes are ready made and cost scrap; the
+  other seven, and all five automatic guns, first need one to three parts
+  from other towns: bought, swapped, earned, given by friends or found
+  lying about (`parts.js`, `wares.js`).
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky
@@ -116,6 +121,15 @@ whole scene draws in a few hundred calls.
   get blast-stunned; the charred wreck stays as an obstacle before
   respawning up the road. Ram one and you're down. Worth 40 PTS if you
   time it as your rivals pass.
+- **Disasters** — two to four big things block the road in every race, each
+  a few seconds in front of you. Every route has its own six or seven out of
+  fourteen (`events.js`), and the ones you have not seen lately come first.
+  Go round: a chimney, gas sphere, airliner, space station, dead tree, wind
+  turbine, pylon, idol, stack of containers, rockslide, or half the road
+  dropping into a hole. Ride under the arm of a falling crane. Time it past
+  a runaway train or a twister. The call at the top of the screen says which
+  side stays open; rivals and tankers have to find it too
+  (`setpieces.js`, `disasters.js`, `disasterAudio.js`).
 - **Rocket launchers** — twin-tube turrets on ~5 m lattice towers behind
   the barriers every ~750 m (never in tunnels or on bridges), each with a
   blinking red beacon so you spot them hundreds of metres out. They only

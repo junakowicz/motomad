@@ -28,7 +28,7 @@ const Bar = ({ name, v, max, kind, low, color }) => {
 };
 const REVS = 22;
 const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
-const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', hits: 'HIT RIDERS' };
+const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIDERS', kills: 'TAKE OUT RIDERS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
 
 export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg }) {

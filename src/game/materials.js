@@ -13,6 +13,13 @@ export const shared = { keepAlpha: { value: 0 }, // 1 outside the race: vehicles
   grime: { value: null },
   dust: { value: new THREE.Color(0x9a8464) },
   wet: { value: 0 },
+  // a hole torn in the ground (disasters.js): centre + road direction, half size + on, and its ragged outline
+  holeA: { value: new THREE.Vector4(0, 0, 0, 1) }, holeB: { value: new THREE.Vector4(1, 1, 0, 0) }, holeT: { value: null },
+};
+export const HOLE = {
+  uniforms: (sh) => { sh.uniforms.uHoleA = shared.holeA; sh.uniforms.uHoleB = shared.holeB; sh.uniforms.tHole = shared.holeT; },
+  decl: 'uniform vec4 uHoleA,uHoleB; uniform sampler2D tHole;',
+  cut: (w) => `if(uHoleB.z>0.5){ vec2 hd=${w}.xz-uHoleA.xy, hq=vec2(dot(hd,vec2(uHoleA.w,-uHoleA.z)),dot(hd,uHoleA.zw))/uHoleB.xy; if(max(abs(hq.x),abs(hq.y))<1.0&&textureLod(tHole,hq*0.5+0.5,0.0).r>0.5) discard; }`,
 };
 
 // ---- aerial perspective -----------------------------------------------------

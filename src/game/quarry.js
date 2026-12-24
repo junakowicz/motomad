@@ -1,0 +1,27 @@
+import { ROADS, fuelCost, roadsFrom, saveRpg } from './rpg.js';
+
+// ---------------------------------------------------------------------------
+// The hunt: scrap for whoever clears the vermin out of a town. The game comes
+// back after every leg you ride, so it is pocket money and not a wage. The one
+// exception is a rider with neither the fuel nor the scrap to leave.
+// ---------------------------------------------------------------------------
+export const QUARRY = {
+  coyote: { one: 'COYOTE', many: 'COYOTES', pay: 5, n: 12, hint: 'Some of them will go for you. Shoot those first.' },
+  duck: { one: 'DUCK', many: 'DUCKS', pay: 5, n: 12, hint: 'They fly fast and they do not stop. Aim right at them.' },
+  lizard: { one: 'LIZARD', many: 'LIZARDS', pay: 5, n: 12, hint: 'They run, stop, and run again. Shoot when they stop.' },
+  rat: { one: 'RAT', many: 'RATS', pay: 3, n: 20, hint: 'Small and quick, and never alone.' },
+  scorpion: { one: 'MUTANT SCORPION', many: 'MUTANT SCORPIONS', pay: 8, n: 8, hint: 'Two shots to crack the shell. They will come for you.' },
+  eel: { one: 'EEL', many: 'EELS', pay: 6, n: 10, hint: 'They come up out of the water and they jump. Some jump at you.' },
+};
+const HOME = { ember: 'coyote', pinehollow: 'coyote', highcliff: 'lizard', gullport: 'eel', kampong: 'eel', verde: 'duck', lastlight: 'duck', brine: 'scorpion', gorge: 'lizard', oracle: 'rat', neon: 'rat' };
+export const quarryOf = (town) => HOME[town] || 'coyote';
+
+export function stranded(s) { // even with every scrap turned into fuel
+  const tank = Math.min(s.fuelMax, s.fuel + Math.floor(s.scrap / 5) * 10);
+  return ROADS.length > 0 && tank < Math.min(...roadsFrom(s.location).map((r) => fuelCost(r, s)));
+}
+export const canHunt = (s) => s.hunted !== s.legsRidden || stranded(s);
+export const huntPay = (s, kind, hits) => Math.round(hits * QUARRY[kind].pay * (s.perks.includes('scraprat') ? 1.3 : 1));
+export function payHunt(s, kind, hits) {
+  const n = { ...s, scrap: s.scrap + huntPay(s, kind, hits), hunted: s.legsRidden }; saveRpg(n); return n;
+}

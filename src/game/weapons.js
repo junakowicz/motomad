@@ -1,4 +1,5 @@
 import { loadCareer, saveCareer } from './career.js';
+import { missing } from './parts.js';
 
 // ---------------------------------------------------------------------------
 // The Tyrian layer, part 1: a front-weapon slot with buyable archetypes and
@@ -143,7 +144,7 @@ export const bikeGunPrice = (id, lvl, rpg) => { const g = BIKE_GUNS[id], full = 
 // paid in scrap -> { arsenal, rpg }, or null
 export function buyBikeGun(id, rpg) {
   const a = loadArsenal(), lvl = a.mounts[id] || 0, cost = bikeGunPrice(id, lvl, rpg);
-  if (cost == null || rpg.scrap < cost) return null;
+  if (cost == null || rpg.scrap < cost || (!lvl && missing(id, rpg).length)) return null; // the first one is built from parts you bring
   a.mounts[id] = lvl + 1; if (!lvl) a.mount = id; // a new one goes straight on
   saveArsenal(a); return { arsenal: a, rpg: { ...rpg, scrap: rpg.scrap - cost } };
 }

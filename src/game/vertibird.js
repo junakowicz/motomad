@@ -227,7 +227,7 @@ export class VertibirdSquad {
       const near = d < 1.05; g.damagePlayer(near ? 6 : 2, near ? 0.12 : 0); if (near) { P.speed *= 0.95; g.sparks.burst({ x: P.x, y: P.y + 0.7, z: P.z }, 12, 6); }
     }
     g.shake = Math.max(g.shake, clamp(0.5 - d / 22, 0, 0.42));
-    for (const a of g.ais) { if (a.eliminated || a.armor < 1 && a.hp <= 8) continue; /* he wears rivals down; the kill is left to the riders */ const q = a.pose(), e = Math.hypot(q.x - at.x, q.z - at.z); if (e < 1.05) { if (g.aiHit(a, 6, 0.15) !== 'armor') a.speed *= 0.95; } else if (e < 2.1) g.aiHit(a, 2, 0); }
+    for (const a of g.ais) { if (a.eliminated || a.armor < 1 && a.hp <= 8) continue; /* he wears rivals down; the kill is left to the riders */ const q = a.pose(), e = Math.hypot(q.x - at.x, q.z - at.z); if (e < 1.05) { if (g.aiHit(a, 6, 0.15, 'kinetic', false) !== 'armor') a.speed *= 0.95; } else if (e < 2.1) g.aiHit(a, 2, 0, 'kinetic', false); }
   }
 
   // ---- being shot at

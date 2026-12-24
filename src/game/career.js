@@ -1,5 +1,6 @@
 // Persistent career: PTS wallet + upgrade levels, stored in localStorage.
-// PTS come from race finishes and gunplay; they buy upgrades in the Garage.
+// PTS come from race finishes and gunplay; they buy upgrades and hand guns in
+// the Garage. Machines are never sold for PTS: see bikes.js and parts.js.
 
 import { BIKES } from './bikes.js';
 
@@ -73,16 +74,9 @@ export function buyUpgrade(key) {
 
 export const ownsBike = (id, c = loadCareer()) => c.bikes.includes(id);
 export const ownedBikes = (c = loadCareer()) => BIKES.filter((b) => c.bikes.includes(b.id)); // worst first
-// a machine that is already paid for, however it was paid for
+// a machine that has been paid for, out in a settlement
 export function grantBike(id) {
   const c = loadCareer(); if (!c.bikes.includes(id)) c.bikes.push(id);
-  saveCareer(c); return c;
-}
-// off the machine page, for PTS -> the updated career, or null
-export function buyBike(id) {
-  const b = BIKES.find((x) => x.id === id), c = loadCareer();
-  if (!b?.pts || c.bikes.includes(id) || c.points < b.price) return null;
-  c.points -= b.price; c.bikes.push(id);
   saveCareer(c); return c;
 }
 

@@ -10,7 +10,9 @@ import { RideBody } from '../game/ride.js';
 import { getBike } from '../game/bikes.js';
 import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../game/style.js';
 import { BODY } from '../game/physique.js';
-import { SETTLEMENTS } from '../game/rpg.js';
+import { SETTLEMENTS, loadRpg } from '../game/rpg.js';
+import { wares } from '../game/wares.js';
+import { PartRows, cap } from './Parts.jsx';
 import { fitPixels } from '../game/settings.js';
 import { variantThumb } from './thumbs.js';
 import { grunge } from './grunge.js';
@@ -107,6 +109,7 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
   }, []);
   useEffect(() => { shop.current?.setBike(bikeId, career, arsenal, style); }, [bikeId, career, arsenal, style]);
 
+  const rpg = useMemo(loadRpg, []), shelf = useMemo(() => wares(rpg), [rpg]);
   const rows = useMemo(() => {
     if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
       const lvl = career.upgrades[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
@@ -118,12 +121,12 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
       const buy = cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `${lvl ? 'POWER UP' : 'BUY'}, ${cost} PTS`, cost, test: `weapon-${id}`, go: () => { const r = buyOrUpgrade(id); if (r) { setArsenal(r.arsenal); setCareer(r.career); } return !!r; } };
       const take = { label: 'CARRY THIS GUN', go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; }, test: `equip-${id}` };
       return { id, sec: 'hand', name: d.name, text: d.blurb, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
-    }), ...Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; sold and tuned out there, only fitted here
-      const lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, town = SETTLEMENTS[g.town].name;
+    }), ...Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; built and tuned out there, only fitted here
+      const w = shelf.find((x) => x.id === id), lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, town = SETTLEMENTS[g.town].name;
       const put = (want) => { const a = fitBikeGun(want); if (a) setArsenal({ ...a }); return !!a; };
-      return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${g.blurb} ${g.does}.${lvl && lvl < 3 ? ` They can make it faster in ${town}.` : ''}`, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : lvl ? 'OWNED' : town,
+      return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${!lvl && w.known && w.left ? '' : `${g.blurb} `}${g.does}.${lvl ? (lvl < 3 ? ` They can make it faster in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : w.left ? ` ${cap(w.who.name)} needs:` : ` You have every part. ${cap(w.who.name)} is waiting.`}`, need: !lvl && w.known && w.left > 0 ? id : null, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : lvl ? 'OWNED' : town,
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => [['TYPE', g.what.toUpperCase()], ['A SHOT EVERY', `${g.cd[v - 1]} s`], ['DAMAGE', g.dmg], ['REACH', `${g.range} m`]],
-        acts: [!lvl ? { label: `SOLD ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
+        acts: !lvl && w.known && w.left ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
     })];
     if (tab === 'relics') return Object.entries(UNIQUES).map(([id, u]) => {
       const own = !!arsenal.owned[id], on = own && arsenal.equipped === id, dt = DAMAGE_TYPES[u.damageType], base = WEAPONS[u.base].name.toLowerCase();
@@ -194,8 +197,9 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
             </div>
             <div className="mm-sheet gx-item" key={`${tab}${row.id}`}>
               <p>{row.text}</p>
+              {row.need && <PartRows item={row.need} rpg={rpg} />}
               {row.max && (
-                <div className="gx-tiers">
+                <div className={`gx-tiers ${row.need ? 'low' : ''}`}>
                   {Array.from({ length: row.max }, (_, n) => n + 1).map((v) => (
                     <button key={v} className={`${v === view ? 'on' : ''} ${v > row.lvl ? 'locked' : ''}`} onClick={press(() => { play('move'); setTier(v); })}>
                       <img src={variantThumb(row.kind, v, 0.45 + v * 0.3)} alt="" draggable={false} /><b>MK{v}</b><span>{row.tierNote(v)}</span>

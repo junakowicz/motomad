@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { shared } from './materials.js';
+import { shared, HOLE } from './materials.js';
+import { canSink } from './events.js';
 
 // ---------------------------------------------------------------------------
 // Terrain — one heightfield the whole stage agrees on. height(x,z) is the
@@ -373,15 +374,17 @@ export class Terrain {
         U['c_' + k] = { value: c(G[k]) };
       }
       U.tGrime = { value: grime.map }; U.uWetK = shared.wet;
+      const hole = canSink(this.t.def?.id); if (hole) HOLE.uniforms(sh);
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vTW; varying vec3 vTN;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMix=aMix; vTW=(modelMatrix*vec4(transformed,1.0)).xyz; vTN=objectNormal;');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec4 vMix; varying vec3 vTW; varying vec3 vTN; uniform sampler2D tGrime; uniform float uWetK;
+          varying vec4 vMix; varying vec3 vTW; varying vec3 vTN; uniform sampler2D tGrime; uniform float uWetK; ${hole ? HOLE.decl : ''}
           ${Object.keys(s).map((k) => `uniform sampler2D t_${k}, n_${k}; uniform vec3 c_${k};`).join('\n')}
           vec3 gNrm; float gRough; float gPud;`)
         .replace('#include <color_fragment>', `
+          ${hole ? HOLE.cut('vTW') : ''}
           { vec2 p=vTW.xz; vec3 N=normalize(vTN); vec2 u1=p*0.25, u2=mat2(0.8,-0.6,0.6,0.8)*p*0.061; float dist=length(vViewPosition);
             vec4 g1=texture2D(tGrime,p*0.021), g2=texture2D(tGrime,p*0.0043+0.3);
             float farK=smoothstep(14.0,70.0,dist)*0.6;

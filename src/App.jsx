@@ -38,6 +38,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
   useEffect(() => { onScreen(screen); }, [screen, onScreen]);
   const [bikeId, setBike] = useState(() => loadProfile().bike);
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
+  const [hunting, setHunting] = useState(false); // into town with the gun already out
   const [trackId, setTrackId] = useState('riviera');
   const [tourney, setTourney] = useState(null); // { raceIdx, standings: {name: pts} }
   const [champion, setChampion] = useState(null);
@@ -140,7 +141,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
         setRpg={setRpg}
         lastLeg={lastLeg}
         onRide={startLeg}
-        onVisit={() => setScreen('townvisit')}
+        onVisit={(_, hunt) => { setHunting(!!hunt); setScreen('townvisit'); }}
         onExit={() => { setRpgLeg(null); setScreen('menu'); }}
       />
     );
@@ -148,7 +149,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <HubScreen rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onExit={() => setScreen('world')} />;
+    return <HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onExit={() => setScreen('world')} />;
   }
 
   if (screen === 'champion' && champion) {

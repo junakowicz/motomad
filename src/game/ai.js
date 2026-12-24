@@ -281,8 +281,9 @@ export class AIRider {
     // instead of a constant-rate rail glide
     const latErr = targetLat - this.lateral;
     const speedFac = clamp(this.speed / 16, 0, 1);
-    const maxLatV = (1.0 + 0.14 * this.speed) * speedFac;
-    const maxLatA = (latCap * 0.45 + 0.6) * speedFac + 0.2;
+    const turn = Tk ? Math.min(this.speed * 0.8, 3) : 0; // walking pace, bars on the lock: round whatever is in the way
+    const maxLatV = Math.max((1.0 + 0.14 * this.speed) * speedFac, turn);
+    const maxLatA = Math.max((latCap * 0.45 + 0.6) * speedFac + 0.2, turn * 2);
     const wantV = clamp(latErr * 1.4, -maxLatV, maxLatV) + (this.shoveWant + this.hitV) * speedFac;
     const prevLatVel = this.latVel;
     const budget = maxLatA + (Math.abs(this.shoveWant) * 1.2 + Math.abs(this.hitV) * 7) * speedFac; // contact is worth a harder swerve

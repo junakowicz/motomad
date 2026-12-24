@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { BIKES, getBike, bikeStats } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
-import { loadCareer, buyBike, ownedBikes } from '../game/career.js';
+import { loadCareer, ownedBikes } from '../game/career.js';
+import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
+import { wares } from '../game/wares.js';
+import { PartRows, cap } from './Parts.jsx';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
@@ -62,6 +65,8 @@ function RouteMap({ def }) {
 const MAKER = `url(${import.meta.env.BASE_URL}bitomer.png)`;
 const Maker = ({ link }) => { const logo = <i style={{ WebkitMaskImage: MAKER, maskImage: MAKER }} />; return link ? <a className="mm-maker" href="https://bitomer.com" target="_blank" rel="noopener" aria-label="Bitomer, opens bitomer.com" data-testid="bitomer">{logo}</a> : <span className="mm-maker" role="img" aria-label="Bitomer">{logo}</span>; };
 
+// under the name of a machine you do not own
+const tagOf = (w) => (!w.known ? 'OUT THERE' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : `${w.price} SCRAP`);
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, tournamentTracks = [], onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage, onRider, onWorld }) {
@@ -83,18 +88,10 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const shown = title ? tournamentTracks[leg] : trackId;
   const track = TRACKS.find((t) => t.id === shown) || TRACKS[0];
   // the machine page shows every machine there is; everywhere else, the one you ride
-  const [peek, setPeek] = useState(bikeId), [deal, setDeal] = useState(false), mine = useMemo(() => ownedBikes(save.career), [save]);
-  const bike = getBike(view === 'machine' ? peek : bikeId), own = mine.includes(bike), short = bike.price - save.career.points;
+  const [peek, setPeek] = useState(bikeId), rpg = useMemo(loadRpg, []), shop = useMemo(() => wares(rpg).filter((w) => w.kind === 'bike'), [rpg]), mine = useMemo(() => ownedBikes(save.career), [save]);
+  const bike = getBike(view === 'machine' ? peek : bikeId), own = mine.includes(bike), sale = shop.find((w) => w.id === bike.id);
   useEffect(() => { setPeek(bikeId); }, [bikeId, view]);
-  useEffect(() => { setDeal(false); }, [bike, view]);
   const look = (id) => { play('move'); setPeek(id); if (mine.some((b) => b.id === id)) onBike(id); };
-  const buy = () => { // first press asks, second press pays
-    if (own || launch) return;
-    if (!bike.pts || short > 0) { play('back'); return; }
-    if (!deal) { play('pick'); setDeal(true); return; }
-    const career = buyBike(bike.id); if (!career) return;
-    play('launch'); setSave((s) => ({ ...s, career })); setDeal(false); onBike(bike.id);
-  };
   const swap = (d) => { play('move'); if (mine.length > 1) onBike(mine[(mine.indexOf(getBike(bikeId)) + d + mine.length) % mine.length].id); };
 
   useEffect(() => {
@@ -154,7 +151,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
       else if (k === 'l' || k === 'r') { const [, key, , stops] = DIALS[row], i = stops.indexOf(dials[key]) + (k === 'r' ? 1 : -1); if (i in stops) dial(key, stops[i]); }
       else go('home');
     } else if (k === 'l' || k === 'r') step(k === 'r' ? 1 : -1);
-    else if (k === 'ok') { if (view === 'deploy') start(); else if (view === 'machine' && !own) buy(); else go('home'); }
+    else if (k === 'ok') { if (view === 'deploy') start(); else if (view === 'machine' && !own) choose('world'); else go('home'); }
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
@@ -232,24 +229,29 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
           <section className="mm-brief" key="machine">
             {back}
             <h2 className="mm-title" key={bike.id}>{bike.name}</h2>
-            <p className="mm-sub">{bike.tagline}</p>
+            {!(sale?.known && sale.left > 0) && <p className="mm-sub">{bike.tagline}</p>}
             <div className="mm-sheet mm-stats">
               {STATS.map(([label, k]) => (
                 <div key={k} className="mm-stat"><span>{label}</span><div>{Array.from({ length: 12 }, (_, i) => <i key={i} className={i < Math.round(bikeStats(bike)[k] * 12) ? 'on' : ''} style={{ '--i': i }} />)}</div></div>
               ))}
             </div>
             {own ? <button className="mm-item on mm-solo" onClick={press(() => choose('garage'))}><span className="mm-name">GARAGE</span><span className="mm-line">Upgrades, weapons and paint</span></button>
-              : bike.pts ? (
-                <button className={`mm-item on mm-solo ${short > 0 ? 'mm-short' : ''}`} onClick={press(buy)} data-testid="buy-bike">
-                  <span className="mm-name">{deal ? 'SURE?' : 'BUY'}</span><span className="mm-line">{short > 0 ? `${bike.price} PTS. Race for ${short} more` : deal ? `${bike.price} PTS. Press again to pay` : `${bike.price} PTS. You have ${save.career.points}`}</span>
-                </button>
-              ) : <div className="mm-rare" data-testid="rare-bike"><b>NOT IN ANY SHOP</b><p>{bike.rider} rides one. {bike.clue}</p></div>}
+              : (
+                <>
+                  <div className={`mm-rare ${sale.known && sale.left > 0 ? 'hunt' : ''}`} data-testid="rare-bike">
+                    <b>{sale.known ? `${SETTLEMENTS[sale.town].name}, ${sale.price} SCRAP` : 'SOLD IN ONE TOWN ONLY'}</b>
+                    <p>{!sale.known ? `${bike.rider} rides one. ${bike.clue}` : !sale.parts.length ? `${cap(sale.who.name)} has it ready made.` : sale.left ? `${cap(sale.who.name)} will build it when you bring:` : `You have every part. ${cap(sale.who.name)} is waiting.`}</p>
+                    {sale.known && sale.left > 0 && <PartRows item={bike.id} rpg={rpg} />}
+                  </div>
+                  <button className="mm-item on mm-solo" onClick={press(() => choose('world'))} data-testid="go-look"><span className="mm-name">WASTELAND</span><span className="mm-line">{sale.known && !sale.left ? 'Go and get it' : 'Go and look for it'}</span></button>
+                </>
+              )}
           </section>
         )}
         {view === 'machine' && (
           <div className="mm-picks" key="picks" ref={picks}>
             {BIKES.map((b) => (
-              <button key={b.id} className={`mm-pick ${b === bike ? 'on' : ''} ${mine.includes(b) ? '' : 'locked'}`} onClick={press(() => look(b.id))} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}><b>{b.name}</b><small>{mine.includes(b) ? (b.id === bikeId ? 'RIDING' : 'YOURS') : b.pts ? `${b.price} PTS` : 'IN A TOWN'}</small></button>
+              <button key={b.id} className={`mm-pick ${b === bike ? 'on' : ''} ${mine.includes(b) ? '' : 'locked'}`} onClick={press(() => look(b.id))} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}><b>{b.name}</b><small>{mine.includes(b) ? (b.id === bikeId ? 'RIDING' : 'YOURS') : tagOf(shop.find((w) => w.id === b.id))}</small></button>
             ))}
           </div>
         )}
@@ -280,7 +282,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
           <footer className="mm-keys">
             {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
             {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
-            {view === 'machine' && <><Key k="←→">Machine</Key>{!own && bike.pts && <Key k="ENTER">Buy</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
+            {view === 'machine' && <><Key k="←→">Machine</Key>{!own && <Key k="ENTER">Go and look</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
             {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
           </footer>
         )}

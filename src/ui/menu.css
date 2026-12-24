@@ -107,7 +107,12 @@
 .mm-pick::after { content: ''; position: absolute; right: calc(var(--u) * 1.3); bottom: calc(var(--u) * 1.4); width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); background: var(--c); transform: rotate(45deg); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
 .mm-pick.locked b { color: #94866d; } .mm-pick.locked small { color: #b39a6c; } .mm-pick:hover b { color: #fff; }
 .mm-pick.on { background-image: var(--plate) !important; transform: translateY(calc(var(--u) * -.8)); } .mm-pick.on b, .mm-pick.on small { color: var(--ink) !important; }
-.mm-short .mm-line { color: #ff9d6b !important; } .mm-short .mm-name { opacity: .6; }
+.mm .wl-need { display: block; width: auto; margin: calc(var(--u) * .7) 0 0; padding: 0; list-style: none; }
+.mm .wl-need li { display: flex; align-items: center; gap: calc(var(--u) * 1); margin: 0; padding: calc(var(--u) * .35) 0; font-size: calc(var(--u) * 2.4); line-height: 1.1; color: var(--bone); background: none; box-shadow: none; white-space: normal; } .mm .wl-need li + li { border-top: 1px solid rgba(234,223,200,.1); }
+.mm .wl-need svg { flex: none; width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); fill: none; stroke: #a8977a; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; } .mm .wl-need b { display: inline; font-family: var(--cond); font-size: 1em; color: inherit; white-space: nowrap; }
+.mm .wl-need small { flex: 1; width: auto; margin: 0; text-align: right; font-size: .92em; line-height: 1.1; color: #cdbb97; } .mm .wl-need small u { display: inline; width: auto; height: auto; background: none; text-decoration: none; color: var(--amber); } .mm .wl-need small u::before { content: ', '; }
+.mm .wl-need .got { color: #a5d27a; } .mm .wl-need .got svg { stroke: #a5d27a; } .mm .wl-need .got small { color: #a5d27a; }
+.mm .mm-rare.hunt { margin-top: calc(var(--u) * 1); padding: calc(var(--u) * .9) calc(var(--u) * 2) calc(var(--u) * .7); } .mm-rare.hunt + .mm-solo { margin-top: calc(var(--u) * .9); }
 .mm-rare { margin-top: calc(var(--u) * 2.2); width: calc(var(--u) * 58); padding: calc(var(--u) * 1.4) calc(var(--u) * 2); background: rgba(10,7,4,.62); border-left: calc(var(--u) * .5) solid var(--amber); } .mm-rare b { font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 3.4); color: var(--amber); } .mm-rare p { margin: calc(var(--u) * .4) 0 0; font-size: calc(var(--u) * 2.5); line-height: 1.25; color: var(--bone); }
 .mm-ride button:disabled { opacity: .25; cursor: default; }
 
@@ -145,6 +150,7 @@
   .mm-logo { top: calc(var(--u) * 2.5); width: calc(var(--u) * 46); } .mm-list { top: calc(var(--u) * 17); } .mm .mm-item { height: calc(var(--u) * 7.3); width: calc(var(--u) * 84); } .mm-line { font-size: calc(var(--u) * 2.7); }
   .mm-brief { top: calc(var(--u) * 13); } .mm-brief .mm-tag { position: absolute; left: calc(var(--u) * 22); top: 0; } .mm-map { height: calc(var(--u) * 9); } .mm-title { font-size: calc(var(--u) * 8); } .mm-rule { display: none; } .mm-dock { bottom: calc(var(--u) * 2); } .mm-sheet dl { margin-top: 0; }
   .mm-keys { display: none; } .mm-now, .mm-picks { bottom: calc(var(--u) * 4); } .mm .mm-pick { flex-basis: calc(var(--u) * 25); } .mm-pick b { font-size: calc(var(--u) * 3); } .mm-pick small { font-size: calc(var(--u) * 2.7); } .mm-now span, .mm-sheet dt, .mm-ride small { font-size: calc(var(--u) * 2.5); } .mm .mm-options { top: calc(var(--u) * 13); } .mm-note, .mm-dial small { font-size: calc(var(--u) * 2.6); }
+  .view-machine .mm-logo { display: none; } .view-machine .mm-brief { top: calc(var(--u) * 1.5); } .view-machine .mm-solo { margin-top: calc(var(--u) * .8); }
 }
 /* upright: bike above, board below */
 @media (max-aspect-ratio: 9/10) {
