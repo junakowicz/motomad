@@ -61,7 +61,7 @@ export class Workshop {
     this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); this.pm = null;
   }
   setBike(bikeId, career, arsenal, style) {
-    this.drop(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style || b.type, 7, playerLook()));
+    this.drop(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()));
     applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades });
     pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
@@ -92,7 +92,7 @@ const gunStats = (s) => [['DAMAGE', s.pellets > 1 ? `${s.dmg} × ${s.pellets}` :
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 // Spend race earnings on the machine, the leathers and the hardware.
-export default function Garage({ onBack, bikeId = 'gp500' }) {
+export default function Garage({ onBack, bikeId = 'mx250' }) {
   const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
   const [career, setCareer] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle);
   const [tab, setTab] = useState('parts'), [sel, setSel] = useState(0), [tier, setTier] = useState(null), [failed, setFailed] = useState(false);

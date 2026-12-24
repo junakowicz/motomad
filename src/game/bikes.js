@@ -1,56 +1,52 @@
-// The two machines. Stats are in SI units: m/s, m/s^2, radians.
-// `grip` is a friction multiplier (1.0 ~ street tyre on asphalt).
-// `type` selects the per-track surface modifiers in tracks.js.
-
-export const BIKES = [
-  {
-    id: 'gp500',
-    name: 'FALCON GP500',
-    tagline: 'Factory superbike. Brutal top end, needs asphalt.',
-    type: 'sport',
-    topSpeed: 78, // ~280 km/h
-    accel: 13.5,
-    brake: 30,
-    grip: 1.22,
-    maxLean: 0.96, // ~55 deg
-    leanSpeed: 2.7,
-    colors: { body: 0xd41f2c, accent: 0xffffff, rider: 0x22222a, helmet: 0xd41f2c },
-    stats: { speed: 0.98, accel: 0.8, handling: 0.62, offroad: 0.3 },
-  },
-  {
-    id: 'mx250',
-    name: 'VIPERA MX250',
-    tagline: 'Two-stroke motocrosser. Flickable, eats dirt for breakfast.',
-    type: 'cross',
-    topSpeed: 54, // ~195 km/h
-    accel: 12.5,
-    brake: 25.5,
-    grip: 1.12,
-    maxLean: 0.84, // ~48 deg
-    leanSpeed: 3.5,
-    colors: { body: 0xf2c000, accent: 0x1c3fb0, rider: 0x2a2a30, helmet: 0xf2c000 },
-    stats: { speed: 0.62, accel: 0.75, handling: 0.9, offroad: 0.95 },
-  },
-];
-
-// The third machine: a low-slung Neo-City prototype. Uses sport-tyre
-// surface modifiers but its own mesh style, riding posture and sound.
-BIKES.push({
-  id: 'akira',
-  name: 'CYCLONE 2019',
-  tagline: 'Two-wheel-drive prototype. The red legend of Neo-City.',
-  type: 'sport',
-  style: 'akira',
-  topSpeed: 82, // ~295 km/h
-  accel: 14.5,
-  brake: 31.5,
-  grip: 1.18,
-  maxLean: 0.88, // long and heavy — leans a little less...
-  leanSpeed: 2.1, // ...and takes its time getting there
-  colors: { body: 0xd8101e, accent: 0xf2f2f2, rider: 0x9a1622, helmet: 0xd8101e },
-  stats: { speed: 1.0, accel: 0.88, handling: 0.45, offroad: 0.15 },
+// The machines, worst first: you start on the first one and work your way down
+// this list. SI units: m/s, m/s^2, radians. `grip` is a friction multiplier
+// (1.0 ~ street tyre on asphalt). `soil` 0..1 is how much of a dirt bike it is:
+// it slides the per-track surface numbers in tracks.js from road to motocross.
+//
+// price + pts   sold on the machine page for PTS
+// price + town  sold for scrap by one person in that settlement and nowhere
+//               else. `rider` is the one regular who already owns one, so you
+//               meet it on the road first; `clue` is all the machine page says.
+// style         body, seat, sound and wheels (bikeMesh.js, customs.js)
+const B = (id, name, tagline, style, soil, [topSpeed, accel, brake, grip, maxLean, leanSpeed], deal, body, accent, helmet = body, rider = 0x2a2826) => ({
+  id, name, tagline, style, soil, topSpeed, accel, brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
 });
 
-export function getBike(id) {
-  return BIKES.find((b) => b.id === id) || BIKES[0];
+export const BIKES = [
+  B('mx250', 'VIPERA MX250', 'Two-stroke motocrosser. Slow, light, and eats dirt for breakfast.', 'cross', 1, [54, 12, 25.5, 1.12, 0.84, 3.5], { price: 0 }, 0xf2c000, 0x1c3fb0, 0xf2c000, 0x2a2a30),
+  B('rat', 'TETANUS 88', 'A chopper made of four dead bikes and one live one. Sit up, hold on, do not scratch yourself.', 'rat', 0.4, [60, 12.3, 25.5, 1.1, 0.83, 2.5], { price: 450, pts: true }, 0x7a4a2c, 0x4c5a4a, 0x57504a),
+  B('bob', 'STRAY DOG 45', 'A bobber. Everything that did not help it move was cut off.', 'bob', 0.3, [63, 12.6, 26, 1.12, 0.84, 2.7], { price: 800, pts: true }, 0x2c3a34, 0xb8a47a, 0xb8a47a),
+  B('fat', 'BIG DEACON', 'A church on two solid wheels. Slow to turn, slower to stop smiling.', 'fat', 0.15, [67, 12.9, 26.5, 1.14, 0.85, 2.3], { price: 1200, pts: true }, 0x4a1420, 0xc9b892, 0x4a1420),
+  B('motard', 'SCALPEL SM', 'Naked supermoto. Short, sharp, happiest where the road ties itself in knots.', 'motard', 0.6, [69, 13.8, 28.5, 1.22, 0.93, 3.4], { price: 1800, pts: true }, 0xd9571a, 0x23262b, 0xe4e0d6),
+  B('board', 'SPLINTER', 'A board racer with a wooden tank. Built to run flat out before brakes were invented; somebody added brakes.', 'board', 0.5, [71, 13.6, 28, 1.18, 0.9, 2.9], { price: 260, town: 'pinehollow', rider: 'L. DUSTER', clue: 'Somebody out in the deep woods still builds them, one plank at a time.' }, 0x5a1c14, 0xc8a860, 0xc8a860),
+  B('saint', 'NICKEL SAINT', 'Forty kilos of nickel around one enormous cylinder. There is nothing left to take off.', 'saint', 0.2, [74, 14, 29, 1.21, 0.93, 3], { price: 380, town: 'highcliff', rider: 'J. APEX', clue: 'Polished by hand in a town so high up that the air is thin.' }, 0x8a2a1a, 0xb08a48, 0xc9c6bc),
+  B('gp500', 'FALCON GP500', 'Factory superbike. Brutal top end, needs asphalt.', 'sport', 0, [78, 14.2, 30, 1.24, 0.96, 2.8], { price: 2800, pts: true }, 0xd41f2c, 0xffffff, 0xd41f2c, 0x22222a),
+  B('regent', 'SILVER REGENT', 'A streamliner built like a boat. Long, heavy, and still pulling when the rest have run out.', 'regent', 0, [83, 14.6, 30.5, 1.25, 0.95, 2.5], { price: 520, town: 'lastlight', rider: 'T. VULTURE', clue: 'The hull was laid by a boat builder, within sight of the last lamp on the coast.' }, 0xb9b6a8, 0x8a5a2e, 0xd8d4c6),
+  B('akira', 'CYCLONE 2019', 'Two-wheel-drive prototype. The red legend of Neo-City.', 'akira', 0, [85, 15.4, 31.5, 1.27, 0.96, 2.5], { price: 4200, pts: true }, 0xd8101e, 0xf2f2f2, 0xd8101e, 0x9a1622),
+  B('volt', 'BLACK STATIC', 'Electric. No gears, no noise, no warning: it is simply somewhere else.', 'volt', 0, [88, 19, 33, 1.3, 1, 2.8], { price: 800, town: 'neon', electric: true, rider: 'K. BLAZE', tag: 0x9fb4c0, clue: 'Traded in silence, in a city that never turns its lights off.' }, 0x23262a, 0xaeb4b8, 0x23262a, 0x1c1e22),
+  B('fever', 'SCARLET FEVER', 'Electric, a motor in each wheel, and you climb down into it. It leaves a red line in the air behind it.', 'fever', 0, [92, 18.4, 33.5, 1.31, 1, 2.6], { price: 950, town: 'oracle', electric: true, trail: 2.6, rider: 'R. TORQUE', clue: 'Left humming at the top of a very long climb, among people who pray to machines.' }, 0xc4101a, 0xe8e2d4, 0xc4101a, 0x5a1218),
+];
+
+export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];
+export const bikeIn = (town) => BIKES.find((b) => b.town === town) || null;
+export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
+
+// the bars on the machine page, read off the real numbers
+const part = (v, a, b) => Math.min(1, Math.max(0.08, (v - a) / (b - a)));
+export const bikeStats = (b) => ({ speed: part(b.topSpeed, 42, 92), accel: part(b.accel, 8, 19), handling: part(b.grip * Math.sqrt(b.leanSpeed), 1.2, 2.32), offroad: part(b.soil, 0, 1) });
+
+// what this road's surface does to this machine
+export function surfaceMods(def, b) {
+  const s = def.bikeMods.sport, c = def.bikeMods.cross, k = b.soil ?? 0, L = (n) => s[n] + (c[n] - s[n]) * k;
+  return { grip: L('grip'), topSpeed: L('topSpeed'), accel: L('accel') };
+}
+
+// What the whole field rides against you, whatever their machines look like:
+// halfway between your own (without your upgrades) and the one a step below it.
+// Moving up is felt at once, and nobody else on the grid gets more than you.
+export function packSpec(b, def) {
+  const lo = BIKES[Math.max(0, BIKES.indexOf(BIKES.find((x) => x.id === b.id)) - 1)], o = { ...b };
+  for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = (b[k] + Math.min(b[k], lo[k])) / 2;
+  if (def.surface === 'dirt') o.soil = b.soil + (1 - b.soil) / 10; // they brought something for the dirt; so could you
+  return o;
 }

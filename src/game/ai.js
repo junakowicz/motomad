@@ -4,6 +4,8 @@
 // grip, brakes, slipstream) and no rubber band. What differs is the rider:
 // skill is how boldly they take a corner, style (rivals.js) is how they race.
 
+import { surfaceMods } from './bikes.js';
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const PLAIN = { brake: 0.7, exit: 1, tight: 0, line: 1, weave: 1, slip: 0, fade: 0, react: 0, tow: 0, block: 0, push: 0, form: 0 };
 
@@ -25,7 +27,7 @@ export class AIRider {
     this.shockLock = 0;
     this.slowT = 0;
     this.track = track;
-    const mod = track.def.bikeMods[bike.type];
+    const mod = surfaceMods(track.def, bike);
     // the same numbers BikePhysics gives the player, nothing held back
     const grip = bike.grip * mod.grip;
     this.vmax = bike.topSpeed * mod.topSpeed;

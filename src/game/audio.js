@@ -38,6 +38,14 @@ const PROFILES = {
     filterBase: 650, filterSpan: 3800, thump: 0.28,
   },
 };
+// The rest share the recorded engine: pitch is how big the pistons are, lump how
+// unevenly it fires, tone how open the pipes are, chug the beat you can count.
+const V2 = { ...PROFILES.sport, idle: 40, top: 170, thump: 0.9, filterBase: 340 };
+Object.assign(PROFILES, {
+  rat: { ...V2, pitch: 0.64, lump: 2.4, tone: 0.95, chug: 0.42 }, bob: { ...V2, pitch: 0.68, lump: 2, tone: 0.9, chug: 0.36 }, fat: { ...V2, pitch: 0.56, lump: 1.8, tone: 0.72, chug: 0.4 },
+  motard: { ...PROFILES.cross, pitch: 0.94, lump: 1.3, tone: 1.12, chug: 0.12 }, board: { ...V2, pitch: 0.8, lump: 1.9, tone: 1.15, chug: 0.3 }, saint: { ...V2, pitch: 0.7, lump: 2.2, tone: 1, chug: 0.46 },
+  regent: { ...V2, pitch: 0.76, lump: 0.8, tone: 0.75, chug: 0.14 }, volt: { ...PROFILES.sport, electric: true }, fever: { ...PROFILES.sport, electric: true, pitch: 0.8 },
+});
 
 export class GameAudio {
   constructor(bikeType = 'sport') {
@@ -600,20 +608,20 @@ export class GameAudio {
     }
   }
 
-  setAIEngine(i, x, y, z, rpm, audible) {
+  setAIEngine(i, x, y, z, rpm, audible, style) {
     const e = this.aiEngines && this.aiEngines[i];
     if (!e) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime, p = PROFILES[style] || PROFILES.sport, big = p.pitch ?? 1, vol = p.electric ? 0.08 : 1; // you do not hear that one coming
     this.setPannerPos(e.panner, x, y + 0.5, z);
     if (e.mode === 'sample') {
       // pitched a touch above the player + per-bike offset so the pack reads
       // as many distinct engines, not one
-      e.src.playbackRate.setTargetAtTime(0.4 + rpm * 0.98 + i * 0.008, t, 0.06);
+      e.src.playbackRate.setTargetAtTime((0.4 + rpm * 0.98 + i * 0.008) * big, t, 0.06);
       e.lp.frequency.setTargetAtTime(450 + rpm * 6200, t, 0.08);
-      e.gain.gain.setTargetAtTime(this.muted || !audible ? 0 : 0.34, t, 0.12);
+      e.gain.gain.setTargetAtTime(this.muted || !audible ? 0 : 0.34 * vol, t, 0.12);
     } else {
-      e.osc.frequency.setTargetAtTime(78 + rpm * 290 + i * 4, t, 0.06);
-      e.gain.gain.setTargetAtTime(this.muted || !audible ? 0 : 0.115, t, 0.12);
+      e.osc.frequency.setTargetAtTime((78 + rpm * 290 + i * 4) * big, t, 0.06);
+      e.gain.gain.setTargetAtTime(this.muted || !audible ? 0 : 0.115 * vol, t, 0.12);
     }
   }
 
@@ -621,6 +629,7 @@ export class GameAudio {
     if (!this.ready) return;
     const p = this.profile;
     const t = this.ctx.currentTime;
+    if (p.electric) { this.setMotor(rpm, throttle, t); return; }
 
     // recorded engine loop: RPM drives its playback rate (pitch + speed).
     // The synth engine below is the fallback until the sample decodes.
@@ -635,8 +644,8 @@ export class GameAudio {
       // pitch + a little flutter so the single-cycle grain isn't perfectly
       // periodic (that's what reads as "plastic") — lumpier at idle, tightens
       // up at high rpm like a real engine
-      const base = 0.36 + rpm * 0.92;
-      const flutter = (Math.random() - 0.5) * 0.05 * (1.15 - rpm);
+      const base = (0.36 + rpm * 0.92) * (p.pitch ?? 1);
+      const flutter = (Math.random() - 0.5) * 0.05 * (1.15 - rpm) * (p.lump ?? 1);
       this.engSample.src.playbackRate.setTargetAtTime(base * (1 + flutter), t, 0.03);
       this.engSample.srcHigh.playbackRate.setTargetAtTime(base * 1.002 * (1 + flutter), t, 0.03);
       // equal-power crossfade between the low and high combustion banks
@@ -652,7 +661,11 @@ export class GameAudio {
       if (t >= this.cutUntil) this.engSample.g.gain.setTargetAtTime(vol * 0.65, t, 0.05);
       // brightness: muffled at idle, screaming bright wide-open — big sweep
       // so low and high rpm are clearly different in timbre
-      this.engSample.lp.frequency.setTargetAtTime(300 + rpm * 3700 + thr * 1300, t, 0.08);
+      this.engSample.lp.frequency.setTargetAtTime((300 + rpm * 3700 + thr * 1300) * (p.tone ?? 1), t, 0.08);
+      if (p.chug) { // big twins: the beat of single firings, blurred away by revs
+        if (!this.chug) { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); g.gain.value = 0; o.connect(g); g.connect(this.engSample.g.gain); o.start(); this.chug = { o, g }; }
+        this.chug.o.frequency.setTargetAtTime(7.5 + rpm * 30, t, 0.03); this.chug.g.gain.setTargetAtTime(vol * 0.65 * p.chug * (1 - rpm * 0.7) * (t >= this.cutUntil ? 1 : 0), t, 0.04);
+      }
       // drive: clean idle -> hard, raspy, distorted top end (sharper)
       this.engSample.drive.gain.setTargetAtTime(1 + rpm * 1.7 + thr * 1.1, t, 0.08);
       // L2 mechanism layer: locked to 2.7x crank, barely there at idle,
@@ -778,9 +791,26 @@ export class GameAudio {
     this.noiseGain.gain.setTargetAtTime(nv, t, 0.07);
   }
 
+  // The electric one: no firing, no gears. Two low coils beating against each
+  // other under a closed filter that opens with load, and tyres over it all.
+  setMotor(rpm, throttle, t) {
+    if (!this.motor) {
+      const c = this.ctx, g = c.createGain(), lp = c.createBiquadFilter(), mk = (type, v) => { const o = c.createOscillator(), k = c.createGain(); o.type = type; k.gain.value = v; o.connect(k); k.connect(lp); o.start(); return o; };
+      g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 200; lp.Q.value = 0.5; lp.connect(g); g.connect(this.master); this._load = 0;
+      this.motor = { g, lp, a: mk('sawtooth', 0.42), b: mk('sawtooth', 0.36), sub: mk('sine', 0.7) };
+    }
+    if (this.engSample) for (const k of ['g', 'mechG', 'whineG']) this.engSample[k].gain.setTargetAtTime(0, t, 0.02);
+    this.engineGain.gain.setTargetAtTime(0, t, 0.02); this.amDepth.gain.setTargetAtTime(0, t, 0.02);
+    this._load += (throttle - this._load) * 0.12; const m = this.motor, L = this._load, f = (38 + rpm * 118) * (this.profile.pitch ?? 1) + (Math.random() - 0.5) * 1.6;
+    m.a.frequency.setTargetAtTime(f, t, 0.05); m.b.frequency.setTargetAtTime(f * 1.507, t, 0.05); m.sub.frequency.setTargetAtTime(f, t, 0.05);
+    m.lp.frequency.setTargetAtTime(130 + rpm * 520 + L * 420, t, 0.08);
+    this.lastVol = this.muted ? 0 : 0.035 + rpm * 0.12 + L * 0.13 * (0.4 + rpm); m.g.gain.setTargetAtTime(this.lastVol, t, 0.06);
+    this.noiseBP.frequency.setTargetAtTime(420 + rpm * 700, t, 0.08); this.noiseGain.gain.setTargetAtTime(this.muted ? 0 : rpm * 0.012, t, 0.1);
+  }
+
   // quickshifter-style ignition cut on upshifts
   shiftCut() {
-    if (!this.ready || this.muted) return;
+    if (!this.ready || this.muted || this.profile.electric) return;
     const t = this.ctx.currentTime;
     this.cutUntil = t + 0.12;
     // dip whichever engine is live (recorded sample or synth)

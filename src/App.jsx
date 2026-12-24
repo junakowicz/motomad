@@ -130,7 +130,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
   }
 
   if (screen === 'hub') {
-    return <HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onExit={() => setScreen('menu')} />;
+    return <HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} />;
   }
 
   if (screen === 'world') {
@@ -148,7 +148,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <HubScreen rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} name={s0.name} subtitle={s0.blurb} onExit={() => setScreen('world')} />;
+    return <HubScreen rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onExit={() => setScreen('world')} />;
   }
 
   if (screen === 'champion' && champion) {
@@ -201,6 +201,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
         }
         : null}
       onFinished={rpgLeg ? finishLeg : null}
+      brief={rpgLeg?.contract || null}
       leg={rpgLeg ? { dest: SETTLEMENTS[rpgLeg.road.dest].name, summary: lastLeg?.seq === rpgLeg.seq ? lastLeg : null } : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,

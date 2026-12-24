@@ -46,6 +46,9 @@ function makeRoute(cmds) {
   };
 }
 
+// zones laid end to end: [kind, mark it starts at]
+const chain = (route, list) => list.map(([kind, m], i) => ({ kind, from: m ? route.frac(m) : 0, to: i + 1 < list.length ? route.frac(list[i + 1][1]) : 1 }));
+
 // ------------------------------------------------------------- the stages
 
 // coastal hill climb: cove bridge, then a ladder of climbing switchbacks
@@ -425,6 +428,77 @@ const dunecoastRoute = makeRoute([
   { s: 540, dy: -2 },
   { a: 35, r: 260 },
   { s: 480, dy: -1 },
+]);
+
+// ocean cliffs, the sea always on the right: out along a ledge blasted in
+// chalk, over the mouth of a cove, past hotels that are going over the edge,
+// round the bay of wrecks, across the open downs and down to the last light
+const seacliffs = makeRoute([
+  { s: 420, dy: 3 },
+  { mark: 'shelf' },
+  { a: -38, r: 230, dy: 2 },
+  { s: 300, dy: 4 },
+  { a: 62, r: 170, dy: 3 },
+  { s: 240, dy: 5 },
+  { mark: 'tunA' }, { s: 190, dy: 2 }, { mark: 'tunB' },
+  { a: -55, r: 190, dy: 2 },
+  { mark: 'brA' }, { s: 210 }, { mark: 'brB' },
+  { a: 40, r: 240, dy: 2 },
+  { mark: 'hotels' },
+  { s: 380, dy: 5 },
+  { a: -30, r: 260 },
+  { s: 200, dy: 3 },
+  { mark: 'wrecks' },
+  { a: 70, r: 150, dy: 3 },
+  { s: 340 },
+  { a: -80, r: 170, dy: -3 },
+  { s: 260, dy: -4 },
+  { mark: 'downs' },
+  { a: 45, r: 210, dy: -2 },
+  { s: 420, dy: -4 },
+  { a: -60, r: 160, dy: -4 },
+  { s: 260, dy: -7 },
+  { mark: 'ledge' },
+  { a: 75, r: 130, dy: -6 },
+  { s: 320, dy: -10 },
+  { mark: 'harbour' },
+  { a: -50, r: 200, dy: -6 },
+  { s: 480, dy: -7 },
+]);
+
+// the pilgrim road: 300 m of climbing from the fog in the pines, through the
+// server nave and the hairpins, out above the clouds to the ring on the summit
+const ascent = makeRoute([
+  { s: 400, dy: 8 },
+  { a: 40, r: 240, dy: 10 },
+  { mark: 'grove' },
+  { s: 360, dy: 20 },
+  { a: -65, r: 180, dy: 12 },
+  { s: 160, dy: 9 },
+  { mark: 'nave' },
+  { s: 460, dy: 16 },
+  { mark: 'stairs' },
+  { a: 75, r: 130, dy: 10 },
+  { s: 260, dy: 18 },
+  { a: -170, r: 74, dy: 10 },
+  { s: 280, dy: 20 },
+  { a: 168, r: 72, dy: 10 },
+  { s: 300, dy: 22 },
+  { a: -120, r: 88, dy: 10 },
+  { mark: 'tree' },
+  { s: 340, dy: 18 },
+  { a: 50, r: 200, dy: 10 },
+  { mark: 'tunA' }, { s: 200, dy: 10 }, { mark: 'tunB' },
+  { s: 90, dy: 4 },
+  { mark: 'brA' }, { s: 180, dy: 4 }, { mark: 'brB' },
+  { mark: 'snow' },
+  { a: -70, r: 160, dy: 10 },
+  { s: 300, dy: 18 },
+  { a: 95, r: 120, dy: 10 },
+  { s: 360, dy: 20 },
+  { mark: 'halo' },
+  { a: -60, r: 190, dy: 8 },
+  { s: 460, dy: 11 },
 ]);
 
 export const TRACKS = [
@@ -868,6 +942,67 @@ export const TRACKS = [
     scenery: 'palm',
     island: { margin: 165 },
   },
+  {
+    id: 'seacliffs',
+    zones: chain(seacliffs, [['terrace', 0], ['shelf', 'shelf'], ['hotels', 'hotels'], ['wrecks', 'wrecks'], ['downs', 'downs'], ['shelf', 'ledge'], ['harbour', 'harbour']]),
+    landmarks: [],
+    name: 'WHITE CLIFFS',
+    subtitle: `Ocean cliff road to the last lighthouse — ${(seacliffs.length / 1000).toFixed(1)} km`,
+    surface: 'asphalt',
+    width: 13,
+    margin: 5,
+    points: seacliffs.points,
+    bumps: null,
+    jumps: [],
+    tunnels: [{ from: seacliffs.frac('tunA'), to: seacliffs.frac('tunB') }],
+    bridges: [{ from: seacliffs.frac('brA'), to: seacliffs.frac('brB') }],
+    offroad: { grip: 0.5, topSpeed: 0.5, drag: 0.055 },
+    bikeMods: {
+      sport: { grip: 1.0, topSpeed: 1.0, accel: 1.0 },
+      cross: { grip: 0.92, topSpeed: 0.92, accel: 1.0 },
+    },
+    colors: {
+      sky: 0x9cc4d4, fog: 0xb4cdd2, ground: 0x7f9a58,
+      road: '#5c5c60', roadEdge: '#e8e4d8', shoulder: 0x8a9468,
+      wallA: '#e8e2d2', wallB: '#7c9aa0',
+    },
+    fogDist: 900,
+    scenery: 'palm',
+    seaLevel: -30, // the road starts this far above the water
+    seaSide: -1, // right-hand side, riding A -> B
+    railsAtBends: true,
+  },
+  {
+    id: 'ascent',
+    zones: chain(ascent, [['pilgrims', 0], ['grove', 'grove'], ['nave', 'nave'], ['stairs', 'stairs'], ['cabletree', 'tree'], ['hand', 'tunB'], ['snow', 'snow'], ['halo', 'halo']]),
+    landmarks: [],
+    name: 'THE ASCENSION',
+    subtitle: `Pilgrim climb through the ruins of the machine faith — ${(ascent.length / 1000).toFixed(1)} km`,
+    surface: 'asphalt',
+    width: 12.5,
+    margin: 6,
+    points: ascent.points,
+    bumps: null,
+    jumps: [],
+    tunnels: [{ from: ascent.frac('tunA'), to: ascent.frac('tunB') }],
+    bridges: [{ from: ascent.frac('brA'), to: ascent.frac('brB') }],
+    offroad: { grip: 0.5, topSpeed: 0.5, drag: 0.055 },
+    bikeMods: {
+      sport: { grip: 1.0, topSpeed: 1.0, accel: 1.0 },
+      cross: { grip: 0.95, topSpeed: 0.93, accel: 1.0 },
+    },
+    colors: {
+      sky: 0x4a5a7a, fog: 0x8a94a8, ground: 0x6a6c58,
+      road: '#55555a', roadEdge: '#c8c4b8', shoulder: 0x6c685c,
+      wallA: '#3a4a5c', wallB: '#d8a860',
+    },
+    fogDist: 860,
+    scenery: 'pine',
+    snow: [165, 235], // metres of climb over which rock turns white
+    clouds: 27, // metres below the road, filling the valleys
+    dropSide: -1, // near the top the land falls away on this side
+    railsAtBends: true,
+  },
 ];
 
 export function getTrack(id) {
@@ -882,6 +1017,8 @@ export function reverseTrack(def) {
   return {
     ...def,
     points: [...def.points].reverse(),
+    seaSide: def.seaSide ? -def.seaSide : def.seaSide,
+    dropSide: def.dropSide ? -def.dropSide : def.dropSide,
     tunnels: (def.tunnels || []).map(flip),
     bridges: (def.bridges || []).map(flip),
     villages: def.villages ? def.villages.map(flip) : def.villages,

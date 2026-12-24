@@ -151,6 +151,24 @@ const LOOKS = {
     flora: { kind: 'palm', trees: 0.6, grass: 1.2, grassTint: 0xb0a46c },
     grade: { lift: [0.010, 0.007, 0.014], gain: [1.02, 0.98, 1.0], sat: 0.94, con: 1.07, shadow: [0.95, 0.95, 1.1] },
   },
+  // the morning after a storm: washed air, chalk, a cold green sea
+  seacliffs: {
+    sky: { zen: 0x3f6076, hor: 0xc2cfcb, fog: 0xa9bfc2, sun: 0xfff0d0, lit: 0xf6f2e6, dark: 0x5d6b75, az: 62, el: 31, cover: 0.5, dense: 0.2, city: 0.12, ridge: 0.25, smoke: 0.1 },
+    sun: 0xfff0d6, sunK: 6.2, hills: 34, water: 0x245a60,
+    ground: { soil: 0xc4bba4, grass: 0x8d9a58, rock: 0xe6e1d2, sand: 0xd8d0ba, gravel: 0xcfc8b6 },
+    mix: { grass: 0.85, gravel: 0.25, sand: 0.05 }, road: { tar: 0x6c6b68, dirt: 0xb0a68e },
+    flora: { kind: 'dead', trees: 0.5, bushes: 1, grass: 1.1, grassTint: 0x9aa65c },
+    grade: { lift: [0.004, 0.009, 0.013], gain: [1.0, 1.01, 1.0], sat: 0.95, con: 1.1, shadow: [0.92, 1.01, 1.07] },
+  },
+  // blue hour on the holy mountain: last gold on the peaks, lamps still lit
+  ascent: {
+    sky: { zen: 0x27364f, hor: 0xd8a486, fog: 0x7f8aa2, sun: 0xffb27a, lit: 0xf0c4a8, dark: 0x3c465c, az: 30, el: 10, cover: 0.44, dense: 0.24, city: 0, ridge: 2.0, smoke: 0.05, haloP: 11 },
+    sun: 0xffbd8a, sunK: 4.2, env: 1.0, exposure: 1.06, hills: 60, water: 0x1a2836,
+    ground: { soil: 0x7d7466, grass: 0x74764e, rock: 0x7e7d80, sand: 0xe2e8ee, gravel: 0x84827e },
+    mix: { grass: 0.6, gravel: 0.45, sand: 0 }, road: { tar: 0x5a5a5e, dirt: 0x756a5c },
+    flora: { kind: 'conifer', trees: 0.9, grass: 0.8, grassTint: 0x8a8656, leafTint: 0x46543c },
+    grade: { lift: [0.006, 0.008, 0.016], gain: [1.02, 0.99, 1.02], sat: 0.96, con: 1.09, shadow: [0.9, 0.97, 1.12] },
+  },
 };
 
 // per-zone bend of the mood: fog tint (mixed in by k), density multiplier,
@@ -166,6 +184,21 @@ export const ZONE_MOODS = {
   orchard: { fog: 0xa8a07c, k: 0.2, dense: 1.1, sun: 1.0, amb: 1.0, ground: { grass: 0.7 } },
   dunes: { fog: 0xd0ab7a, k: 0.4, dense: 1.4, sun: 1.05, amb: 1.05, ground: { sand: 1 } },
   spires: { fog: 0xb08a68, k: 0.3, dense: 1.15, sun: 1.05, amb: 0.95, ground: { rock: 0.6 } },
+  // the ocean road: edge = turf before the drop (x100 m), wall = rock inland
+  terrace: { fog: 0xaebfbd, k: 0.2, dense: 1.0, sun: 1.0, amb: 1.0, ground: { edge: 0.34, urban: 0.5 } },
+  shelf: { fog: 0xb6cbcd, k: 0.3, dense: 0.8, sun: 1.05, amb: 1.0, ground: { edge: 0.02, wall: 1, rock: 0.5 } },
+  hotels: { fog: 0xa5b0ae, k: 0.35, dense: 1.05, sun: 1.0, amb: 0.95, ground: { edge: 0.27, rubble: 0.7, urban: 0.8 } },
+  wrecks: { fog: 0x9fb0ae, k: 0.4, dense: 1.0, sun: 0.95, amb: 0.95, ground: { edge: 0.03, wall: 0.35, mud: 0.3 } },
+  downs: { fog: 0xbccbc0, k: 0.3, dense: 0.72, sun: 1.12, amb: 1.05, ground: { edge: 0.15, grass: 1 } },
+  harbour: { fog: 0xacb9b8, k: 0.3, dense: 1.05, sun: 1.0, amb: 1.0, ground: { edge: 0.42, urban: 0.5 } },
+  // the pilgrim road
+  pilgrims: { fog: 0x6f7a80, k: 0.6, dense: 1.75, sun: 0.7, amb: 0.95, ground: { grass: 0.8 } },
+  nave: { fog: 0x4f6072, k: 0.6, dense: 1.55, sun: 0.75, amb: 0.8, ground: { rubble: 0.8, urban: 1 } },
+  stairs: { fog: 0x8f98ac, k: 0.35, dense: 1.15, sun: 1.0, amb: 0.95, ground: { rock: 0.7 } },
+  cabletree: { fog: 0x8c8296, k: 0.4, dense: 1.05, sun: 1.05, amb: 0.95, ground: { rock: 0.4, rubble: 0.4 } },
+  hand: { fog: 0xa59ab0, k: 0.3, dense: 0.8, sun: 1.1, amb: 1.0, ground: { rock: 1 } },
+  snow: { fog: 0xb4bcd0, k: 0.45, dense: 0.8, sun: 1.12, amb: 1.05, ground: { rock: 0.5, drop: 1, edge: 0.015 } },
+  halo: { fog: 0xc8b8c0, k: 0.45, dense: 0.72, sun: 1.2, amb: 1.05, ground: { rock: 0.3, drop: 1, edge: 0.26 } },
 };
 
 // The stage palettes above are written bold, like a mood board. Real air is

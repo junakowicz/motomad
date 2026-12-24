@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { BIKES } from '../game/bikes.js';
+import { BIKES, getBike, bikeStats } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
-import { loadCareer } from '../game/career.js';
+import { loadCareer, buyBike, ownedBikes } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
@@ -34,7 +34,7 @@ const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
 const STATS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
 const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['CABINET MODE', 'cabinet', 'For a public machine: a new player each time', [false, true]]];
-const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
+const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when full, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
 
 const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km
   const p = t.subtitle.split(' — '), km = p.length > 1 && /km$/.test(p[p.length - 1]) ? p.pop() : '';
@@ -65,7 +65,7 @@ const Maker = ({ link }) => { const logo = <i style={{ WebkitMaskImage: MAKER, m
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, tournamentTracks = [], onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage, onRider, onWorld }) {
-  const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), drag = useRef(null);
+  const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), picks = useRef(null), drag = useRef(null);
   const [view, setView] = useState(service ? 'options' : 'home');
   const home = cabinet ? CAB_HOME : HOME, [sure, setSure] = useState(false);
   const [mode, setMode] = useState('race');
@@ -77,11 +77,25 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const [failed, setFailed] = useState(false);
   const [launch, setLaunch] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
-  const [save] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
+  const [save, setSave] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
   const title = mode === 'tournament' && view === 'deploy';
   const shown = title ? tournamentTracks[leg] : trackId;
-  const track = TRACKS.find((t) => t.id === shown) || TRACKS[0], bike = BIKES.find((b) => b.id === bikeId) || BIKES[0];
+  const track = TRACKS.find((t) => t.id === shown) || TRACKS[0];
+  // the machine page shows every machine there is; everywhere else, the one you ride
+  const [peek, setPeek] = useState(bikeId), [deal, setDeal] = useState(false), mine = useMemo(() => ownedBikes(save.career), [save]);
+  const bike = getBike(view === 'machine' ? peek : bikeId), own = mine.includes(bike), short = bike.price - save.career.points;
+  useEffect(() => { setPeek(bikeId); }, [bikeId, view]);
+  useEffect(() => { setDeal(false); }, [bike, view]);
+  const look = (id) => { play('move'); setPeek(id); if (mine.some((b) => b.id === id)) onBike(id); };
+  const buy = () => { // first press asks, second press pays
+    if (own || launch) return;
+    if (!bike.pts || short > 0) { play('back'); return; }
+    if (!deal) { play('pick'); setDeal(true); return; }
+    const career = buyBike(bike.id); if (!career) return;
+    play('launch'); setSave((s) => ({ ...s, career })); setDeal(false); onBike(bike.id);
+  };
+  const swap = (d) => { play('move'); if (mine.length > 1) onBike(mine[(mine.indexOf(getBike(bikeId)) + d + mine.length) % mine.length].id); };
 
   useEffect(() => {
     const el = root.current; let s = null;
@@ -95,7 +109,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     if (import.meta.env.DEV) window.__menu = s;
     return () => { s?.dispose(); scene.current = null; if (window.__menu === s) window.__menu = null; };
   }, [touch]);
-  useEffect(() => { scene.current?.setBike(bikeId, save); }, [bikeId, save]);
+  useEffect(() => { scene.current?.setBike(bike.id, save); }, [bike.id, save]);
+  useEffect(() => { picks.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [bike.id, view]);
   useEffect(() => { scene.current?.setTrack(shown); }, [shown]);
   useEffect(() => { scene.current?.setView(view); }, [view]);
   useEffect(() => { reel.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [shown, view]);
@@ -115,9 +130,9 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     setTimeout({ race: onStart, knockout: onKnockout, package: onPackage, tournament: onTournament }[mode], 950);
   };
   const step = (d) => {
+    if (view === 'machine') { look(BIKES[(BIKES.indexOf(bike) + d + BIKES.length) % BIKES.length].id); return; }
     play('move');
-    if (view === 'machine') onBike(BIKES[(BIKES.indexOf(bike) + d + BIKES.length) % BIKES.length].id);
-    else if (title) setLeg((l) => (l + d + tournamentTracks.length) % tournamentTracks.length);
+    if (title) setLeg((l) => (l + d + tournamentTracks.length) % tournamentTracks.length);
     else onTrack(TRACKS[(TRACKS.indexOf(track) + d + TRACKS.length) % TRACKS.length].id);
   };
   const dials = { ...settings, cabinet };
@@ -139,7 +154,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
       else if (k === 'l' || k === 'r') { const [, key, , stops] = DIALS[row], i = stops.indexOf(dials[key]) + (k === 'r' ? 1 : -1); if (i in stops) dial(key, stops[i]); }
       else go('home');
     } else if (k === 'l' || k === 'r') step(k === 'r' ? 1 : -1);
-    else if (k === 'ok') { if (view === 'deploy') start(); else go('home'); }
+    else if (k === 'ok') { if (view === 'deploy') start(); else if (view === 'machine' && !own) buy(); else go('home'); }
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
@@ -204,9 +219,9 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             </div>
             <div className="mm-launch">
               <div className="mm-ride">
-                <button aria-label="previous machine" onClick={press(() => { play('move'); onBike(BIKES[(BIKES.indexOf(bike) + BIKES.length - 1) % BIKES.length].id); })}><i className="mm-arrow l" /></button>
+                <button aria-label="previous machine" disabled={mine.length < 2} onClick={press(() => swap(-1))}><i className="mm-arrow l" /></button>
                 <span><small>MACHINE</small>{bike.name}</span>
-                <button aria-label="next machine" onClick={press(() => { play('move'); onBike(BIKES[(BIKES.indexOf(bike) + 1) % BIKES.length].id); })}><i className="mm-arrow" /></button>
+                <button aria-label="next machine" disabled={mine.length < 2} onClick={press(() => swap(1))}><i className="mm-arrow" /></button>
               </div>
               <button className="mm-start" onClick={press(start)} data-testid={`start-${mode}`}><span>{title ? 'START TOURNAMENT' : 'START'}</span></button>
             </div>
@@ -220,16 +235,21 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <p className="mm-sub">{bike.tagline}</p>
             <div className="mm-sheet mm-stats">
               {STATS.map(([label, k]) => (
-                <div key={k} className="mm-stat"><span>{label}</span><div>{Array.from({ length: 12 }, (_, i) => <i key={i} className={i < Math.round(bike.stats[k] * 12) ? 'on' : ''} style={{ '--i': i }} />)}</div></div>
+                <div key={k} className="mm-stat"><span>{label}</span><div>{Array.from({ length: 12 }, (_, i) => <i key={i} className={i < Math.round(bikeStats(bike)[k] * 12) ? 'on' : ''} style={{ '--i': i }} />)}</div></div>
               ))}
             </div>
-            <button className="mm-item on mm-solo" onClick={press(() => choose('garage'))}><span className="mm-name">GARAGE</span><span className="mm-line">Upgrades, weapons and paint</span></button>
+            {own ? <button className="mm-item on mm-solo" onClick={press(() => choose('garage'))}><span className="mm-name">GARAGE</span><span className="mm-line">Upgrades, weapons and paint</span></button>
+              : bike.pts ? (
+                <button className={`mm-item on mm-solo ${short > 0 ? 'mm-short' : ''}`} onClick={press(buy)} data-testid="buy-bike">
+                  <span className="mm-name">{deal ? 'SURE?' : 'BUY'}</span><span className="mm-line">{short > 0 ? `${bike.price} PTS. Race for ${short} more` : deal ? `${bike.price} PTS. Press again to pay` : `${bike.price} PTS. You have ${save.career.points}`}</span>
+                </button>
+              ) : <div className="mm-rare" data-testid="rare-bike"><b>NOT IN ANY SHOP</b><p>{bike.rider} rides one. {bike.clue}</p></div>}
           </section>
         )}
         {view === 'machine' && (
-          <div className="mm-picks" key="picks">
+          <div className="mm-picks" key="picks" ref={picks}>
             {BIKES.map((b) => (
-              <button key={b.id} className={`mm-pick ${b.id === bikeId ? 'on' : ''}`} onClick={press(() => { play('move'); onBike(b.id); })} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}>{b.name}</button>
+              <button key={b.id} className={`mm-pick ${b === bike ? 'on' : ''} ${mine.includes(b) ? '' : 'locked'}`} onClick={press(() => look(b.id))} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}><b>{b.name}</b><small>{mine.includes(b) ? (b.id === bikeId ? 'RIDING' : 'YOURS') : b.pts ? `${b.price} PTS` : 'IN A TOWN'}</small></button>
             ))}
           </div>
         )}
@@ -260,7 +280,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
           <footer className="mm-keys">
             {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
             {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
-            {view === 'machine' && <><Key k="←→">Machine</Key><Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
+            {view === 'machine' && <><Key k="←→">Machine</Key>{!own && bike.pts && <Key k="ENTER">Buy</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
             {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
           </footer>
         )}

@@ -28,7 +28,7 @@ const _inv = new THREE.Matrix4(), _a = new THREE.Vector3(), _s = new THREE.Vecto
 export class RideBody {
   constructor(pm, { dirt = false, seed = 0, hang = 1 } = {}) {
     this.hang = hang; // how far this rider climbs off in a bend
-    this.pm = pm; this.dirt = dirt; this.mx = pm.style === 'cross'; this.seed = seed * 17.3; this.t = seed * 3.7;
+    this.pm = pm; this.dirt = dirt; this.mx = pm.style === 'cross' || pm.style === 'motard'; this.seed = seed * 17.3; this.t = seed * 3.7;
     const S = (w, d, x) => new Spring(w, d, x);
     this.cf = S(this.mx ? 11 : 14, 0.38); this.cr = S(this.mx ? 11 : 13, 0.42); this.steer = S(20, 0.62);
     // each part of the body on its own clock: hips early and unhurried, the
@@ -127,7 +127,7 @@ export class RideBody {
 
     // ---- into the pose
     const cross = this.mx && this.dirt;
-    this.S.race = go * (1 - 0.6 * clamp(this.stand.x, 0, 1)) * (1 - 0.5 * clamp(this.brace.x, 0, 1));
+    this.S.race = go * clamp(r.seat.crouch / 0.36, 0, 1) * (1 - 0.6 * clamp(this.stand.x, 0, 1)) * (1 - 0.5 * clamp(this.brace.x, 0, 1));
     const S = this.S, c = this.shift.x, ch = this.lead.x, ac = Math.min(1.05, Math.abs(c)), ho = cross ? ch : c, kn = clamp(this.knee.x, 0, 1), dn = clamp(this.down.x, 0, 1), st = this.stand.x;
     const g = r.gun, wantG = this.wantGun ? 1 : 0; r.gunUp = clamp(r.gunUp + clamp(wantG - r.gunUp, -dt / 0.3, dt / 0.33), 0, 1); r.gunMount.visible = r.gunUp > 0.16;
     let ay = 0; if (r.gunUp > 0) { // barrel chases the target, heavier guns later

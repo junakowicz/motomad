@@ -9,5 +9,6 @@ export const SHOTS = {
   kampong: { at: 0.42, sun: 0.3, air: 'rain' }, neo: { at: 0.42, sun: 1, air: 'rain' },
   mojave: { at: 0.9, sun: 1, air: 'sand' }, firebreak: { at: 0.08, sun: 1, air: 'embers' },
   saltpan: { at: 0.25, sun: 1, air: 'sand' }, mangrove: { at: 0.08, sun: 0.25, air: 'dust' },
+  seacliffs: { at: 0.105, sun: 1, air: 'dust' }, ascent: { at: 0.945, sun: 0.7, air: 'dust' },
   quarry: { at: 0.42, sun: 0.4, air: 'embers' }, dunecoast: { at: 0.9, sun: 1, air: 'sand' },
 };

@@ -172,6 +172,16 @@ const SEAT = {
   sport: { hip: V(0, 0.93, -0.3), pel: 0, chest: 0.02, foot: V(0.215, 0.475, -0.29), toe: 0, grip: V(0.255, 0.985, 0.41), knee: V(0.25, 0.25, 1), elbow: V(0.46, -0.88, -0.12), crouch: 0.52, neck: 0.22, down: V(0.36, 0.09, -0.22), wrist: 0 },
   cross: { hip: V(0, 0.985, -0.27), pel: -0.2, chest: -0.26, foot: V(0.225, 0.465, -0.17), toe: 0.12, grip: V(0.31, 1.058, 0.375), knee: V(0.34, 0.3, 1), elbow: V(0.72, -0.72, -0.2), crouch: 0.44, neck: 0.18, down: V(0.4, 0.09, -0.12), wrist: -0.1 },
   akira: { hip: V(0, 0.645, -0.34), pel: -0.18, chest: -0.2, foot: V(0.285, 0.37, 0.2), toe: 0.32, grip: V(0.26, 0.755, 0.345), knee: V(0.42, 1, 0.35), elbow: V(0.55, -0.82, -0.25), crouch: 0.5, neck: 0.18, down: V(0.42, 0.09, -0.02), wrist: 0.12 },
+  // customs.js. Feet forward and hands high on the cruisers, folded up on the racers
+  rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, foot: V(0.255, 0.465, 0.27), toe: 0.36, grip: V(0.355, 1.184, 0.122), knee: V(0.46, 0.85, 0.6), elbow: V(0.62, -0.78, -0.1), crouch: -0.14, neck: 0.3, down: V(0.42, 0.09, -0.08), wrist: 0.02 }, // sits up and hangs on
+  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, foot: V(0.26, 0.44, 0.02), toe: 0.2, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, neck: 0.2, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
+  fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, foot: V(0.285, 0.395, 0.1), toe: 0.28, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, neck: 0.2, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
+  motard: { hip: V(0, 0.975, -0.26), pel: -0.12, chest: -0.14, foot: V(0.225, 0.56, -0.19), toe: 0.06, grip: V(0.32, 1.044, 0.375), knee: V(0.32, 0.3, 1), elbow: V(0.66, -0.76, -0.18), crouch: 0.46, neck: 0.2, down: V(0.4, 0.09, -0.14), wrist: -0.06 },
+  board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, foot: V(0.2, 0.515, -0.17), toe: 0, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, neck: 0.18, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
+  saint: { hip: V(0, 0.83, -0.4), pel: 0.04, chest: 0.06, foot: V(0.205, 0.455, -0.2), toe: 0, grip: V(0.285, 0.838, 0.375), knee: V(0.26, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
+  regent: { hip: V(0, 0.8, -0.38), pel: 0.04, chest: 0.08, foot: V(0.25, 0.44, -0.18), toe: 0.04, grip: V(0.27, 0.79, 0.385), knee: V(0.34, 0.32, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.22), wrist: 0.05 },
+  fever: { hip: V(0, 0.62, -0.315), pel: -0.22, chest: -0.26, foot: V(0.262, 0.345, 0.2), toe: 0.3, grip: V(0.268, 0.922, 0.318), knee: V(0.5, 1, 0.3), elbow: V(0.6, -0.76, -0.25), crouch: 0.3, neck: 0.2, down: V(0.42, 0.09, 0.04), wrist: 0.12 },
+  volt: { hip: V(0, 0.84, -0.4), pel: 0.04, chest: 0.06, foot: V(0.245, 0.425, -0.24), toe: 0, grip: V(0.27, 0.876, 0.38), knee: V(0.34, 0.32, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
 };
 // the boot's outer edge from the ankle: x outward, y up, z to the toe
 const EDGE = [[0.034, -0.095, -0.075], [0.034, -0.095, 0.02], [0.049, -0.096, 0.13], [0.034, -0.087, 0.205], [0.056, -0.062, 0.15], [0.049, -0.05, 0.13], [0.044, -0.028, -0.045]];

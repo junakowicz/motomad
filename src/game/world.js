@@ -41,6 +41,10 @@ export class World {
     const pal = track.samples, a = pal[0], b = pal[track.N - 1];
     // the sun stands where the stage as a whole is heading
     look.sky.az += (Math.atan2(b.x - a.x, b.z - a.z) * 180) / Math.PI;
+    if (track.def.seaSide) { // the sun belongs over the water, whichever way the road is ridden
+      let nx = 0, nz = 0; for (const s of track.samples) { nx += s.nx; nz += s.nz; }
+      look.sky.az = (Math.atan2(nx * track.def.seaSide, nz * track.def.seaSide) * 180) / Math.PI + 24;
+    }
     let seed = 0; for (const ch of def.id) seed = (seed * 7 + ch.charCodeAt(0)) % 97;
 
     renderer.shadowMap.enabled = true;

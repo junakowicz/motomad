@@ -136,7 +136,7 @@ export class BlastAudio {
     if (!fall) v(this.recorded, slow * 1.08, cook ? 0.7 : 1.7, t, tone, 0, 0.32, 0.112);                                  // crack
     v(b.punch, slow * (air ? 1.25 : 1), air ? 0.9 : 1.7, t + 0.004, bass);                      // punch
     let last = v(this.recorded, slow * 0.5, air ? 0.25 : 0.75, t + 0.02, bass, 700, 0.55, 0.112);              // body
-    if (!air && !fall) v(b.roar[Math.random() < 0.5 && b.roar[1] ? 1 : 0], slow * R(0.9, 1.1), cook ? 0.35 : 0.6, t + 0.05, tone); // roar
+    if (!air && !fall) v(b.roar?.[Math.random() < 0.5 && b.roar[1] ? 1 : 0], slow * R(0.9, 1.1), cook ? 0.35 : 0.6, t + 0.05, tone); // roar
     if (!cook && busy < 4) last = v(b.rumble, R(0.88, 1.12) * (air ? 1.2 : 1), ((air ? 0.16 : 0.22) + 0.3 * (1 - near)), t + 0.12, bass) || last; // rumble
     if ((kind === 'ground' || fall) && d < 160 && busy < 3) v(b.debris?.[Math.floor(Math.random() * b.debris.length)], R(0.82, 1.18), (fall ? 0.95 : 0.4) * near * Math.min(1.3, size) + 0.05, t + 0.3, tone);           // debris
     if (last) last.onended = () => { pan.disconnect(); wet.disconnect(); out.disconnect(); };

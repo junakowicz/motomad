@@ -1,4 +1,4 @@
-// Receives captures from tools/plates.js and writes them to public/plates.
+// Receives captures from tools/plates.js and tools/towns.js and writes them to public/plates.
 //   node tools/plate-server.mjs      (local only; stop it when you are done)
 import http from 'node:http';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 const out = join(import.meta.dirname, '..', 'public', 'plates');
 mkdirSync(out, { recursive: true });
 http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', 'http://localhost:5173');
+  if (/^http:\/\/localhost:517\d$/.test(req.headers.origin || '')) res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
   if (req.method !== 'POST') { res.end(); return; }
   const name = basename(decodeURIComponent(req.url));
   if (!/^[a-z0-9_-]+\.(webp|png|json)$/.test(name)) { res.statusCode = 400; res.end('bad name'); return; }

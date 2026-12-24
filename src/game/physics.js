@@ -10,6 +10,8 @@
 // motion follows the track surface until the ground falls away faster than
 // gravity — which is exactly what launches you off tabletops and whoops.
 
+import { surfaceMods } from './bikes.js';
+
 export const G = 9.81;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -18,7 +20,7 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export class BikePhysics {
   constructor(bike, track) {
     this.track = track;
-    const mod = track.def.bikeMods[bike.type];
+    const mod = surfaceMods(track.def, bike);
     // bike spec adjusted for this track's racing surface
     this.spec = {
       topSpeed: bike.topSpeed * mod.topSpeed,
@@ -29,6 +31,7 @@ export class BikePhysics {
       leanSpeed: bike.leanSpeed,
     };
     this.dirt = track.def.surface === 'dirt';
+    this.electric = !!bike.electric; // one gear, all of the pull
 
     // state
     this.x = 0; this.y = 0; this.z = 0;
@@ -100,6 +103,7 @@ export class BikePhysics {
   launchCheck(s, gy) {
     const v = this.speed;
     if (Math.abs(v) < 9) return false; // walking pace never launches
+    if (s > this.track.length - 4) return false; // heights stop at the road's end: that is no crest
     const H = 2.5; // slope sampling half-window in metres
     const hBack = this.track.heightAt(Math.max(0, s - H));
     const hFwd = this.track.heightAt(s + H);
@@ -412,5 +416,6 @@ export class BikePhysics {
     this.info.rpm = this.speed < 0.5
       ? input.throttle * 0.5
       : clamp(0.25 + 0.75 * ((frac - lo) / (hi - lo)), 0, 1);
+    if (this.electric) { this.info.gear = 1; this.info.rpm = Math.max(frac, this.speed < 0.5 ? input.throttle * 0.1 : 0); }
   }
 }

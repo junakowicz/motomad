@@ -9,7 +9,7 @@ import { Ragdoll, setRiderLod } from './rider.js';
 import { LOOKS, voiceOf } from './physique.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { getBike, BIKES } from './bikes.js';
+import { getBike, bikeOf, packSpec, BIKES } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon } from './weapons.js';
 import { styledColors, playerLook } from './style.js';
@@ -140,7 +140,7 @@ export class Game {
 
     // player
     this.player = new BikePhysics(this.bikeDef, this.track);
-    const pm = createBikeMesh(styledColors(this.bikeDef.colors), this.bikeDef.style || this.bikeDef.type, 7, playerLook());
+    const pm = createBikeMesh(styledColors(this.bikeDef.colors), this.bikeDef.style, 7, playerLook());
     this.playerPM = pm;
     // wear what you bought: weapon furniture, armour plate, engine hardware
     fitTownGear(pm, this.townGear);
@@ -159,29 +159,26 @@ export class Game {
     this.playerShadow = createBlobShadow();
     this.scene.add(this.playerShadow);
 
-    // AI pack: identical machines with the player's own limits. The riders are
-    // the twelve regulars of rivals.js, each paced off a simulated ideal run.
+    // AI pack: one and the same machine for everybody, measured against the
+    // player's own (packSpec). Only the paint and the bodywork differ, and the
+    // rider: the twelve regulars of rivals.js, each paced off a simulated run.
     this.ais = [];
     this.aiMeshes = [];
     this.aiMatLists = [];
     this.aiColors = [];
-    const cal = this.calibrateSkills();
-    const favored = this.trackDef.bikeMods.sport.topSpeed >= this.trackDef.bikeMods.cross.topSpeed
-      ? 'sport' : 'cross';
+    const dirt = this.trackDef.surface === 'dirt';
+    let packBike = packSpec(getBike(bikeId), this.trackDef);
+    const skillFor = this.calibrateSkills(packBike);
+    if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 };
+    // what they turn up on: shop machines about as good as yours, dirt-worthy
+    // ones off the road. Whoever owns a one-of-a-kind machine always rides it.
+    const own = BIKES.findIndex((b) => b.id === getBike(bikeId).id), shop = BIKES.filter((b, n) => !b.town && n <= own && (!dirt || b.soil >= 0.3)).slice(-3);
     for (let i = 0; i < AI_COUNT; i++) {
-      // The pack rides the right tool for the surface. The mixed grid only
-      // worked while the AI ignored aero drag — with an honest envelope a
-      // motocrosser is ~20% off the pace on asphalt (and a superbike is
-      // hopeless in the dunes), so an off-type rider is not a rival, just a
-      // rolling roadblock. Variety now comes from paint, plate and gear.
-      const type = favored;
-      let bike = BIKES.find((b) => b.type === type);
-      if (this.rain) bike = { ...bike, grip: bike.grip * 0.84 };
-      // Same machine as the player's: only the rider sets them apart.
+      const mine = bikeOf(AI_NAMES[i]), looks = mine || shop[(i * 5 + 1) % shop.length];
       const style = coach(RIVALS[i].style, this.rivalLevel);
-      const skill = clamp(cal[type].skillFor(style.pace + (type === 'cross' ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
+      const skill = clamp(skillFor(style.pace + (dirt ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
       const slot = this.gridSlot(i);
-      const ai = new AIRider(this.track, bike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
+      const ai = new AIRider(this.track, packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
       ai.name = AI_NAMES[i];
       ai.voice = { id: i, ...LOOKS[i].voice, out: () => ai.eliminated, at: () => { const g = this.aiMeshes[i].group.position; return { x: g.x, y: g.y + 1.2, z: g.z }; } };
       ai.lateral = slot.lat;
@@ -194,8 +191,10 @@ export class Game {
         body: body.getHex(), accent: accent.getHex(), rider: LOOKS[i].rider,
         helmet: i % 3 === 0 ? 0xeeeeee : body.getHex(),
       };
-      this.aiColors.push('#' + body.getHexString());
-      const mesh = createBikeMesh(colors, bike.style || bike.type, i + 2, LOOKS[i]);
+      if (mine) Object.assign(colors, mine.colors, { rider: LOOKS[i].rider }); // stock paint: you should know it when you see it
+      ai.bikeName = looks.name; ai.machine = looks.style; ai.oneOff = !!mine;
+      this.aiColors.push('#' + (mine ? new THREE.Color(mine.tag || mine.colors.body) : body).getHexString());
+      const mesh = createBikeMesh(colors, looks.style, i + 2, LOOKS[i]);
       // dress the pack: the grid is ranked, so the front of it rides in
       // heavier plate and better hardware. The silhouette is honest — the
       // armour you can see is the armour you have to chew through.
@@ -321,8 +320,9 @@ export class Game {
     this.trailLife = nightTrack ? 0.85 : 0.22;
     this.trailBoost = nightTrack ? 1.5 : 0.16;
     this.trailClock = 0;
-    this.playerTrail = new LightTrail(this.scene, 0xff2a1a, this.trailLife);
-    this.aiTrails = this.ais.map(() => new LightTrail(this.scene, 0xff2418, this.trailLife));
+    const glow = (b) => [Math.min(1.1, this.trailLife * (b?.trail || 1)), b?.trail ? 70 : 26]; // one machine leaves far more of it behind
+    this.playerTrail = new LightTrail(this.scene, 0xff2a1a, ...glow(this.bikeDef));
+    this.aiTrails = this.ais.map((ai, i) => new LightTrail(this.scene, 0xff2418, ...glow(bikeOf(AI_NAMES[i]))));
     // impact sparks: white-hot velocity-stretched glints (fx.SparkGlints)
     this.sparks = new SparkGlints(this.scene, 560);
 
@@ -369,15 +369,20 @@ export class Game {
     this.btActive = false;
     this.input.onRightClick = () => {
       if (this.paused || this.hud.finished) return;
-      this.gunOut = !this.gunOut;
+      this.gunOut = !this.gunOut; this._btDrew = false; // your own hand on it: it stays as you left it
       if (this.gunOut) this.drawT = 0.35; // reaching for the holster
       this.audio.ensure();
       this.audio.beep(this.gunOut ? 700 : 500, 0.06);
     };
     this.input.onLeftClick = () => this.tryShoot();
-    this.input.onMiddleClick = () => { if (!this.gunOut) this.input.onRightClick(); }; // bullet time needs the gun: draw it
+    // bullet time needs the gun: draw it for the ride, and put it away after
+    this.input.onMiddleClick = () => {
+      if (this.gunOut || this.paused || this.raceT < 0 || this.hud.finished || this.player.crashed) return;
+      if (this.btMeter < 1) return this.btDeny();
+      this.input.onRightClick(); this._btDrew = true;
+    };
     this.input.onWheel = (dir) => this.wheelGun(dir);
-    this.audio = new GameAudio(this.bikeDef.style || this.bikeDef.type);
+    this.audio = new GameAudio(this.bikeDef.style);
     this._gesture = () => this.audio.ensure();
     window.addEventListener('keydown', this._gesture);
     window.addEventListener('pointerdown', this._gesture);
@@ -439,10 +444,10 @@ export class Game {
   }
 
   // Offline stage simulation: run the rider model alone over the stage at a
-  // few levels of cornering commitment, to know the ideal A->B time per bike
-  // type and which commitment gives a wanted pace on this very road.
-  calibrateSkills() {
-    const simLap = (bike, skill) => {
+  // few levels of cornering commitment, to know the ideal A->B time on the
+  // pack's machine and which commitment gives a wanted pace on this very road.
+  calibrateSkills(bike) {
+    const simLap = (skill) => {
       const a = new AIRider(this.track, bike, { skill, startS: 0 });
       a.progress = 0;
       a.speed = 15;
@@ -454,22 +459,15 @@ export class Game {
       }
       return t;
     };
-    const cal = {};
-    for (const bike of BIKES) {
-      if (cal[bike.type]) continue;
-      const at = [1, 0.9, 0.8, 0.7, 0.6].map((k) => ({ k, t: simLap(bike, k) })), ideal = at[0].t;
-      const skillFor = (ratio) => {
-        const want = ideal * ratio;
-        for (let n = 1; n < at.length; n++) {
-          const a = at[n - 1], b = at[n];
-          if (want <= b.t) return a.k + (b.k - a.k) * clamp((want - a.t) / Math.max(1e-3, b.t - a.t), 0, 1);
-        }
-        return at[at.length - 1].k;
-      };
-      cal[bike.type] = { ideal, skillFor };
-    }
-    this.idealLap = Math.min(...Object.values(cal).map((c) => c.ideal));
-    return cal;
+    const at = [1, 0.9, 0.8, 0.7, 0.6].map((k) => ({ k, t: simLap(k) })), ideal = (this.idealLap = at[0].t);
+    return (ratio) => {
+      const want = ideal * ratio;
+      for (let n = 1; n < at.length; n++) {
+        const a = at[n - 1], b = at[n];
+        if (want <= b.t) return a.k + (b.k - a.k) * clamp((want - a.t) / Math.max(1e-3, b.t - a.t), 0, 1);
+      }
+      return at[at.length - 1].k;
+    };
   }
 
   // 13-bike grid at the start of the stage, two per row; slot 0 is pole
@@ -652,12 +650,25 @@ export class Game {
 
     // bullet time: hold SHIFT with the pistol out — the world slows and the
     // camera swings round so you can shoot at whoever's chasing you
-    const btWant = racing && this.gunOut &&
-      (this.input.has('Shift') || this.input.midHeld || this.input.touch.focus) &&
-      this.btMeter > 0.02 && !this.player.crashed;
-    this.btActive = btWant;
-    if (btWant) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
-    else this.btMeter = Math.min(1, this.btMeter + (dt / 9) * this.focusMul);
+    // It starts on a full meter and a fresh press only, then runs until the
+    // button is let go or the meter is dry: a button held on an almost empty
+    // meter would flip the view back and forth many times a second.
+    const btHeld = this.input.has('Shift') || this.input.midHeld || this.input.touch.focus;
+    const btCan = racing && this.gunOut && !this.player.crashed;
+    this._btNo = Math.max(0, (this._btNo || 0) - dt);
+    if (!btHeld) this._btSpent = false;
+    if (this.btActive) {
+      if (!btHeld || !btCan || this.btMeter <= 0) { this.btActive = false; this._btSpent = btHeld; }
+    } else if (btHeld && btCan && !this._btSpent) {
+      if (this.btMeter >= 1) this.btActive = true;
+      else { this._btSpent = true; this.btDeny(); }
+    }
+    if (this._btDrew && !this.btActive && this.gunOut) this.input.onRightClick(); // it only came out for this
+    if (this.btActive) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
+    else if (this.btMeter < 1) {
+      this.btMeter = Math.min(1, this.btMeter + (dt / 9) * this.focusMul);
+      if (this.btMeter >= 1 && racing) this.audio.beep(620, 0.05); // ready again
+    }
     const simDt = dt * (this.btActive ? 0.35 : 1);
     this.trailClock += simDt;
     // pre-race: no inputs at all; post-race: gentle brake (< 0.5 so the
@@ -849,7 +860,7 @@ export class Game {
         this.hud.targetInfo = {
           name: tgt.name || 'RIDER',
           armor: tgt.armor, armorMax: tgt.armorMax,
-          hp: tgt.hp, hpMax: tgt.hpMax,
+          hp: tgt.hp, hpMax: tgt.hpMax, rides: tgt.oneOff ? tgt.bikeName : null,
         };
       }
     }
@@ -1290,6 +1301,9 @@ export class Game {
     if (r === 'dead' && !ai.eliminated) this.riderDown(ai);
     return r;
   }
+
+  // asked for bullet time before the meter was full
+  btDeny() { this._btNo = 0.45; this.audio.beep(170, 0.09); }
 
   // swap to an owned gun mid-ride
   takeGun(id) {
@@ -2642,7 +2656,7 @@ export class Game {
       h.time = this.raceT;
     }
     h.speedKmh = Math.round(Math.abs(P.speed) * 3.6);
-    h.gear = P.info.gear;
+    h.gear = P.electric ? 'E' : P.info.gear;
     h.rpm = this.revs;
     h.distKm = Math.min(this.playerProgress, this.track.finishS) / 1000;
     h.remainKm = Math.max(0, this.track.finishS - this.playerProgress) / 1000;
@@ -2689,6 +2703,8 @@ export class Game {
     h.stunT = this.player.stunTimer;
     h.bt = this.btActive;
     h.btMeter = this.btMeter;
+    h.btNo = this._btNo > 0; // pressed before it was ready
+    h.btWait = Math.ceil((1 - this.btMeter) * 9 / this.focusMul);
 
     h.mini.player[0] = P.x; h.mini.player[1] = P.z;
     if (this.mode === 'package' && this.pkg) {
@@ -2710,6 +2726,7 @@ export class Game {
   // clutch slips for a moment before the road decides.
   updateRevs(dt) {
     const P = this.player, gas = this.input.state.throttle, was = this.revs; if (!(dt > 0)) return;
+    if (P.electric) { this._revCut = 0; this._buzz = 0; this.revs += ((this.raceT < 0 ? gas * 0.16 : P.info.rpm) - this.revs) * (1 - Math.exp(-dt * 7)); return; } // nothing to rev: it only leans on the brake and hums
     if (this.raceT < 0) {
       this._revCut = Math.max(0, this._revCut - dt);
       const on = this._revCut > 0 ? 0 : gas;
@@ -2748,7 +2765,7 @@ export class Game {
       this.audio.setAIEngine(
         i, p.x, p.y, p.z,
         clamp(this.ais[i].speed / this.ais[i].vmax, 0, 1),
-        d < 180);
+        d < 180, this.ais[i].machine);
     }
     this.audio.setTyres(this.skids, this.camera.position);
     // metal on the road after a fall, or on a barrier we are leaning along
@@ -2806,9 +2823,9 @@ export class Game {
 // blending, so no shader needed). Runs on game-time, so bullet time leaves
 // the streaks hanging in the air.
 class LightTrail {
-  constructor(scene, color, life) {
+  constructor(scene, color, life, max = 26) {
     this.life = life;
-    this.max = 26;
+    this.max = max;
     this.pts = [];
     this.color = new THREE.Color(color);
     this.posArr = new Float32Array(this.max * 6);

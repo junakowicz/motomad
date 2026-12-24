@@ -13,6 +13,8 @@ import { shared } from '../game/materials.js';
 import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
 import { RideBody } from '../game/ride.js';
 import { getBike } from '../game/bikes.js';
+import { ownedBikes } from '../game/career.js';
+import { CUSTOMS } from '../game/customs.js';
 import { styledColors, playerLook } from '../game/style.js';
 import { weaponBase } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
@@ -30,7 +32,7 @@ const bitmap = (url, flip) => fetch(url).then((r) => { if (!r.ok) throw new Erro
 const VIEWS = {
   home: { sx: 0.36, dist: 3.75, yaw: -0.72, fov: 40, blur: 0.9, tilt: 0 },
   deploy: { sx: 0.46, dist: 5.9, yaw: -0.95, fov: 43, blur: 0.15, tilt: 0.035 },
-  machine: { sx: 0.27, dist: 3.4, yaw: -1.15, fov: 38, blur: 2.4, tilt: -0.015 },
+  machine: { sx: 0.27, dist: 3.7, yaw: -1.15, fov: 38, blur: 2.4, tilt: -0.045 },
   options: { sx: 0.62, dist: 3.5, yaw: -0.5, fov: 38, blur: 3.2, tilt: 0 },
 };
 const ROOM = { sport: 1, cross: 1.08, akira: 1.24 }; // longer machines stand further back
@@ -61,7 +63,7 @@ export class MenuScene {
     shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
     this.cache = new Map(); this.view = 'home'; this.v = { ...VIEWS.home };
     this.mouse = new THREE.Vector2(); this.m = new THREE.Vector2(); this.spinV = 0; this.spin = 0; this.t = 0; this.flash = 0; this.push = 0; this.launching = false;
-    this._lights(); this._ground(); this._air(); this._frameLayer(); this._wet();
+    this._lights(); this._ground(); this._air(); this._frameLayer(); this._wet(); this._blocks();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(mount); this.resize();
     this._move = (e) => { this.mouse.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); };
     this._tilt = (e) => { if (e.gamma == null) return; const land = innerWidth > innerHeight; this.mouse.set(THREE.MathUtils.clamp((land ? e.beta : e.gamma) / 25, -1, 1), 0); };
@@ -168,6 +170,23 @@ export class MenuScene {
       }` });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.wetMat); q.frustumCulled = false; this.pool = new THREE.Scene(); this.pool.add(q);
   }
+  // a machine that is not yours yet: the bike and its shadow drawn a few dozen
+  // rows high, so you get its size and its colours and have to guess the rest.
+  // Paid for, it sharpens step by step (this.reveal runs 0..1).
+  _blocks() {
+    this.pix = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.pixMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tM: { value: this.pix.texture } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: `varying vec2 vUv; uniform sampler2D tM; void main(){ vec4 s=texture2D(tM,vUv); if(s.a<.004) discard; gl_FragColor=vec4(s.rgb/s.a,s.a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb*=s.a; }` });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.pixMat); q.frustumCulled = false; this.wall = new THREE.Scene(); this.wall.add(q);
+  }
+  _hidden(cam) {
+    const r = this.renderer, h = Math.round((cam.aspect < 0.9 ? 60 : 44) * 2 ** Math.floor(this.reveal * 5)), w = Math.max(4, Math.round(h * cam.aspect)); if (this.pix.height !== h || this.pix.width !== w) this.pix.setSize(w, h);
+    r.setClearAlpha(0); r.setRenderTarget(this.pix); r.clear(); r.render(this.scene, cam); r.setRenderTarget(null); r.setClearAlpha(1); r.render(this.wall, cam);
+  }
   _reflect(cam) {
     const r = this.renderer, hide = [this.catcher, this.ao, ...this.lamps.flatMap((l) => [l.s])]; for (const o of hide) o.visible = false;
     this.bikes.scale.y = -1; r.shadowMap.autoUpdate = false; r.setClearAlpha(0); r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, cam); r.setRenderTarget(null); r.setClearAlpha(1); r.shadowMap.autoUpdate = true;
@@ -253,10 +272,11 @@ export class MenuScene {
   // ---- the bike ----------------------------------------------------------------
   setBike(bikeId, { career, arsenal, style }) {
     if (this.pm) { this.bikes.remove(this.pm.group); const mats = new Set(); this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.isSprite) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); }
-    const b = getBike(bikeId), st = b.style || b.type, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
+    const b = getBike(bikeId), mine = ownedBikes(career).includes(b), same = this.bikeId === b.id; this.reveal = !mine ? 0 : same && this.reveal < 1 ? 0.01 : 1; this.locked = !mine; this.bikeId = b.id;
+    const st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
     applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades });
     pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    this.room = ROOM[st] || 1; this.lamps = (LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
+    this.room = CUSTOMS[st]?.room || ROOM[st] || 1; this.lamps = (CUSTOMS[st]?.lamps || LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;
     for (let i = 0; i < 40; i++) this._pose(0.1); // settled before anyone sees it
   }
@@ -273,7 +293,11 @@ export class MenuScene {
 
   resize() {
     const w = this.mount.clientWidth || innerWidth, h = this.mount.clientHeight || innerHeight;
-    fitPixels(this.renderer, h, this.prCap); this.renderer.setSize(w, h); this.mirror.setSize(Math.round(w / 2), Math.round(h / 2)); this.cam.aspect = w / h; this.motes.material.uniforms.uPx.value = this.renderer.getPixelRatio() * h / 900;
+    fitPixels(this.renderer, h, this.prCap); this.renderer.setSize(w, h); this._mirrorSize(); this.cam.aspect = w / h; this.motes.material.uniforms.uPx.value = this.renderer.getPixelRatio() * h / 900;
+  }
+
+  _mirrorSize() { // a puddle must not give away what the blocks hide
+    const w = this.mount.clientWidth || innerWidth, h = this.mount.clientHeight || innerHeight, k = this.reveal < 1 ? 44 / h : 0.5, W = Math.round(w * k), H = Math.round(h * k); if (this.mirror.width !== W || this.mirror.height !== H) this.mirror.setSize(W, H);
   }
 
   frame(step) {
@@ -320,7 +344,8 @@ export class MenuScene {
     this.motes.material.uniforms.uT.value = this.t; this.rain.material.uniforms.uT.value = this.t;
     // wreckage frame, pinned to the still camera so it slides against everything
     const fh = 2 * tMax * 1.05, fw = fh * asp; this.frames.forEach((m, i) => { const s = Math.min(fw * 0.62, fh * 1.7); m.scale.setScalar(s); m.quaternion.copy(base.quaternion); m.position.copy(base.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(base.quaternion), 1.05).addScaledVector(rx, fw / 2 - s * 0.36).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(base.quaternion), i ? -fh / 2 + s * 0.13 : fh / 2 - s * 0.1); m.rotateZ(Math.sin(this.t * 0.5 + i) * 0.006); m.visible = !tall; });
-    const r = this.renderer; r.clear(); r.render(this.back, cam); if (this.wetMat.uniforms.uK.value) this._reflect(cam); r.clearDepth(); r.render(this.scene, cam); r.render(this.front, cam);
+    if (!this.locked && this.reveal < 1) this.reveal = Math.min(1, this.reveal + dt / 1.1); this._mirrorSize();
+    const r = this.renderer; r.clear(); r.render(this.back, cam); if (this.wetMat.uniforms.uK.value) this._reflect(cam); r.clearDepth(); if (this.reveal < 1) this._hidden(cam); else r.render(this.scene, cam); r.render(this.front, cam);
     this.onFrame?.(dx, dy);
   }
 
@@ -329,7 +354,7 @@ export class MenuScene {
     window.removeEventListener('pointermove', this._move); window.removeEventListener('deviceorientation', this._tilt);
     for (const p of this.cache.values()) this._drop(p); this.cache.clear();
     for (const s of [this.back, this.scene, this.front]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); m.dispose?.(); } });
-    this.mirror.dispose(); this.wetMat.dispose(); this.bakery.dispose(); this.pmrem.dispose(); shared.grime.value = null;
+    this.mirror.dispose(); this.wetMat.dispose(); this.pix.dispose(); this.pixMat.dispose(); this.bakery.dispose(); this.pmrem.dispose(); shared.grime.value = null;
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

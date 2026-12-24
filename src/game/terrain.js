@@ -53,7 +53,7 @@ export class Terrain {
     this.nC = nC;
 
     // per-sample ground recipe, blurred so zones dissolve into each other
-    const keys = ['ash', 'crack', 'grass', 'rubble', 'mud', 'rock', 'field', 'sand', 'cut', 'lake', 'tunnel', 'urban'];
+    const keys = ['ash', 'crack', 'grass', 'rubble', 'mud', 'rock', 'field', 'sand', 'cut', 'lake', 'tunnel', 'urban', 'edge', 'wall', 'bore', 'drop'];
     this.rec = {};
     for (const k of keys) this.rec[k] = new Float32Array(N);
     for (let i = 0; i < N; i++) {
@@ -63,7 +63,7 @@ export class Terrain {
       const z = track.zoneAt(s / track.length);
       if (z === 'cut') this.rec.cut[i] = 1;
       if (z === 'lake') this.rec.lake[i] = 1;
-      if (track.isInTunnel(s)) this.rec.tunnel[i] = 1;
+      if (track.isInTunnel(s)) this.rec.tunnel[i] = this.rec.bore[i] = 1;
       const d = track.districtAt ? track.districtAt(s) : null;
       if (d && d.urban) this.rec.urban[i] = d.urban;
     }
@@ -88,9 +88,10 @@ export class Terrain {
       for (let i = i0; i <= i1; i++) minY = Math.min(minY, S[i].y);
       const len = (i1 - i0) * track.ds;
       return { x: m.x, z: m.z, tx: m.tx, tz: m.tz, nx: m.nx, nz: m.nz, half: len * 0.42, i0, i1,
-        waterY: minY - Math.max(9, Math.min(17, len * 0.1)), water: !!b.water };
+        waterY: track.def.seaSide ? track.def.seaLevel - 4 : minY - (track.def.clouds != null ? 60 : Math.max(9, Math.min(17, len * 0.1))), water: !!b.water };
     });
-    this.sea = track.def.island ? -3.2 : null;
+    this.sea = track.def.seaLevel ?? (track.def.island ? -3.2 : null);
+    this.seaSide = track.def.seaSide || 0; // a road along the lip of the land
     // lakes: water sits below the lowest road in the flooded stretch
     this.lakes = [];
     for (const z of track.def.zones || []) {
@@ -123,7 +124,8 @@ export class Terrain {
     const along = (x - s.x) * s.tx + (z - s.z) * s.tz;
     const lat = (x - s.x) * s.nx + (z - s.z) * s.nz;
     const q = this._q;
-    q.i = si; q.base = sy / sw; q.side = lat >= 0 ? 1 : -1;
+    q.i = si; q.base = sy / sw; q.side = lat >= 0 ? 1 : -1; q.lat = lat;
+    q.over = si === N - 1 ? Math.max(0, along) : si === 0 ? Math.max(0, -along) : 0; // metres past either end of the road
     q.d = Math.abs(along) <= this.t.ds ? Math.abs(lat) : Math.sqrt(b2);
     // interpolate road height so slopes don't terrace
     const j = Math.max(0, Math.min(N - 1, si + (along >= 0 ? 1 : -1)));
@@ -132,6 +134,9 @@ export class Terrain {
   }
 
   height(x, z) { return this.heightQ(x, z, this.query(x, z)); }
+
+  // 0 bare rock .. 1 snowfield
+  snowAt(x, z, h) { const S = this.t.def.snow; return S ? sstep(S[0], S[1], h + (fbm(x / 60, z / 60 + 4, 3) - 0.5) * 60) : 0; }
 
   heightQ(x, z, q) {
     const T = this.t, L = this.look, wd = T.wallDist, dd = q.d - wd, i = q.i, o = this.off;
@@ -162,7 +167,22 @@ export class Terrain {
       for (const k of this.lakes) if (f > k.from - 0.03 && f < k.to + 0.03) ly = k.y;
       if (ly > -1e8) h = lerp(h, Math.min(h, ly - 2.6 + (n2 - 0.4) * 5.0), lake * sstep(1.5, 13, dd));
     }
-    if (this.sea != null) {
+    if (this.t.def.snow) { // a real mountain: crags standing off the road, and long falls between
+      const cr = 1 - Math.abs(2 * fbm(x / 230 + o, z / 230 + 7, 3) - 1);
+      const out = sstep(55, 360, dd), cr2 = 1 - Math.abs(2 * fbm(x / 58 - o, z / 58, 3) - 1);
+      h += (Math.pow(cr, 3.4) * 120 + cr * cr2 * cr2 * 34) * sstep(34, 230, dd) - out * Math.max(0, q.base + 10) * 0.97 + out * Math.pow(cr, 4.5) * Math.max(60, q.base) * 0.95;
+      if (R.drop[i] > 0.01 && q.side === T.def.dropSide) { const e = dd - Math.max(2, R.edge[i] * 100 + (n2 - 0.45) * 14); h = lerp(h, q.y - 104 + cr * 34 + Math.pow(cr, 4) * 120 * sstep(190, 420, dd), R.drop[i] * (1 - sstep(70, 190, q.over)) * (0.42 * sstep(0, 13, e) + 0.58 * sstep(8, 80, e))); }
+      if (q.over > 0) h = lerp(h, q.y - 0.35 + (n2 - 0.5) * 0.8, sstep(0, 14, q.over) * (1 - sstep(50, 105, Math.abs(q.lat))) * (1 - sstep(165, 250, q.over))); // level ground past the road's end
+    }
+    if (this.seaSide) {
+      const jag = fbm(x / 17 + o, z / 17, 3) - 0.5, nose = fbm(x / 64 + 9, z / 64 - o, 2) - 0.5;
+      if (q.side === this.seaSide) { // turf to the lip, then chalk, straight down into the surf
+        const tun = R.tunnel[i], lip = Math.max(tun ? 15 + jag * 6 : 1.6, R.edge[i] * 100 * (1 + nose * 0.9) + jag * 7), e = dd - lip; let top = near + (n2 - 0.42) * 2.6 * sstep(3, 24, dd); if (tun) top = q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1);
+        const reef = Math.max(0, fbm(x / 12, z / 12 + o, 3) - 0.47) * 58 * sstep(74, 14, e), foot = this.sea - 8.5 + reef;
+        const fall = 0.62 * sstep(-0.5, 3, e) + 0.38 * sstep(2.5, 7, e); // the visible face is wonders.js cliffs()
+        h = lerp(top, foot, fall);
+      } else if (R.wall[i] > 0.01) h += R.wall[i] * (sstep(1.4 + jag * 4, 7 + jag * 5, dd) * 10 + sstep(12 + jag * 9, 19 + jag * 9, dd) * (9 + 13 * n1) + sstep(30, 48, dd) * 18 * n1);
+    } else if (this.sea != null) {
       // ragged coastline: headlands and coves
       const reach = 58 + (n1 - 0.35) * 150 + n2 * 18;
       h = lerp(h, this.sea - 7 - n2 * 3, sstep(reach, reach + 36, dd));
@@ -177,7 +197,9 @@ export class Terrain {
       h = lerp(h, Math.min(h, r.waterY - 3.4), c2);
     }
     // mountain over a tunnel; the mesh drops its mouth triangles
-    if (R.tunnel[i]) h = Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1));
+    const spur = T.def.snow || this.seaSide; // here the hill over a bore melts into the land instead of ending in a wall
+    if (spur && dd > 4 && R.bore[i] > 0.01 && !(this.seaSide && q.side === this.seaSide)) { const k = lerp(R.tunnel[i], R.bore[i], sstep(4, 14, dd)) * sstep(230, 45, dd); h = lerp(h, Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1)), k); }
+    else if (R.tunnel[i] && !(spur && dd > 0)) h = Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1));
     else if (dd < 0) h -= sstep(2.5, -2, dd) * 0.9; // duck under the verge ribbon
     return h;
   }
@@ -231,6 +253,7 @@ export class Terrain {
     // wet shoreline
     if (this.sea != null) { const w = sstep(2.2, 0.2, this._h - this.sea); r *= 1 - 0.5 * w; g *= 1 - 0.45 * w; b *= 1 - 0.4 * w; }
     out[4] = r * v; out[5] = g * v; out[6] = b * v;
+    if (this.t.def.snow) { const k = this.snowAt(x, z, this._h); out[0] *= 1 - k; out[1] *= 1 - 0.85 * k; out[2] = Math.max(out[2] * (1 - k), k * 1.1); out[3] *= 1 - 0.6 * k; for (const [c, w] of [[4, 1.32], [5, 1.38], [6, 1.5]]) out[c] = lerp(out[c], w * (0.9 + 0.2 * n), k); }
     void dd;
   }
 
@@ -250,6 +273,7 @@ export class Terrain {
         dist[k] = q.d; tun[k] = this.rec.tunnel[q.i] ? 1 : 0;
       }
     }
+    if (this.seaSide && H.every((h) => h < this.sea - 1.5)) return; // open sea floor: nobody will look
     const m = div + 1, V = m * m + m * 4;
     const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), aM = new Float32Array(V * 4), aC = new Float32Array(V * 3);
     let k = 0;
@@ -313,7 +337,8 @@ export class Terrain {
           const e = d - hw;
           let y = vergeAt(s, d, side, hw);
           const q = { d, i, y: s.y, base: s.y, side };
-          if (k >= m - 2) y = Math.max(y, Math.min(this.height(x, z), s.y + 1.2)) - (k === m - 1 ? 0.35 : 0);
+          if (k >= m - 2 && side === this.seaSide) y = Math.min(y, this.height(x, z) + 0.1);
+          else if (k >= m - 2) y = Math.max(y, Math.min(this.height(x, z), s.y + 1.2)) - (k === m - 1 ? 0.35 : 0);
           pos.set([x, y, z], v * 3);
           this._h = y; this.paint(q, x, z, out);
           const w = sstep(2.6, 0.2, e); // spilled gravel and dust right at the edge
@@ -389,10 +414,13 @@ export class Terrain {
 }
 
 // ---- open water -------------------------------------------------------------
-export function waterMaterial(color, { rough = 0.09 } = {}) {
+export function waterMaterial(color, { rough = 0.09, horizon = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.0, transparent: true, opacity: 0.94 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = shared.time; sh.uniforms.tGrime = shared.grime;
+    if (horizon) { // open sea keeps its own colour far out, so there is a horizon and not just haze
+      sh.uniforms.uHor = { value: horizon }; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHor;')
+        .replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,uHor,.66*smoothstep(.12,.95,length(vFogW)/fogFar));'); }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWW;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWW=(modelMatrix*vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader

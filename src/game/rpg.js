@@ -12,6 +12,14 @@ import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
 const KEY = 'motomad-rpg';
 
 export const SETTLEMENTS = {
+  lastlight: {
+    name: 'LASTLIGHT', pop: 29, x: 42, y: 72,
+    blurb: 'A lighthouse on white cliffs. No ships for decades. They light it anyway.',
+  },
+  oracle: {
+    name: 'ORACLE', pop: 47, x: 61, y: 58,
+    blurb: 'Monks in a dead data centre. Every dawn they ask the machine one question.',
+  },
   ember: {
     name: 'EMBER FLAT', pop: 34, x: 44, y: 46,
     blurb: 'A crossroads town living off road tolls and burned coffee.',
@@ -67,6 +75,9 @@ export const ROADS = [
   { trackId: 'mangrove', a: 'verde', b: 'kampong', km: 7.1 },
   { trackId: 'quarry', a: 'gorge', b: 'kampong', km: 6.5 },
   { trackId: 'dunecoast', a: 'highcliff', b: 'gullport', km: 6.2 },
+  // the ocean road, and the pilgrim road that climbs away from the end of it
+  { trackId: 'seacliffs', a: 'gullport', b: 'lastlight', km: 6.0 },
+  { trackId: 'ascent', a: 'lastlight', b: 'oracle', km: 6.1 },
 ];
 
 export function roadsFrom(loc) {

@@ -1,6 +1,6 @@
 // Who is riding: the name on the results board and the machine they start on.
 // No name saved yet means this is a first run, and the game opens on setup.
-import { BIKES } from './bikes.js';
+import { ownedBikes } from './career.js';
 
 const KEY = 'motomad-rider';
 export const NAME_MAX = 12;
@@ -10,7 +10,8 @@ let mem = null; // also what private mode falls back on
 export function loadProfile() {
   if (mem) return mem;
   let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch { /* first run */ }
-  return (mem = { name: cleanName(raw?.name).trim(), bike: BIKES.some((b) => b.id === raw?.bike) ? raw.bike : 'gp500' });
+  const own = ownedBikes(); // a save from before machines had to be bought goes back to the first one
+  return (mem = { name: cleanName(raw?.name).trim(), bike: own.some((b) => b.id === raw?.bike) ? raw.bike : own[0].id });
 }
 export function saveProfile(patch) {
   mem = { ...loadProfile(), ...patch };

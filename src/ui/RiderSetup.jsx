@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BIKES } from '../game/bikes.js';
-import { loadCareer } from '../game/career.js';
+import { loadCareer, ownedBikes } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { BODY } from '../game/physique.js';
 import { SWATCHES, loadStyle, saveStyle } from '../game/style.js';
@@ -16,7 +15,7 @@ import './setup.css';
 // First run: name, body, machine. Every step works with a stick and one button
 // (the cabinet), a keyboard, a mouse or a thumb.
 const STEPS = ['NAME', 'BODY', 'MACHINE'], TITLES = ['YOUR NAME', 'YOUR RIDER', 'YOUR MACHINE'];
-const LINES = ['It goes on the results board. Make them remember it.', 'You will see this back for a lot of miles.', 'You can change the machine and the paint later.'];
+const LINES = ['It goes on the results board. Make them remember it.', 'You will see this back for a lot of miles.', 'Better machines are bought with points, or found on the road.'];
 const CELLS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.', ' ', 'DEL'], COLS = 10, RANDOM = CELLS.length, NEXT = RANDOM + 1;
 const HANDLES = ['RUST', 'MAGPIE', 'DIESEL', 'SISTER ASH', 'NAILS', 'HALFTANK', 'CROW', 'SPARKPLUG', 'GRAVEL', 'LAST CALL', 'TWO STROKE', 'MOTH EATER', 'OLD NEWS', 'KEROSENE', 'BAD WEATHER', 'JACKAL'];
 const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -35,9 +34,10 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
   }, []);
   useEffect(() => { shop.current?.setBike(bikeId, save.career, save.arsenal, style); }, [bikeId, save, style]);
 
+  const own = useMemo(() => ownedBikes(save.career), [save]);
   const rows = useMemo(() => (step === 1
     ? FORM.map(([id, label]) => ({ id, label, opts: BODY[id], def: id === 'sex' ? 'm' : BODY[id][0][0] === null ? null : 'mid' }))
-    : [{ id: 'bike', label: 'MACHINE', opts: BIKES.map((b) => [b.id, b.name]) }, ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))]), [step]);
+    : [...(own.length > 1 ? [{ id: 'bike', label: 'MACHINE', opts: own.map((b) => [b.id, b.name]) }] : []), ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))]), [step, own]);
   const valueOf = (r) => (r.id === 'bike' ? bikeId : style[r.id] ?? r.def);
   const set = (r, v) => { play('move'); if (r.id === 'bike') onBike(v); else { const st = { ...style, [r.id]: v }; saveStyle(st); setStyle(st); } };
 

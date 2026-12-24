@@ -1,9 +1,10 @@
 import { S, COL, hex } from './kit.js';
 import * as B from './structures.js';
+import * as W from './relics.js';
 import { signTexture } from './districts.js';
 
 // ---------------------------------------------------------------------------
-// Nine towns, each living inside the carcass of something bigger. The camera
+// Eleven towns, each living inside the carcass of something bigger. The camera
 // looks from +x +z, so a town is a yard with its back to -x and -z: fronts
 // face +x or +z, the monuments stand behind, and the near side stays low.
 //
@@ -130,6 +131,31 @@ export const TOWNS = {
       for (let i = 0; i < 130; i++) { const a = r() * 6.283, d = R(r, 25, 58); T.tree(pick(r, ['pineA', 'pineB', 'pineC', 'pineD']), Math.cos(a) * d, Math.sin(a) * d, R(r, 0.8, 1.15), Math.cos(a) + Math.sin(a) > 0.35); } T.scatter(['fern', 'grassA', 'fern', 'bushL', 'grassB'], 620, 9); } },
 
   // terraces under a dead listening station, sea on the wrong side of the wall
+  // the end of the ocean road: boat hulls for roofs, and a lamp for nobody
+  lastlight: { look: 'seacliffs', sun: [-58, 26], mix: [0.75, 0.35, 0.12], fire: [-1.5, 3.6], shop: [9.4, -6.8, 0], shopSign: 'KEELS  AND  WHEELS', stall: [-11.8, 7, Q], stallSign: 'OIL  SOUP', bike: [6, 7, 0.4], spawn: [4.2, 8.2], cliff: 17.5, water: 0x245a60,
+    hill: (x, z) => { const s = -(x + z) * 0.707, st = (q) => Math.min(1, Math.max(0, q)); return 2.6 * st((s - 14.5) / 2) + 5 * st((s - 27) / 9); },
+    build(T) { const { K, r } = T, lime = [1.25, 1.22, 1.14], hullHut = (x, z, ry, L = 7.4) => T.at(x, z, ry, () => { T.solid(() => { K.box('brick', L * 0.86, 2.3, 4.2, { z: -2.1, col: lime }); K.box('kit', 1, 1.95, 0.1, { x: -1.2, z: 0.03, col: hex(0x35606a), surf: S.wood }); K.box('kit', 0.9, 0.8, 0.08, { x: 1.3, y: 1, z: 0.03, col: hex(0xd07a22), surf: [0.6, 0, 0, 1.3] }); }); K.at(0, 4.15, -2.1, Q, () => K.at(0, 0, 0, 0, () => boat(K, r, L * 1.16, tint(pick(r, [COL.teal, COL.red, COL.cream, COL.blue]), 0.75)), 0, Math.PI, 1.55)); });
+      hullHut(-4.4, -5.8, 0); hullHut(1.9, -8.4, 0.05, 6.4); hullHut(-12.8, -1.6, Q); hullHut(17.4, -8.8, 0, 6.6); T.at(-13, 14.2, Q, () => hut(T, { w: 5, d: 4.4, wall: 'brick', col: lime, roof: [0.5, 0.55, 0.58] }));
+      T.at(-17.4, -17.4, Q / 2, () => K.at(0, 0, 0, 0, () => T.solid(() => W.lighthouse(K, r, { h: 17 })), 0, 0, 0.66)); T.light(0, 5, 0, 0xffd890, 20); for (const [x, z, ry] of [[-24, -2, Q], [2, -24, 0], [15, -22, 0.1], [-25, 11, Q]]) T.put(x, z, ry, () => B.house(K, r, {})); T.put(-26, -26, Q / 2, () => W.windTurbine(K, r, { h: 34 })); T.put(26, -28, 0, () => W.windTurbine(K, r, { h: 38, blades: 2 }));
+      // the spare lens, an anchor from the last ship, and a boat that will not be launched
+      T.at(13.4, 2.2, -0.5, () => T.solid(() => { K.lathe('kit', [[1.1, 0], [1.2, 0.3], [1.0, 0.45]], 22, IRON); for (let i = 0; i < 7; i++) { const u = i / 6 * 2 - 1, q = 1.05 * Math.sqrt(1 - u * u * 0.62); K.lathe('kit', [[q * 0.93, 0], [q, 0.14], [q * 0.93, 0.28]], 26, { y: 0.5 + i * 0.3, col: hex(0x9ccabc), surf: [0.08, 0.1, 0, 0.35] }); } }));
+      T.at(6.6, 13.2, 0.5, () => T.solid(() => { K.beam([0, 0.2, 0], [0.9, 2.5, 0], 0.22, { ...IRON, round: 8 }); K.pipe([[-1.1, 1.2, 0], [-0.7, 0.4, 0], [0, 0.15, 0], [0.8, 0.15, 0], [1.3, 0.7, 0]], 0.13, 9, IRON); K.beam([0.5, 2.3, -0.8], [0.9, 2.2, 0.8], 0.12, IRON); })); T.at(15.2, 8.6, 1.2, () => T.solid(() => K.at(0, 0.35, 0, 0, () => boat(K, r, 6.4), 0, 0.16)));
+      for (let a = -1.02; a < 1.05; a += 0.093) { const s0 = 16.2, x = s0 * 0.707 - a * 20, z = s0 * 0.707 + a * 20; if (T.onRoad && T.onRoad(x, z) > 0) continue; T.put(x, z, -Q / 2, () => { for (let i = 0; i < 4; i++) K.rock(0.34, r, { x: i * 0.55 - 0.8, y: 0.16 + (i % 2) * 0.22, col: tint(W.CHALK, R(r, 0.7, 1)), detail: 1 }); }, { r: 0.7 }); }
+      laundry(K, r, [-9.6, 2.7, -3.4], [-9.4, 2.7, 3.2]); bulbs(T, [-7.6, 3.2, -4.8], [5.2, 3.3, -6], 9, 0.8, 0xffd080); T.at(18.6, 1.6, Q, () => gate(T, 7)); clutter(T, [[5, -5, 2], [-8.4, 5, 2], [12.6, -3.8], [-7.2, 11, 2]]); T.scatter(['grassA', 'grassB', 'grassA', 'bushL'], 620, 8.5); } },
+
+  // the summit: a monastery wired into the last data centre
+  oracle: { look: 'ascent', sun: [-62, 21], mix: [0.02, 0.3, 1.15], fire: [-1, 3.8], drum: true, shop: [9.2, -6.8, 0], shopSign: 'FANS  MENDED', stall: [-11.8, 7.6, Q], stallSign: 'GENUINE  RELICS', bike: [5.8, 7, 0.4], spawn: [4.2, 8.2], cliff: 19.5, water: 0x8a96a8,
+    hill: (x, z) => { const s = -(x + z) * 0.707, st = (q) => Math.min(1, Math.max(0, q)); return 1.8 * st((s - 16) / 1.4) + 1.8 * st((s - 19.5) / 1.4) + 9 * st((s - 38) / 16); },
+    build(T) { const { K, r } = T, lit = (x, y, z, c = W.AMBER) => { K.box('kit', 0.3, 0.34, 0.3, { x, y, z, ry: 0.78, ...W.glow(c, 7) }); K.box('kit', 0.4, 0.08, 0.4, { x, y: y + 0.34, z, ry: 0.78, ...IRON }); };
+      T.put(-15.6, -15.6, Q / 2, () => K.at(0, 7.6, -4, 0, () => W.machineFace(K, r, { h: 21, eyes: [1, 1], halo: true }), -0.06)); for (const [x, z] of [[-17.6, -7.4], [-7.4, -17.6]]) T.put(x, z, Q / 2, () => W.monolith(K, r, { w: 2.6, h: 11, d: 1.6 }));
+      T.at(-3.2, -7.6, 0, () => T.solid(() => W.pagoda(K, r, { n: 3, w: 7.4 }), { depth: true })); T.at(-13.4, -0.6, Q, () => T.solid(() => W.pagoda(K, r, { n: 3, w: 6.6 }), { depth: true })); T.at(3.2, -9.4, 0, () => T.solid(() => W.rackBay(K, r, { w: 4.6, h: 5.4, d: 2, live: 0.6 }))); T.at(17.2, -9, 0, () => hut(T, { w: 5.4, d: 4.6, wall: 'planks', col: [0.85, 0.45, 0.32], roof: [0.4, 0.42, 0.5] })); T.at(-13.4, 14.6, Q, () => hut(T, { w: 5, d: 4.4, col: [0.85, 0.45, 0.32], roof: [0.4, 0.42, 0.5] }));
+      // the question stone, with a keyboard nobody may type on, and two of the kneeling
+      T.at(-6.8, -1.6, 0.6, () => { T.solid(() => { K.box('kit', 1.7, 0.95, 0.9, { col: COL.concD }); K.box('kit', 1.9, 0.12, 1.1, { y: 0.95, col: COL.concL }); }); K.box('kit', 1.15, 0.06, 0.4, { y: 1.08, z: 0.15, col: COL.cream, surf: S.paint }); for (let i = 0; i < 4; i++) for (let j = 0; j < 12; j++) K.box('kit', 0.075, 0.03, 0.07, { x: -0.5 + j * 0.09, y: 1.14, z: 0.02 + i * 0.09, col: COL.white, surf: S.paint }); K.box('kit', 0.9, 0.62, 0.1, { y: 1.1, z: -0.3, rx: -0.12, col: COL.dark }); K.box('kit', 0.78, 0.5, 0.02, { y: 1.16, z: -0.235, rx: -0.12, ...W.glow(W.CYAN, 1.6) }); T.light(0, 1.7, 0.5, 0x5fd8ff, 14); });
+      for (const [x, z, ry] of [[13.6, 2.6, -0.8], [-8.4, 12.2, 2.0], [15.2, 7.8, -1.1]]) T.at(x, z, ry, () => T.solid(() => W.pilgrim(K, r, { s: 0.6 })));
+      for (const [a, b] of [[[-9.6, 6.2, -9.6], [9.8, 3.6, 4.2]], [[-9.6, 6.2, -9.6], [-7.4, 3.6, 13]], [[4.4, 5.2, -9], [16, 3.8, 6]]]) W.prayerLine(K, r, a, b, 1.1); for (const [x, z] of [[9.8, 4.2], [-7.4, 13], [16, 6]]) T.at(x, z, 0, () => { pole(K, 0, 0, 3.8, 0.12); T.collide(0, 0, 0.22, 0.22); }); T.put(-9.6, -9.6, 0, () => K.beam([0, -0.5, 0], [0, 6.4, 0], 0.16, WOOD), { r: 0.25 });
+      for (let i = 0; i < 34; i++) { const a = r() * 6.283, d = R(r, 6.5, 16.5), x = Math.cos(a) * d, z = Math.sin(a) * d; if (x + z > 23 || !T.taken(x, z, 0.5)) continue; lit(x, T.y(x, z), z, r() < 0.8 ? W.AMBER : W.CYAN); } T.put(24, -27, 0, () => K.at(0, 0, -6, 0, () => B.dish(K, r, { rad: 11 }))); T.put(-31, 5, Q, () => B.radioMast(K, r, { h: 42 })); T.put(4, -30, 0, () => W.monolith(K, r, { w: 6, h: 24, d: 3.4 })); T.put(-30, -12, Q, () => W.monolith(K, r, { w: 5, h: 20, d: 3, c: W.AMBER }));
+      for (let i = 0; i < 26; i++) { const a = R(r, 2.6, 5.4), d = R(r, 25, 52); T.tree(pick(r, ['pineA', 'pineB', 'pineC']), Math.cos(a) * d, Math.sin(a) * d, R(r, 0.6, 1)); } T.at(18.4, 0.6, Q, () => gate(T, 7)); clutter(T, [[5.2, -5, 2], [12.8, -4], [-8.6, 5.6, 1]]); } },
+
   highcliff: { look: 'cliffs', sun: [-64, 29], mix: [0.5, 0.5, 0.05], fire: [-1.5, 4.5], shop: [9, -6.6, 0], shopSign: 'WINCH AND WHEEL', stall: [-11.6, 7, Q], stallSign: 'ROPE  RATIONS', bike: [6, 7.4, 0.4], spawn: [4.2, 8.4], cliff: 18.5, water: 0x1a3038,
     hill: (x, z) => { const s = -(x + z) * 0.707, st = (q) => Math.min(1, Math.max(0, q)); return 3.4 * st((s - 15.5) / 1.2) + 3.6 * st((s - 25) / 1.4) + 5 * st((s - 35) / 3); },
     build(T) { const { K, r } = T, stone = [0.95, 0.93, 0.88]; T.at(-4.6, -5.2, 0, () => house(T)); T.at(-12.8, -1.5, Q, () => hut(T, { w: 6, d: 5, wall: 'brick', col: stone, roof: [0.5, 0.52, 0.55] })); T.at(16.8, -8.6, 0, () => hut(T, { w: 5, d: 5, wall: 'brick', col: stone })); T.at(-13, 14.4, Q, () => home(T));

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../game/Game.js';
 import { riderName } from '../game/profile.js';
 import { RIVALS } from '../game/rivals.js';
+import { bikeOf } from '../game/bikes.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import { plateFull } from './menuScene.js';
@@ -58,7 +59,7 @@ function Board({ rows }) {
       {rows.map((r, i) => (
         <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.out ? 'out' : ''}`} style={{ '--i': i }}>
           <td>{i + 1}</td>
-          <td>{r.me ? riderName() : r.name}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}</small>}</td>
+          <td>{r.me ? riderName() : r.name}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{bikeOf(r.name) && <i>{bikeOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}

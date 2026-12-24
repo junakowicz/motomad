@@ -39,7 +39,7 @@ export function mapSheet() {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = i / S, y = j / S, q = j * w + i, ridge = 1 - Math.abs(fbm(x / 11 + 20, y / 11) - 0.5) * 3.4;
     W[q] = water(x, y);
-    H[q] = (fbm(x / 9, y / 9 + 30) * 0.5 + ridge * ridge * (0.32 + near(x, y, 'gorge', 34) * 0.9 + near(x, y, 'highcliff', 30) * 0.4)) * ss(1, -9, W[q]);
+    H[q] = (fbm(x / 9, y / 9 + 30) * 0.5 + ridge * ridge * (0.32 + near(x, y, 'gorge', 34) * 0.9 + near(x, y, 'highcliff', 30) * 0.4 + near(x, y, 'oracle', 17) * 1.5)) * ss(1, -9, W[q]);
   }
   const [low] = pixels(w, h, (i, j, o) => {
     const x = i / S, y = j / S, q = j * w + i, a = H[q], r = H[j * w + Math.min(w - 1, i + 1)], d = H[Math.min(h - 1, j + 1) * w + i], lit = sat(0.5 + (r - a) * 5.5 + (d - a) * 6.5);
@@ -48,6 +48,7 @@ export function mapSheet() {
     let R = 186, Gc = 152, B = 104;
     R = mix(R, 176, red); Gc = mix(Gc, 104, red); B = mix(B, 66, red); R = mix(R, 122, green * 0.8); Gc = mix(Gc, 118, green * 0.8); B = mix(B, 70, green * 0.8);
     R = mix(R, 212, pale * 0.7); Gc = mix(Gc, 194, pale * 0.7); B = mix(B, 158, pale * 0.7); R = mix(R, 138, ash * 0.7); Gc = mix(Gc, 120, ash * 0.7); B = mix(B, 100, ash * 0.7);
+    const chalk = near(x, y, 'lastlight', 15) * 0.7, snow = ss(0.25, 0.8, near(x, y, 'oracle', 15)) * 0.8; R = mix(R, 196, chalk); Gc = mix(Gc, 186, chalk); B = mix(B, 150, chalk); R = mix(R, 214, snow); Gc = mix(Gc, 208, snow); B = mix(B, 196, snow);
     const line = Math.abs(((a * 11) % 1) - 0.5) < 0.045 ? 0.86 : 1, k = (0.5 + lit * 0.95) * line;
     const wave = 0.92 + 0.1 * Math.sin(W[q] * 4.2 + grain * 2) * ss(9, 0, W[q]);
     R = mix(R * k, 84 * wave, sea); Gc = mix(Gc * k, 94 * wave, sea); B = mix(B * k, 84 * wave, sea);
@@ -64,6 +65,7 @@ export function mapSheet() {
   const tower = (x, y, s) => { ink(0.85); g.lineWidth = 0.12; const q = s * (0.28 + R() * 0.2), hh = s * (1.3 + R() * 2.3), br = R() * 0.5; poly([[x - q, y], [x - q, y - hh], [x - q * 0.2, y - hh + br], [x + q * 0.3, y - hh * 0.93], [x + q, y - hh + br * 1.6], [x + q, y]], '#6d5c49'); g.fillStyle = 'rgba(30,18,10,.55)'; g.fillRect(x + q * 0.25, y - hh * 0.9, q * 0.75, hh * 0.9); for (let v = 0.5; v < hh - 0.7; v += 0.42) if (R() > 0.35) { g.fillStyle = R() > 0.82 ? '#f2b23c' : 'rgba(24,14,8,.8)'; g.fillRect(x - q * 0.72, y - v - 0.2, q * 0.6, 0.18); } };
   const dune = (x, y, s) => { ink(0.38); g.lineWidth = 0.15; g.beginPath(); g.moveTo(x - s, y); g.quadraticCurveTo(x - s * 0.1, y - s * 0.7, x + s, y); g.moveTo(x - s * 0.1, y - s * 0.34); g.quadraticCurveTo(x + s * 0.2, y - s * 0.05, x + s * 0.1, y + s * 0.12); g.stroke(); };
   const pan = (x, y, s) => { ink(0.35); g.lineWidth = 0.12; poly([[x - s, y - s * 0.35], [x + s * 0.8, y - s * 0.5], [x + s, y + s * 0.25], [x - s * 0.9, y + s * 0.4]], 'rgba(238,228,204,.55)'); };
+  const peak = (x, y, s) => { ink(0.85); g.lineWidth = 0.15; const hh = s * (1.5 + R() * 0.8), t = [x + s * 0.08, y - hh], j = (u, v) => [x + s * u, y - hh * v]; poly([j(-1, 0), j(-0.45, 0.55), t, j(0.5, 0.5), j(1.05, 0)], '#8b7f70'); poly([t, j(0.5, 0.5), j(1.05, 0), j(0.25, 0), j(0.12, 0.5)], '#574a3e'); poly([j(-0.36, 0.64), t, j(0.38, 0.62), j(0.2, 0.52), j(0.06, 0.66), j(-0.12, 0.5)], '#eee6d6'); };
   const reed = (x, y, s) => { g.strokeStyle = 'rgba(56,58,28,.8)'; g.lineWidth = 0.14; for (let k = -2; k <= 2; k++) poly([[x + k * 0.22, y], [x + k * 0.34, y - s * (0.9 - Math.abs(k) * 0.14)]]); };
   const spots = []; for (let j = 0; j < 40; j++) for (let i = 0; i < 60; i++) spots.push([(i + R()) * 2.5, (j + R()) * 2.5]);
   spots.sort((a, b) => a[1] - b[1]);
@@ -71,7 +73,8 @@ export function mapSheet() {
     if (water(x, y) > -0.9 || x > 147 || y < 4) continue;
     if (Object.keys(SETTLEMENTS).some((id) => { const p = at(id); return Math.hypot(x - p[0], y - p[1]) < 3.4 || (Math.abs(x - p[0]) < 9 && y < p[1] && y > p[1] - 7.5); }) || roads.some((p) => Math.abs(p[0] - x) < 1.5 && y - p[1] > -0.8 && y - p[1] < 2.6)) continue;
     const q = R(), jungle = near(x, y, 'verde', 15), kam = near(x, y, 'kampong', 19);
-    if (jungle > 0) { if (q < 0.75) (q < 0.4 ? palm : tree)(x, y, 1.5 + R() * 0.6); } else if (near(x, y, 'pinehollow', 25) > q * 0.9) tree(x, y, 1.25 + R() * 0.6);
+    const holy = near(x, y, 'oracle', 15), sea = near(x, y, 'lastlight', 11);
+    if (holy > q * 0.7) peak(x, y, 1.5 + holy * 1.7); else if (sea > q * 1.3) (q < 0.3 ? tower : tree)(x, y, 0.9); else if (jungle > 0) { if (q < 0.75) (q < 0.4 ? palm : tree)(x, y, 1.5 + R() * 0.6); } else if (near(x, y, 'pinehollow', 25) > q * 0.9) tree(x, y, 1.25 + R() * 0.6);
     else if (near(x, y, 'gorge', 27) > q * 1.5) mesa(x, y, 1.3 + R() * 1.3); else if (near(x, y, 'neon', 15) > q * 0.85) tower(x, y, 1.1 + R() * 0.7); else if (near(x, y, 'brine', 14) > q * 1.2) pan(x, y, 1.1 + R() * 0.7);
     else if (kam > q) (R() > 0.55 ? palm : reed)(x, y, 1.3); else if (near(x, y, 'highcliff', 15) > q * 1.6) mesa(x, y, 1.2); else if (q > 0.86) dune(x, y, 1.4 + R() * 1.2); else if (q < 0.012) tree(x, y, 1);
   }

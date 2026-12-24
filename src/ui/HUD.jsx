@@ -76,6 +76,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg
   }
   const mark = hud.hunt && hud.targetInfo?.name === hud.hunt.name, at = { left: hud.mouseX, top: hud.mouseY };
   const prey = hud.gunshipInfo ? [hud.gunshipInfo.name || 'GUNSHIP', hud.gunshipInfo] : hud.launcherInfo ? ['LAUNCHER', hud.launcherInfo] : null;
+  const btFull = (hud.btMeter ?? 1) >= 1;
   const pkgAt = hud.package && hud.mini.pkg && gameRef.current ? gameRef.current.miniTransform(hud.mini.pkg) : null;
   const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
 
@@ -138,19 +139,23 @@ export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg
           {hud.targetInfo && (
             <div className={`h-chip ${mark ? 'mark' : ''}`} style={at}>
               <b>{hud.targetInfo.name}</b>
+              {hud.targetInfo.rides && <small>{hud.targetInfo.rides}</small>}
               <i className="arm"><u style={{ transform: `scaleX(${hud.targetInfo.armor / hud.targetInfo.armorMax})` }} /></i>
               <i className="life"><u style={{ transform: `scaleX(${hud.targetInfo.hp / hud.targetInfo.hpMax})` }} /></i>
             </div>
           )}
           {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}
-          <div className="h-gun">
-            <b>{hud.weaponName}</b>
-            <i><u style={{ transform: `scaleX(${hud.btMeter ?? 1})` }} /></i>
-            <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>
-          </div>
         </>
       )}
-      {hud.bt && <div className="h-rear">REAR VIEW</div>}
+      <div className="h-gun">
+        {hud.gunOut && <b>{hud.weaponName}</b>}
+        <div className={`h-bt ${hud.bt ? 'run' : btFull ? 'full' : 'wait'} ${hud.btNo ? 'no' : ''}`}>
+          <span><Num>{hud.bt ? 'BULLET TIME' : btFull ? 'BULLET TIME READY' : `BULLET TIME IN ${hud.btWait} s`}</Num></span>
+          <i><u style={{ transform: `scaleX(${hud.btMeter ?? 1})` }} /></i>
+        </div>
+        {hud.gunOut && <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>}
+      </div>
+      {hud.bt && <div className="h-rear">REAR VIEW<i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i></div>}
 
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}
       {hud.mode === 'race' && hud.time < 1 && <div className="h-big go">GO</div>}

@@ -252,7 +252,7 @@ export class Track {
       const k = (Math.sign(S[bi].curv) || 1) > 0 ? 0 : 1;
       for (let j = Math.max(0, bi - span); j < Math.min(N, bi + span); j++) need[k][j] = 1;
     }
-    for (let i = 0; i < N; i++) if (S[i].y > 9) need[0][i] = need[1][i] = 1;
+    if (!this.def.railsAtBends) for (let i = 0; i < N; i++) if (S[i].y > 9) need[0][i] = need[1][i] = 1;
     for (const [k, side] of [[0, 1], [1, -1]]) {
       let start = null;
       for (let i = 0; i <= N; i++) {

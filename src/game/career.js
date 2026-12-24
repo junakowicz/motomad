@@ -1,7 +1,10 @@
 // Persistent career: PTS wallet + upgrade levels, stored in localStorage.
 // PTS come from race finishes and gunplay; they buy upgrades in the Garage.
 
+import { BIKES } from './bikes.js';
+
 const KEY = 'motomad-career';
+const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts with these
 
 export const UPGRADES = {
   engine: { name: 'ENGINE', desc: '+6% top speed, +8% acceleration per level', costs: [400, 800, 1400] },
@@ -23,6 +26,7 @@ export function racePayout(pos) {
 function defaults() {
   return {
     points: 0,
+    bikes: [...FREE],
     upgrades: { engine: 0, tires: 0, brakes: 0, armour: 0, gun: 0, focus: 0 },
   };
 }
@@ -32,7 +36,7 @@ export function loadCareer() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults();
     const c = JSON.parse(raw);
-    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...(c.upgrades || {}) } };
+    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...(c.upgrades || {}) }, bikes: [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])] };
   } catch {
     return defaults();
   }
@@ -65,6 +69,21 @@ export function buyUpgrade(key) {
   c.upgrades[key] = lvl + 1;
   saveCareer(c);
   return c;
+}
+
+export const ownsBike = (id, c = loadCareer()) => c.bikes.includes(id);
+export const ownedBikes = (c = loadCareer()) => BIKES.filter((b) => c.bikes.includes(b.id)); // worst first
+// a machine that is already paid for, however it was paid for
+export function grantBike(id) {
+  const c = loadCareer(); if (!c.bikes.includes(id)) c.bikes.push(id);
+  saveCareer(c); return c;
+}
+// off the machine page, for PTS -> the updated career, or null
+export function buyBike(id) {
+  const b = BIKES.find((x) => x.id === id), c = loadCareer();
+  if (!b?.pts || c.bikes.includes(id) || c.points < b.price) return null;
+  c.points -= b.price; c.bikes.push(id);
+  saveCareer(c); return c;
 }
 
 // player's bike spec with upgrade multipliers applied

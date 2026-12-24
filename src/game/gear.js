@@ -3,7 +3,7 @@ import { maskMotion } from './materials.js';
 import { Mold, fin, loft, tube, turn, rbox, rod } from './mold.js';
 
 // ---------------------------------------------------------------------------
-// Town gear: eighteen one-off parts, two per settlement, sold or awarded only
+// Town gear: twenty-two one-off parts, two per settlement, sold or awarded only
 // by the people who make them. `mods` multiply (or, for plate / life, add)
 // inside Game on Wasteland legs, next to the perks. `deed` parts must be
 // earned on the road before their owner will part with them. Every part is
@@ -27,6 +27,10 @@ export const GEAR = {
   minerforks: { town: 'gorge', name: 'MINER’S FORKS', price: 170, mods: { dirt: 1.12 }, does: '12% more grip on dirt', glyph: 'M20 4v30M44 4v30M12 14h40M20 34v22M44 34v22M14 42h12M38 42h12M14 50h12M38 50h12' },
   blastcaps: { town: 'gorge', name: 'BLASTING CAPS', price: 170, deed: ['launchers', 6], mods: { breach: 1.4 }, does: '40% more damage to machines', glyph: 'M12 26h12v32H12zM26 26h12v32H26zM40 26h12v32H40zM12 38h40M32 26c0-12 12-8 14-20' },
   longtail: { town: 'kampong', name: 'LONGTAIL SWINGARM', price: 180, mods: { lean: 1.14 }, does: 'Tips into corners 14% quicker', glyph: 'M6 20 44 40M44 40l14-12M44 40l12 14M44 40l2-18M49 40a5 5 0 1 1-10 0 5 5 0 1 1 10 0M8 28l-2-16' },
+  keelfairing: { town: 'lastlight', name: 'KEEL FAIRING', price: 190, mods: { top: 1.03 }, does: '3% more top speed', glyph: 'M6 20h52L46 46H26zM14 28h38M30 46v10h10V46' },
+  tidetank: { town: 'lastlight', name: 'LAMP OIL CASK', price: 130, deed: ['legs', 7], tank: 10, does: 'Fuel tank holds 10 more', glyph: 'M18 8h28l6 12v24l-6 12H18l-6-12V20zM12 24h40M12 40h40M32 26v12' },
+  prayerwheel: { town: 'oracle', name: 'PRAYER FLYWHEEL', price: 200, mods: { accel: 1.05 }, does: '5% harder acceleration', glyph: 'M18 14h28v34H18zM32 4v10M32 48v12M18 24h28M18 38h28M25 24v14M39 24v14' },
+  blessedcore: { town: 'oracle', name: 'BLESSED CORE', price: 170, deed: ['wins', 4], mods: { focus: 1.2 }, does: '20% more bullet time', glyph: 'M16 16h32v32H16zM26 26h12v12H26zM22 16V6M32 16V6M42 16V6M22 58V48M32 58V48M42 58V48M16 22H6M16 42H6M58 22H48M58 42H48' },
   netweave: { town: 'kampong', name: 'NET WEAVE', price: 150, deed: ['wins', 2], mods: { mend: 1.6 }, does: 'Armour starts mending sooner, and mends 60% faster', glyph: 'M8 8l48 48M24 8l32 32M40 8l16 16M8 24l32 32M8 40l16 16M56 8 8 56M40 8 8 40M24 8 8 24M56 24 24 56M56 40 40 56' },
 };
 
@@ -34,6 +38,9 @@ export const DEEDS = { contracts: 'contracts finished', hits: 'hits landed', gun
 export const gearIn = (town) => Object.keys(GEAR).filter((id) => GEAR[id].town === town);
 export const deedLeft = (id, s) => { const d = GEAR[id].deed; return d ? Math.max(0, d[1] - (s.deeds?.[d[0]] || 0)) : 0; };
 export const gearPrice = (id, s) => Math.round(GEAR[id].price * (s.vouch?.[GEAR[id].town] ? 0.75 : 1));
+
+// a machine sold in a settlement: same deal for a friend of the town
+export const bikePrice = (b, s) => Math.round(b.price * (s.vouch?.[b.town] ? 0.75 : 1));
 
 export function buyGear(s, id) { // -> new state, or null
   const g = GEAR[id], cost = gearPrice(id, s);
@@ -54,6 +61,10 @@ const M = {
 const at = (g, x, y, z) => g.translate(x, y, z);
 // each part hangs in its own spot; origin at the end of the tail, +z forward
 const HANG = {
+  keelfairing(K) { K.add(loft([[-0.2, 0, -0.02, 0.004, 0.02, 0.9], [-0.05, 0, 0, 0.016, 0.07, 0.85], [0.14, 0, 0.01, 0.024, 0.085, 0.85], [0.26, 0, 0.02, 0.006, 0.03, 0.9]], { axis: 'z', seg: 14, sub: 3 }).translate(0, -0.19, 0.02), M.wood); K.add(rbox(0.012, 0.012, 0.4, 0.003, 0, -0.275, 0.04), M.brass); },
+  tidetank(K) { K.add(turn([[0.001, 0.1], [0.05, 0.098], [0.062, 0.06], [0.066, 0], [0.062, -0.06], [0.05, -0.098], [0.001, -0.1]], 20, 'x').translate(-0.02, 0.16, 0.3), M.brass); for (const x of [-0.07, 0.03]) K.add(turn([[0.066, -0.008], [0.071, -0.006], [0.071, 0.006], [0.066, 0.008]], 20, 'x').translate(x, 0.16, 0.3), M.iron); },
+  prayerwheel(K) { K.add(turn([[0.001, 0.075], [0.044, 0.072], [0.05, 0.06], [0.044, 0.05], [0.044, -0.05], [0.05, -0.06], [0.044, -0.072], [0.001, -0.075]], 22, 'y').translate(0.25, 0.1, 0.32), M.brass); K.add(rod([0.25, 0, 0.32], [0.25, 0.22, 0.32], 0.007), M.steel); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; K.add(rbox(0.008, 0.05, 0.008, 0.002, 0.25 + Math.cos(a) * 0.045, 0.1, 0.32 + Math.sin(a) * 0.045), M.red); } },
+  blessedcore(K) { K.add(rbox(0.08, 0.08, 0.03, 0.006, -0.25, 0.12, 0.34), M.dark); K.add(rbox(0.04, 0.04, 0.006, 0.002, -0.25, 0.12, 0.322), M.blue); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) K.add(rbox(0.014, 0.004, 0.004, 0.001, -0.25 + s * 0.046, 0.092 + i * 0.014, 0.34), M.brass); K.add(rod([-0.25, 0.08, 0.34], [-0.2, 0.0, 0.18], 0.006), M.iron); },
   tolltank(K) { K.add(rbox(0.13, 0.27, 0.21, 0.022, 0.215, -0.1, 0.16), M.red); for (const r of [0.75, -0.75]) K.add(rbox(0.006, 0.22, 0.018, 0.003, 0.283, -0.1, 0.16, r), M.iron); K.add(tube([[0.215, 0.03, 0.22], [0.215, 0.075, 0.2], [0.215, 0.075, 0.13], [0.215, 0.03, 0.11]], 0.012, 10, 8), M.iron); K.add(rbox(0.142, 0.022, 0.222, 0.004, 0.215, -0.04, 0.16), M.rubber); },
   siphon(K) { for (let i = 0; i < 3; i++) K.add(at(new THREE.TorusGeometry(0.085 - i * 0.006, 0.012, 8, 22).rotateY(Math.PI / 2), 0.3 + i * 0.014, -0.13, 0.16), M.rubber); K.add(rod([0.31, -0.2, 0.2], [0.31, -0.3, 0.24], 0.009), M.brass); },
   brinecooler(K) { K.add(rbox(0.05, 0.24, 0.2, 0.008, -0.2, -0.1, 0.17), M.dark); for (let i = 0; i < 8; i++) K.add(rbox(0.1, 0.008, 0.2, 0.002, -0.215, -0.2 + i * 0.028, 0.17), M.steel); K.add(tube([[-0.2, 0.03, 0.12], [-0.19, 0.08, 0.2], [-0.13, 0.03, 0.34]], 0.013, 12, 8), M.brass); },
@@ -79,5 +90,6 @@ export function fitTownGear(pm, ids = []) {
   const list = ids.filter((id) => HANG[id]); if (!list.length) return;
   const K = new Mold({ worn: true }); for (const id of list) HANG[id](K);
   K.add(rod([-0.2, -0.0, 0.18], [0.2, -0.0, 0.18], 0.011), M.iron); K.add(rod([-0.2, -0.0, 0.08], [0.2, -0.0, 0.08], 0.011), M.iron); // the rack it all hangs from
-  const m = K.mesh(pm.mat); const wide = pm.style === 'akira'; m.position.set(0, pm.tailOffset.y + (wide ? 0.27 : 0), pm.tailOffset.z + 0.02); if (wide) m.scale.x = 1.25; pm.chassis.userData.townGear = m; pm.chassis.add(m); maskMotion(pm.group);
+  if (pm.rack) for (const s of [1, -1]) { const [x, y, z] = pm.rack[2], b = [s * x, y - pm.rack[0], z - pm.rack[1]]; for (const f of [0.18, 0.08]) K.add(rod([s * 0.11, 0, f], b, 0.009), M.iron); } // legs down to the frame
+  const m = K.mesh(pm.mat); const wide = pm.style === 'akira' || pm.wide; m.position.set(0, pm.rack ? pm.rack[0] : pm.tailOffset.y + (wide ? 0.27 : 0), pm.rack ? pm.rack[1] : pm.tailOffset.z + 0.02); if (wide) m.scale.x = 1.25; pm.chassis.userData.townGear = m; pm.chassis.add(m); maskMotion(pm.group);
 }
