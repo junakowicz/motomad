@@ -68,11 +68,12 @@ const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Q
 // group origin between the feet, +z forward. phase in cycles; go 0..1 walking,
 // run 0..1; sit = seat height or 0; arms hang|warm|gun|work|point; t seconds
 export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
-  const J = riderModel().J, B = r.bones, W = Math.PI * 2, w = phase * W, still = 1 - go, br = Math.sin(t * 1.7) * 0.012;
+  const J = r.J || riderModel().J, B = r.bones, W = Math.PI * 2, w = phase * W, still = 1 - go, br = Math.sin(t * 1.7) * 0.012;
   r.walkBind ||= Object.fromEntries([['l'], ['r']].flatMap(([d]) => [['a' + d, limbBind(J[`upperarm_${d}`], J[`lowerarm_${d}`], J[`hand_${d}`])], ['g' + d, limbBind(J[`thigh_${d}`], J[`calf_${d}`], J[`foot_${d}`])]]));
+  const reach = (A) => A.L1 + A.L2; r.size ||= r.J && r.J !== riderModel().J ? [reach(r.walkBind.gl) / 0.8583, reach(r.walkBind.al) / 0.5166] : [1, 1]; const [kl, ka] = r.size; // legs and arms against the standard body
   const lean = go * (0.04 + run * 0.13) + (sit ? 0.22 : 0) + (arms === 'work' ? 0.4 : 0), yaw = Math.sin(w) * 0.16 * go, sway = Math.sin(t * 0.7) * 0.02 * still;
   E3(-0.2 + lean * 0.35 - (sit ? 0.25 : 0), yaw, sway * 0.5, qP); E3(-0.86 + lean + br, -yaw * 1.2, -sway, qC); E3(headP + br, headY, 0, qH);
-  hip.set(sway * 0.6, sit ? sit + 0.1 : 0.905 - run * go * 0.045 + Math.cos(w * 2) * (0.014 + 0.016 * run) * go, 0);
+  hip.set(sway * 0.6, sit ? sit + 0.1 : 0.09 + 0.815 * kl - run * go * 0.045 + Math.cos(w * 2) * (0.014 + 0.016 * run) * go, 0);
   off.set(0, J.thigh_l.y, J.thigh_l.z).sub(J.pelvis).applyQuaternion(qP); B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
   let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.22], ['spine_02', 0.55], ['spine_03', 1], ['neck_01', 1]]) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
@@ -92,7 +93,7 @@ export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0,
     hand.set(s * (0.1 - run * go * 0.06), -0.485 + run * go * 0.2 + Math.abs(a) * 0.03, 0.05 + a * (0.17 + run * 0.08) + run * go * 0.16); pole.set(s * 0.35, -0.1, -1);
     if (arms === 'warm') hand.set(-s * 0.06, -0.24 + Math.sin(t * 1.3 + s) * 0.015, 0.36); else if (arms === 'gun') { hand.set(s > 0 ? -0.1 : 0.03, s > 0 ? -0.2 : -0.36, s > 0 ? 0.3 : 0.22); pole.set(s, -0.4, -0.3); } else if (arms === 'work') hand.set(-s * 0.05 + Math.sin(t * 5 + s) * 0.035, -0.3 + Math.sin(t * 7) * 0.02, 0.42); else if (sit) hand.set(-s * 0.03, -0.36, 0.26);
     if (talk && s < 0) hand.lerp(off.set(0.02 + Math.sin(t * 2.3) * 0.05, -0.2 + Math.sin(t * 3.1) * 0.05, 0.33), talk);
-    hand.add(sh); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, r.walkBind['a' + sd], sh, hand, pole, k_, e_);
+    hand.multiplyScalar(ka).add(sh); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, r.walkBind['a' + sd], sh, hand, pole, k_, e_);
     B[`hand_${sd}`].position.copy(e_); B[`hand_${sd}`].quaternion.copy(B[`lowerarm_${sd}`].quaternion);
   }
 }

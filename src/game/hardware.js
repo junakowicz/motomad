@@ -9,12 +9,12 @@ import { grunge } from './materials.js';
 
 export const ironMat = (scale = 0.6) => grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 1, dust: 0.45, scale, bump: 0.006 });
 
-const F = {
+export const F = {
   olive: fin(0x4b5038, 0.62, 0.25, 0.42), oliveD: fin(0x33372a, 0.66, 0.25, 0.45), dark: fin(0x17181a, 0.7, 0.2, 0.2), steel: fin(0x585c60, 0.45, 0.85, 0.42), bare: fin(0x85888a, 0.35, 0.95, 0.35),
   rust: fin(0x5b3420, 0.9, 0.2, 0.7), glass: fin(0x0a1014, 0.08, 0.5, 0), rubber: fin(0x141414, 0.92), hazard: fin(0xb8861a, 0.6, 0.1, 0.38), white: fin(0xa8a294, 0.6, 0.15, 0.4), red: fin(0x8f2318, 0.55, 0.1, 0.42), conc: fin(0x7f7a70, 0.95, 0, 0.12), sand: fin(0x7c6c50, 0.98), beacon: fin(0xff1c10, 0.4, 0, 0, 7), lamp: fin(0xfff0cc, 0.3, 0, 0, 1.6), tail: fin(0xff2010, 0.4, 0, 0, 2.5),
 };
-const mirror = (fn) => { for (const s of [1, -1]) fn(s); };
-const wheel = (K, x, y, z, r, w) => {
+export const mirror = (fn) => { for (const s of [1, -1]) fn(s); };
+export const wheel = (K, x, y, z, r, w) => {
   const g = (p) => turn(p.map(([a, b]) => [a, b]), 26).translate(x, y, z), h = w / 2, s = Math.sign(x) || 1;
   K.add(g([[r * 0.58, -h], [r * 0.92, -h], [r, -h * 0.7], [r, h * 0.7], [r * 0.92, h], [r * 0.58, h]]), F.rubber);
   K.add(g([[0.001, s * h * 0.7], [r * 0.2, s * h * 0.7], [r * 0.24, s * h * 0.2], [r * 0.5, s * h * 0.35], [r * 0.6, s * h * 0.98]]), F.steel);

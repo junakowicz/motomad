@@ -1,6 +1,8 @@
 // Rider style: custom paint for the player's bike, leathers and helmet.
 // null slots fall back to the bike's stock colours.
 
+import { bodyLook } from './physique.js';
+
 const KEY = 'motomad-style';
 
 export const SWATCHES = {
@@ -23,6 +25,9 @@ export function saveStyle(style) {
     localStorage.setItem(KEY, JSON.stringify(style));
   } catch { /* private mode */ }
 }
+
+// the player's own body, hair and scarf (null = the standard rider)
+export const playerLook = () => bodyLook(loadStyle());
 
 // stock colours + whatever the rider has re-sprayed
 export function styledColors(stockColors) {

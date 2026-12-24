@@ -64,7 +64,7 @@ export class World {
 
     const sun = (this.sun = new THREE.DirectionalLight(look.sun, look.sunK));
     sun.castShadow = true;
-    const ms = quality > 1 ? 4096 : quality > 0 ? 2048 : 1024, R = (this.shR = quality > 0 ? 105 : 60);
+    const ms = quality > 1 ? 4096 : quality > 0 ? 2048 : 1024, R = (this.shR = quality > 1 ? 105 : 60);
     sun.shadow.mapSize.set(ms, ms);
     Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 760 });
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.09; sun.shadow.radius = 1.6;

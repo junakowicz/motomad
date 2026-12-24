@@ -12,7 +12,7 @@ const tmpC = new THREE.Color();
 const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
 // finish: { c: hex | (x,y,z)=>hex, r, m, rust, e }
-export const fin = (c, r = 0.5, m = 0, rust = 0, e = 0) => ({ c, r, m, rust, e });
+export const fin = (c, r = 0.5, m = 0, rust = 0, e = 0, p = 0) => ({ c, r, m, rust, e, p }); // p: layered paint, see WORN in materials.js
 
 const crom = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
@@ -107,8 +107,34 @@ export function place(g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   return g.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s));
 }
 
+// how much each vertex sticks out: open borders and outward folds are where
+// paint gets knocked off first
+const ukey = (P, i) => `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`;
+export function borders(g) { // welded ids + directed edges that belong to one face only
+  const P = g.attributes.position, ix = g.index.array, ids = new Map(), id = new Int32Array(P.count), E = new Map();
+  for (let i = 0; i < P.count; i++) { const k = ukey(P, i); let v = ids.get(k); if (v === undefined) ids.set(k, (v = ids.size)); id[i] = v; }
+  const N = ids.size + 1;
+  for (let t = 0; t < ix.length; t += 3) for (let j = 0; j < 3; j++) {
+    const a = ix[t + j], b = ix[t + ((j + 1) % 3)], x = id[a], y = id[b]; if (x === y) continue;
+    const k = x < y ? x * N + y : y * N + x, e = E.get(k); if (e) { e.n++; e.f2 = t; } else E.set(k, { a, b, n: 1, f: t });
+  }
+  return { id, E, count: ids.size };
+}
+function exposure(g) {
+  const P = g.attributes.position, ix = g.index.array, { id, E, count } = borders(g), w = new Float32Array(count), out = new Float32Array(P.count);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n1 = new THREE.Vector3(), n2 = new THREE.Vector3(), m = new THREE.Vector3();
+  const face = (t, n, c) => { A.fromBufferAttribute(P, ix[t]); B.fromBufferAttribute(P, ix[t + 1]); C.fromBufferAttribute(P, ix[t + 2]); c?.copy(A).add(B).add(C).divideScalar(3); n.copy(B).sub(A).cross(C.sub(A)).normalize(); };
+  const c1 = new THREE.Vector3();
+  for (const e of E.values()) {
+    let v = 1; if (e.n > 1) { face(e.f, n1, c1); face(e.f2, n2, m); const bend = 1 - n1.dot(n2); v = m.sub(c1).dot(n1) < 0 ? Math.min(1, bend * 2.2) : 0; }
+    if (v > w[id[e.a]]) w[id[e.a]] = v; if (v > w[id[e.b]]) w[id[e.b]] = v;
+  }
+  for (let i = 0; i < P.count; i++) out[i] = w[id[i]];
+  return out;
+}
+
 export class Mold {
-  constructor() { this.parts = []; }
+  constructor({ worn = false } = {}) { this.parts = []; this.worn = worn; }
 
   add(g, f) {
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
@@ -122,6 +148,11 @@ export class Mold {
       sf[i * 4] = f.r; sf[i * 4 + 1] = f.m; sf[i * 4 + 2] = f.rust; sf[i * 4 + 3] = f.e;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4));
+    if (this.worn) {
+      const w = new Float32Array(n * 3), ed = f.p ? exposure(g) : null;
+      for (let i = 0; i < n; i++) { w[i * 3] = f.p || 0; w[i * 3 + 1] = ed ? ed[i] : 0; w[i * 3 + 2] = 1; }
+      g.setAttribute('aWear', new THREE.BufferAttribute(w, 3));
+    }
     this.parts.push(g);
     return this;
   }

@@ -1,8 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../game/Game.js';
+import { Results } from './Results.jsx';
+import { grunge } from './grunge.js';
+import './race.css';
+import { RIVALS } from '../game/rivals.js';
+
+// Changing numbers: every digit gets the same slot, so nothing shuffles about
+// when a narrow 1 comes or goes.
+const Num = ({ children }) => <span className="h-num" aria-label={String(children)}>{[...String(children)].map((c, i) => <s key={i} aria-hidden="true" className={/\d/.test(c) ? 'd' : ''}>{c}</s>)}</span>;
+
+// the rider next up the road / the one coming: name, how good, how far
+const Rival = ({ at, mark, color }) => (at && at.gap < 400 ? (
+  <div className="rival-row">
+    <i style={{ background: color }} />
+    <b>{mark} {RIVALS[at.i].name}</b>
+    <em>{'★'.repeat(RIVALS[at.i].stars)}</em>
+    <span><Num>{`${Math.round(at.gap)} m`}</Num></span>
+    <small>{RIVALS[at.i].tag}</small>
+  </div>
+) : null);
 
 // The HUD polls the game's mutable hud object once per animation frame.
-export default function HUD({ gameRef, onRestart, onExit, tournament }) {
+// a gauge you can read at 200 km/h: notched fill, number only where it helps
+const Bar = ({ name, v, max, kind, low }) => {
+  const f = Math.max(0, Math.min(1, (v ?? 0) / (max || 1)));
+  return <div className={`h-bar ${kind} ${f < low ? 'low' : ''}`}><span>{name}</span><i><b style={{ transform: `scaleX(${f})` }} /></i></div>;
+};
+const REVS = 22;
+const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|CONTRACT FAILED|HARD LANDING)/;
+const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', hits: 'HIT RIDERS' };
+const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
+
+export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg }) {
   const [hud, setHud] = useState(null);
   const [mini, setMini] = useState(null);
 
@@ -26,328 +55,107 @@ export default function HUD({ gameRef, onRestart, onExit, tournament }) {
 
   if (!hud) return null;
 
+  // everything the job wants from you, most urgent wording first
+  const jobs = [];
+  if (hud.mode === 'race') {
+    const p = hud.package, o = hud.objective, h = hud.hunt, k = hud.knockout;
+    if (p) jobs.push(p.carrier === null ? ['PACKAGE AHEAD', `${p.distM} m`, 1] : p.carrier === 'YOU' ? ['YOU HAVE THE PACKAGE', 'DELIVER IT'] : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
+    if (o) {
+      const won = o.done && !(o.kind === 'hits' && hud.position !== 1);
+      jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]
+        : o.kind === 'hits' && o.done ? ['BLOOD PAID', hud.position === 1 ? 'BRING IT HOME' : 'NOW WIN THE RUN', !won]
+          : [o.done ? 'CONTRACT FILLED' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
+    }
+    if (h) {
+      const held = !h.needPos || hud.position <= h.needPos;
+      jobs.push(h.down ? [`${h.name} IS DOWN`, !h.needPos ? 'CONTRACT FILLED' : held ? `HOLD TOP ${h.needPos}` : `FINISH TOP ${h.needPos}, NOW P${hud.position}`, !held]
+        : h.failed ? ['CONTRACT FAILED', `${h.name} FINISHED`, 1]
+          : [`ELIMINATE ${h.name}`, h.dist != null ? `${Math.abs(h.dist)} m ${h.dist >= 0 ? 'AHEAD' : 'BEHIND'}` : '', 1]);
+    }
+    if (k) jobs.push([`${k.remaining} RIDERS LEFT`, `LAST PLACE OUT IN ${k.nextIn} s`, k.nextIn <= 5]);
+  }
+  const mark = hud.hunt && hud.targetInfo?.name === hud.hunt.name, at = { left: hud.mouseX, top: hud.mouseY };
+  const prey = hud.gunshipInfo ? [hud.gunshipInfo.name || 'GUNSHIP', hud.gunshipInfo] : hud.launcherInfo ? ['LAUNCHER', hud.launcherInfo] : null;
+  const pkgAt = hud.package && hud.mini.pkg && gameRef.current ? gameRef.current.miniTransform(hud.mini.pkg) : null;
+  const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
+
+  if (hud.finished && hud.results) return <Results hud={hud} place={place} tournament={tournament} leg={leg} onRestart={onRestart} onExit={onExit} />;
+
   return (
-    <div className="hud">
-      {/* top-left: position + distance to the finish */}
-      <div className="hud-topleft">
-        <div className="hud-pos">
-          P<span>{hud.position}</span>/{hud.racers}
-        </div>
-        <div className="hud-lap">
-          {(hud.remainKm ?? 0).toFixed(1)} KM TO GO
-        </div>
-      </div>
+    <div className="hud" style={grunge().vars}>
+      {hud.stunT > 0 && <div className="h-edge hurt" style={{ opacity: Math.min(1, hud.stunT * 1.2) }} />}
+      {hud.bt && <div className="h-edge slow" />}
 
-      {/* top-right: stage clock */}
-      <div className="hud-topright">
-        <div className="hud-time">{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</div>
-        <div className="hud-subtime">
-          STAGE {(hud.totalKm ?? 0).toFixed(1)} KM
-        </div>
-      </div>
-
-      {/* bottom-left: speedo */}
-      <div className="hud-speedo">
-        {(hud.draft ?? 0) > 0.4 && (
-          <div style={{
-            color: '#7fe0ff', fontSize: 13, letterSpacing: 2, fontWeight: 700,
-            textShadow: '0 0 8px rgba(90,200,255,0.8)',
-            opacity: 0.5 + hud.draft * 0.5,
-          }}>
-            ⇢ SLIPSTREAM
+      <div className="h-pos">
+        <div className="h-place"><b>{hud.position}</b><span>/{hud.racers}</span></div>
+        <div className="h-road"><i><b style={{ width: `${done * 100}%` }} /></i><span><Num>{`${(hud.remainKm ?? 0).toFixed(1)} km to go`}</Num></span></div>
+        {hud.mode === 'race' && (
+          <div className="hud-rivals">
+            <Rival at={hud.rivalUp} mark="▲" color={hud.aiColors?.[hud.rivalUp?.i]} />
+            <Rival at={hud.rivalDown} mark="▼" color={hud.aiColors?.[hud.rivalDown?.i]} />
           </div>
         )}
-        <div className="hud-speed">{hud.speedKmh}</div>
-        <div className="hud-kmh">km/h</div>
-        <div className="stat-bars">
-          <div className="sbar">
-            <span>LIFE</span>
-            <div className="sbar-track">
-              <div className="sbar-fill life"
-                style={{ width: `${Math.round(100 * (hud.hp ?? 0) / (hud.hpMax || 1))}%` }}
-              />
-            </div>
-          </div>
-          <div className="sbar">
-            <span>ARM</span>
-            <div className="sbar-track">
-              <div
-                className={`sbar-fill arm ${(hud.armor ?? 1) <= 0 ? 'down' : ''}`}
-                style={{ width: `${Math.round(100 * (hud.armor ?? 0) / (hud.armorMax || 1))}%` }}
-              />
-            </div>
-          </div>
-          <div className="sbar">
-            <span>CHG</span>
-            <div className="sbar-track">
-              <div className="sbar-fill chg"
-                style={{ width: `${Math.round(100 * (hud.ammo ?? 0) / (hud.ammoMax || 1))}%` }}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="hud-gear">
-          <div className="rpm-track">
-            <div className="rpm-fill" style={{ width: `${Math.round(hud.rpm * 100)}%` }} />
-          </div>
-          GEAR {hud.gear}
-        </div>
       </div>
 
-      {/* bottom-right: minimap */}
+      <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b></div>
+
+      <div className="h-dash">
+        <div className={`h-tow ${(hud.draft ?? 0) > 0.4 ? 'on' : ''}`}>SLIPSTREAM</div>
+        <div className="h-revs">{Array.from({ length: REVS }, (_, i) => <i key={i} className={i < revs ? (i >= REVS - 4 ? 'on red' : 'on') : ''} style={{ height: `${34 + (i / REVS) * 66}%` }} />)}</div>
+        <div className="h-speed"><b><Num>{hud.speedKmh}</Num></b><span>km/h</span><em><b>{hud.gear}</b></em></div>
+        <Bar name="LIFE" kind="life" v={hud.hp} max={hud.hpMax} low={0.35} />
+        <Bar name="ARMOUR" kind="arm" v={hud.armor} max={hud.armorMax} low={0.01} />
+        <Bar name="CHARGE" kind="chg" v={hud.ammo} max={hud.ammoMax} low={0.15} />
+      </div>
+
       {mini && (
-        <svg className="hud-minimap" viewBox="-4 -4 108 108">
-          <path
-            d={mini.path.map(([x, z], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${z.toFixed(1)}`).join(' ')}
-            fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="4" strokeLinejoin="round"
-          />
-          {mini.ais.map(([x, z], i) => (
-            <circle key={i} cx={x} cy={z} r="2.1" fill={hud.aiColors?.[i] || '#8888aa'} />
-          ))}
-          {hud.hunt && !hud.hunt.down && !hud.hunt.failed && mini.ais[hud.hunt.idx] && (
-            <circle
-              cx={mini.ais[hud.hunt.idx][0]} cy={mini.ais[hud.hunt.idx][1]}
-              r="4" fill="none" stroke="#ff4030" strokeWidth="1.3">
-              <animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite" />
-            </circle>
-          )}
-          {hud.package && hud.mini.pkg && (() => {
-            const [px, pz] = window.__game ? window.__game.miniTransform(hud.mini.pkg) : [0, 0];
-            return <rect x={px - 2.6} y={pz - 2.6} width="5.2" height="5.2"
-              fill="#ffb020" stroke="#000" strokeWidth="0.7"
-              transform={`rotate(45 ${px} ${pz})`} />;
-          })()}
-          <circle cx={mini.player[0]} cy={mini.player[1]} r="3.4" fill="#ffd23c" stroke="#000" strokeWidth="0.8" />
-        </svg>
+        <div className="h-map">
+          <svg viewBox="-5 -5 110 110">
+            <path className="bed" d={mini.path.map(([x, z], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${z.toFixed(1)}`).join(' ')} />
+            <path className="road" d={mini.path.map(([x, z], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${z.toFixed(1)}`).join(' ')} />
+            {mini.ais.map(([x, z], i) => <circle key={i} cx={x} cy={z} r="2.3" fill={hud.aiColors?.[i] || '#8f8470'} stroke="#0c0805" strokeWidth=".7" />)}
+            {hud.hunt && !hud.hunt.down && !hud.hunt.failed && mini.ais[hud.hunt.idx] && (
+              <circle cx={mini.ais[hud.hunt.idx][0]} cy={mini.ais[hud.hunt.idx][1]} r="4" fill="none" stroke="#ff5434" strokeWidth="1.5"><animate attributeName="r" values="3;6;3" dur="1.2s" repeatCount="indefinite" /></circle>
+            )}
+            {pkgAt && <rect x={pkgAt[0] - 2.8} y={pkgAt[1] - 2.8} width="5.6" height="5.6" fill="#eadfc8" stroke="#0c0805" strokeWidth=".9" transform={`rotate(45 ${pkgAt[0]} ${pkgAt[1]})`} />}
+            <circle cx={mini.player[0]} cy={mini.player[1]} r="4" fill="#f0a32a" stroke="#0c0805" strokeWidth="1.2" />
+          </svg>
+        </div>
       )}
 
-      {/* you've been shot: red vignette while the steering is scrambled */}
-      {hud.stunT > 0 && (
-        <div className="stun-vignette" style={{ opacity: Math.min(1, hud.stunT * 1.2) }} />
-      )}
+      {jobs.length > 0 && <div className="h-jobs">{jobs.map(([a, b, hot], i) => <div key={i} className={`h-job ${hot ? 'hot' : ''}`}><b>{a}</b>{b && <span><Num>{b}</Num></span>}</div>)}</div>}
 
-      {/* bullet time: cool tint + rear-view label */}
-      {hud.bt && (
-        <>
-          <div className="bt-vignette" />
-          <div className="bt-label">◀ REAR VIEW — BULLET TIME</div>
-        </>
-      )}
-
-      {/* pistol reticle */}
       {hud.gunOut && (
         <>
-          <div
-            className={`reticle ${hud.hitT > 0 ? 'hit' : ''}`}
-            style={{ left: hud.mouseX, top: hud.mouseY }}
-          />
-          {/* readiness ring: fills toward the next shot; amber = generator
-              still charging, green = ready to fire */}
-          <svg className="reticle-ring" width="52" height="52"
-            style={{ left: hud.mouseX, top: hud.mouseY }} viewBox="0 0 52 52">
-            <circle cx="26" cy="26" r="20" fill="none"
-              stroke="rgba(255,255,255,0.15)" strokeWidth="3" />
-            <circle cx="26" cy="26" r="20" fill="none"
-              stroke={(hud.shotFrac ?? 1) >= 1 ? 'rgba(140,255,150,0.85)'
-                : hud.chargeGated ? '#e8b23c' : 'rgba(220,220,220,0.7)'}
-              strokeWidth="3" strokeLinecap="round"
-              strokeDasharray={`${(hud.shotFrac ?? 1) * 125.7} 125.7`}
-              transform="rotate(-90 26 26)" />
-          </svg>
+          <div className="h-aim" style={at}>
+            <svg className={`h-sight ${hud.onTarget ? 'on' : ''} ${hud.hitT > 0 ? 'hit' : ''}`} viewBox="-26 -26 52 52">
+              <circle className="rim" r="17" />
+              <circle className={(hud.shotFrac ?? 1) >= 1 ? 'ready' : hud.chargeGated ? 'dry' : 'load'} r="17" strokeDasharray={`${(hud.shotFrac ?? 1) * 106.8} 106.8`} transform="rotate(-90)" />
+              {[0, 90, 180, 270].map((a) => <g key={a} transform={`rotate(${a})`}><path d="M0 -23.5V-11" /></g>)}
+              <circle className="dot" r="1.9" />
+            </svg>
+          </div>
           {hud.targetInfo && (
-            <div className="target-chip" style={{ left: hud.mouseX, top: hud.mouseY + 30 }}>
-              <div className="tc-name"
-                style={hud.hunt && hud.targetInfo.name === hud.hunt.name
-                  ? { color: '#ff5040' } : undefined}>
-                {hud.hunt && hud.targetInfo.name === hud.hunt.name ? '☠ ' : ''}
-                {hud.targetInfo.name}
-              </div>
-              <div className="tc-bar">
-                <div className="tc-fill arm"
-                  style={{ width: `${Math.round(100 * hud.targetInfo.armor / hud.targetInfo.armorMax)}%` }} />
-              </div>
-              <div className="tc-bar">
-                <div className="tc-fill hp"
-                  style={{ width: `${Math.round(100 * hud.targetInfo.hp / hud.targetInfo.hpMax)}%` }} />
-              </div>
+            <div className={`h-chip ${mark ? 'mark' : ''}`} style={at}>
+              <b>{hud.targetInfo.name}</b>
+              <i className="arm"><u style={{ transform: `scaleX(${hud.targetInfo.armor / hud.targetInfo.armorMax})` }} /></i>
+              <i className="life"><u style={{ transform: `scaleX(${hud.targetInfo.hp / hud.targetInfo.hpMax})` }} /></i>
             </div>
           )}
-          {hud.gunshipInfo && (
-            <div className="truck-hp" style={{ left: hud.mouseX, top: hud.mouseY + 26 }}>
-              GUNSHIP {hud.gunshipInfo.hp}/{hud.gunshipInfo.max}
-            </div>
-          )}
-          {hud.launcherInfo && !hud.gunshipInfo && (
-            <div className="truck-hp" style={{ left: hud.mouseX, top: hud.mouseY + 26 }}>
-              LAUNCHER {hud.launcherInfo.hp}/{hud.launcherInfo.max}
-            </div>
-          )}
-          <div className="gun-hint">
-            <b style={{ color: '#ffd23c', letterSpacing: 1 }}>{hud.weaponName}</b>
-            {' — '}HOLD TO FIRE · 1-5 SWAP GUN
-            <div className="focus-track">
-              <div className="focus-fill" style={{ width: `${Math.round((hud.btMeter ?? 1) * 100)}%` }} />
-            </div>
-            <span className="focus-label">SHIFT — BULLET TIME</span>
+          {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}
+          <div className="h-gun">
+            <b>{hud.weaponName}</b>
+            <i><u style={{ transform: `scaleX(${hud.btMeter ?? 1})` }} /></i>
+            <span className="keys">SHIFT slows time, 1 to 5 swaps gun</span>
           </div>
         </>
       )}
+      {hud.bt && <div className="h-rear">REAR VIEW</div>}
 
-      {/* capture the package: who holds it, where it is */}
-      {hud.package && hud.mode === 'race' && (
-        <div className={`ko-banner ${hud.package.carrier === 'YOU' ? '' : 'urgent'}`}>
-          {hud.package.carrier === null
-            ? `📦 PACKAGE AHEAD — ${hud.package.distM} m`
-            : hud.package.carrier === 'YOU'
-              ? '📦 YOU HAVE THE PACKAGE — DELIVER IT!'
-              : `📦 ${hud.package.carrier} HAS THE PACKAGE — STUN THEM!`}
-        </div>
-      )}
-
-      {/* counter contracts: towers, birds, escort position — live progress.
-          'hits' is half a relic delivery: green only once the win is also in
-          hand, and it drops a row when the package banner holds the top slot */}
-      {hud.objective && hud.mode === 'race' && (
-        <div className={`ko-banner ${hud.package ? 'ko-second' : ''} ${
-          hud.objective.done && !(hud.objective.kind === 'hits' && hud.position !== 1)
-            ? '' : 'urgent'}`}>
-          {hud.objective.kind === 'milkrun'
-            ? `CONTRACT: ${hud.objective.label} — NOW P${hud.objective.have}`
-            : hud.objective.kind === 'hits' && hud.objective.done
-              ? `BLOOD PAID ${hud.objective.need}/${hud.objective.need} — ${
-                hud.position === 1 ? 'BRING IT HOME' : 'NOW WIN THE RUN'}`
-              : hud.objective.done
-                ? `CONTRACT FILLED — ${hud.objective.label} ${hud.objective.need}/${hud.objective.need}`
-                : `CONTRACT: ${hud.objective.label} ${hud.objective.have}/${hud.objective.need}`}
-        </div>
-      )}
-
-      {/* assassination contract: the mark, and how it went. Relic jobs keep
-          the banner amber after the kill until the top-3 clause is safe */}
-      {hud.hunt && hud.mode === 'race' && (
-        <div className={`ko-banner ${
-          hud.hunt.down && !(hud.hunt.needPos && hud.position > hud.hunt.needPos)
-            ? '' : 'urgent'}`}>
-          {hud.hunt.down
-            ? hud.hunt.needPos
-              ? `${hud.hunt.name} IS DOWN — ${hud.position <= hud.hunt.needPos
-                ? `HOLD TOP ${hud.hunt.needPos}` : `FINISH TOP ${hud.hunt.needPos} (NOW P${hud.position})`}`
-              : `CONTRACT FILLED — ${hud.hunt.name} IS DOWN`
-            : hud.hunt.failed
-              ? `CONTRACT FAILED — ${hud.hunt.name} FINISHED`
-              : `☠ ELIMINATE ${hud.hunt.name}${hud.hunt.dist != null
-                ? ` — ${Math.abs(hud.hunt.dist)} m ${hud.hunt.dist >= 0 ? 'AHEAD' : 'BEHIND'}`
-                : ''}`}
-        </div>
-      )}
-
-      {/* knockout: the clock everyone is racing against */}
-      {hud.knockout && hud.mode === 'race' && (
-        <div className={`ko-banner ${hud.knockout.nextIn <= 5 ? 'urgent' : ''}`}>
-          ELIMINATION IN {hud.knockout.nextIn}s — {hud.knockout.remaining} RIDERS
-        </div>
-      )}
-
-      {/* centre messages */}
-      {hud.mode === 'countdown' && (
-        <div className="hud-center hud-countdown">{hud.countdown}</div>
-      )}
-      {hud.mode === 'race' && hud.time < 1 && <div className="hud-center hud-go">GO!</div>}
-      {hud.message && hud.mode !== 'finished' && (
-        <div className="hud-center hud-flash">{hud.message}</div>
-      )}
-
-      {/* results */}
-      {hud.finished && hud.results && (
-        <div className="overlay">
-          <div className="panel results">
-            <h2>{hud.results.find((r) => r.isPlayer)?.pos === 1 ? 'VICTORY!' : 'RACE OVER'}</h2>
-            <table>
-              <tbody>
-                {hud.results.map((r) => (
-                  <tr key={r.name} className={r.isPlayer ? 'me' : ''}>
-                    <td>{r.pos}</td>
-                    <td>{r.name}</td>
-                    <td>{r.time}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {hud.lapTimes.length > 0 && (
-              <div className="lap-times">
-                {hud.lapTimes.map((t, i) => (
-                  <div key={i}>
-                    LAP {i + 1} — {formatTime(t)}
-                    {hud.bestLap === t ? ' ★' : ''}
-                  </div>
-                ))}
-              </div>
-            )}
-            {hud.earned && (() => {
-              const e = hud.earned;
-              const rows = [
-                ['STAGE PURSE', null, null, e.purse],
-                ['RIDER HITS', e.hits, 15, e.hits * 15],
-                ['BIKE HITS', e.bikeHits, 5, e.bikeHits * 5],
-                ['TANKERS', e.tankers, 40, e.tankers * 40],
-                ['GUNSHIPS', e.gunships, 120, e.gunships * 120],
-                ['LAUNCHERS', e.launchers, 30, e.launchers * 30],
-                ['BARRELS', e.barrels, 8, (e.barrels || 0) * 8],
-                ['RIDERS DOWNED', e.kills, 60, (e.kills || 0) * 60],
-                ['ROCKETS INTERCEPTED', e.intercepts, 12, (e.intercepts || 0) * 12],
-                ['DRONES DOWNED', e.drones, 45, (e.drones || 0) * 45],
-              ].filter(([, n]) => n === null || n > 0);
-              return (
-                <div className="earned">
-                  <table className="payout">
-                    <tbody>
-                      {rows.map(([label, n, rate, sum]) => (
-                        <tr key={label}>
-                          <td>{label}</td>
-                          <td className="calc">{n !== null ? `${n} × ${rate}` : ''}</td>
-                          <td className="sum">{sum}</td>
-                        </tr>
-                      ))}
-                      <tr className="total">
-                        <td>TOTAL</td>
-                        <td className="calc" />
-                        <td className="sum">+{e.total}</td>
-                      </tr>
-                      <tr className="bank">
-                        <td>BANK</td>
-                        <td className="calc" />
-                        <td className="sum">{e.balance} PTS</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              );
-            })()}
-            {tournament && (
-              <div className="standings">
-                <div className="standings-title">
-                  CHAMPIONSHIP — RACE {tournament.raceIdx + 1}/{tournament.total}
-                </div>
-                {Object.entries(tournament.standings)
-                  .sort((a, b) => b[1] - a[1])
-                  .slice(0, 5)
-                  .map(([name, pts], i) => (
-                    <div key={name} className={name === 'YOU' ? 'me' : ''}>
-                      {i + 1}. {name} — {pts}
-                    </div>
-                  ))}
-              </div>
-            )}
-            {tournament ? (
-              <button onClick={tournament.onNext}>
-                {tournament.raceIdx + 1 >= tournament.total ? 'FINAL STANDINGS' : 'NEXT RACE'}
-              </button>
-            ) : (
-              <button onClick={onRestart}>RACE AGAIN</button>
-            )}
-            <button onClick={onExit}>BACK TO MENU</button>
-          </div>
-        </div>
+      {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}
+      {hud.mode === 'race' && hud.time < 1 && <div className="h-big go">GO</div>}
+      {hud.message && hud.mode !== 'finished' && !(hud.mode === 'race' && hud.time < 1) && (
+        <div className={`h-msg ${HURT.test(hud.message) ? 'hurt' : hud.message[0] === '+' ? 'cash' : ''}`} key={hud.message}><span>{plain(hud.message)}</span></div>
       )}
     </div>
   );

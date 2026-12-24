@@ -11,11 +11,12 @@ import { PostFX } from './post.js';
 import { mulberry } from './districts.js';
 import { createBikeMesh, applyGearVisuals, poseBike } from './bikeMesh.js';
 import { getBike } from './bikes.js';
-import { styledColors } from './style.js';
+import { styledColors, playerLook } from './style.js';
 import { TOWNS, dressTown, plate } from './towns.js';
 import { buildFolk, poseFolk } from './townsfolk.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { fitTownGear } from './gear.js';
+import { loadSettings, fitPixels } from './settings.js';
 
 // ---------------------------------------------------------------------------
 // HubWorld: a town on foot. A long lens from the old Fallout angle, but the
@@ -105,7 +106,7 @@ export class HubWorld {
     this.container = container; this.disp = [];
     const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, q = (this.q = handheld ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
-    this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); R.setPixelRatio(this.pr); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
+    this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); this.prCap = this.pr; this.res = loadSettings().res; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
     const scene = (this.scene = new THREE.Scene());
 
     // ---- air and light, borrowed from the stage that ends here
@@ -133,7 +134,7 @@ export class HubWorld {
     this.fireLights = T.fires.map((f) => { const p = new THREE.PointLight(0xff7a2c, 30, 17, 1.6); p.position.copy(f.p).y += 0.7; scene.add(p); return p; }); this.motes();
 
     // ---- the player: same leathers, same helmet, off the bike
-    const b = getBike(bikeId || undefined), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style || b.type, 7)); applyGearVisuals(pm, { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0 });
+    const b = getBike(bikeId || undefined), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style || b.type, 7, playerLook())); applyGearVisuals(pm, { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0, upgrades: career?.upgrades });
     this.gear(gear); this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g);
     poseBike(pm, 0.4, 0, 0); pm.group.position.set(C.bike[0], this.floor(C.bike[0], C.bike[1]), C.bike[1]); pm.group.rotation.set(0, C.bike[2] ?? 0.5, -0.13); scene.add(pm.group);
     for (const o of [-0.62, 0, 0.62]) this.colliders.push({ x: C.bike[0] + Math.sin(C.bike[2]) * o, z: C.bike[1] + Math.cos(C.bike[2]) * o, r: 0.42 });
@@ -158,7 +159,7 @@ export class HubWorld {
     this._down = (e) => { const k = e.key.toLowerCase(); this.keys[k] = true; if (k.startsWith('arrow') || 'wasd'.includes(k)) { this.goal = null; this.intro = Math.max(this.intro, 0.72); } }; this._up = (e) => { this.keys[e.key.toLowerCase()] = false; }; this._blur = () => { this.keys = {}; };
     window.addEventListener('keydown', this._down); window.addEventListener('keyup', this._up); window.addEventListener('blur', this._blur);
     this._ptr = (e) => { if (!this.locked) this.point(e.clientX, e.clientY); }; R.domElement.style.touchAction = 'none'; R.domElement.addEventListener('pointerdown', this._ptr);
-    this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
+    this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; if (this.res !== 'auto') this.pr = fitPixels(R, h, this.prCap, this.res); else R.setPixelRatio(this.pr); this.dust.material.uniforms.uK.value = this.pr * 2.6; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
 
     this.state = { near: null, walking: false }; this.locked = false; this.clock = 0; this.disposed = false; this.slow = 0; this._last = performance.now(); this._tick = this._tick.bind(this);
     for (let i = 0; i < 3; i++) this.separate(this.player); requestAnimationFrame(this._tick);
@@ -271,7 +272,7 @@ export class HubWorld {
     const s = this.sun, tx = 72 / s.shadow.mapSize.x; s.target.position.set(Math.round((this.focus.x - 5) / tx) * tx, 0, Math.round((this.focus.z - 5) / tx) * tx); s.position.copy(s.target.position).addScaledVector(this.sky.sunDir, 130); s.target.updateMatrixWorld();
     this.fx.render(this.scene, C, dt);
     // too heavy for this machine? trade pixels for frames
-    if (this.clock > 3) { this.slow = this.slow * 0.97 + (raw > 0.024 && raw < 0.2 ? 0.03 : 0); if (this.slow > 0.6 && this.pr > 0.75) { this.pr *= 0.82; this.slow = 0; this.renderer.setPixelRatio(this.pr); this._resize(); } }
+    if (this.clock > 3 && this.res === 'auto') { this.slow = this.slow * 0.97 + (raw > 0.024 && raw < 0.2 ? 0.03 : 0); if (this.slow > 0.6 && this.pr > 0.75) { this.pr *= 0.82; this.slow = 0; this.renderer.setPixelRatio(this.pr); this._resize(); } }
   }
 
   dispose() {

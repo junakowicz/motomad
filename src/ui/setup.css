@@ -1,0 +1,29 @@
+/* Rider setup: the garage's board, with a letter plate for the name */
+.su-steps { display: flex; gap: calc(var(--u) * 3); margin-bottom: calc(var(--u) * .4); } .mm .su-steps button { padding: calc(var(--u) * 1) 0; font-size: calc(var(--u) * 2.2); letter-spacing: .05em; color: #a08e70; } .mm .su-steps button.done { color: #dccba8; } .mm .su-steps button.on { color: var(--amber); }
+.su .su-board .mm-sub { margin: 0 0 calc(var(--u) * 1.4); } .su .gx-paint { margin-top: 0; }
+.su-name { display: flex; align-items: center; align-self: flex-start; min-width: calc(var(--u) * 50); height: calc(var(--u) * 11); margin: 0 0 calc(var(--u) * 1.6) calc(var(--u) * -1.5); padding: calc(var(--u) * .6) calc(var(--u) * 9) 0 calc(var(--u) * 4); background: var(--plate) 0 0 / 100% 100% no-repeat; box-sizing: border-box; width: max-content; flex: none; color: var(--ink); font-family: var(--heavy); font-size: calc(var(--u) * 6.4); letter-spacing: .02em; white-space: pre; }
+.su-name em { font-style: normal; font-size: .6em; opacity: .6; } .su-name i { width: .09em; height: .8em; margin-left: .1em; background: var(--ink); animation: su-blink 1s steps(2) infinite; } @keyframes su-blink { 50% { opacity: 0; } }
+.su-keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: calc(var(--u) * .5); }
+.mm .su-keys button { height: calc(var(--u) * 7); display: flex; align-items: center; justify-content: center; font-family: var(--heavy); font-size: calc(var(--u) * 3.6); color: var(--bone); background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(234,223,200,.1); }
+.mm .su-keys button.word { font-size: calc(var(--u) * 2.3); } .mm .su-keys button:hover { color: #fff; background: rgba(240,163,42,.14); } .mm .su-keys button.on { background: linear-gradient(180deg, #f0a32a, #b5610f); color: var(--ink); box-shadow: none; }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .gx.su .gx-top { flex-direction: row-reverse; } .su-steps { gap: calc(var(--u) * 4); } .mm .su-steps button { font-size: calc(var(--u) * 2.9); padding: calc(var(--u) * 3) 0; }
+  .su .su-board .mm-sub { display: none; } .su-name { height: calc(var(--u) * 10); margin-bottom: calc(var(--u) * 1); } .mm .su-keys button { height: calc(var(--u) * 11); font-size: calc(var(--u) * 4.4); } .mm .su-keys button.word { font-size: calc(var(--u) * 3); }
+}
+@media (max-aspect-ratio: 9/10) {
+  .mm.gx.su .mm-title { font-size: calc(var(--u) * 6.6); }
+  .mm .su-steps button { font-size: calc(var(--u) * 3); padding: calc(var(--u) * 2.4) 0; } .mm .su-keys button { height: calc(var(--u) * 9.4); font-size: calc(var(--u) * 4); } .mm .su-keys button.word { font-size: calc(var(--u) * 2.7); }
+}
+@media (max-height: 520px) and (orientation: landscape), (max-aspect-ratio: 9/10) {
+  .gx.su .su-board { padding-bottom: 0; } .su .gx-acts { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: calc(var(--u) * 1.6) 0 calc(var(--u) * 2.4); background: linear-gradient(0deg, rgba(8,5,3,.96) 70%, transparent); }
+}
+
+/* Cabinet: the start screen, and the text-only idle warning */
+.cab { cursor: pointer; } .cab-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: cab-in 1.2s, cab-drift 8s linear; } @keyframes cab-in { from { opacity: 0; } } @keyframes cab-drift { from { transform: scale(1.02); } to { transform: scale(1.09); } }
+.cab .mm-shade { background: radial-gradient(90% 90% at 50% 50%, rgba(8,5,3,.45), rgba(8,5,3,.85)); }
+.cab-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 6); }
+.cab-logo { position: relative; width: min(84vw, calc(var(--u) * 100)); aspect-ratio: 1500 / 400; } .cab-logo img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cab-mid p { font-family: var(--heavy); font-size: calc(var(--u) * 4.4); letter-spacing: .06em; text-shadow: 0 2px 10px #000; animation: cab-pulse 1.6s ease-in-out infinite; } @keyframes cab-pulse { 50% { opacity: .35; } }
+.cab-place { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 5); text-align: center; font-size: calc(var(--u) * 2.3); letter-spacing: .06em; color: #cdbb9a; text-shadow: 0 1px 8px #000; }
+.mm.cab-idle { position: fixed; inset: 0; z-index: 60; background: none; perspective: none; } .cab-idle p { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font-family: var(--heavy); font-size: calc(var(--u) * 3.3); letter-spacing: .03em; text-shadow: 0 1px 2px #000, 0 0 10px rgba(0,0,0,.75); } .cab-idle b { font-weight: 400; color: #ffb840; }

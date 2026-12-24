@@ -3,23 +3,48 @@
 
 const KEY = 'motomad-settings';
 
-export const LEVELS = ['off', 'low', 'normal', 'high'];
+// 0 is OFF, 5 is the game as tuned, 10 is two and a half times that
+export const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+// how well the other riders ride: there is no OFF, somebody has to race you
+export const SKILL_LEVELS = LEVELS.slice(1);
+const NORMAL = 5;
+const RATE = [0, 0.15, 0.3, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2.1, 2.5];
 
-// how fast launcher towers + gunships cycle their rockets
-export const MISSILE_MULT = { off: 0, low: 0.45, normal: 1, high: 1.8 };
+// how fast launcher towers, gunships and the door gunner cycle their rockets
+export const MISSILE_MULT = RATE;
 // how eagerly AI riders draw and shoot their pistols
-export const AGGRO_MULT = { off: 0, low: 0.5, normal: 1, high: 1.7 };
+export const AGGRO_MULT = RATE;
+
+// lines of picture the 3D world is drawn at; AUTO is full sharpness, eased off
+// only when the machine cannot keep up
+export const RES_STOPS = ['auto', 720, 480, 360, 240];
+export const lowRes = (res) => res !== 'auto' && res <= 480;
+
+// Set how many real pixels a canvas `h` CSS pixels tall gets. `cap` is what AUTO
+// would use. Low settings snap to whole screen pixels, so every block is the
+// same size, and are scaled up without smoothing.
+export function fitPixels(renderer, h, cap, res = loadSettings().res) {
+  const dpr = window.devicePixelRatio || 1, low = lowRes(res);
+  const pr = res === 'auto' ? cap : low ? dpr / Math.max(1, Math.round(h * dpr / res)) : res / h;
+  renderer.domElement.style.imageRendering = low ? 'pixelated' : '';
+  renderer.setPixelRatio(Math.min(cap, pr));
+  return Math.min(cap, pr);
+}
+
+// saves from when the dials had four named stops
+const NAMED = { off: 0, low: 3, normal: 5, high: 8 };
+const level = (v) => {
+  const n = NAMED[v] ?? v;
+  return LEVELS.includes(n) ? n : NORMAL;
+};
 
 export function loadSettings() {
+  let s = {};
   try {
-    return {
-      missiles: 'normal',
-      aggression: 'normal',
-      ...JSON.parse(localStorage.getItem(KEY) || '{}'),
-    };
-  } catch {
-    return { missiles: 'normal', aggression: 'normal' };
-  }
+    s = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
+  } catch { /* unreadable save: fall back to normal */ }
+  return { ...s, missiles: level(s.missiles), aggression: level(s.aggression), riding: level(s.riding) || NORMAL,
+    res: RES_STOPS.includes(s.res) ? s.res : 'auto' };
 }
 
 export function saveSettings(s) {

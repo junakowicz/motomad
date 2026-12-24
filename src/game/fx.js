@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js';
 
 export { PostFX } from './post.js';
+export { ExplosionFX, Wreckage } from './blast.js';
+export { AirStorm } from './storm.js';
 
 // ---------------------------------------------------------------------------
 // GroundDepth — a cheap half-res depth-only prepass over just the ground
@@ -88,132 +90,6 @@ export function makeSoft(mat, gdepth, camera, softDist = 1.2) {
 }
 
 // ---------------------------------------------------------------------------
-// ExplosionFX — world-space detail for every blast:
-//   * fireball: noise-displaced shader sphere, white-hot core rolling over
-//     to orange then gone (~0.7 s)
-//   * shockwave: flat expanding additive ring hugging the ground
-// Meshes are pooled; Game calls spawn() from every explosion site.
-// ---------------------------------------------------------------------------
-
-const FIRE_NOISE = /* glsl */ `
-  float h3(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-  float n3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
-    return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
-      mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
-  float fb(vec3 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*n3(p); p=p*2.07+3.1; a*=.5; } return s/.94; }
-`;
-const FIRE_VERT = /* glsl */ `
-  uniform float uAge, uSeed;
-  varying vec3 vP; varying float vRim;
-  ${FIRE_NOISE}
-  void main() {
-    // cauliflower billows: the skin bulges where the noise churns, and the
-    // whole ball swells fast, then coasts and climbs
-    vec3 q = position * 1.7 + vec3(uSeed, uSeed * 1.7 - uAge * 2.2, -uSeed);
-    float n = fb(q), swell = 1.0 - pow(1.0 - uAge, 3.2);
-    vP = position;
-    vec3 p = position * (0.35 + swell * 1.35) * (0.62 + n * 0.85);
-    p.y += swell * 0.25 + uAge * uAge * 0.9;
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    vRim = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const FIRE_FRAG = /* glsl */ `
-  precision highp float;
-  uniform float uAge, uSeed;
-  uniform sampler2D tGDepth;
-  uniform vec2 uScreen;
-  uniform vec3 uSoftP;
-  varying vec3 vP; varying float vRim;
-  ${FIRE_NOISE}
-  float fbViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
-  void main() {
-    vec3 q = vP * 2.6 + vec3(uSeed, uSeed * 1.7 - uAge * 3.4, -uSeed);
-    float n = fb(q + fb(q * 1.6) * 0.9);
-    // temperature: burning fuel glows through rolling folds of soot
-    float heat = clamp((n - 0.30 - uAge * 0.34) * 2.9 + (1.0 - smoothstep(0.0, 0.22, uAge)) * 0.55, 0.0, 1.0);
-    vec3 col = mix(vec3(0.018, 0.013, 0.010), vec3(0.75, 0.09, 0.012), smoothstep(0.04, 0.34, heat));
-    col = mix(col, vec3(2.3, 0.72, 0.10), smoothstep(0.30, 0.68, heat));
-    col = mix(col, vec3(4.2, 2.5, 0.95), smoothstep(0.72, 1.0, heat));
-    // ragged edge, then the skin breaks up as the fuel runs out
-    float a = smoothstep(0.05, 0.42, vRim + (n - 0.5) * 0.7);
-    a *= smoothstep(uAge * 1.25 - 0.42, uAge * 1.25 - 0.12, n) * (1.0 - smoothstep(0.72, 1.0, uAge));
-    // soft fade against the ground so the dome never slices the road
-    float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
-    a *= clamp((fbViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y) - fbViewZ(sd, uSoftP.x, uSoftP.y)) / uSoftP.z, 0.0, 1.0);
-    gl_FragColor = vec4(col, a);
-  }
-`;
-
-const POOL = 4;
-
-export class ExplosionFX {
-  constructor(scene, gdepth, camera) {
-    this.scene = scene;
-    this.items = [];
-    const ringGeo = new THREE.RingGeometry(0.9, 1.0, 72);
-    const ballGeo = new THREE.SphereGeometry(1, 56, 40);
-    for (let i = 0; i < POOL; i++) {
-      const fireMat = new THREE.ShaderMaterial({
-        vertexShader: FIRE_VERT, fragmentShader: FIRE_FRAG,
-        uniforms: {
-          uAge: { value: 1 }, uSeed: { value: 0 },
-          tGDepth: { value: gdepth.rt.depthTexture },
-          uScreen: { value: gdepth.screen },
-          uSoftP: { value: new THREE.Vector3(camera.near, camera.far, 2.2) },
-        },
-        transparent: true, depthWrite: false,
-      });
-      const ball = new THREE.Mesh(ballGeo, fireMat);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: 0xffcc88, transparent: true, opacity: 0,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ball.renderOrder = 6; ball.visible = ring.visible = false;
-      scene.add(ball, ring);
-      this.items.push({ ball, ring, fireMat, ringMat, age: 1, scale: 1 });
-    }
-    this.next = 0;
-  }
-
-  spawn(p, scale = 1, air = false) {
-    const it = this.items[this.next];
-    this.next = (this.next + 1) % POOL;
-    it.age = 0; it.fireMat.uniforms.uSeed.value = Math.random() * 40;
-    it.scale = scale;
-    it.air = air;
-    it.ball.position.set(p.x, p.y + (air ? 0 : 0.6 * scale), p.z);
-    it.ball.scale.setScalar(2.9 * scale);
-    it.ball.visible = true;
-    if (air) {
-      it.ring.visible = false; // a flak burst owns no patch of ground
-    } else {
-      it.ring.position.set(p.x, Math.max(p.y - 0.8, 0.15) + 0.25, p.z);
-      it.ring.scale.setScalar(0.5);
-      it.ring.visible = true;
-    }
-  }
-
-  update(dt) {
-    for (const it of this.items) {
-      if (it.age >= 1) continue;
-      it.age = Math.min(1, it.age + dt / 1.05);
-      it.fireMat.uniforms.uAge.value = it.age;
-      // the ring races outward ahead of the fireball and thins out
-      it.ring.scale.setScalar(0.5 + it.age * 16 * it.scale);
-      it.ringMat.opacity = 0.3 * Math.pow(1 - it.age, 5);
-      if (it.age >= 1) it.ball.visible = it.ring.visible = false;
-      if (it.air) it.ring.visible = false;
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // StreakField — instanced tapered glow streaks. Each instance is a quad
 // stretched between a tail and head point, expanded PERPENDICULAR IN VIEW
 // SPACE (always faces the camera), tapering toward the tail with a soft
@@ -253,7 +129,13 @@ const STREAK_FRAG = /* glsl */ `
     float tailFade = 0.15 + 0.85 * vUv.x;           // dim tail -> bright head
     float headCap = 1.0 - smoothstep(0.86, 1.0, vUv.x) * (1.0 - across); // rounded tip
     float a = pow(across, 1.7) * tailFade * headCap * uOpacity;
-    gl_FragColor = vec4(vCol, a);
+    #ifdef GLOW
+      // premultiplied: a spark COVERS what is behind it as well as glowing. Purely
+      // additive orange on a bright sky just adds up to white.
+      gl_FragColor = vec4(vCol * vec3(1.5, 1.05, 0.8) * a, a * clamp(max(vCol.r, vCol.g) * 1.4, 0.0, 1.0));
+    #else
+      gl_FragColor = vec4(vCol, a);
+    #endif
   }
 `;
 
@@ -282,7 +164,7 @@ export class StreakField {
       vertexShader: STREAK_VERT, fragmentShader: STREAK_FRAG,
       uniforms: { uOpacity: { value: opts.opacity ?? 1 } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      blending: opts.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
+      defines: opts.additive === false ? {} : { GLOW: 1 }, premultipliedAlpha: opts.additive !== false,
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
@@ -326,7 +208,7 @@ export class StreakField {
 // and burning wrecks so the whole battlefield keeps smouldering.
 // ---------------------------------------------------------------------------
 
-const EMBER_N = 900, DIRT_N = 600, SHRAP_N = 110;
+const EMBER_N = 1500, DIRT_N = 600, SHRAP_N = 200;
 
 // soft round sprite for point particles — the default PointsMaterial square
 // reads as a hard box the moment particles get big or close
@@ -380,10 +262,14 @@ export class BlastStorm {
     this.eGeo.setAttribute('position', new THREE.BufferAttribute(this.ePos, 3));
     this.eGeo.setAttribute('color', new THREE.BufferAttribute(this.eCol, 3));
     const eMat = new THREE.PointsMaterial({
-      size: 0.3, vertexColors: true, transparent: true, opacity: 1,
-      depthWrite: false, blending: THREE.AdditiveBlending,
+      size: 0.17, vertexColors: true, transparent: true, opacity: 1,
+      depthWrite: false, premultipliedAlpha: true, // covers the sky, see StreakField
       map: hardDotTexture(),
     });
+    eMat.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>',
+        'gl_FragColor.rgb *= gl_FragColor.a * 1.4; gl_FragColor.a *= clamp(max(outgoingLight.r, outgoingLight.g) * 1.4, 0.0, 1.0);');
+    };
     this.embers = new THREE.Points(this.eGeo, eMat);
     this.embers.frustumCulled = false;
     this.embers.renderOrder = 5;
@@ -433,7 +319,7 @@ export class BlastStorm {
   // the main event: ember-ribbon storm + dirt streamers + shrapnel streaks
   blast(p, scale = 1) {
     const s = Math.min(scale, 2.2);
-    const nE = Math.round(130 * s);
+    const nE = Math.round(160 * s);
     for (let k = 0; k < nE; k++) {
       const i = this.eNext;
       this.eNext = (this.eNext + 1) % EMBER_N;
@@ -443,11 +329,11 @@ export class BlastStorm {
       this.ePos[i * 3] = p.x; this.ePos[i * 3 + 1] = p.y + 0.4; this.ePos[i * 3 + 2] = p.z;
       this.eTail[i * 3] = p.x; this.eTail[i * 3 + 1] = p.y + 0.4; this.eTail[i * 3 + 2] = p.z;
       this.eVel[i * 3] = Math.sin(ph) * Math.cos(th) * v;
-      this.eVel[i * 3 + 1] = Math.abs(Math.cos(ph)) * v * 0.9 + 3;
+      this.eVel[i * 3 + 1] = Math.abs(Math.cos(ph)) * v * 0.65 + 2; // out more than up
       this.eVel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * v;
       this.eLife[i] = this.eMax[i] = 0.7 + Math.random() * 1.2;
     }
-    const nD = Math.round(100 * s);
+    const nD = Math.round(55 * s); // clods, thrown wide: a blast, not a fountain
     for (let k = 0; k < nD; k++) {
       const i = this.dNext;
       this.dNext = (this.dNext + 1) % DIRT_N;
@@ -458,9 +344,9 @@ export class BlastStorm {
       this.dTail[i * 3] = this.dPosA[i * 3];
       this.dTail[i * 3 + 1] = this.dPosA[i * 3 + 1];
       this.dTail[i * 3 + 2] = this.dPosA[i * 3 + 2];
-      this.dVelA[i * 3] = Math.cos(th) * (2 + Math.random() * 9);
-      this.dVelA[i * 3 + 1] = 9 + Math.random() * 17 * (0.7 + s * 0.3);
-      this.dVelA[i * 3 + 2] = Math.sin(th) * (2 + Math.random() * 9);
+      this.dVelA[i * 3] = Math.cos(th) * (6 + Math.random() * 14);
+      this.dVelA[i * 3 + 1] = 4 + Math.random() * 11 * (0.7 + s * 0.3);
+      this.dVelA[i * 3 + 2] = Math.sin(th) * (6 + Math.random() * 14);
       this.dLife[i] = 1.2 + Math.random() * 1.4;
       this.dGround[i] = p.y;
       const sh = 0.1 + Math.random() * 0.16; // sooty brown, near-black
@@ -468,7 +354,7 @@ export class BlastStorm {
       this.dCol[i * 3 + 1] = sh * 1.1;
       this.dCol[i * 3 + 2] = sh * 0.75;
     }
-    const nS = Math.round(14 * s);
+    const nS = Math.round(26 * s);
     for (let k = 0; k < nS; k++) {
       const i = this.sNext;
       this.sNext = (this.sNext + 1) % SHRAP_N;
@@ -508,8 +394,8 @@ export class BlastStorm {
       const t = 1 - this.eLife[i] / this.eMax[i]; // 0 fresh -> 1 dead
       const flick = 0.75 + 0.25 * Math.sin(i * 37.7 + t * 40);
       const cr = (1.0 - t * 0.55) * flick;
-      const cg = Math.max(0, 0.82 - t * 1.1) * flick;
-      const cb = Math.max(0, 0.45 - t * 1.6) * flick;
+      const cg = Math.max(0, 0.5 - t * 0.7) * flick;
+      const cb = Math.max(0, 0.13 - t * 0.6) * flick;
       this.eCol[i * 3] = cr; this.eCol[i * 3 + 1] = cg; this.eCol[i * 3 + 2] = cb;
       this.eStreak.set(i,
         this.eTail[i * 3], this.eTail[i * 3 + 1], this.eTail[i * 3 + 2],
@@ -665,77 +551,6 @@ export class GroundStamps {
 }
 
 // ---------------------------------------------------------------------------
-// SkidMarks — persistent rubber laid on the road by hard braking and
-// powerslides. Each mark is one instanced flat quad stretched between the
-// previous contact point and the current one, so a continuous slide draws a
-// continuous stripe (curved through corners, segment by segment). Marks
-// stay for the whole race; the oldest recycle past the cap.
-// ---------------------------------------------------------------------------
-
-export class SkidMarks {
-  constructor(scene, max = 700) {
-    this.max = max;
-    const geo = new THREE.PlaneGeometry(1, 1);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0.5, 0, 0); // tail at origin, stretches +X
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    this.mesh = new THREE.InstancedMesh(geo, mat, max);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
-    scene.add(this.mesh);
-    this._m4 = new THREE.Matrix4();
-    this._q = new THREE.Quaternion();
-    this._up = new THREE.Vector3(0, 1, 0);
-    this._p = new THREE.Vector3();
-    this._s = new THREE.Vector3();
-    this._c = new THREE.Color();
-    this.next = 0;
-    this.last = null; // previous contact point of the current stripe
-    this.reset();
-  }
-
-  // call every frame with the wheel contact point while skidding;
-  // call breakStripe() when the skid ends so stripes don't join up
-  addPoint(x, y, z, strength) {
-    if (this.last) {
-      const dx = x - this.last.x, dz = z - this.last.z;
-      const len = Math.hypot(dx, dz);
-      if (len < 0.5) return;      // wait for enough travel
-      if (len < 6) {              // teleport guard
-        const i = this.next;
-        this.next = (this.next + 1) % this.max;
-        this._q.setFromAxisAngle(this._up, Math.atan2(-dz, dx));
-        this._p.set(this.last.x, y + 0.035, this.last.z);
-        this._s.set(len + 0.06, 1, 0.13 + strength * 0.08);
-        this._m4.compose(this._p, this._q, this._s);
-        this.mesh.setMatrixAt(i, this._m4);
-        // darker rubber for harder slides
-        this._c.setScalar(0.24 - strength * 0.16);
-        this.mesh.setColorAt(i, this._c);
-        this.mesh.instanceMatrix.needsUpdate = true;
-        if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-      }
-    }
-    this.last = { x, z };
-  }
-
-  breakStripe() {
-    this.last = null;
-  }
-
-  reset() {
-    this._m4.makeScale(0, 0, 0);
-    for (let i = 0; i < this.max; i++) this.mesh.setMatrixAt(i, this._m4);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.next = 0;
-    this.last = null;
-  }
-}
-
-// ---------------------------------------------------------------------------
 // SmokePlumes — the black blast smoke, upgraded from flat additive dots to
 // lit, billowing puffs: each sprite is noise-eroded (ragged edges that eat
 // away as it ages), shaded by a fake sphere normal against the sun so the
@@ -744,7 +559,11 @@ export class SkidMarks {
 // (a few hundred sprites is nothing); same burst()/spawn() API.
 // ---------------------------------------------------------------------------
 
+// points are sized in real pixels: Game keeps this in step with the resolution
+export const dotScale = { value: 1 };
+
 const SMOKE_VERT = /* glsl */ `
+  uniform float uDot;
   attribute float aLife;   // 1 fresh -> 0 spent
   attribute float aSeed;
   attribute float aSize;
@@ -752,14 +571,18 @@ const SMOKE_VERT = /* glsl */ `
   varying float vLife;
   varying float vSeed;
   varying float vKind;
+  varying float vGlow;
+  uniform vec4 uGlow; // nearest fire: xyz, strength
   void main() {
+    vec3 gd = position - uGlow.xyz;
+    vGlow = uGlow.w / (1.0 + dot(gd, gd) * 0.045);
     vLife = aLife;
     vSeed = aSeed;
     vKind = aKind;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     float age = 1.0 - aLife;
     float size = aSize * (0.55 + age * 2.0); // puffs swell as they rise
-    gl_PointSize = size * (340.0 / max(1.0, -mv.z));
+    gl_PointSize = uDot * size * (340.0 / max(1.0, -mv.z));
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -778,6 +601,7 @@ const SMOKE_FRAG = /* glsl */ `
   varying float vLife;
   varying float vSeed;
   varying float vKind;
+  varying float vGlow;
   float sdViewZ(float d, float n, float f) { return (n * f) / ((f - n) * d - f); }
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -815,6 +639,7 @@ const SMOKE_FRAG = /* glsl */ `
     float ndl = clamp(dot(N, uSunView) * 0.62 + 0.6, 0.0, 1.35);
     ndl *= 0.5 + 0.95 * n;
     vec3 col = mix(mix(uDark, uLit, ndl), mix(uDustDark, uDustLit, ndl), vKind);
+    col += vec3(1.0, 0.36, 0.07) * vGlow * (0.10 + 0.22 * n) * (0.35 + vKind); // firelight
     alpha *= 1.0 - vKind * 0.28; // haze is thinner than smoke
     // soft particles: melt into the ground instead of slicing it
     float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
@@ -827,9 +652,9 @@ const SMOKE_FRAG = /* glsl */ `
 // RoadDust — what tyres kick up: the same lit, noise-eroded puffs as the blast
 // smoke, but in the colour of the ground, small, low and quick to thin out.
 export class RoadDust {
-  constructor(scene, gdepth, camera, { color, sunDir, count = 240 }) {
+  constructor(scene, gdepth, camera, { color, sunDir, glow, count = 240 }) {
     const c = new THREE.Color(color), d = c.clone().multiplyScalar(0.42);
-    this.p = new SmokePlumes(scene, gdepth, camera, { count, size: 0.8, opacity: 0.34, dustLit: c, dustDark: d, sunDir, softDist: 0.6 });
+    this.p = new SmokePlumes(scene, gdepth, camera, { count, size: 0.8, opacity: 0.34, dustLit: c, dustDark: d, sunDir, glow, softDist: 0.6 });
     this.p.points.renderOrder = 4; this.cam = camera; this.acc = 0;
   }
   spawn(at, k) {
@@ -874,12 +699,14 @@ export class SmokePlumes {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG,
       uniforms: {
+        uDot: dotScale,
         uLit: { value: new THREE.Color(opts.lit ?? 0x5d574e) },
         uDark: { value: new THREE.Color(opts.dark ?? 0x0b0a09) },
         uDustLit: { value: new THREE.Color(opts.dustLit ?? 0x9c8c72) },
         uDustDark: { value: new THREE.Color(opts.dustDark ?? 0x4b4238) },
         uSunView: { value: new THREE.Vector3(0, 1, 0) },
         uOpacity: { value: opts.opacity ?? 0.5 },
+        uGlow: { value: opts.glow || new THREE.Vector4(0, -999, 0, 0) },
         tGDepth: { value: gdepth.rt.depthTexture },
         uScreen: { value: gdepth.screen },
         uSoftP: { value: new THREE.Vector3(camera.near, camera.far, opts.softDist ?? 1.8) },
@@ -971,11 +798,11 @@ export class SmokePlumes {
   }
 
   // low dusty pancake rolling outward from the blast base
-  haze(at, n, scale = 1) {
+  haze(at, n, scale = 1, push = 1) {
     for (let k = 0; k < n; k++) {
       const th = Math.random() * Math.PI * 2;
       const rr = (0.8 + Math.random() * 1.8) * scale;
-      const out = 3.0 + Math.random() * 3.0;
+      const out = (3.0 + Math.random() * 3.0) * push;
       this._emit(
         at.x + Math.cos(th) * rr, at.y + 0.3 + Math.random() * 0.7, at.z + Math.sin(th) * rr,
         Math.cos(th) * out, 0.5 + Math.random() * 0.7, Math.sin(th) * out,
@@ -1139,7 +966,7 @@ const VEL_SIM = SIM_COMMON + SIM_NOISE + /* glsl */ `
       if (e >= 0) {
         float th = hash13(vec3(uv, 5.7)) * 6.2832;
         float ph = acos(2.0 * hash13(vec3(uv, 6.7)) - 1.0);
-        float sp = 5.0 + hash13(vec3(uv, 7.7)) * 30.0;
+        float sp = 4.0 + pow(hash13(vec3(uv, 7.7)), 1.8) * 24.0;
         v.xyz = vec3(sin(ph) * cos(th), abs(cos(ph)) * 0.9 + 0.25, sin(ph) * sin(th)) * sp;
         v.w = 0.45 + hash13(vec3(uv, 4.7)) * 1.35; // mirror of pos.w at spawn
       }
@@ -1149,6 +976,7 @@ const VEL_SIM = SIM_COMMON + SIM_NOISE + /* glsl */ `
 `;
 
 const SWARM_VERT = /* glsl */ `
+  uniform float uDot;
   uniform sampler2D texPos;
   uniform sampler2D texVel;
   attribute vec2 ref;
@@ -1166,8 +994,8 @@ const SWARM_VERT = /* glsl */ `
     }
     vT = 1.0 - p.w / max(v.w, 0.001);
     vec4 mv = modelViewMatrix * vec4(p.xyz, 1.0);
-    float size = (0.06 + vSeed * 0.08) * (1.0 - vT * 0.45);
-    gl_PointSize = clamp(size * (420.0 / max(1.0, -mv.z)), 1.0, 9.0);
+    float size = (0.035 + vSeed * 0.06) * (1.0 - vT * 0.45);
+    gl_PointSize = max(1.0, uDot * clamp(size * (420.0 / max(1.0, -mv.z)), 1.0, 7.0));
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -1184,10 +1012,11 @@ const SWARM_FRAG = /* glsl */ `
     float core = smoothstep(0.5, 0.12, d);
     // white-hot -> amber -> dull red, with per-mote flicker
     float flick = 0.72 + 0.28 * sin(uTime * 34.0 + vSeed * 97.0);
-    vec3 col = mix(vec3(1.0, 0.93, 0.68), vec3(1.0, 0.42, 0.07), smoothstep(0.0, 0.5, vT));
+    vec3 col = mix(vec3(1.0, 0.55, 0.14), vec3(1.0, 0.26, 0.025), smoothstep(0.0, 0.18, vT));
     col = mix(col, vec3(0.42, 0.07, 0.015), smoothstep(0.5, 0.95, vT));
     float fade = (1.0 - vT * vT) * flick;
-    gl_FragColor = vec4(col * core * fade, 1.0);
+    // premultiplied, not additive: against a bright sky additive embers go white, like snow
+    gl_FragColor = vec4(col * core * fade * 1.5, core * min(1.0, fade * 1.5));
   }
 `;
 
@@ -1228,9 +1057,9 @@ export class EmberSwarmGPU {
     this.mat = new THREE.ShaderMaterial({
       vertexShader: SWARM_VERT, fragmentShader: SWARM_FRAG,
       uniforms: {
-        texPos: { value: null }, texVel: { value: null }, uTime: { value: 0 },
+        uDot: dotScale, texPos: { value: null }, texVel: { value: null }, uTime: { value: 0 },
       },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, premultipliedAlpha: true,
     });
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false;
@@ -1243,7 +1072,7 @@ export class EmberSwarmGPU {
   blast(p, scale = 1) {
     const i = this.nextEmit;
     this.nextEmit = (this.nextEmit + 1) % MAX_EMIT;
-    this.emitVal[i].set(p.x, p.y + 0.5, p.z, Math.min(0.5, 0.16 + scale * 0.14));
+    this.emitVal[i].set(p.x, p.y + 0.5, p.z, Math.min(0.36, 0.09 + scale * 0.09));
     this.emitAge[i] = 0;
   }
 

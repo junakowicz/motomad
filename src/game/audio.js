@@ -1,3 +1,8 @@
+import { BlastAudio } from './blastAudio.js';
+import { TyreAudio } from './tyreAudio.js';
+import { CrashAudio } from './crashAudio.js';
+import { VoiceAudio } from './voices.js';
+
 // WebAudio engine synth — no samples, but a lot more engine-shaped than a
 // bare oscillator:
 //
@@ -118,16 +123,6 @@ export class GameAudio {
       this.noiseBP.connect(this.noiseGain);
       this.noiseGain.connect(this.master);
 
-      // tyre slide / gravel (driven by setSlide)
-      const slideBP = ctx.createBiquadFilter();
-      slideBP.type = 'bandpass';
-      slideBP.frequency.value = 700;
-      this.slideGain = ctx.createGain();
-      this.slideGain.gain.value = 0;
-      noise.connect(slideBP);
-      slideBP.connect(this.slideGain);
-      this.slideGain.connect(this.master);
-
       noise.start();
 
       // --- combat bus: everything percussive (shots, blasts) runs through
@@ -167,27 +162,21 @@ export class GameAudio {
       this.gunBus.connect(this.master);
       this.gunPanner = this.makePanner(0, 0, 0);
       this.gunPanner.connect(this.gunBus);
-      // blast bus: one gain for all explosions. Its panner carries far.
-      this.boomBus = ctx.createGain();
-      this.boomBus.gain.value = 0.3;
-      this.boomBus.connect(this.master);
-      this.boomSamplePanner = this.makePanner(0, 0, 0);
-      this.boomSamplePanner.refDistance = 26;
-      this.boomSamplePanner.rolloffFactor = 0.8;
-      this.boomSamplePanner.connect(this.boomBus);
+      // explosions have their own mix, which also ducks everything on master
+      this.blasts = new BlastAudio(ctx, this.master);
 
       // load the recorded samples; until each decodes, that sound uses synth
       this.gunBuf = null;
-      this.boomBuf = null;
-      const load = (name, key) => {
+      const load = (name, key, to = this) => {
         fetch((import.meta.env.BASE_URL || '/') + 'sfx/' + name)
           .then((r) => r.arrayBuffer())
           .then((ab) => ctx.decodeAudioData(ab))
-          .then((b) => { this[key] = b; })
+          .then((b) => { to[key] = b; })
           .catch(() => { /* no sample — synth fallback stays */ });
       };
+      this.voices = new VoiceAudio(ctx, ctx.destination, this.master);
       load('gunshot.mp3', 'gunBuf');
-      load('explosion.mp3', 'boomBuf');
+      load('explosion.mp3', 'recorded', this.blasts);
 
       // engine: a SYNTHESIZED inline-four cycle — four exhaust pulses per
       // 720° ringing through pipe-resonance modes, built as a perfect loop
@@ -300,6 +289,7 @@ export class GameAudio {
   // listener rides the camera — this is what makes everything stereo/directional
   updateListener(pos, fwd) {
     if (!this.ready) return;
+    this.voices.update(); this.blasts.pos.x = pos.x; this.blasts.pos.y = pos.y; this.blasts.pos.z = pos.z;
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
     if (l.positionX) {
@@ -842,7 +832,8 @@ export class GameAudio {
 
   // shot connected with a RIDER: a short pained grunt — "uh!". A voiced
   // burst with a falling pitch through two vowel formants.
-  hitRider(pos = null) {
+  // named: that rider's own voice cries out (say), only the blow is heard here
+  hitRider(pos = null, named = false) {
     if (!this.ready || this.muted) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const R = (x, y) => x + Math.random() * (y - x);
@@ -854,6 +845,11 @@ export class GameAudio {
     if (pos) {
       this.setPannerPos(this.hitPanner, pos.x, pos.y, pos.z, true);
       out = this.hitPanner;
+    }
+    if (named && this.voices.ready) { // a round into leather and meat: slap, then the dull weight of it
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(R(150, 180), t); o.frequency.exponentialRampToValueAtTime(52, t + 0.1);
+      g.gain.setValueAtTime(R(0.7, 0.9), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.2);
+      this._noiseHit(out, t, { type: 'lowpass', freq: R(1500, 2100), freqEnd: 300, q: 0.7, gain: R(0.5, 0.65), dur: 0.07 }); return;
     }
     const o = ctx.createOscillator();
     o.type = 'sawtooth';
@@ -878,8 +874,7 @@ export class GameAudio {
       gain: R(0.1, 0.18), dur: R(0.08, 0.14) });
   }
 
-  // shot connected with the MACHINE: struck-metal clank — inharmonic
-  // partials of a hit plate ringing down, plus a bright tick
+  // shot connected with the MACHINE: a dead clank off the plate
   hitBike(pos = null) {
     if (!this.ready || this.muted) return;
     const ctx = this.ctx, t = ctx.currentTime;
@@ -893,18 +888,7 @@ export class GameAudio {
       this.setPannerPos(this.hitPanner, pos.x, pos.y, pos.z, true);
       out = this.hitPanner;
     }
-    const det = R(0.94, 1.08);
-    for (const [f, gm, dur] of [[1620, 0.3, 0.16], [2380, 0.22, 0.12], [3960, 0.14, 0.08]]) {
-      const o = ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.value = f * det;
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(gm, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur * R(0.8, 1.3));
-      o.connect(g); g.connect(out);
-      o.start(t); o.stop(t + 0.25);
-    }
-    this._noiseHit(out, t, { freq: R(3000, 5000), q: 0.6, gain: R(0.2, 0.3), dur: 0.02 });
+    (this.crashes ||= new CrashAudio(this.ctx, this.master)).hit('clank', R(0.6, 0.95), out);
   }
 
   // play the recorded gunshot with per-shot variation: varispeed (pitch +
@@ -1056,169 +1040,14 @@ export class GameAudio {
     e.connect(this._echoBus());
   }
 
-  // play the recorded explosion with WIDE per-blast variance: big pitch
-  // swing (deep vs sharp), random resonant EQ, tail-gating (a crisp crack
-  // vs a long rumble), grit, an occasional detuned double-boom, plus synth
-  // sub-drop and debris crackle layered on so no two blasts are alike.
-  _sampleBoom(pos = null) {
-    const ctx = this.ctx, t = ctx.currentTime;
-    const R = (a, b) => a + Math.random() * (b - a);
-    const chance = (p) => Math.random() < p;
-    const dryDest = pos ? this.boomSamplePanner : this.boomBus;
-    if (pos) this.setPannerPos(this.boomSamplePanner, pos.x, pos.y, pos.z, true);
-
-    const playVoice = (rate, level, detune, gateTail, delay) => {
-      const st = t + delay;
-      const src = ctx.createBufferSource();
-      src.buffer = this.boomBuf;
-      src.playbackRate.value = rate;         // deep + slow  <->  sharp + fast
-      if (src.detune) src.detune.value = detune;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = R(20, 90);
-      const pk = ctx.createBiquadFilter();   // random resonant colour
-      pk.type = 'peaking';
-      pk.frequency.value = R(120, 1400);
-      pk.Q.value = R(0.6, 2.6);
-      pk.gain.value = R(-9, 10);
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = R(2200, 14000); lp.Q.value = 0.5;
-      const g = ctx.createGain();
-      const base = level;
-      if (gateTail) {                        // cut the rumble -> a sharp crack
-        g.gain.setValueAtTime(base, st);
-        g.gain.setTargetAtTime(0.0001, st + R(0.12, 0.4), R(0.08, 0.22));
-      } else {
-        g.gain.value = base;                 // let it rumble out full
-      }
-      src.connect(hp); hp.connect(pk); pk.connect(lp);
-      let tail = lp;
-      if (chance(0.6)) {                      // random saturation/grit
-        const sh = ctx.createWaveShaper();
-        const drive = R(1.6, 6);
-        const cv = new Float32Array(257);
-        for (let i = 0; i < 257; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(drive * x); }
-        sh.curve = cv;
-        lp.connect(sh); tail = sh;
-      }
-      tail.connect(g);
-      g.connect(dryDest);
-      const send = ctx.createGain();
-      send.gain.value = R(0.06, 0.16);
-      g.connect(send); send.connect(this._echoBus());
-      src.start(st, R(0, 0.01));
-    };
-
-    const rate = R(0.6, 1.35);                // huge swing: cavernous -> tight
-    const gate = chance(0.35);
-    playVoice(rate, R(0.9, 1.2), R(-30, 30), gate, 0);
-    // ~40%: a lower, delayed second boom -> the "ka-BOOM" double concussion
-    if (chance(0.4)) {
-      playVoice(rate * R(0.55, 0.8), R(0.5, 0.85), R(-50, 50), false, R(0.06, 0.2));
-    }
-    // synth sub-drop under it for chest weight (varies pitch/length)
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    const subDur = R(0.7, 1.4);
-    o.frequency.setValueAtTime(R(48, 82), t);
-    o.frequency.exponentialRampToValueAtTime(R(15, 22), t + subDur);
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(R(0.4, 0.7), t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + subDur + 0.1);
-    o.connect(og); og.connect(dryDest);
-    o.start(t); o.stop(t + subDur + 0.15);
-    // debris crackle: scattered pops as burning bits land
-    const nPop = 2 + Math.floor(Math.random() * 6);
-    for (let i = 0; i < nPop; i++) {
-      this._noiseHit(dryDest, t + R(0.15, 1.3), {
-        type: 'bandpass', freq: R(700, 2600), q: R(1.4, 3),
-        gain: R(0.06, 0.17), dur: R(0.02, 0.05),
-      });
-    }
-  }
-
-  // explosion: five layers — sub drop, crack, gritty mid body, long rumble
-  // tail, slap-back echo. Pass `pos` to place/attenuate it in the world.
-  explosion(pos = null) {
+  // pos places it in the world; scale is the blast size; kind: ground | air | cookoff
+  explosion(pos = null, scale = 1, kind = 'ground') {
     if (!this.ready || this.muted) return;
-    // real recorded blast once decoded, with wide variance; synth until then
-    if (this.boomBuf) { this._sampleBoom(pos); return; }
-    const ctx = this.ctx, t = ctx.currentTime;
-    let out = this.combatIn;
-    if (pos) {
-      if (!this.boomPanner) {
-        this.boomPanner = this.makePanner(0, 0, 0);
-        this.boomPanner.refDistance = 26; // blasts carry much further than shots
-        this.boomPanner.rolloffFactor = 0.8;
-        this.boomPanner.connect(this.combatIn);
-      }
-      this.setPannerPos(this.boomPanner, pos.x, pos.y, pos.z, true);
-      out = this.boomPanner;
-    }
-    const R = (a, b) => a + Math.random() * (b - a);
-    // 0) detonation front: the N-wave slowed 3-4x — a blast is a gunshot
-    // pressure pulse at scale
-    const nw = ctx.createBufferSource();
-    nw.buffer = this.nWaveBuf;
-    nw.playbackRate.value = R(0.24, 0.4);
-    const ng = ctx.createGain();
-    ng.gain.value = R(1.0, 1.3);
-    nw.connect(ng); ng.connect(out);
-    nw.start(t);
-    // 1) sub drop: the pressure wave (through a soft clip for weight)
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    const subDur = R(0.9, 1.4);
-    o.frequency.setValueAtTime(R(50, 80), t);
-    o.frequency.exponentialRampToValueAtTime(R(15, 20), t + subDur);
-    const shp = ctx.createWaveShaper();
-    const cv = new Float32Array(257);
-    for (let i = 0; i < 257; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(2.4 * x); }
-    shp.curve = cv;
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(R(0.8, 1.0), t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + subDur + 0.1);
-    o.connect(shp); shp.connect(og); og.connect(out);
-    o.start(t); o.stop(t + subDur + 0.15);
-    // 1b) sometimes a second, lower thump right behind — the "ka-BOOM"
-    if (Math.random() < 0.55) {
-      const o2 = ctx.createOscillator();
-      o2.type = 'sine';
-      const t2 = t + R(0.09, 0.17);
-      o2.frequency.setValueAtTime(R(38, 56), t2);
-      o2.frequency.exponentialRampToValueAtTime(16, t2 + 0.7);
-      const g2 = ctx.createGain();
-      g2.gain.setValueAtTime(0.0001, t2);
-      g2.gain.exponentialRampToValueAtTime(R(0.4, 0.6), t2 + 0.015);
-      g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.8);
-      o2.connect(shp); // share the clipper
-      o2.start(t2); o2.stop(t2 + 0.85);
-    }
-    // 2) crack: the initial detonation snap
-    this._noiseHit(out, t, { freq: R(700, 1300), q: 0.6, gain: R(0.5, 0.7), dur: R(0.06, 0.12) });
-    // 3) gritty mid body sweeping down
-    this._noiseHit(out, t + 0.01, {
-      type: 'bandpass', freq: R(280, 430), freqEnd: R(55, 90),
-      q: R(0.7, 1.3), gain: R(0.65, 0.9), dur: R(0.8, 1.3),
-    });
-    // 4) long low rumble tail, different length every time
-    this._noiseHit(out, t + 0.05, {
-      type: 'lowpass', freq: R(130, 200), freqEnd: R(45, 70),
-      q: 0.7, gain: R(0.4, 0.6), dur: R(1.8, 3.0), attack: 0.03,
-    });
-    // 5) debris crackle: scattered pops as burning bits land
-    const nPop = 3 + Math.floor(Math.random() * 5);
-    for (let i = 0; i < nPop; i++) {
-      this._noiseHit(out, t + R(0.15, 1.1), {
-        type: 'bandpass', freq: R(800, 2500), q: R(1.5, 3),
-        gain: R(0.07, 0.18), dur: R(0.02, 0.05),
-      });
-    }
-    // 6) echo report
-    const e = ctx.createGain();
-    e.gain.value = R(0.4, 0.7);
-    og.connect(e);
-    e.connect(this._echoBus());
+    this.blasts.play(pos, scale, kind);
   }
+
+  // the seconds before something huge lands: groan | jet
+  omen(pos, kind) { if (this.ready && !this.muted) this.blasts.omen(pos, kind); }
 
   // spatial whoosh pool for rockets in flight: each voice is filtered noise
   // riding a panner; Game hands us the live rocket list every frame
@@ -1286,42 +1115,32 @@ export class GameAudio {
     this.wind.bp.frequency.setTargetAtTime(500 + speed01 * 1400 - draft * 250, t, 0.12);
   }
 
-  setSlide(amount) {
+  // squeal, scrub, gravel: follows the slip readings of skid.js. null = silence
+  setTyres(fx, cam) {
     if (!this.ready) return;
-    const vol = this.muted ? 0 : Math.min(0.14, amount * 0.14);
-    this.slideGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.06);
+    if (!fx) { this.tyres?.quiet(); this.setScrape(0); return; }
+    this.tyres ||= new TyreAudio(this.ctx, this.master, (x, y, z) => this.makePanner(x, y, z));
+    this.tyres.update(fx.bikes, { dirt: fx.dirt, wet: fx.wet, muted: this.muted, cam, place: (p, x, y, z, snap) => this.setPannerPos(p, x, y, z, snap) });
   }
 
   beep(freq, dur = 0.14) {
     if (!this.ready || this.muted) return;
     const ctx = this.ctx;
-    const o = ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.value = freq;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.22, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-    o.connect(g);
-    g.connect(this.master);
-    o.start();
-    o.stop(ctx.currentTime + dur);
+    // a radio tone: switched on, held level, switched off. One that struck
+    // and faded would be a xylophone bar.
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime, d = Math.max(0.05, dur * 0.7);
+    o.type = 'square'; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = Math.max(900, freq * 2.2);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.075, t + 0.006); g.gain.setValueAtTime(0.075, t + d - 0.012); g.gain.linearRampToValueAtTime(0, t + d);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + 0.01);
   }
 
-  thud() {
-    if (!this.ready || this.muted) return;
-    const ctx = this.ctx;
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(120, ctx.currentTime);
-    o.frequency.exponentialRampToValueAtTime(35, ctx.currentTime + 0.25);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.5, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-    o.connect(g);
-    g.connect(this.master);
-    o.start();
-    o.stop(ctx.currentTime + 0.3);
-  }
+  // blows and scrapes (crashAudio.js). kind: bike, wall, fall, body
+  hit(kind, k = 0.5) { if (this.ready && !this.muted) (this.crashes ||= new CrashAudio(this.ctx, this.master)).hit(kind, k); }
+  // a rider's voice (voices.js). kind: hurt, die, shout, laugh
+  say(kind, who, delay = 0) { return !!(this.ready && !this.muted && this.voices.say(kind, who, this.blasts.pos, delay)); }
+  clash(k = 0.5) { this.hit('bike', k); }
+  thud(k = 0.6) { this.hit('body', k); }
+  setScrape(k) { if (this.ready && (k > 0.01 || this.crashes)) (this.crashes ||= new CrashAudio(this.ctx, this.master)).scrape(this.muted ? 0 : k); }
 
   dispose() {
     if (this.ctx) this.ctx.close().catch(() => {});

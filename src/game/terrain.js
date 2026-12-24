@@ -31,6 +31,16 @@ export function fbm(x, z, o = 4) {
   return s / n;
 }
 
+// the roadside strip: height at sample s, d metres from the centre line
+const vergeAt = (s, d, side, hw) => { const x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, e = d - hw; return s.y - 0.05 - 0.23 * sstep(0.1, 2.6, e) + (fbm(x / 2.7, z / 2.7, 3) - 0.5) * 0.34 * sstep(0.3, 2.5, e); };
+const vergeOffs = (hw, wd) => [hw - 0.7, hw + 0.15, hw + 0.7, hw + 1.6, hw + 3, hw + 4.8, wd - 0.6, wd + 1.4, wd + 4.5];
+// the same surface between its vertices, for tyres and their tracks
+export function vergeY(T, s, lateral) {
+  const f = Math.min(T.N - 1.001, Math.max(0, s / T.ds)), i = Math.floor(f), u = f - i, side = lateral >= 0 ? 1 : -1, O = vergeOffs(T.halfWidth, T.wallDist).slice(0, 7).sort((a, b) => a - b), d = Math.min(Math.abs(lateral), O[6]);
+  let k = 0; while (k < 5 && O[k + 1] < d) k++; const w = Math.min(1, Math.max(0, (d - O[k]) / (O[k + 1] - O[k] || 1))), h = (n) => { const S = T.samples[n], a = vergeAt(S, O[k], side, T.halfWidth); return a + (vergeAt(S, O[k + 1], side, T.halfWidth) - a) * w; };
+  const a = h(i); return a + (h(i + 1) - a) * u;
+}
+
 export class Terrain {
   constructor(track, look) {
     this.t = track; this.look = look;
@@ -289,7 +299,7 @@ export class Terrain {
   // edge where a 3 m grid would poke through the tarmac
   buildVerge(scene) {
     const T = this.t, S = T.samples, hw = T.halfWidth, wd = T.wallDist;
-    const offs = [hw - 0.7, hw + 0.15, hw + 0.7, hw + 1.6, hw + 3, hw + 4.8, wd - 0.6, wd + 1.4, wd + 4.5];
+    const offs = vergeOffs(hw, wd);
     const out = new Float32Array(7);
     const CH = 60;
     for (const side of [1, -1]) for (let c0 = 0; c0 < T.N - 1; c0 += CH) {
@@ -301,7 +311,7 @@ export class Terrain {
         for (let k = 0; k < m; k++) {
           const d = offs[k], x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, v = r * m + k;
           const e = d - hw;
-          let y = s.y - 0.05 - 0.23 * sstep(0.1, 2.6, e) + (fbm(x / 2.7, z / 2.7, 3) - 0.5) * 0.34 * sstep(0.3, 2.5, e);
+          let y = vergeAt(s, d, side, hw);
           const q = { d, i, y: s.y, base: s.y, side };
           if (k >= m - 2) y = Math.max(y, Math.min(this.height(x, z), s.y + 1.2)) - (k === m - 1 ? 0.35 : 0);
           pos.set([x, y, z], v * 3);

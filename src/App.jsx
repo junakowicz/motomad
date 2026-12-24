@@ -1,17 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import MainMenu from './ui/MainMenu.jsx';
 import RaceScreen from './ui/RaceScreen.jsx';
 import Garage from './ui/Garage.jsx';
+import RiderSetup from './ui/RiderSetup.jsx';
 import HubScreen from './ui/HubScreen.jsx';
 import WorldMap from './ui/WorldMap.jsx';
+import { Champion } from './ui/Results.jsx';
 import { loadRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
+import { loadProfile, saveProfile } from './game/profile.js';
+import { StartScreen, IdleWatch } from './ui/Cabinet.jsx';
+import { isCabinet, setCabinet, newPlayer } from './game/cabinet.js';
 import { RACE_POINTS } from './game/career.js';
 
 const TOURNAMENT_TRACKS = ['riviera', 'valley', 'cliffs', 'neo', 'mojave'];
 
+// The machine around the game. A new `run` throws the whole session away, so
+// nothing from one player reaches the next.
 export default function App() {
-  const [screen, setScreen] = useState('menu');
-  const [bikeId, setBikeId] = useState('gp500');
+  const [run, setRun] = useState({ n: 0, service: false }), [at, setAt] = useState(null), cabinet = isCabinet();
+  const restart = (service = false) => setRun((r) => ({ n: r.n + 1, service }));
+  useEffect(() => { // F2: the operator's way to settings
+    const f = (e) => { if (e.key === 'F2' && !e.repeat && isCabinet()) { e.preventDefault(); restart(true); } };
+    window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
+  }, []);
+  const fresh = () => { newPlayer(); restart(); };
+  return (
+    <>
+      <Session key={run.n} cabinet={cabinet} service={run.service} onScreen={setAt} onNewPlayer={fresh} onCabinet={(on) => { setCabinet(on); restart(); }} />
+      {cabinet && at !== 'start' && <IdleWatch key={`idle${run.n}`} onIdle={fresh} />}
+    </>
+  );
+}
+
+function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
+  const first = () => (loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
+  const [screen, setScreen] = useState(() => (service ? 'menu' : first()));
+  useEffect(() => { onScreen(screen); }, [screen, onScreen]);
+  const [bikeId, setBike] = useState(() => loadProfile().bike);
+  const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
   const [trackId, setTrackId] = useState('riviera');
   const [tourney, setTourney] = useState(null); // { raceIdx, standings: {name: pts} }
   const [champion, setChampion] = useState(null);
@@ -42,11 +68,12 @@ export default function App() {
     if (!rpgLeg) return;
     const { state, summary } = applyLegResult(rpg, rpgLeg, results, earned);
     setRpg(state);
-    setLastLeg(summary);
+    setLastLeg({ ...summary, seq: rpgLeg.seq });
   };
 
   const startKnockout = () => {
     setTourney(null);
+    setRpgLeg(null);
     setRaceMode('knockout');
     setScreen('race');
   };
@@ -92,6 +119,12 @@ export default function App() {
 
   const activeTrack = tourney ? TOURNAMENT_TRACKS[tourney.raceIdx] : trackId;
 
+  if (screen === 'start') return <StartScreen onStart={() => setScreen('setup')} />;
+
+  if (screen === 'setup') {
+    return <RiderSetup first={!loadProfile().name} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen('menu')} />;
+  }
+
   if (screen === 'garage') {
     return <Garage bikeId={bikeId} onBack={() => setScreen('menu')} />;
   }
@@ -119,34 +152,14 @@ export default function App() {
   }
 
   if (screen === 'champion' && champion) {
-    return (
-      <div className="menu">
-        <h1 className="logo">
-          CHAMPION<span>SHIP</span>
-        </h1>
-        <div className="panel results" style={{ marginTop: 24 }}>
-          <h2>{champion[0].name === 'YOU' ? 'YOU ARE THE CHAMPION!' : `${champion[0].name} TAKES THE TITLE`}</h2>
-          <table>
-            <tbody>
-              {champion.map((r, i) => (
-                <tr key={r.name} className={r.name === 'YOU' ? 'me' : ''}>
-                  <td>{i + 1}</td>
-                  <td>{r.name}</td>
-                  <td>{r.pts} pts</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button onClick={() => { setChampion(null); setScreen('menu'); }}>BACK TO MENU</button>
-        </div>
-      </div>
-    );
+    return <Champion table={champion} trackId={TOURNAMENT_TRACKS[TOURNAMENT_TRACKS.length - 1]} onDone={() => { setChampion(null); setScreen('menu'); }} />;
   }
 
   return screen === 'menu' ? (
     <MainMenu
       bikeId={bikeId}
       trackId={trackId}
+      tournamentTracks={TOURNAMENT_TRACKS}
       onBike={setBikeId}
       onTrack={setTrackId}
       onStart={startSingle}
@@ -154,6 +167,12 @@ export default function App() {
       onKnockout={startKnockout}
       onPackage={startPackage}
       onGarage={() => setScreen('garage')}
+      cabinet={cabinet}
+      service={service}
+      onServiceDone={() => setScreen(first())}
+      onNewPlayer={onNewPlayer}
+      onCabinet={onCabinet}
+      onRider={() => setScreen('setup')}
       onHub={() => setScreen('hub')}
       onWorld={() => setScreen('world')}
     />
@@ -182,6 +201,7 @@ export default function App() {
         }
         : null}
       onFinished={rpgLeg ? finishLeg : null}
+      leg={rpgLeg ? { dest: SETTLEMENTS[rpgLeg.road.dest].name, summary: lastLeg?.seq === rpgLeg.seq ? lastLeg : null } : null}
       tournament={tourney ? {
         raceIdx: tourney.raceIdx,
         total: TOURNAMENT_TRACKS.length,
@@ -189,7 +209,7 @@ export default function App() {
         onResults: handleResults,
         onNext: nextRace,
       } : null}
-      onExit={() => { setTourney(null); setScreen('menu'); }}
+      onExit={() => { setTourney(null); setScreen(rpgLeg ? 'world' : 'menu'); setRpgLeg(null); }}
     />
   );
 }

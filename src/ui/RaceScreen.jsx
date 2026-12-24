@@ -1,14 +1,38 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game.js';
 import HUD from './HUD.jsx';
+import { Paused } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
+import { TRACKS } from '../game/tracks.js';
+import { plateFull } from './menuScene.js';
+import { grunge } from './grunge.js';
+import './menu.css';
 
-export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, reverse = false, banners = null, hunt = null, contract = null, onFinished, onExit }) {
+const TIPS = [
+  'Hit the rider, not the bike: it wrecks their steering.',
+  'Riding one-handed limits your lean. Holster before the corner.',
+  'Your gun recharges. Watch the ring around the sight.',
+  'You can shoot a rocket out of the air before it lands.',
+];
+
+// building a stage takes a couple of seconds: show where you are going
+function LoadCard({ trackId, gone }) {
+  const t = TRACKS.find((x) => x.id === trackId) || TRACKS[0], [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]);
+  return (
+    <div className={`mm mm-load ${gone ? 'gone' : ''}`} style={grunge().vars} aria-hidden={gone}>
+      <img src={plateFull(t.id)} alt="" /><div className="mm-shade" />
+      <div className="mm-load-text"><h2 className="mm-title">{t.name}</h2><p>{tip}</p></div>
+    </div>
+  );
+}
+
+export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament, rpgMods, reverse = false, banners = null, hunt = null, contract = null, onFinished, leg = null, onExit }) {
   const mountRef = useRef(null);
   const gameRef = useRef(null);
   const reportedRef = useRef(false);
   const [ready, setReady] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [card, setCard] = useState(true);
 
   // report tournament results exactly once when the race ends
   useEffect(() => {
@@ -38,11 +62,18 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
   }, [onFinished]);
 
   useEffect(() => {
-    const game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract });
-    gameRef.current = game;
-    window.__game = game; // debugging handle
-    setReady(true);
+    let game = null, cardTimer = 0;
+    // let the loading card reach the screen before the long build blocks it
+    const buildTimer = setTimeout(() => {
+      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract });
+      gameRef.current = game;
+      window.__game = game; // debugging handle
+      setReady(true);
+      cardTimer = setTimeout(() => setCard(false), 900);
+    }, 120);
     return () => {
+      clearTimeout(buildTimer); clearTimeout(cardTimer);
+      if (!game) return;
       game.dispose();
       gameRef.current = null;
       if (window.__game === game) window.__game = null;
@@ -62,6 +93,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const place = banners ? `${banners.start} TO ${banners.finish}` : TRACKS.find((t) => t.id === trackId)?.name;
   const resume = () => {
     gameRef.current.paused = false;
     setPaused(false);
@@ -74,18 +106,10 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', tournament,
   return (
     <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} />
-      {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} tournament={tournament} />}
+      {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} tournament={tournament} leg={leg} place={place} />}
       {ready && isTouchDevice() && <TouchControls gameRef={gameRef} />}
-      {paused && (
-        <div className="overlay">
-          <div className="panel">
-            <h2>PAUSED</h2>
-            <button onClick={resume}>RESUME</button>
-            <button onClick={restart}>RESTART RACE</button>
-            <button onClick={onExit}>QUIT TO MENU</button>
-          </div>
-        </div>
-      )}
+      {card && <LoadCard trackId={trackId} gone={ready} />}
+      {paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} />}
     </div>
   );
 }

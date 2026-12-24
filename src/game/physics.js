@@ -47,6 +47,14 @@ export class BikePhysics {
     this.stunTimer = 0;  // shot by an opponent: steering scrambled
     this.stunPhase = 0;
     this.hintIdx = null;
+    // elbowed aside: sideways speed the bike STEERS into (+ = left), never a
+    // slide. Game.pushApart asks, step() supplies it under a lateral-g budget
+    this.shove = 0; this.shoveWant = 0; this.shoveLean = 0;
+    this.hitV = 0; // sideways speed another bike has just knocked into us
+    this.snapYaw = 0; // heading corrections off a wall, still to be shown
+    this.yawRate = 0;
+    this.leanV = 0;   // roll rate: a bike has to be rolled in and caught again
+    this.leanT = 0;   // the lean the tyres have answered so far
 
     // per-step telemetry for game/audio/fx
     this.info = { onRoad: true, sliding: 0, s: 0, lateral: 0, gear: 1, rpm: 0, landed: 0, crashedNow: false };
@@ -59,7 +67,10 @@ export class BikePhysics {
     this.heading = sm.angle;
     this.speed = 0; this.vy = 0; this.lean = 0; this.slip = 0;
     this.visLean = 0; this.wheelie = 0; this.airborne = false;
+    this.crashed = false; // restarting mid-tumble must not resume the tumble
     this.stunTimer = 0;
+    this.hitV = this.shove = this.shoveWant = this.shoveLean = this.snapYaw = this.yawRate = 0;
+    this.leanV = this.leanT = 0;
     this.hintIdx = null;
     const q = this.track.nearest(this.x, this.z, null);
     this.hintIdx = q.index;
@@ -173,7 +184,10 @@ export class BikePhysics {
     if (!onRoad && !this.airborne) a -= off.drag * absV * Math.sign(v || 1);
     if (!this.airborne) {
       // front brake: strong, scaled by available grip
-      if (input.brake > 0 && v > 0.1) a -= input.brake * this.spec.brake * (0.35 + 0.65 * Math.min(1, grip));
+      if (input.brake > 0 && v > 0.1) { // leaned over, the front has less left to stop with
+        const lf = Math.min(1, (G * Math.tan(Math.abs(this.lean))) / maxLat);
+        a -= input.brake * this.spec.brake * (0.35 + 0.65 * Math.min(1, grip)) * (0.78 + 0.22 * Math.sqrt(1 - lf * lf));
+      }
       // rear brake: weaker stopper, but see the slide logic below
       if (input.rear && v > 0.1) a -= 3.5;
     } else {
@@ -205,11 +219,21 @@ export class BikePhysics {
     // one hand off the bars (pistol drawn): far less lean, and slower to get it
     if (input.oneHanded) targetLean *= 0.55;
     if (stunned) targetLean *= 0.2; // shot: barely any steering authority
-    const lr = this.spec.leanSpeed * (input.oneHanded ? 0.7 : 1) * dt;
-    this.lean += clamp(targetLean - this.lean, -lr, lr);
+    // Rolling a bike: it eases off upright, swings, and is caught at the angle
+    // asked for. Spinning wheels resist, so it is a touch heavier at speed.
+    const quick = (this.spec.leanSpeed / 2.7) * (input.oneHanded ? 0.72 : 1);
+    // Real superbikes manage 60-110 deg/s; the ceiling here falls with speed.
+    const hv = clamp(absV / 65, 0, 1), w = (12.8 - 1.8 * hv) * (0.5 + 0.5 * quick), vMax = this.spec.leanSpeed * (this.dirt ? 0.86 : 1.02 - 0.15 * hv);
+    let roll = w * w * (targetLean - this.lean) - 2 * 0.95 * w * this.leanV;
+    if (roll * this.leanV >= 0) roll = clamp(roll, -18 * quick, 18 * quick); // mass: it takes a moment to get going
+    this.leanV += roll * dt;
+    this.leanV = clamp(this.leanV, -vMax, vMax);
+    this.lean += this.leanV * dt;
+    // lean first, turn second: the path bends a moment after the bike rolls
+    this.leanT += (this.lean - this.leanT) * Math.min(1, dt / (this.dirt ? 0.02 : 0.04));
 
     // coordinated-turn yaw from lean, blended with kinematic steer at low speed
-    const yawLean = (G * Math.tan(this.lean)) / Math.max(absV, 4);
+    const yawLean = (G * Math.tan(this.leanT)) / Math.max(absV, 4);
     const yawKin = input.steer * 1.35 * clamp(this.speed / 8, -1, 1);
     const blend = clamp((absV - 3) / 6, 0, 1);
     let yaw = yawKin * (1 - blend) + yawLean * blend * Math.sign(this.speed || 1);
@@ -248,30 +272,39 @@ export class BikePhysics {
     const tau = onRoad ? (this.dirt ? 0.22 : 0.07) : 0.35;
     this.slip += (targetSlip - this.slip) * Math.min(1, dt / tau);
 
-    // Visual lean is derived from the yaw we ACTUALLY got, not the input:
-    // atan(v·yaw / g) is the roll that balances the real cornering force, so
-    // understeer visibly stands the bike up, and on loose ground the slip
-    // angle lays it over into the drift.
+    // Visual lean; on loose ground the slip angle lays it over into the drift.
     let visTarget;
     if (this.airborne) {
       visTarget = this.lean * 0.6;
     } else {
-      visTarget = Math.atan2(this.speed * yaw, G) + this.slip * (this.dirt || !onRoad ? 0.9 : 0.5);
+      // rolling: draw the roll itself, which leads the turn. Crawling: only
+      // what balances the turn, or it would topple at parking pace.
+      visTarget = Math.atan2(this.speed * yaw, G) * (1 - blend) + this.lean * blend + this.slip * (this.dirt || !onRoad ? 0.9 : 0.5);
     }
-    this.visLean += (visTarget - this.visLean) * Math.min(1, dt * 9);
+    this.visLean += (visTarget - this.visLean) * Math.min(1, dt * 34);
 
     this.heading = wrapAngle(this.heading + yaw * dt);
+    this.yawRate = yaw;
 
     // ---------------------------------------------------- integrate position
     const moveDir = this.heading - this.slip;
     this.x += Math.sin(moveDir) * this.speed * dt;
     this.z += Math.cos(moveDir) * this.speed * dt;
+    const sv = this.shove, rate = this.airborne ? 0 : 5 * Math.min(1, absV / 6) + 1 + 14 * Math.min(2, Math.abs(this.hitV));
+    this.shove += clamp(this.shoveWant + this.hitV - sv, -rate * dt, rate * dt);
+    this.hitV *= Math.exp(-dt * 5);
+    this.shoveLean += (clamp(((this.shove - sv) / dt) * 0.016, -0.07, 0.07) - this.shoveLean) * Math.min(1, dt * 7); // a nudge, a few degrees
+    this.x += Math.cos(this.heading) * this.shove * dt;
+    this.z -= Math.sin(this.heading) * this.shove * dt;
+    this.snapYaw *= Math.exp(-dt * 7);
 
     // ---------------------------------------------------- wheelie / stoppie
     const wantWheelie =
       !this.airborne && input.throttle > 0.85 && this.speed > 2 &&
       this.speed < 0.42 * topSpeed && drive > 6 && Math.abs(input.steer) < 0.5;
-    const wTarget = wantWheelie ? 0.5 : 0;
+    // full gas off the line lifts the front a hand's width and sets it down
+    // again as speed builds: a hard launch, not a stunt
+    const wTarget = wantWheelie ? 0.22 * Math.max(0, 1 - this.speed / (0.3 * topSpeed)) : 0;
     this.wheelie += (wTarget - this.wheelie) * Math.min(1, dt * (wantWheelie ? 2.0 : 5.0));
     let pitch = -this.wheelie;
     if (!this.airborne && input.brake > 0.7 && this.speed > 12) pitch += 0.06; // stoppie dip
@@ -330,6 +363,7 @@ export class BikePhysics {
     const smp0 = q2.sample;
     const wd = (q2.lateral >= 0 ? smp0.wallL : smp0.wallR)
       ?? (smp0.wallD || this.track.wallDist);
+    this.info.wall = -1; // sideways speed into a barrier while touching it
     if (Math.abs(q2.lateral) > wd) {
       const sm = q2.sample;
       const sign = Math.sign(q2.lateral);
@@ -340,15 +374,24 @@ export class BikePhysics {
       // impact severity = lateral component of velocity
       const impactAngle = wrapAngle(moveDir - sm.angle);
       const latSpeed = Math.abs(this.speed * Math.sin(impactAngle));
+      this.info.wall = latSpeed;
       // only a grounded (or near-ground) hit can throw you off the bike;
       // clipping the barrier mid-flight is a glance, not a crash
       if (latSpeed > 11 && this.y < gy + 1.4) { this.crash(); return; }
       this.speed *= 1 - 0.55 * clamp(latSpeed / 11, 0, 1);
       // glance off: pull heading toward the wall's direction
       const along = wrapAngle(sm.angle - this.heading);
-      this.heading = wrapAngle(this.heading + along * 0.5);
+      if (along * sign < 0) { // only a nose pointing into it: steering away is left alone
+        this.heading = wrapAngle(this.heading + along * 0.5);
+        this.snapYaw = clamp(this.snapYaw - along * 0.5, -0.5, 0.5); // the eye sees it swing, not jump
+      }
+      this.shove *= 0.4;
       this.slip *= 0.3;
-      this.lean *= 0.5;
+      // the barrier stops us leaning INTO it; peeling away must stay possible,
+      // or a bike that takes time to roll would be stuck to the wall
+      if (this.lean * sign > 0) this.lean *= 0.5;
+      if (this.leanV * sign > 0) this.leanV = 0;
+      if (this.hitV * sign > 0) this.hitV = 0;
     }
 
     // ---------------------------------------------------- telemetry

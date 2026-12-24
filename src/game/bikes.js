@@ -10,7 +10,7 @@ export const BIKES = [
     type: 'sport',
     topSpeed: 78, // ~280 km/h
     accel: 13.5,
-    brake: 24,
+    brake: 30,
     grip: 1.22,
     maxLean: 0.96, // ~55 deg
     leanSpeed: 2.7,
@@ -24,7 +24,7 @@ export const BIKES = [
     type: 'cross',
     topSpeed: 54, // ~195 km/h
     accel: 12.5,
-    brake: 19,
+    brake: 25.5,
     grip: 1.12,
     maxLean: 0.84, // ~48 deg
     leanSpeed: 3.5,
@@ -43,7 +43,7 @@ BIKES.push({
   style: 'akira',
   topSpeed: 82, // ~295 km/h
   accel: 14.5,
-  brake: 26,
+  brake: 31.5,
   grip: 1.18,
   maxLean: 0.88, // long and heavy — leans a little less...
   leanSpeed: 2.1, // ...and takes its time getting there

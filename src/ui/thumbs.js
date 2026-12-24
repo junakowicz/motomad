@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeVariantModel } from '../game/bikeMesh.js';
 
 // One shared offscreen renderer turns variant models into <img> thumbnails.
@@ -21,8 +22,13 @@ function ensure() {
     renderer = null;
   });
   scene = new THREE.Scene();
+  // gun steel is black without something to reflect
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.7;
+  pm.dispose();
   scene.add(new THREE.HemisphereLight(0xdde4ee, 0x2e2b26, 1.25));
-  const key = new THREE.DirectionalLight(0xfff0da, 1.5);
+  const key = new THREE.DirectionalLight(0xfff0da, 2.4);
   key.position.set(2.5, 3.5, 2.5);
   scene.add(key);
   const rim = new THREE.DirectionalLight(0x8ab0ff, 0.6);
@@ -51,8 +57,15 @@ export function variantThumb(kind, lvl, angle = 0.6) {
   ensure();
   while (mount.children.length) mount.remove(mount.children[0]);
   const model = makeVariantModel(kind, lvl);
-  model.rotation.y = angle;
+  const gun = kind === 'gun' || kind.startsWith('w:');
+  model.rotation.y = gun ? (lvl - 2) * 0.12 : kind === 'armour' ? 2.55 + lvl * 0.12 : kind === 'focus' ? -0.55 : kind === 'tires' ? 0.62 : kind === 'brakes' ? 1.0 : angle; // guns come side-on already; plate reads from behind
   mount.add(model);
+  if (gun) { // a pistol and a rail gun both fill the card
+    model.updateMatrixWorld(true);
+    const d = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+    model.scale.multiplyScalar(Math.min(1.4 / d.x, 0.74 / d.y));
+    model.position.y = 0.09;
+  }
   renderer.render(scene, cam);
   const url = renderer.domElement.toDataURL();
   mount.remove(model);

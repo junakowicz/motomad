@@ -1,12 +1,16 @@
 import * as THREE from 'three';
-import { gunship, tanker, launcher, drone, rocketGeo, ironMat } from './hardware.js';
+import { gunship, launcher, drone, rocketGeo, ironMat } from './hardware.js';
 import { maskMotion } from './materials.js';
+import { CONVOY } from './convoy.js';
 
 // Attack helicopter: hunts the pack from the air at bike pace, strafing
 // across the road and firing the same slow lead-aimed rockets as the
 // roadside launcher towers (via LauncherBattery.fireRocket). Twelve pistol
 // hits and it plummets, detonating on ground impact. Game owns targeting,
 // firing and blast damage; this class owns the mesh, flight and hit points.
+// It comes in visits of STAY seconds, when AirPatrol (hunter.js) calls it in.
+const STAY = 15;
+
 export class GunshipSquad {
   constructor(scene, track, count = 2) {
     this.scene = scene;
@@ -38,17 +42,23 @@ export class GunshipSquad {
       this.list.push(v);
       scene.add(v.mesh);
     }
+    this.resetAll();
   }
 
   buildGunship() { const v = gunship(); maskMotion(v.mesh); return v; }
 
-  update(dt, playerS) {
+  update(dt, playerS, racing) {
     const L = this.track.length;
     // player's along-track speed, for station-keeping feed-forward
     const playerV = this.prevPlayerS != null
       ? clamp((playerS - this.prevPlayerS) / dt, 0, 90) : 0;
     this.prevPlayerS = playerS;
     for (const v of this.list) {
+      v.clock += dt;
+      if (v.mode === 'wait') {
+        if (!racing || (v.wait -= dt) > 0 || playerS > L - 500 || this.roof(playerS, playerS + 250)) continue;
+        this.enter(v, playerS);
+      }
       // rotors keep spinning until it hits the ground
       if (!v.dead || v.falling) {
         v.rotor.rotation.y += 42 * dt;
@@ -83,7 +93,11 @@ export class GunshipSquad {
       if (v.dead) {
         // burning wreck on the road
         v.deadT -= dt;
-        if (v.deadT <= 0) this.respawn(v, playerS);
+        if (v.deadT <= 0) {
+          this.park(v);
+          v.hp = v.maxHp;
+          continue;
+        }
         const sm = this.track.interpAt(v.s);
         v.mesh.position.set(sm.x + sm.nx * v.lateral, v.worldY, sm.z + sm.nz * v.lateral);
         continue;
@@ -92,13 +106,16 @@ export class GunshipSquad {
       // --- alive: hunt the player's track position at bike pace
       v.phase += dt * 0.7;
       v.phaseAlt += dt * 1.3;
+      if (v.mode === 'on' && (v.clock > STAY || playerS > L - 260)) { v.mode = 'out'; v.outT = 0; v.target = null; }
+      if (v.mode === 'out' && (v.outT += dt) > 5) { this.park(v); continue; } // keeps its damage
       // A->B stage: hold station ahead of the player at firing distance,
       // but never past the finish
-      const targetS = Math.min(playerS + v.leadBase, L - 90);
+      const away = v.mode === 'out' ? v.outT : 0;
+      const targetS = Math.min(playerS + v.leadBase + away * 45, L - 90);
       const gap = targetS - v.s;
       // match the player's pace + close the gap: holds the lead distance
       // steady instead of orbiting it. Tops out around 260 km/h.
-      v.speed = clamp(playerV + gap * 0.6, 4, 72);
+      v.speed = clamp(playerV + gap * 0.6, 4, away ? 100 : 72);
       v.s = Math.min(Math.max(v.s + v.speed * dt, 0), L - 12);
 
       // strafe across the road, banking into the slide
@@ -111,7 +128,7 @@ export class GunshipSquad {
 
       // descend from the spawn height, then bob
       const sm = this.track.interpAt(v.s);
-      const cruiseY = sm.y + v.alt + Math.sin(v.phaseAlt) * 1.2;
+      const cruiseY = sm.y + v.alt + Math.sin(v.phaseAlt) * 1.2 + away * 13;
       v.worldY += (cruiseY - v.worldY) * Math.min(1, dt * 1.5);
 
       v.mesh.position.set(sm.x + sm.nx * v.lateral, v.worldY, sm.z + sm.nz * v.lateral);
@@ -127,50 +144,50 @@ export class GunshipSquad {
     v.target = null;
   }
 
-  respawn(v, playerS) {
-    const L = this.track.length;
-    v.s = Math.min(playerS + 250 + Math.random() * 300, L - 200);
-    v.hp = v.maxHp;
-    v.dead = false;
-    v.falling = false;
-    v.flying = true;
-    v.burnT = 0;
-    v.gunCd = 5;
-    v.worldY = 55;
-    v.vy = 0;
+  roof(a, b) {
+    for (let s = a; s <= b; s += 20) if (this.track.isInTunnel(s)) return true;
+    return false;
+  }
+
+  // out of sight until its next visit
+  park(v) {
+    Object.assign(v, {
+      mode: 'wait', wait: Infinity, dead: false, falling: false, flying: true, vy: 0, burnT: 0, deadT: 0,
+      justCrashed: false, target: null, roll: 0, speed: 0,
+    });
+    v.mesh.visible = false;
     v.mesh.rotation.set(0, 0, 0);
     for (const e of v.mats) e.m.color.setHex(e.hex);
   }
 
+  // drops in from above, well up the road
+  enter(v, playerS) {
+    v.mode = 'on';
+    v.clock = 0;
+    v.s = Math.min(playerS + 170, this.track.length - 200);
+    v.lateral = 0;
+    v.worldY = this.track.interpAt(v.s).y + 50;
+    v.gunCd = 3;
+    v.mesh.visible = true;
+  }
+
   resetAll() {
-    for (let i = 0; i < this.list.length; i++) {
-      const v = this.list[i];
-      v.s = 0;
-      v.lateral = 0;
-      v.worldY = 60;
+    this.list.forEach((v, i) => {
+      v.hp = v.maxHp;
       v.phase = i * 2.1;
       v.phaseAlt = i * 1.3;
-      v.roll = 0;
-      v.hp = v.maxHp;
-      v.dead = false;
-      v.falling = false;
-      v.flying = true;
-      v.vy = 0;
-      v.burnT = 0;
-      v.gunCd = 5 + i * 2;
-      v.justCrashed = false;
-      v.target = null;
-      v.mesh.rotation.set(0, 0, 0);
-      for (const e of v.mats) e.m.color.setHex(e.hex);
-    }
+      v.clock = 0;
+      this.park(v);
+    });
   }
 }
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-// Fuel tankers circulating the circuit as rolling hazards. Three pistol
-// hits and they go up — Game owns the explosion effects and blast damage;
-// this class owns movement, meshes and hit points.
+// The convoy: tankers, army trucks, scrap haulers and armour rolling the
+// stage as moving hazards. Each kind is built once and takes turns on the
+// road. Game owns the explosion effects and blast damage; this class owns
+// movement, meshes and hit points.
 
 export class TankerFleet {
   constructor(scene, track, count = 4) {
@@ -178,20 +195,23 @@ export class TankerFleet {
     this.track = track;
     this.list = [];
     for (let i = 0; i < count; i++) {
-      const v = this.buildTanker(i);
-      v.s = ((i + 0.6) / count) * track.length;
-      v.lateral = i % 2 === 0 ? -2.7 : 2.7;
-      v.speed = 12 + (i % 3) * 2.5;
-      v.hp = 3;
-      v.dead = false;
-      v.deadT = 0;
-      v.burnT = 0;
-      this.list.push(v);
-      scene.add(v.mesh);
+      this.list.push({ s: 0, lateral: i % 2 === 0 ? -2.7 : 2.7, dead: false, deadT: 0, burnT: 0 });
     }
+    this.garage = CONVOY.map((k) => {
+      const b = k.build(); b.mesh.visible = false; scene.add(b.mesh); return { k, ...b };
+    });
+    this.resetAll();
   }
 
-  buildTanker(i) { return tanker(i); }
+  // roll the next kind out of the garage into this slot
+  dress(v) {
+    if (v.unit) { v.unit.mesh.visible = false; this.garage.push(v.unit); }
+    const u = v.unit = this.garage.shift();
+    v.mesh = u.mesh; v.mats = u.mats; v.kind = u.k; v.name = u.k.name;
+    v.hp = u.k.hp; v.speed = u.k.v; v.dead = false; v.burnT = 0;
+    v.mesh.visible = true; v.mesh.rotation.z = 0;
+    for (const e of v.mats) e.m.color.setHex(e.hex);
+  }
 
   update(dt, playerS) {
     for (const v of this.list) {
@@ -222,22 +242,18 @@ export class TankerFleet {
     const L = this.track.length;
     v.s = Math.min(playerS + 350 + Math.random() * 400, L - 150);
     if (v.s < playerS + 60) v.s = Math.min(playerS + 120, L - 100);
-    v.hp = 3;
-    v.dead = false;
-    v.burnT = 0;
-    v.mesh.rotation.z = 0;
-    for (const e of v.mats) e.m.color.setHex(e.hex);
+    this.dress(v);
   }
 
   resetAll() {
+    for (const v of this.list) if (v.unit) { v.unit.mesh.visible = false; this.garage.push(v.unit); v.unit = null; }
+    for (let i = this.garage.length - 1; i > 0; i--) { // a different convoy every race
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.garage[i], this.garage[j]] = [this.garage[j], this.garage[i]];
+    }
     for (let i = 0; i < this.list.length; i++) {
-      const v = this.list[i];
-      v.s = ((i + 0.6) / this.list.length) * this.track.length;
-      v.hp = 3;
-      v.dead = false;
-      v.burnT = 0;
-      v.mesh.rotation.z = 0;
-      for (const e of v.mats) e.m.color.setHex(e.hex);
+      this.list[i].s = ((i + 0.6) / this.list.length) * this.track.length;
+      this.dress(this.list[i]);
     }
   }
 }

@@ -68,7 +68,7 @@ export class Input {
     const brakeOn = this.has('ArrowDown', 's');
     // the stick is analog: no ramp, its deflection IS the value
     s.throttle = throttleOn ? Math.min(1, s.throttle + dt * 5) : this.touch.throttle;
-    s.brake = brakeOn ? Math.min(1, s.brake + dt * 6) : this.touch.brake;
+    s.brake = brakeOn ? Math.min(1, s.brake + dt * 10) : this.touch.brake;
     // steer: +1 is LEFT (positive yaw in our convention)
     const dir = (this.has('ArrowLeft', 'a') ? 1 : 0) + (this.has('ArrowRight', 'd') ? -1 : 0);
     if (dir !== 0) {

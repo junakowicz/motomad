@@ -1,175 +1,265 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { BIKES } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
 import { loadCareer } from '../game/career.js';
-import { loadSettings, saveSettings, LEVELS } from '../game/settings.js';
+import { loadArsenal } from '../game/weapons.js';
+import { riderName } from '../game/profile.js';
+import { loadStyle } from '../game/style.js';
+import { loadSettings, saveSettings, LEVELS, SKILL_LEVELS, RES_STOPS } from '../game/settings.js';
+import { MenuScene, plateThumb } from './menuScene.js';
+import { grunge } from './grunge.js';
+import { play, toggleMute } from './uiSound.js';
+import { isTouchDevice } from './TouchControls.jsx';
+import './menu.css';
 
-function TrackPreview({ def }) {
-  const path = useMemo(() => {
-    const pts = def.points.map((p) => new THREE.Vector3(p[0], 0, p[2]));
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-    const sampled = curve.getSpacedPoints(140);
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const p of sampled) {
-      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-      minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-    }
-    const span = Math.max(maxX - minX, maxZ - minZ);
-    const sc = 84 / span;
-    const ox = (100 - (maxX - minX) * sc) / 2;
-    const oz = (100 - (maxZ - minZ) * sc) / 2;
-    return sampled
-      .map((p, i) => `${i ? 'L' : 'M'}${((p.x - minX) * sc + ox).toFixed(1)},${((p.z - minZ) * sc + oz).toFixed(1)}`)
-      .join(' ');
+const MODES = {
+  race: { name: 'RACE', line: 'One stage. Twelve armed riders. First across.' },
+  knockout: { name: 'KNOCKOUT', line: 'Every fifteen seconds, last place is cut. Do not be last.' },
+  package: { name: 'PACKAGE RUN', line: 'Take the package. Keep the package. Get it over the line.' },
+  tournament: { name: 'TOURNAMENT', line: 'Five stages, points for the first ten home, one champion.' },
+};
+const HOME = [
+  { id: 'world', name: 'WASTELAND', line: 'Contracts, settlements and a name worth killing for', test: 'start-world' },
+  { id: 'race', name: 'RACE', line: 'Pick a stage and run it', test: 'menu-race' },
+  { id: 'tournament', name: 'TOURNAMENT', line: 'Five stages for the title', test: 'menu-tournament' },
+  { id: 'knockout', name: 'KNOCKOUT', line: 'Last place is cut every fifteen seconds', test: 'menu-knockout' },
+  { id: 'package', name: 'PACKAGE RUN', line: 'Carry it. Lose it. Take it back', test: 'menu-package' },
+  { id: 'machine', name: 'MACHINE', line: 'Choose what you ride', test: 'menu-machine' },
+  { id: 'garage', name: 'GARAGE', line: 'Upgrades, weapons and paint', test: 'open-garage' },
+  { id: 'rider', name: 'RIDER', line: 'Your name, body and colours', test: 'open-rider' },
+  { id: 'options', name: 'SETTINGS', line: 'Hazards, picture and controls', test: 'open-settings' },
+];
+const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody else', test: 'new-player' };
+const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
+const STATS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
+const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['CABINET MODE', 'cabinet', 'For a public machine: a new player each time', [false, true]]];
+const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT', 'Bullet time, look back'], ['1 – 5', 'Change weapon'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
+
+const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km
+  const p = t.subtitle.split(' — '), km = p.length > 1 && /km$/.test(p[p.length - 1]) ? p.pop() : '';
+  return { line: p.join(', '), km };
+};
+
+function RouteMap({ def }) {
+  const { d, a, b } = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3(def.points.map((p) => new THREE.Vector3(p[0], 0, p[2])), false, 'centripetal'), s = curve.getSpacedPoints(160);
+    const X = s.map((p) => p.x), Z = s.map((p) => p.z), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z);
+    // long stages lie down: turn the map so it fills the plate
+    const turn = z1 - z0 > x1 - x0, w = turn ? z1 - z0 : x1 - x0, h = turn ? x1 - x0 : z1 - z0, k = Math.min(184 / w, 74 / Math.max(h, 1));
+    const P = s.map((p) => { const u = turn ? p.z - z0 : p.x - x0, v = turn ? x1 - p.x : p.z - z0; return [(200 - w * k) / 2 + u * k, (90 - h * k) / 2 + v * k]; });
+    return { d: P.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(''), a: P[0], b: P[P.length - 1] };
   }, [def]);
   return (
-    <svg viewBox="0 0 100 100" className="track-preview">
-      <path d={path} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="9" strokeLinejoin="round" />
-      <path d={path} fill="none" stroke="#ffd23c" strokeWidth="3" strokeLinejoin="round" />
+    <svg className="mm-map" viewBox="0 0 200 90" aria-hidden="true">
+      <path d={d} className="mm-map-bed" /><path d={d} className="mm-map-line" pathLength="1" key={def.id} />
+      <circle cx={a[0]} cy={a[1]} r="3.4" className="mm-map-a" /><path d={`M${b[0] - 3.6},${b[1] - 3.6}l7.2,7.2m0,-7.2l-7.2,7.2`} className="mm-map-b" />
     </svg>
   );
 }
 
-function StatBar({ label, value }) {
-  return (
-    <div className="stat-row">
-      <span>{label}</span>
-      <div className="stat-track">
-        <div className="stat-fill" style={{ width: `${Math.round(value * 100)}%` }} />
-      </div>
-    </div>
-  );
-}
+const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
-// one difficulty dial: OFF / LOW / NORMAL / HIGH
-function DialRow({ label, value, onPick }) {
-  return (
-    <div className="stat-row" style={{ alignItems: 'center', gap: 10 }}>
-      <span style={{ minWidth: 170, textAlign: 'left' }}>{label}</span>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {LEVELS.map((lv) => (
-          <button
-            key={lv}
-            className={`card ${value === lv ? 'selected' : ''}`}
-            style={{ padding: '6px 12px', fontSize: 12, letterSpacing: 1 }}
-            onClick={() => onPick(lv)}
-            data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}
-          >
-            {lv.toUpperCase()}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export default function MainMenu({ bikeId, trackId, onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage, onHub, onWorld }) {
-  const pts = loadCareer().points;
-  const [showSettings, setShowSettings] = useState(false);
+export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, tournamentTracks = [], onBike, onTrack, onStart, onTournament, onKnockout, onPackage, onGarage, onRider, onWorld }) {
+  const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), drag = useRef(null);
+  const [view, setView] = useState(service ? 'options' : 'home');
+  const home = cabinet ? CAB_HOME : HOME, [sure, setSure] = useState(false);
+  const [mode, setMode] = useState('race');
+  const [sel, setSel] = useState(0);
+  useEffect(() => { if (home[sel]?.id !== 'new' || view !== 'home') setSure(false); }, [sel, view, home]);
+  const [leg, setLeg] = useState(0);
+  const [row, setRow] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [launch, setLaunch] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
-  const pick = (key) => (lv) => {
-    const next = { ...settings, [key]: lv };
-    setSettings(next);
-    saveSettings(next);
+  const [save] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
+  const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
+  const title = mode === 'tournament' && view === 'deploy';
+  const shown = title ? tournamentTracks[leg] : trackId;
+  const track = TRACKS.find((t) => t.id === shown) || TRACKS[0], bike = BIKES.find((b) => b.id === bikeId) || BIKES[0];
+
+  useEffect(() => {
+    const el = root.current; let s = null;
+    try {
+      s = scene.current = new MenuScene(mount.current, {
+        light: touch, calm: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+        onReady: () => setReady(true),
+        onFrame: (x, y) => { el.style.setProperty('--mx', x.toFixed(3)); el.style.setProperty('--my', y.toFixed(3)); },
+      });
+    } catch (e) { console.warn('menu scene unavailable', e); setFailed(true); setReady(true); } // no WebGL: the plate alone
+    if (import.meta.env.DEV) window.__menu = s;
+    return () => { s?.dispose(); scene.current = null; if (window.__menu === s) window.__menu = null; };
+  }, [touch]);
+  useEffect(() => { scene.current?.setBike(bikeId, save); }, [bikeId, save]);
+  useEffect(() => { scene.current?.setTrack(shown); }, [shown]);
+  useEffect(() => { scene.current?.setView(view); }, [view]);
+  useEffect(() => { reel.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [shown, view]);
+
+  const go = useCallback((v) => { play(v === 'home' ? 'back' : 'pick'); setView(v); setRow(0); if (v === 'home' && service) onServiceDone(); }, [service, onServiceDone]);
+  const choose = (id) => {
+    if (launch) return;
+    if (id === 'new') { if (!sure) { play('pick'); setSure(true); } else { play('launch'); onNewPlayer(); } return; }
+    const door = { world: onWorld, garage: onGarage, rider: onRider }[id];
+    if (door) { play('pick'); setLaunch('door'); setTimeout(door, 260); }
+    else if (id === 'machine' || id === 'options') go(id);
+    else { setMode(id); setLeg(0); go('deploy'); }
   };
+  const start = () => {
+    if (launch) return;
+    play('launch'); setLaunch('race'); scene.current?.launch();
+    setTimeout({ race: onStart, knockout: onKnockout, package: onPackage, tournament: onTournament }[mode], 950);
+  };
+  const step = (d) => {
+    play('move');
+    if (view === 'machine') onBike(BIKES[(BIKES.indexOf(bike) + d + BIKES.length) % BIKES.length].id);
+    else if (title) setLeg((l) => (l + d + tournamentTracks.length) % tournamentTracks.length);
+    else onTrack(TRACKS[(TRACKS.indexOf(track) + d + TRACKS.length) % TRACKS.length].id);
+  };
+  const dials = { ...settings, cabinet };
+  const dial = (key, lv) => { if (key === 'cabinet') { if (lv !== cabinet) { play('launch'); onCabinet(lv); } return; } play('move'); const n = { ...settings, [key]: lv }; setSettings(n); saveSettings(n); if (key === 'res') scene.current?.resize(); };
+
+  // one listener for the life of the page, always seeing the latest state
+  const keys = useRef(null);
+  keys.current = (e) => {
+    if (launch || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'ok', Escape: 'esc', Backspace: 'esc', m: 'mute' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!k || (e.repeat && (k === 'ok' || k === 'esc'))) return; // a key still held from the last screen
+    if (k === 'ok' && document.activeElement?.matches?.('.mm button:focus-visible')) return; // Tab users press what they focused
+    e.preventDefault();
+    if (k === 'mute') toggleMute();
+    else if (k === 'esc') { if (view !== 'home') go('home'); }
+    else if (view === 'home') { if (k === 'ok') choose(home[sel].id); else if (k === 'u' || k === 'd') { play('move'); setSel((sel + (k === 'd' ? 1 : -1) + home.length) % home.length); } }
+    else if (view === 'options') {
+      if (k === 'u' || k === 'd') { play('move'); setRow((row + (k === 'd' ? 1 : DIALS.length - 1)) % DIALS.length); }
+      else if (k === 'l' || k === 'r') { const [, key, , stops] = DIALS[row], i = stops.indexOf(dials[key]) + (k === 'r' ? 1 : -1); if (i in stops) dial(key, stops[i]); }
+      else go('home');
+    } else if (k === 'l' || k === 'r') step(k === 'r' ? 1 : -1);
+    else if (k === 'ok') { if (view === 'deploy') start(); else go('home'); }
+  };
+  useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
+
+  const info = split(track);
+  const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(e); };
+  const back = <button className="mm-back" onClick={press(() => go('home'))} data-testid={view === 'options' ? 'close-settings' : 'menu-back'}><i>‹</i> BACK</button>;
+
   return (
-    <div className="menu">
-      <h1 className="logo">
-        MOTO<span>MAD</span>
-      </h1>
-      <p className="tagline">an arcade racing tribute — 1997 vibes, 2026 pixels</p>
-      <div className="pts-badge">{pts} PTS</div>
+    <div className={`mm view-${view} ${ready ? 'ready' : ''} ${launch ? `go-${launch}` : ''} ${touch ? 'touch' : ''}`} ref={root} style={kit.vars}>
+      <div className="mm-scene" ref={mount} style={failed ? { background: `center/cover url(${plateThumb(shown)})` } : undefined}
+        onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { if (drag.current != null) { scene.current?.drag(e.clientX - drag.current); drag.current = e.clientX; } }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+      <div className="mm-shade" /><div className="mm-grain" />
 
-      <div className="menu-section">
-        <h2>RIDER'S CHOICE</h2>
-        <div className="card-row">
-          {BIKES.map((b) => (
-            <button
-              key={b.id}
-              className={`card bike-card ${bikeId === b.id ? 'selected' : ''}`}
-              onClick={() => onBike(b.id)}
-              data-testid={`bike-${b.id}`}
-            >
-              <div className="card-title" style={{ color: `#${b.colors.body.toString(16).padStart(6, '0')}` }}>
-                {b.name}
-              </div>
-              <div className="card-sub">{b.tagline}</div>
-              <StatBar label="SPEED" value={b.stats.speed} />
-              <StatBar label="ACCEL" value={b.stats.accel} />
-              <StatBar label="GRIP" value={b.stats.handling} />
-              <StatBar label="DIRT" value={b.stats.offroad} />
-            </button>
-          ))}
-        </div>
-      </div>
+      <div className="mm-stage">
+        <header className="mm-logo" aria-label="MOTOMAD"><img src={kit.logo.back} alt="" draggable={false} /><img src={kit.logo.face} alt="" draggable={false} className="face" /></header>
+        <div className="mm-pts" data-testid="points"><b>{save.career.points.toLocaleString('en-US')}</b><span>PTS</span></div>
 
-      <div className="menu-section">
-        <h2>CIRCUIT</h2>
-        <div className="card-row">
-          {TRACKS.map((t) => (
-            <button
-              key={t.id}
-              className={`card track-card ${trackId === t.id ? 'selected' : ''}`}
-              onClick={() => onTrack(t.id)}
-              data-testid={`track-${t.id}`}
-            >
-              <TrackPreview def={t} />
-              <div className="card-title">{t.name}</div>
-              <div className="card-sub">{t.subtitle}</div>
-              <div className="card-surface">{t.surface.toUpperCase()}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mode-row">
-        <button className="start-btn" onClick={onStart} data-testid="start-race">
-          START RACE
-        </button>
-        <button className="start-btn tournament-btn" onClick={onTournament} data-testid="start-tournament">
-          TOURNAMENT
-        </button>
-        <button className="start-btn knockout-btn" onClick={onKnockout} data-testid="start-knockout">
-          KNOCKOUT
-        </button>
-        <button className="start-btn" onClick={onPackage} data-testid="start-package">
-          PACKAGE RUN
-        </button>
-        <button className="start-btn" onClick={onWorld} data-testid="start-world">
-          WASTELAND
-        </button>
-        <button className="start-btn garage-btn" onClick={onGarage} data-testid="open-garage">
-          GARAGE
-        </button>
-        <button className="start-btn" onClick={() => setShowSettings(true)} data-testid="open-settings">
-          SETTINGS
-        </button>
-      </div>
-
-      {showSettings && (
-        <div className="overlay" onClick={() => setShowSettings(false)}>
-          <div className="panel results" onClick={(e) => e.stopPropagation()}>
-            <h2>DIFFICULTY</h2>
-            <DialRow label="MISSILE FIRE RATE" value={settings.missiles} onPick={pick('missiles')} />
-            <DialRow label="OPPONENT GUNFIRE" value={settings.aggression} onPick={pick('aggression')} />
-            <p style={{ fontSize: 12, opacity: 0.7, marginTop: 10 }}>
-              OFF disables that hazard entirely. Applies from the next race.
-            </p>
-            <button onClick={() => setShowSettings(false)} data-testid="close-settings">DONE</button>
+        {view === 'home' && (
+          <nav className="mm-list" key="home">
+            {home.map((h, i) => (
+              <button key={h.id} className={`mm-item ${sel === i ? 'on' : ''}`} style={{ '--i': i }} data-testid={h.test}
+                onPointerEnter={(e) => { if (e.pointerType === 'mouse' && sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={press(() => { setSel(i); choose(h.id); })}>
+                <span className="mm-name">{h.name}</span><span className="mm-line">{h.id === 'new' && sure ? `This ends ${riderName()}'s game. Press again` : h.line}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+        {view === 'home' && (
+          <div className="mm-now" key="now">
+            <div><span>RIDER</span><b>{riderName()}</b></div><div><span>MACHINE</span><b>{bike.name}</b></div><div><span>STAGE</span><b>{track.name}</b></div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="controls-hint">
-        <b>↑/W</b> throttle · <b>↓/S</b> brake · <b>←→/AD</b> lean · <b>SPACE</b> rear brake (slide) ·{' '}
-        <b>R</b> reset · <b>M</b> mute · <b>ESC</b> pause
-        <br />
-        <b>RIGHT CLICK</b> draw/holster pistol · <b>MOUSE</b> aim · <b>LEFT CLICK</b> shoot ·{' '}
-        <b>SHIFT</b> (gun out) bullet time: look back &amp; shoot behind — hit the RIDER to scramble
-        their steering, hitting the bike just sparks. One-handed riding limits your lean, and
-        watch it: every opponent is armed too
+        {view === 'deploy' && (
+          <section className="mm-brief" key="deploy">
+            {back}
+            <div className="mm-tag">{MODES[mode].name}</div>
+            <h2 className="mm-title" key={track.id}>{track.name}</h2>
+            <p className="mm-sub">{info.line}</p>
+            <div className="mm-sheet">
+              <RouteMap def={track} />
+              <dl>
+                <div><dt>LENGTH</dt><dd>{info.km || '—'}</dd></div><div><dt>SURFACE</dt><dd>{track.surface.toUpperCase()}</dd></div>
+                <div><dt>{title ? 'ROUND' : 'LIGHT'}</dt><dd>{title ? `${leg + 1} OF ${tournamentTracks.length}` : track.night ? 'NIGHT' : 'DAY'}</dd></div>
+              </dl>
+            </div>
+            <p className="mm-rule">{MODES[mode].line}</p>
+          </section>
+        )}
+        {view === 'deploy' && (
+          <div className="mm-dock" key="dock">
+            <div className="mm-reel" ref={reel}>
+              {(title ? tournamentTracks.map((id) => TRACKS.find((t) => t.id === id)) : TRACKS).map((t, i) => (
+                <button key={t.id} className={`mm-shot ${t.id === shown ? 'on' : ''}`} data-testid={`track-${t.id}`} onClick={press(() => { play('move'); if (title) setLeg(i); else onTrack(t.id); })}>
+                  <img src={plateThumb(t.id)} alt="" draggable={false} loading="lazy" /><span>{title && <i>{i + 1}</i>}{t.name}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mm-launch">
+              <div className="mm-ride">
+                <button aria-label="previous machine" onClick={press(() => { play('move'); onBike(BIKES[(BIKES.indexOf(bike) + BIKES.length - 1) % BIKES.length].id); })}><i className="mm-arrow l" /></button>
+                <span><small>MACHINE</small>{bike.name}</span>
+                <button aria-label="next machine" onClick={press(() => { play('move'); onBike(BIKES[(BIKES.indexOf(bike) + 1) % BIKES.length].id); })}><i className="mm-arrow" /></button>
+              </div>
+              <button className="mm-start" onClick={press(start)} data-testid={`start-${mode}`}><span>{title ? 'START TOURNAMENT' : 'START'}</span></button>
+            </div>
+          </div>
+        )}
+
+        {view === 'machine' && (
+          <section className="mm-brief" key="machine">
+            {back}
+            <h2 className="mm-title" key={bike.id}>{bike.name}</h2>
+            <p className="mm-sub">{bike.tagline}</p>
+            <div className="mm-sheet mm-stats">
+              {STATS.map(([label, k]) => (
+                <div key={k} className="mm-stat"><span>{label}</span><div>{Array.from({ length: 12 }, (_, i) => <i key={i} className={i < Math.round(bike.stats[k] * 12) ? 'on' : ''} style={{ '--i': i }} />)}</div></div>
+              ))}
+            </div>
+            <button className="mm-item on mm-solo" onClick={press(() => choose('garage'))}><span className="mm-name">GARAGE</span><span className="mm-line">Upgrades, weapons and paint</span></button>
+          </section>
+        )}
+        {view === 'machine' && (
+          <div className="mm-picks" key="picks">
+            {BIKES.map((b) => (
+              <button key={b.id} className={`mm-pick ${b.id === bikeId ? 'on' : ''}`} onClick={press(() => { play('move'); onBike(b.id); })} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}>{b.name}</button>
+            ))}
+          </div>
+        )}
+
+        {view === 'options' && (
+          <section className="mm-brief mm-options" key="options">
+            {back}
+            <h2 className="mm-title">SETTINGS</h2>
+            <div className="mm-sheet">
+              {DIALS.map(([label, key, note, stops], r) => (
+                <div key={key} className={`mm-dial ${row === r ? 'on' : ''}`} onPointerEnter={() => setRow(r)}>
+                  <div><b>{label}</b><small>{note}</small></div>
+                  <div className={`mm-notches ${key === 'res' ? 'wide' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : lv || 'OFF'}</button>)}</div>
+                </div>
+              ))}
+              <p className="mm-note">For riders and hazards, 5 is normal and 10 is the hardest. OFF removes the hazard. Changes apply from the next race.</p>
+              <p className="mm-note">{cabinet ? 'Cabinet mode is on. Players cannot see this page: F2 opens it. OFF brings your own save back.' : 'Cabinet mode resets after a minute untouched and sets your own save aside. F2 then opens this page.'}</p>
+            </div>
+            <div className="mm-sheet mm-controls">
+              {touch ? <p className="mm-note">Left stick: throttle, brake and lean. Right stick: draw and aim, push further to fire. FOCUS slows time. GUN changes weapon.</p>
+                : CONTROLS.map(([k, t]) => <div key={k}><b>{k}</b><span>{t}</span></div>)}
+              <p className="mm-note">Hit the rider, not the bike: it wrecks their steering. Riding one-handed limits your lean.</p>
+            </div>
+          </section>
+        )}
+
+        {!touch && (
+          <footer className="mm-keys">
+            {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
+            {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
+            {view === 'machine' && <><Key k="←→">Machine</Key><Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
+            {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
+          </footer>
+        )}
       </div>
+      <div className="mm-black" />
     </div>
   );
 }

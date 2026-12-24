@@ -1,319 +1,213 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { loadCareer, buyUpgrade, UPGRADES } from '../game/career.js';
-import {
-  WEAPONS, UNIQUES, DAMAGE_TYPES, weaponBase,
-  loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost,
-} from '../game/weapons.js';
+import { WEAPONS, UNIQUES, DAMAGE_TYPES, weaponBase, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
 import { shared, skin } from '../game/materials.js';
 import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
+import { RideBody } from '../game/ride.js';
 import { getBike } from '../game/bikes.js';
-import { SWATCHES, loadStyle, saveStyle, styledColors } from '../game/style.js';
+import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../game/style.js';
+import { BODY } from '../game/physique.js';
 import { SETTLEMENTS } from '../game/rpg.js';
+import { fitPixels } from '../game/settings.js';
 import { variantThumb } from './thumbs.js';
+import { grunge } from './grunge.js';
+import { play } from './uiSound.js';
+import { isTouchDevice } from './TouchControls.jsx';
+import './menu.css';
+import './garage.css';
 
-// turntable viewer: your bike, your paint, your bolted-on gear — live
-function BikeViewer({ bikeId, career, arsenal, style }) {
-  const mountRef = useRef(null);
-  useEffect(() => {
-    const mount = mountRef.current;
-    const W = mount.clientWidth || 360, H = 300;
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(W, H);
+// The lock-up itself: one scene for the life of the page. Paint and parts swap
+// the bike inside it, so nothing flashes black when you press a swatch.
+export class Workshop {
+  constructor(mount) {
+    this.mount = mount; this.spin = 0.9; this.spinV = 0; this.idle = 0; this.gun = false; this.last = performance.now();
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true }));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(renderer.domElement);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    const scene = new THREE.Scene();
+    const scene = (this.scene = new THREE.Scene());
     // the same baked grime and image light the race uses, so the bike in the
     // garage is the bike on the road
-    const bakery = new SurfaceBakery(renderer, { size: 512 });
-    const grime = bakery.get('grime', { relief: 0.03, metres: 3 });
+    const bakery = (this.bakery = new SurfaceBakery(renderer, { size: 512 })), grime = bakery.get('grime', { relief: 0.03, metres: 3 });
     shared.grime.value = grime.map; shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.03);
-    scene.environment = env.texture; scene.environmentIntensity = 0.55;
-    const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 30);
-    cam.position.set(0, 1.25, 3.7);
-    cam.lookAt(0, 0.75, 0);
+    const pmrem = new THREE.PMREMGenerator(renderer); this.env = pmrem.fromScene(new RoomEnvironment(), 0.03); pmrem.dispose();
+    scene.environment = this.env.texture; scene.environmentIntensity = 0.55;
+    scene.background = new THREE.Color(0x0b0a09); scene.fog = new THREE.Fog(0x0b0a09, 6, 13);
+    this.cam = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
     scene.add(new THREE.HemisphereLight(0xcfd6e0, 0x33302a, 0.35));
-    const key = new THREE.DirectionalLight(0xffdcb0, 4.2);
-    key.position.set(3, 4, 2.5);
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+    const key = new THREE.DirectionalLight(0xffdcb0, 4.2); key.position.set(3, 4, 2.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 12 });
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8ab0ff, 2.6);
-    rim.position.set(-3, 2, -3);
-    scene.add(rim);
-    const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.45, 1.5, 0.1, 72),
-      new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.55, metalness: 0.6 }));
-    disc.receiveShadow = true;
-    disc.position.y = -0.05; // turntable, flush with the slab
-    scene.add(disc);
-    // a lock-up at the end of the world: oil-black floor, scabbed wall
-    scene.background = new THREE.Color(0x0b0a09);
-    scene.fog = new THREE.Fog(0x0b0a09, 6, 16);
+    const rim = new THREE.DirectionalLight(0x8ab0ff, 2.6); rim.position.set(-3, 2, -3); scene.add(key, rim);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.5, 0.1, 72), new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.55, metalness: 0.6 })); disc.receiveShadow = true; disc.position.y = -0.05; scene.add(disc);
     const slab = (kind, w, h, rep) => {
-      const set = bakery.get(kind, { relief: 0.03, metres: 3 });
-      const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / rep, uv.getY(i) * h / rep);
-      const m = new THREE.Mesh(geo, skin(set, { color: 0x6b645c }));
-      m.receiveShadow = true; scene.add(m); return m;
+      const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / rep, uv.getY(i) * h / rep);
+      const m = new THREE.Mesh(geo, skin(bakery.get(kind, { relief: 0.03, metres: 3 }), { color: 0x6b645c })); m.receiveShadow = true; scene.add(m); return m;
     };
-    const floor = slab('aggregate', 14, 12, 1.4); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03;
-    slab('brick', 14, 7, 4.6).position.set(0, 3.2, -3.4);
-
-    const bike = getBike(bikeId);
-    const pm = createBikeMesh(styledColors(bike.colors), bike.style || bike.type, 7);
-    applyGearVisuals(pm, {
-      weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'),
-      armourLvl: career.upgrades.armour,
-      engineLvl: career.upgrades.engine,
-    });
-    if (pm.rider.gunArm) pm.rider.gunArm.visible = true; // show the hardware
-    pm.group.rotation.y = 0.9;
-    scene.add(pm.group);
-
-    let raf, alive = true;
-    const tick = () => {
-      if (!alive) return;
-      pm.group.rotation.y += 0.008;
-      renderer.render(scene, cam);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => {
-      alive = false;
-      cancelAnimationFrame(raf);
-      bakery.dispose(); env.dispose(); pmrem.dispose(); shared.grime.value = null;
-      renderer.dispose();
-      // dispose() alone never frees the context slot (r166); without this,
-      // paint-swatch clicks rebuild viewers until the browser's live-context
-      // cap evicts the shared thumbnail renderer
-      renderer.forceContextLoss();
-      if (renderer.domElement.parentNode) mount.removeChild(renderer.domElement);
-    };
-  }, [bikeId, career, arsenal, style]);
-  return <div className="bike-viewer" ref={mountRef} />;
+    const floor = slab('aggregate', 30, 16, 1.4); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03; slab('brick', 30, 9, 4.6).position.set(0, 4.2, -3.4);
+    this._size = () => this.resize(); window.addEventListener('resize', this._size); this.resize();
+    renderer.setAnimationLoop(() => this.frame());
+  }
+  resize() {
+    const w = this.mount.clientWidth || innerWidth, h = this.mount.clientHeight || innerHeight, tall = w / h < 0.9, c = this.cam;
+    fitPixels(this.renderer, h, Math.min(window.devicePixelRatio, 1.75)); this.renderer.setSize(w, h); c.aspect = w / h;
+    c.position.set(0, 1.35, tall ? 7.6 : 5.5); c.lookAt(0, tall ? 0.8 : 0.78, 0);
+    if (tall) c.setViewOffset(w, h, 0, h * 0.29, w, h); else c.setViewOffset(w, h, -w * 0.255, 0, w, h); // the board owns the other half
+  }
+  drop() {
+    if (!this.pm) return; const mats = new Set(); this.scene.remove(this.pm.group);
+    this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); this.pm = null;
+  }
+  setBike(bikeId, career, arsenal, style) {
+    this.drop(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style || b.type, 7, playerLook()));
+    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades });
+    pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
+    for (let i = 0; i < 90; i++) this.ride.update(1 / 60, STILL);
+    pm.group.rotation.y = this.spin;
+  }
+  drag(dx) { this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
+  frame() {
+    const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!this.pm) return;
+    this.idle -= dt; this.spinV *= Math.exp(-3 * dt); this.spin += this.spinV * dt * (this.idle < 1.45 ? 1 : 0) + (this.idle < 0 ? 0.3 * dt : 0);
+    this.ride.wantGun = this.gun; const g = this.pm.group; g.rotation.y = 0; g.updateMatrixWorld(true); this.ride.update(dt, STILL); g.rotation.y = this.spin;
+    this.renderer.render(this.scene, this.cam);
+  }
+  dispose() {
+    this.renderer.setAnimationLoop(null); window.removeEventListener('resize', this._size); this.drop(); this.bakery.dispose(); this.env.dispose(); shared.grime.value = null;
+    this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+    // dispose() alone never frees the context slot (r166)
+    this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+  }
 }
+const STILL = { speed: 0, lean: 0, yaw: 0, top: 65, onRoad: true, look: 0 };
 
-// arrow-browsable per-tier preview: every MK is visible, locked ones greyed,
-// so you can window-shop the whole ladder before spending a single point
-function VariantBrowser({ kind, max, ownedLvl, info }) {
-  const [view, setView] = useState(Math.min(max, Math.max(1, ownedLvl || 1)));
-  const locked = view > ownedLvl;
-  const step = (d) => setView((v) => ((v - 1 + d + max) % max) + 1);
-  return (
-    <div className="variant-box">
-      <button className="v-arrow" onClick={() => step(-1)} aria-label="previous tier">‹</button>
-      <div className={`v-thumb ${locked ? 'locked' : ''}`}>
-        <img src={variantThumb(kind, view, 0.45 + view * 0.3)} alt="" draggable={false} />
-        <div className="v-tag">
-          <b>MK{view}</b>
-          <span className={locked ? 'v-lock' : 'v-have'}>
-            {locked ? 'LOCKED' : view === ownedLvl ? 'FITTED' : 'OWNED'}
-          </span>
-        </div>
-        {info && <div className="v-info">{info(view)}</div>}
-      </div>
-      <button className="v-arrow" onClick={() => step(1)} aria-label="next tier">›</button>
-    </div>
-  );
-}
-
-// stat one-liner for a weapon level, shared by armory cards and relics
-function weaponStatLine(s) {
-  return `DMG ${s.dmg} · ${(1 / s.cd).toFixed(1)}/s · ${s.cost} CHG`
-    + (s.pellets > 1 ? ` · x${s.pellets}` : '') + (s.boom ? ' · BOOM' : '');
-}
+const TABS = [['parts', 'UPGRADES'], ['guns', 'GUNS'], ['relics', 'RELICS'], ['paint', 'PAINT'], ['rider', 'RIDER']];
+export const SLOTS = [['body', 'BODYWORK'], ['accent', 'TRIM'], ['helmet', 'HELMET'], ['rider', 'LEATHERS']];
+export const FORM = [['sex', 'BODY'], ['frame', 'BUILD'], ['height', 'HEIGHT'], ['hair', 'BRAID'], ['scarf', 'SCARF']];
+const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
+const gunStats = (s) => [['DAMAGE', s.pellets > 1 ? `${s.dmg} × ${s.pellets}` : s.dmg], ['SHOTS A SECOND', (1 / s.cd).toFixed(1)], ['CHARGE A SHOT', s.cost], ...(s.boom ? [['BLAST', `${s.blast} m`]] : [])];
+const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 // Spend race earnings on the machine, the leathers and the hardware.
 export default function Garage({ onBack, bikeId = 'gp500' }) {
-  const [career, setCareer] = useState(loadCareer());
-  const [arsenal, setArsenal] = useState(loadArsenal());
-  const [style, setStyle] = useState(loadStyle());
+  const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
+  const [career, setCareer] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle);
+  const [tab, setTab] = useState('parts'), [sel, setSel] = useState(0), [tier, setTier] = useState(null), [failed, setFailed] = useState(false);
+  const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
 
-  const paint = (slot, hex) => {
-    const st = { ...style, [slot]: style[slot] === hex ? null : hex };
-    saveStyle(st);
-    setStyle(st);
-  };
+  useEffect(() => {
+    let w = null; try { w = shop.current = new Workshop(mount.current); } catch (e) { console.warn('workshop unavailable', e); setFailed(true); }
+    if (import.meta.env.DEV) window.__shop = w;
+    return () => { w?.dispose(); shop.current = null; };
+  }, []);
+  useEffect(() => { shop.current?.setBike(bikeId, career, arsenal, style); }, [bikeId, career, arsenal, style]);
+  useEffect(() => { if (shop.current) shop.current.gun = tab === 'guns' || tab === 'relics'; }, [tab]);
 
-  const buy = (key) => {
-    const updated = buyUpgrade(key);
-    if (updated) setCareer(updated);
+  const rows = useMemo(() => {
+    if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
+      const lvl = career.upgrades[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
+      return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + '.', kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
+        acts: [cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `UPGRADE, ${cost} PTS`, cost, test: `buy-${id}`, go: () => { const c = buyUpgrade(id); if (c) setCareer(c); return !!c; } }] };
+    });
+    if (tab === 'guns') return Object.entries(WEAPONS).map(([id, d]) => {
+      const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) : null, on = lvl > 0 && arsenal.equipped === id;
+      const buy = cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `${lvl ? 'POWER UP' : 'BUY'}, ${cost} PTS`, cost, test: `weapon-${id}`, go: () => { const r = buyOrUpgrade(id); if (r) { setArsenal(r.arsenal); setCareer(r.career); } return !!r; } };
+      const take = { label: 'CARRY THIS GUN', go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; }, test: `equip-${id}` };
+      return { id, name: d.name, text: d.blurb, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
+    });
+    if (tab === 'relics') return Object.entries(UNIQUES).map(([id, u]) => {
+      const own = !!arsenal.owned[id], on = own && arsenal.equipped === id, dt = DAMAGE_TYPES[u.damageType], base = WEAPONS[u.base].name.toLowerCase();
+      return { id, name: own ? u.name : 'UNKNOWN', dim: !own, tint: dt.color, note: on ? 'CARRIED' : dt.name, on, one: own ? `w:${u.base}` : null, stats: own ? () => gunStats(u.stats) : null,
+        text: own ? u.blurb : `A ${base} that never came off a line. They talk about it in ${SETTLEMENTS[u.home].name}. Never sold: seasoned riders are paid with it, on contracts that end there.`,
+        acts: own ? [on ? { label: 'CARRIED', off: true } : { label: 'CARRY THIS GUN', test: `equip-${id}`, go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; } }] : [] };
+    });
+    if (tab === 'rider') return FORM.map(([id, name]) => ({ id, name, opts: BODY[id], def: id === 'sex' ? 'm' : BODY[id][0][0] === null ? null : 'mid' }));
+    return SLOTS.map(([id, name]) => ({ id, name, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }));
+  }, [tab, career, arsenal]);
+  const picks = tab === 'paint' || tab === 'rider';
+  const row = rows[Math.max(0, sel)] || rows[0], view = tier ?? Math.min(row.max || 1, Math.max(1, row.lvl || 1));
+
+  const goTab = (d) => { play('pick'); setTab(TABS[(TABS.findIndex((t) => t[0] === tab) + d + TABS.length) % TABS.length][0]); setSel((s) => (s < 0 ? -1 : 0)); setTier(null); };
+  const pick = (i) => { if (i === sel) return; play('move'); setSel(i); setTier(null); };
+  const act = (a) => { if (!a || a.off || (a.cost != null && career.points < a.cost)) { play('back'); return; } if (a.go()) play('launch'); setTier(null); };
+  const paint = (slot, hex) => { play('move'); const st = { ...style, [slot]: hex }; saveStyle(st); setStyle(st); };
+  const leave = () => { play('back'); onBack(); };
+
+  const keys = useRef(null);
+  keys.current = (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'ok', Escape: 'esc', Backspace: 'esc' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!k || (k === 'ok' && document.activeElement?.matches?.('.mm button:focus-visible'))) return;
+    e.preventDefault(); const side = k === 'l' ? -1 : 1;
+    if (k === 'esc') leave();
+    else if (k === 'u' || k === 'd') { const lo = picks ? -1 : 0, n = rows.length - lo; pick(((sel - lo + (k === 'd' ? 1 : -1) + n) % n) + lo); }
+    else if (k !== 'ok') { if (picks && sel >= 0) { const all = row.opts.map((o) => o[0]), i = Math.max(0, all.indexOf(style[row.id] ?? row.def)); paint(row.id, all[(i + side + all.length) % all.length]); } else goTab(side); }
+    else if (row.acts && !e.repeat) act(row.acts[0]);
   };
-  const buyWeapon = (id) => {
-    const r = buyOrUpgrade(id);
-    if (r) { setArsenal(r.arsenal); setCareer(r.career); }
-  };
-  const equip = (id) => {
-    const a = equipWeapon(id);
-    if (a) setArsenal({ ...a });
-  };
+  useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
+  useEffect(() => { listEl.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [sel, tab]);
+  const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); };
 
   return (
-    <div className="menu">
-      <h1 className="logo">
-        GA<span>RAGE</span>
-      </h1>
-      <div className="pts-badge">{career.points} PTS</div>
+    <div className="mm gx ready" style={kit.vars}>
+      <div className={`mm-scene ${failed ? 'none' : ''}`} ref={mount} onPointerDown={(e) => { drag.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { if (drag.current != null) { shop.current?.drag(e.clientX - drag.current); drag.current = e.clientX; } }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+      <div className="mm-shade" /><div className="mm-grain" />
+      <header className="gx-top">
+        <button className="mm-back" onClick={press(leave)} data-testid="garage-back"><i>‹</i> MENU</button>
+        <h2 className="mm-title">GARAGE</h2>
+      </header>
+      <div className="mm-pts" data-testid="points"><b>{career.points.toLocaleString('en-US')}</b><span>PTS</span></div>
 
-      <div className="garage-top">
-        <BikeViewer bikeId={bikeId} career={career} arsenal={arsenal} style={style} />
-        <div className="paint-booth">
-          <h2>PAINT BOOTH</h2>
-          {['body', 'accent', 'helmet', 'rider'].map((slot) => (
-            <div key={slot} className="paint-row">
-              <span>{slot.toUpperCase()}</span>
-              <div className="swatches">
-                {SWATCHES[slot].map((hex) => (
-                  <button
-                    key={hex}
-                    className={`swatch ${style[slot] === hex ? 'on' : ''}`}
-                    style={{ background: '#' + hex.toString(16).padStart(6, '0') }}
-                    onClick={() => paint(slot, hex)}
-                  />
-                ))}
-              </div>
+      <div className="gx-board">
+        <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>
+          {TABS.map(([id, name]) => <button key={id} className={`mm-pick ${tab === id ? 'on' : ''}`} data-testid={`tab-${id}`} onClick={press(() => { if (id !== tab) { play('pick'); setTab(id); setSel(0); setTier(null); } })}>{name}</button>)}
+        </div>
+
+        {!picks ? (
+          <>
+            <div className="gx-list" ref={listEl} key={tab}>
+              {rows.map((r, i) => (
+                <button key={r.id} className={`gx-row ${i === sel ? 'on' : ''} ${r.dim ? 'dim' : ''}`} style={{ '--i': i }} onClick={press(() => pick(i))}>
+                  {r.tint && <u style={{ background: r.tint }} />}<b>{r.name}</b>
+                  {r.max && <i>{Array.from({ length: r.max }, (_, n) => <s key={n} className={n < r.lvl ? 'on' : ''} />)}</i>}
+                  <span className={typeof r.note === 'number' && career.points < r.note ? 'poor' : ''}>{typeof r.note === 'number' ? r.note || 'FREE' : r.note}</span>
+                </button>
+              ))}
             </div>
-          ))}
-          <div className="paint-hint">click again to return to stock paint</div>
-        </div>
-      </div>
-
-      <div className="menu-section">
-        <div className="card-row">
-          {Object.entries(UPGRADES).map(([key, def]) => {
-            const lvl = career.upgrades[key] || 0;
-            const maxed = lvl >= def.costs.length;
-            const cost = maxed ? null : def.costs[lvl];
-            const affordable = !maxed && career.points >= cost;
-            return (
-              <div key={key} className="card upgrade-card">
-                <div className="card-title">{def.name}</div>
-                <div className="card-sub">{def.desc}</div>
-                <VariantBrowser kind={key} max={def.costs.length} ownedLvl={lvl}
-                  info={(v) => (v > lvl ? `${def.costs[v - 1]} PTS` : ' ')} />
-                <div className="pips">
-                  {def.costs.map((_, i) => (
-                    <span key={i} className={`pip ${i < lvl ? 'on' : ''}`} />
+            <div className="mm-sheet gx-item" key={`${tab}${row.id}`}>
+              <p>{row.text}</p>
+              {row.max && (
+                <div className="gx-tiers">
+                  {Array.from({ length: row.max }, (_, n) => n + 1).map((v) => (
+                    <button key={v} className={`${v === view ? 'on' : ''} ${v > row.lvl ? 'locked' : ''}`} onClick={press(() => { play('move'); setTier(v); })}>
+                      <img src={variantThumb(row.kind, v, 0.45 + v * 0.3)} alt="" draggable={false} /><b>MK{v}</b><span>{row.tierNote(v)}</span>
+                    </button>
                   ))}
                 </div>
-                <button
-                  className={`buy-btn ${affordable ? '' : 'disabled'}`}
-                  disabled={!affordable}
-                  onClick={() => buy(key)}
-                  data-testid={`buy-${key}`}
-                >
-                  {maxed ? 'MAXED OUT' : `UPGRADE — ${cost} PTS`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="menu-section">
-        <h2 style={{ color: '#ffd23c', letterSpacing: 3, margin: '18px 0 10px' }}>ARMORY</h2>
-        <div className="card-row">
-          {Object.entries(WEAPONS).map(([id, def]) => {
-            const lvl = arsenal.owned[id] || 0;
-            const owned = lvl > 0;
-            const maxed = lvl >= def.levels.length;
-            const cost = !owned ? def.price : maxed ? null : upgradeCost(id, lvl);
-            const affordable = cost != null && career.points >= cost;
-            const equipped = arsenal.equipped === id && owned;
-            return (
-              <div key={id} className="card upgrade-card"
-                style={equipped ? { outline: '2px solid #ffd23c' } : undefined}>
-                <div className="card-title">{def.name}</div>
-                <div className="card-sub">{def.blurb}</div>
-                <VariantBrowser kind={`w:${id}`} max={def.levels.length} ownedLvl={lvl}
-                  info={(v) => weaponStatLine(def.levels[v - 1])} />
-                <div className="pips">
-                  {def.levels.map((_, i) => (
-                    <span key={i} className={`pip ${i < lvl ? 'on' : ''}`} />
-                  ))}
+              )}
+              {row.one && <img className="gx-one" src={variantThumb(row.one, 3, 1.15)} alt="" draggable={false} />}
+              {row.stats && <dl>{row.stats(view).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+              {row.acts.length > 0 && <div className="gx-acts">{row.acts.map((a, i) => <button key={a.label} data-testid={a.test} className={`gx-act ${i === 0 && !a.off ? 'hot' : ''} ${a.off || (a.cost != null && career.points < a.cost) ? 'no' : ''}`} onClick={press(() => act(a))}>{a.label}{a.cost != null && career.points < a.cost && <small>{a.cost - career.points} short</small>}</button>)}</div>}
+            </div>
+          </>
+        ) : (
+          <div className="mm-sheet gx-paint" key={tab}>
+            {rows.map((r, i) => (
+              <div key={r.id} className={i === sel ? 'on' : ''}>
+                <b>{r.name}</b>
+                <div>
+                  {r.opts.map(([v, label]) => <button key={label || v} data-testid={label && `${r.id}-${v}`} aria-label={label ? undefined : `${r.name} ${hexed(v)}`} className={`${label ? 'stock' : ''} ${(style[r.id] ?? r.def) === v ? 'on' : ''}`} style={label ? undefined : { '--c': hexed(v) }} onClick={press(() => { setSel(i); paint(r.id, v); })}>{label}</button>)}
                 </div>
-                <button
-                  className={`buy-btn ${affordable ? '' : 'disabled'}`}
-                  disabled={!affordable}
-                  onClick={() => buyWeapon(id)}
-                  data-testid={`weapon-${id}`}
-                >
-                  {maxed ? 'MAXED OUT'
-                    : owned ? `POWER UP — ${cost} PTS`
-                      : `BUY — ${cost} PTS`}
-                </button>
-                {owned && !equipped && (
-                  <button className="buy-btn" onClick={() => equip(id)}>EQUIP</button>
-                )}
-                {equipped && (
-                  <div style={{ color: '#ffd23c', fontSize: 12, letterSpacing: 2, marginTop: 6 }}>
-                    EQUIPPED
-                  </div>
-                )}
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
-
-      <div className="menu-section">
-        <h2 style={{ color: '#ffd23c', letterSpacing: 3, margin: '18px 0 4px' }}>RELICS</h2>
-        <div className="relic-hint">
-          Never sold. Certain contracts pay in iron — ride where the rumors point.
-        </div>
-        <div className="card-row">
-          {Object.entries(UNIQUES).map(([id, u]) => {
-            const owned = !!arsenal.owned[id];
-            const equipped = arsenal.equipped === id && owned;
-            const dt = DAMAGE_TYPES[u.damageType];
-            if (!owned) {
-              return (
-                <div key={id} className="card upgrade-card relic-card unknown">
-                  <div className="card-title">???</div>
-                  <div className="relic-type" style={{ color: dt.color }}>{dt.name}</div>
-                  <div className="card-sub">
-                    A {WEAPONS[u.base].name.toLowerCase()} that never came off a line.
-                    Rumored around {SETTLEMENTS[u.home].name}.
-                  </div>
-                </div>
-              );
-            }
-            return (
-              <div key={id} className="card upgrade-card relic-card"
-                style={equipped ? { outline: `2px solid ${dt.color}` } : undefined}>
-                <div className="card-title" style={{ color: dt.color }}>{u.name}</div>
-                <div className="relic-type" style={{ color: dt.color }}>{dt.name}</div>
-                <div className="v-thumb" style={{ margin: '8px 0 4px' }}>
-                  <img src={variantThumb(`w:${u.base}`, 3, 1.15)} alt="" draggable={false} />
-                  <div className="v-info">{weaponStatLine(u.stats)}</div>
-                </div>
-                <div className="card-sub">{u.blurb}</div>
-                {!equipped && (
-                  <button className="buy-btn" onClick={() => equip(id)}>EQUIP</button>
-                )}
-                {equipped && (
-                  <div style={{ color: dt.color, fontSize: 12, letterSpacing: 2, marginTop: 6 }}>
-                    EQUIPPED
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <button className="start-btn" onClick={onBack}>
-        BACK
-      </button>
+      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (tab === 'paint' ? 'Colour' : 'Change') : 'Section'}</Key><Key k="↑↓">Select</Key>{!picks && <Key k="ENTER">{tab === 'relics' ? 'Carry' : 'Buy or carry'}</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Menu</Key></footer>}
     </div>
   );
 }

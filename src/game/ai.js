@@ -1,11 +1,16 @@
 // AI riders: kinematic spline followers with a corner-speed lookahead
-// (v = sqrt(a_lat / |curvature|), backed off by braking distance) and a mild
-// Moto Racer-style rubber band so the pack stays interesting.
+// (v = sqrt(a_lat / |curvature|), backed off by braking distance). Fair play:
+// they have the very same machine limits as the player (engine, top speed,
+// grip, brakes, slipstream) and no rubber band. What differs is the rider:
+// skill is how boldly they take a corner, style (rivals.js) is how they race.
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const PLAIN = { brake: 0.7, exit: 1, tight: 0, line: 1, weave: 1, slip: 0, fade: 0, react: 0, tow: 0, block: 0, push: 0, form: 0 };
 
 export class AIRider {
-  constructor(track, bike, { skill = 0.93, startS = 0, startLat = 0 } = {}) {
+  constructor(track, bike, { skill = 0.93, style = PLAIN, startS = 0, startLat = 0 } = {}) {
+    this.style = style;
+    this.near = { ahead: null, behind: null, side: null, truck: null }; // who is around, set by the game
     // armour: a full pistol charge minus one shot strips it (4 x 25),
     // only then do hits stun — riders fight back longer now
     this.armorMax = 100;
@@ -21,10 +26,13 @@ export class AIRider {
     this.slowT = 0;
     this.track = track;
     const mod = track.def.bikeMods[bike.type];
-    this.vmax = bike.topSpeed * mod.topSpeed * 0.97;
-    this.maxLat = bike.grip * mod.grip * 9.81 * 0.92;
-    this.accel = bike.accel * mod.accel * 0.9;
-    this.decel = bike.brake * 0.55;
+    // the same numbers BikePhysics gives the player, nothing held back
+    const grip = bike.grip * mod.grip;
+    this.vmax = bike.topSpeed * mod.topSpeed;
+    this.maxLat = Math.min(grip, Math.tan(bike.maxLean)) * 9.81;
+    this.accel = bike.accel * mod.accel;
+    this.decel = bike.brake * (0.35 + 0.65 * Math.min(1, grip));
+    this.draft = 0; // slipstream, 0..1: set by the game, as it is for the player
     this.skill = skill;
     this.s = startS;
     this.progress = startS; // A->B stage: progress IS the track position
@@ -38,6 +46,9 @@ export class AIRider {
     this.stunPhase = 0;
     this.aiming = false; // pistol out: one hand on the bars, less cornering
     this.latVel = 0; // sideways speed — drives the visual heading
+    this.shoveWant = 0; // elbowed aside (+ = left): steered into, see below
+    this.hitV = 0; // sideways speed a collision has knocked into them
+    this.yawRate = 0;
     // throttle hand: rolls back on after a hit instead of snapping to full
     this.throttleRamp = 1;
     // vertical state: AI take jumps ballistically, same rule as the player
@@ -45,6 +56,15 @@ export class AIRider {
     this.vy = 0;
     this.airborne = false;
     this.prevGy = null;
+    this.newRace();
+  }
+
+  // a fresh day: some are better or worse than usual, most hardly change
+  newRace() {
+    this.form = (Math.random() + Math.random() - 1) * this.style.form * 3;
+    this.slipT = 0;   // running wide after a botched braking zone
+    this.slipSide = 0;
+    this.onBrakes = false;
   }
 
   // grounded: follow the terrain — unless it drops away faster than gravity
@@ -98,7 +118,7 @@ export class AIRider {
     return this.hp <= 0 ? 'dead' : 'hit';
   }
 
-  step(dt, leaderProgress, raceT) {
+  step(dt, raceT) {
     // elemental aftereffects tick in both branches (stunned or riding).
     // Burn never kills: elimination stays exclusive to the aiHit funnel so
     // contract credit and the RIDER OUT flow need no special cases.
@@ -116,6 +136,7 @@ export class AIRider {
     else this.armor = Math.min(this.armorMax, this.armor + 3 * dt);
     const track = this.track;
     const prevLat = this.lateral;
+    this.hitV *= Math.exp(-dt * 4);
 
     if (this.stunTimer > 0) {
       // hands off the bars: coast with a tank-slapper wobble, drifting to
@@ -126,7 +147,7 @@ export class AIRider {
       this.speed = Math.max(this.speed - 8 * dt, 5);
       // centrifugal drift to the OUTSIDE of the bend (curv > 0 = right turn,
       // outside = +lateral/left)
-      this.lateral += sm.curv * this.speed * this.speed * dt * 1.5;
+      this.lateral += (sm.curv * this.speed * this.speed * 1.5 + this.hitV) * dt;
       const limL = (sm.wallL ?? sm.wallD ?? track.wallDist) - 1.2;
       const limR = (sm.wallR ?? sm.wallD ?? track.wallDist) - 1.2;
       if (this.lateral > limL || this.lateral < -limR) {
@@ -150,31 +171,40 @@ export class AIRider {
 
     // corner-speed lookahead over the next ~160 m. Aiming costs grip: one
     // hand on the bars means the same lean-restriction rule the player has.
+    // How much of the brakes they plan on is the rider's nerve (0.7 is usual);
+    // nobody can stop harder than the bike does.
+    const st = this.style;
+    const bold = this.skill + this.form - st.fade * (clamp(this.progress / track.finishS, 0, 1) - 0.5) - (this.slipT > 0 ? 0.16 : 0);
     let allowed = this.vmax;
     const latCap = this.aiming ? this.maxLat * 0.6 : this.maxLat;
     for (let d = 0; d < 160; d += 8) {
       const sm = track.sampleAt(this.s + d + this.speed * 0.15);
-      const vc = Math.sqrt(latCap / Math.max(Math.abs(sm.curv), 1e-4));
-      allowed = Math.min(allowed, Math.sqrt(vc * vc + 2 * this.decel * d));
+      const k = Math.abs(sm.curv);
+      const nerve = clamp(bold + st.tight * clamp((k - 0.0062) / 0.0025, -1, 1), 0.5, 0.97);
+      const vc = Math.sqrt(latCap / Math.max(k, 1e-4)) * nerve;
+      allowed = Math.min(allowed, Math.sqrt(vc * vc + 2 * st.brake * this.decel * d));
     }
     if (this.slowT > 0) allowed *= 0.65; // cryo: the engine ices over
 
-    // mild rubber band only — pacing comes from calibrated skill, and a
-    // strong band would erase the field spread
-    const gap = leaderProgress - this.progress; // metres behind the leader
-    const rb = clamp(1 + gap * 0.0004, 0.97, 1.05);
-    let target = Math.min(allowed * this.skill * rb, this.vmax * 1.03);
+    let target = allowed;
     // past the finish line: cruise out and pull up before the road ends
     if (this.progress > track.finishS) target = Math.min(target, 10);
+    if (raceT < st.react) target = 0; // still asleep on the grid
+    // not clear of the truck yet: follow it rather than ride into it
+    const block = this.near.truck;
+    if (block && block.ds > 0 && Math.abs(block.lat - this.lateral) < 2.5) target = Math.min(target, block.v + Math.max(0, block.ds - 7) * 1.1);
 
     // Longitudinal envelope — the same shape the player rides under
     // (physics.js). AI stay kinematic (they pick a target speed and hold a
-    // line), but they no longer BUY that speed for free: torque tapers
+    // line), but they do not BUY that speed for free: torque tapers
     // toward terminal, air pushes back, and a leaned-over bike puts less
     // thrust on the road. Without this they pulled 7x the player's
     // acceleration at 230 km/h and could cruise past the player's
     // drag-imposed ceiling.
     const v = this.speed;
+    const latFrac = v > 2 ? Math.min(1, (9.81 * Math.tan(Math.abs(this.lean))) / latCap) : 0;
+    const spare = Math.sqrt(Math.max(0, 1 - latFrac * latFrac)); // grip not spent on cornering
+    const drag = 0.0011 * v * v * (1 - 0.45 * this.draft) + 0.4; // aero + rolling resistance
     if (v < target) {
       // throttle rolls back on after a hit rather than snapping to full
       this.throttleRamp = Math.min(1, this.throttleRamp + dt * 0.9);
@@ -183,16 +213,24 @@ export class AIRider {
       // friction ellipse: grip spent on cornering isn't available to drive.
       // Softened the same way the player's is — half the thrust survives
       // full lean, arcade forgiveness over strict physics.
-      if (v > 2) {
-        const latFrac = Math.min(1, (9.81 * Math.tan(Math.abs(this.lean))) / latCap);
-        drive *= 0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - latFrac * latFrac));
-      }
-      drive *= this.throttleRamp;
-      const a = drive - (0.0011 * v * v + 0.4); // aero drag + rolling resistance
+      drive *= 0.5 + 0.5 * spare;
+      drive *= 1 - (1 - st.exit) * latFrac; // a timid wrist while leaned over
+      drive *= this.throttleRamp * (st.gas ?? 1); // a nervous rider never opens it fully
+      const a = drive - drag;
       this.speed = Math.min(target, Math.max(0, v + a * dt));
+      if (v < target - 1) this.onBrakes = false;
     } else {
+      // each hard braking zone is one chance to get it wrong
+      if (!this.onBrakes && v > target + 1 && v > 18) {
+        this.onBrakes = true;
+        if (this.slipT <= 0 && Math.random() < st.slip) {
+          this.slipT = 1.6 + Math.random();
+          this.slipSide = Math.sign(track.sampleAt(this.s + 40).curv) || 1; // outside of the bend (+ = left)
+          this.throttleRamp = 0.3;
+        }
+      }
       this.throttleRamp = Math.min(1, this.throttleRamp + dt * 0.9);
-      this.speed = Math.max(target, v - this.decel * 1.4 * dt);
+      this.speed = Math.max(target, v - (this.decel * (0.78 + 0.22 * spare) + drag) * dt);
     }
 
     const dp = this.speed * dt;
@@ -204,9 +242,33 @@ export class AIRider {
     this.wanderPhase += dt * 0.4;
     const ahead = track.sampleAt(this.s + 25);
     const inside = clamp(-ahead.curv * 900, -1, 1) * (track.halfWidth - 2.5);
-    const wander = Math.sin(this.wanderPhase) * 1.5;
-    const targetLat = clamp(inside + this.baseLat * 0.4 + wander,
-      -(track.halfWidth - 1.5), track.halfWidth - 1.5);
+    const wander = Math.sin(this.wanderPhase) * 1.5 * st.weave;
+    let line = inside * st.line + this.baseLat * 0.4 + wander;
+    // racecraft: what they do about the riders around them
+    const { ahead: A, behind: Bh, side: Sd } = this.near, open = 1 - Math.min(1, Math.abs(ahead.curv) * 150);
+    if (st.tow && A && open > 0) { // sit in their wake, then swing out and go
+      const want = A.ds > 7 ? A.lat : A.lat + (A.lat > 0 ? -2.4 : 2.4);
+      line += (want - line) * st.tow * open * clamp((42 - A.ds) / 14, 0, 1);
+    }
+    if (st.block && Bh && Bh.ds > 4) line += (Bh.lat - line) * st.block * 0.8 * clamp((26 - Bh.ds) / 8, 0, 1);
+    if (st.push && Sd) {
+      const d = Math.sign(Sd.lat - this.lateral) || 1;
+      line += (Sd.lat - d * (st.push > 0 ? 0.95 : 3) - line) * Math.min(1, Math.abs(st.push)) * 0.8;
+    }
+    // a truck is seen from afar: pick a side once, and hold it until past
+    const Tk = this.near.truck;
+    if (!Tk) this.passSide = 0;
+    else {
+      const room = track.halfWidth - 0.9;
+      if (!this.passSide) {
+        const cost = (s) => { const x = Tk.lat + s * 3.5; return Math.abs(x - this.lateral) + (Math.abs(x) > room ? 50 : Math.abs(x) > room - 1.6 ? 3 : 0); };
+        this.passSide = cost(1) <= cost(-1) ? 1 : -1;
+      }
+      line = this.passSide > 0 ? Math.max(line, Tk.lat + 3.5) : Math.min(line, Tk.lat - 3.5);
+    }
+    if (this.slipT > 0 && !Tk) { this.slipT -= dt; line = this.slipSide * (track.halfWidth - 0.4); }
+    const edge = track.halfWidth - (Tk ? 0.8 : this.slipT > 0 ? 0.4 : 1.5);
+    const targetLat = clamp(line, -edge, edge);
     // line changes are STEERED, not slid: lateral velocity accelerates
     // toward the target under a lateral-g budget (a slice of the same grip
     // the corner model spends), so every move arcs like countersteering
@@ -215,9 +277,10 @@ export class AIRider {
     const speedFac = clamp(this.speed / 16, 0, 1);
     const maxLatV = (1.0 + 0.14 * this.speed) * speedFac;
     const maxLatA = (latCap * 0.45 + 0.6) * speedFac + 0.2;
-    const wantV = clamp(latErr * 1.4, -maxLatV, maxLatV);
+    const wantV = clamp(latErr * 1.4, -maxLatV, maxLatV) + (this.shoveWant + this.hitV) * speedFac;
     const prevLatVel = this.latVel;
-    this.latVel += clamp(wantV - this.latVel, -maxLatA * dt, maxLatA * dt);
+    const budget = maxLatA + (Math.abs(this.shoveWant) * 1.2 + Math.abs(this.hitV) * 7) * speedFac; // contact is worth a harder swerve
+    this.latVel += clamp(wantV - this.latVel, -budget * dt, budget * dt);
     this.lateral += this.latVel * dt;
     const latAcc = (this.latVel - prevLatVel) / dt;
 
@@ -225,9 +288,13 @@ export class AIRider {
     // lateral move, it doesn't slide flat. (curv < 0 = left turn; lean > 0
     // = leaning left; +latVel is a leftward move.)
     const sm = track.interpAt(this.s);
+    this.yawRate = -this.speed * sm.curv + latAcc / Math.max(this.speed, 5);
     const targetLean = clamp(
-      Math.atan2(-this.speed * this.speed * sm.curv + latAcc * 0.8, 9.81), -0.9, 0.9);
-    this.lean += (targetLean - this.lean) * Math.min(1, dt * 6);
+      Math.atan2(-this.speed * this.speed * track.interpAt(this.s + this.speed * 0.26).curv + latAcc * 0.6, 9.81), -0.9, 0.9);
+    // same roll the player's bike does: eased in, caught, and ahead of the turn
+    this.leanV = (this.leanV || 0) + (49 * (targetLean - this.lean) - 12.6 * (this.leanV || 0)) * dt;
+    this.leanV = clamp(this.leanV, -1.8, 1.8);
+    this.lean += this.leanV * dt;
 
     if (this.finishTime === null && this.progress >= track.finishS) {
       this.finishTime = raceT;

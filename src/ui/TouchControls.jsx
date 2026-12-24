@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { grunge } from './grunge.js';
 import { WEAPONS, UNIQUES, weaponBase, loadArsenal } from '../game/weapons.js';
 
 // Twin-stick touch layer. Left stick rides (x steer, up throttle, down
@@ -132,7 +133,7 @@ export default function TouchControls({ gameRef }) {
   };
 
   return (
-    <div className="touch-layer">
+    <div className="touch-layer" style={grunge().vars}>
       <button className="tbtn tswap" onPointerDown={swap}>GUN</button>
       <button className="tbtn tfocus" onPointerDown={focusDown}
         onPointerUp={focusUp} onPointerLeave={focusUp}>FOCUS</button>

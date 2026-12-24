@@ -63,9 +63,42 @@ const TRI = /* glsl */ `
   }
 `;
 
+
+// Layered wear for machines people kept alive: topcoat over primer over steel.
+// Paint lets go where metal is folded or handled (aWear.y, from the geometry),
+// low parts carry mud, and everything around the engine is black with oil.
+// aWear: x painted, y edge exposure, z on at all (guns share the material)
+const WORN = /* glsl */ `
+  varying vec3 vWear; float gBare, gOil;
+  float wh(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+  float wn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+    return mix(mix(mix(wh(i),wh(i+vec3(1,0,0)),f.x),mix(wh(i+vec3(0,1,0)),wh(i+vec3(1,1,0)),f.x),f.y),
+               mix(mix(wh(i+vec3(0,0,1)),wh(i+vec3(1,0,1)),f.x),mix(wh(i+vec3(0,1,1)),wh(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  float wf(vec3 p){ return wn(p)*0.52+wn(p*2.13+7.1)*0.28+wn(p*4.4+3.7)*0.2; }
+`;
+const WORN_COLOR = /* glsl */ `
+  gBare=0.0; gOil=0.0; float wRust=0.0, wMud=0.0;
+  if(vWear.z>0.5){ vec3 q=vGW; float nearK=clamp(1.4-length(vViewPosition)/22.0,0.0,1.0);
+    float a=wf(q*8.0), b=mix(0.5,wf(q*34.0+a*2.0),nearK);
+    float scr=smoothstep(0.80,0.90,wn(vec3(q.x*60.0,q.y*170.0+q.z*40.0,q.z*7.0)))*smoothstep(0.45,0.62,a)*nearK;
+    float c=a*0.62+b*0.50+vWear.y*0.34+scr*0.22, pt=vWear.x;
+    vec3 col=diffuseColor.rgb; float L=dot(col,vec3(0.3,0.59,0.11));
+    col=mix(col,L*vec3(0.95,0.84,0.68)+0.006,0.06+0.16*smoothstep(0.1,0.9,gUp)); col*=0.62+0.56*a; // chalked by the sun, blotchy
+    float grub=smoothstep(0.60,0.36,wf(q*3.1+4.0)), drip=smoothstep(0.52,0.78,wn(vec3(q.x*46.0,q.y*3.0,q.z*46.0)))*smoothstep(0.35,0.6,a);
+    col=mix(col,col*vec3(0.40,0.35,0.29)+vec3(0.012,0.009,0.006),clamp(grub*0.75+drip*0.5*(1.0-abs(gUp)),0.0,0.9)); // hand grime and old rain
+    vec3 prim=mix(vec3(0.17,0.065,0.042),vec3(0.20,0.20,0.19),step(0.5,wn(q*2.3+9.0)));
+    float pr=smoothstep(0.665,0.685,c); gBare=smoothstep(0.715,0.735,c)*pt;
+    col=mix(col,prim,pr); col=mix(col,vec3(0.25,0.24,0.23)*(0.7+0.6*b),gBare/max(pt,0.001));
+    diffuseColor.rgb=mix(diffuseColor.rgb,col,pt);
+    wRust=pt*smoothstep(0.735,0.82,c+(a-0.5)*0.22); // the middle of a chip has had years to rust
+    vec3 e=(q-vec3(0.0,0.42,0.02))*vec3(2.6,3.4,2.5); gOil=exp(-dot(e,e))*smoothstep(0.34,0.62,a)*0.85;
+    wMud=smoothstep(0.58,0.10,q.y+(a-0.5)*0.7)*smoothstep(0.36,0.60,b*0.6+a*0.5)*0.72;
+  }
+`;
+
 // opts: amt staining, rust, dust, scale (tiles per metre), attr = per-vertex
 // (roughness, metalness, rust, emissive) from the prop kit
-export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null } = {}) {
+export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false } = {}) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime;
     sh.uniforms.uDust = shared.dust;
@@ -73,39 +106,43 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
     sh.uniforms.uGr = { value: new THREE.Vector4(amt, rust, dust, scale) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; varying vec4 vSurf;' : ''}`)
+        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; varying vec4 vSurf;' : ''}${worn ? 'attribute vec3 aWear; varying vec3 vWear;' : ''}`)
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { vec4 gw=vec4(transformed,1.0); vec3 gn=objectNormal;
         #ifdef USE_INSTANCING
           gw=instanceMatrix*gw; gn=mat3(instanceMatrix)*gn;
         #endif
-        ${local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
-        ${attr ? 'vSurf=aSurf;' : ''} }`);
+        ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
+        ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI}${attr ? 'varying vec4 vSurf;' : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI}${attr ? 'varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
+        ${worn ? WORN_COLOR : ''}
         { float rk=${attr ? 'vSurf.z' : 'uGr.y'};
           float st=gG.r*uGr.x, run=gG.b*uGr.x;
           diffuseColor.rgb*=1.0-0.42*st*smoothstep(0.1,0.7,gG.r)-0.30*run; diffuseColor.rgb*=0.82+0.36*gG.a;
           gRustM=smoothstep(0.52,0.78,gG.r*0.55+gG.g*0.22+run*0.18+gG.a*0.22+(rk-0.5)*0.75)*step(0.01,rk);
+          ${worn ? 'gRustM=max(gRustM,wRust);' : ''}
           vec3 rc=mix(vec3(0.20,0.075,0.026),vec3(0.075,0.032,0.018),clamp(gG.g*1.4+gG.a*0.4,0.0,1.0)); rc=mix(rc,vec3(0.34,0.15,0.055),smoothstep(0.55,0.8,gG.a)*0.6);
           diffuseColor.rgb=mix(diffuseColor.rgb,rc,gRustM);
           float dm=smoothstep(0.45,0.95,gUp)*uGr.z*(0.45+0.75*gG.r); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(0.65+0.5*gG.a),clamp(dm,0.0,0.92)); gRustM=max(gRustM,dm);
+          ${worn ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.014,0.012,0.010),gOil); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(0.34+0.34*gG.a),wMud); gRustM=max(gRustM,wMud);' : ''}
           diffuseColor.rgb*=1.0-uWetK*0.35; }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         ${attr ? 'roughnessFactor=vSurf.x;' : ''}
-        roughnessFactor=clamp(mix(roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12,0.95,gRustM),0.05,1.0); roughnessFactor=mix(roughnessFactor,roughnessFactor*0.45,uWetK);`)
+        roughnessFactor=clamp(mix(roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12,0.95,gRustM),0.05,1.0); ${worn ? 'roughnessFactor=mix(roughnessFactor,0.42,max(gBare*(1.0-gRustM),gOil*0.8));' : ''} roughnessFactor=mix(roughnessFactor,roughnessFactor*0.45,uWetK);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${attr ? 'metalnessFactor=vSurf.y;' : ''}
+        ${worn ? 'metalnessFactor=mix(metalnessFactor,0.85,gBare); metalnessFactor*=1.0-gOil*0.7;' : ''}
         metalnessFactor*=1.0-gRustM*0.9;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float bk=${bump.toFixed(4)}*clamp(1.0-length(vViewPosition)/38.0,0.0,1.0); normal=gBump(normal,gG.a+gRustM*0.25,bk); }`)
+        { float bk=${bump.toFixed(4)}*clamp(1.0-length(vViewPosition)/38.0,0.0,1.0); normal=gBump(normal,gG.a+gRustM*0.25${worn ? '-gBare*0.5' : ''},bk); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${attr ? 'totalEmissiveRadiance+=vColor.rgb*vSurf.w;' : ''}
         ${lit ? `{ vec2 wc=vMapUv*vec2(${lit[0]}.0,${lit[1]}.0); vec2 id=floor(wc); vec3 q=fract(vec3(id.xyx+floor(vGW.xzx*0.02)*7.0)*0.1031); q+=dot(q,q.yzx+33.33); float hw=fract((q.x+q.y)*q.z); float gl=smoothstep(0.42,0.2,texture2D(roughnessMap,vRoughnessMapUv).g); float on=step(0.80,hw)*gl; vec3 lc=hw>0.95?vec3(0.35,0.75,1.0):hw>0.92?vec3(1.0,0.25,0.4):vec3(1.0,0.62,0.28); totalEmissiveRadiance+=lc*on*(0.25+1.5*fract(hw*57.0)); }` : ''}`);
   };
-  const key = `grunge|${attr}|${local}|${bump}|${lit}`;
+  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}`;
   mat.customProgramCacheKey = () => key;
   return mat;
 }
