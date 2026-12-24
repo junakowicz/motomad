@@ -146,7 +146,7 @@ export default function HUD({ gameRef, onRestart, onExit, tournament, place, leg
           <div className="h-gun">
             <b>{hud.weaponName}</b>
             <i><u style={{ transform: `scaleX(${hud.btMeter ?? 1})` }} /></i>
-            <span className="keys">SHIFT slows time, 1 to 5 swaps gun</span>
+            <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>
           </div>
         </>
       )}

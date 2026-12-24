@@ -2,6 +2,7 @@ import { BlastAudio } from './blastAudio.js';
 import { TyreAudio } from './tyreAudio.js';
 import { CrashAudio } from './crashAudio.js';
 import { VoiceAudio } from './voices.js';
+import { TunnelAudio } from './tunnelAudio.js';
 
 // WebAudio engine synth — no samples, but a lot more engine-shaped than a
 // bare oscillator:
@@ -55,7 +56,8 @@ export class GameAudio {
       const p = this.profile;
       this.master = ctx.createGain();
       this.master.gain.value = 0.5;
-      this.master.connect(ctx.destination);
+      this.room = new TunnelAudio(ctx); // everything leaves through here
+      this.master.connect(this.room.in);
 
       // --- engine core: oscillators -> mix -> soft clip -> lowpass -> gain
       const mix = ctx.createGain();
@@ -163,7 +165,7 @@ export class GameAudio {
       this.gunPanner = this.makePanner(0, 0, 0);
       this.gunPanner.connect(this.gunBus);
       // explosions have their own mix, which also ducks everything on master
-      this.blasts = new BlastAudio(ctx, this.master);
+      this.blasts = new BlastAudio(ctx, this.master, this.room.in);
 
       // load the recorded samples; until each decodes, that sound uses synth
       this.gunBuf = null;
@@ -174,7 +176,7 @@ export class GameAudio {
           .then((b) => { to[key] = b; })
           .catch(() => { /* no sample — synth fallback stays */ });
       };
-      this.voices = new VoiceAudio(ctx, ctx.destination, this.master);
+      this.voices = new VoiceAudio(ctx, this.room.in, this.master);
       load('gunshot.mp3', 'gunBuf');
       load('explosion.mp3', 'recorded', this.blasts);
 
@@ -1092,6 +1094,9 @@ export class GameAudio {
     }
   }
 
+  // under a roof (0..1): echo, boom, and no wind
+  setTunnel(k) { this.under = k; if (this.ready) this.room.set(k); }
+
   // wind rush: rises with speed, roars louder and darker in the draft
   setWind(speed01, draft = 0) {
     if (!this.ready) return;
@@ -1110,7 +1115,7 @@ export class GameAudio {
       this.wind = { bp, g };
     }
     const t = this.ctx.currentTime;
-    const vol = this.muted ? 0 : speed01 * speed01 * 0.2 + draft * 0.1;
+    const vol = this.muted ? 0 : (speed01 * speed01 * 0.2 + draft * 0.1) * (1 - 0.75 * (this.under || 0)); // hiss in an echo sounds like water
     this.wind.g.gain.setTargetAtTime(vol, t, 0.1);
     this.wind.bp.frequency.setTargetAtTime(500 + speed01 * 1400 - draft * 250, t, 0.12);
   }

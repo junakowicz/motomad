@@ -77,6 +77,13 @@ export class Track {
     return this.inRanges(s, this.def.tunnels);
   }
 
+  // how deep under a roof: 0 outside, 1 well inside, ramping at the mouths
+  tunnelAt(s) {
+    let k = 0;
+    for (const r of this.def.tunnels || []) k = Math.max(k, Math.min(1, (Math.min(s - r.from * this.length, r.to * this.length - s) + 8) / 22));
+    return k;
+  }
+
   isOnBridge(s) {
     return this.inRanges(s, this.def.bridges);
   }

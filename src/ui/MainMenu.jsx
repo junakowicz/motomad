@@ -34,7 +34,7 @@ const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
 const STATS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
 const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['CABINET MODE', 'cabinet', 'For a public machine: a new player each time', [false, true]]];
-const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT', 'Bullet time, look back'], ['1 – 5', 'Change weapon'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
+const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
 
 const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km
   const p = t.subtitle.split(' — '), km = p.length > 1 && /km$/.test(p[p.length - 1]) ? p.pop() : '';
@@ -57,6 +57,10 @@ function RouteMap({ def }) {
     </svg>
   );
 }
+
+// who made it; on a public cabinet the logo stays but must not open a browser
+const MAKER = `url(${import.meta.env.BASE_URL}bitomer.png)`;
+const Maker = ({ link }) => { const logo = <i style={{ WebkitMaskImage: MAKER, maskImage: MAKER }} />; return link ? <a className="mm-maker" href="https://bitomer.com" target="_blank" rel="noopener" aria-label="Bitomer, opens bitomer.com" data-testid="bitomer">{logo}</a> : <span className="mm-maker" role="img" aria-label="Bitomer">{logo}</span>; };
 
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
@@ -125,7 +129,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     if (launch || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'ok', Escape: 'esc', Backspace: 'esc', m: 'mute' }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
     if (!k || (e.repeat && (k === 'ok' || k === 'esc'))) return; // a key still held from the last screen
-    if (k === 'ok' && document.activeElement?.matches?.('.mm button:focus-visible')) return; // Tab users press what they focused
+    if (k === 'ok' && document.activeElement?.matches?.('.mm button:focus-visible, .mm a:focus-visible')) return; // Tab users press what they focused
     e.preventDefault();
     if (k === 'mute') toggleMute();
     else if (k === 'esc') { if (view !== 'home') go('home'); }
@@ -170,6 +174,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <div><span>RIDER</span><b>{riderName()}</b></div><div><span>MACHINE</span><b>{bike.name}</b></div><div><span>STAGE</span><b>{track.name}</b></div>
           </div>
         )}
+
+        {view === 'home' && <Maker link={!cabinet} />}
 
         {view === 'deploy' && (
           <section className="mm-brief" key="deploy">

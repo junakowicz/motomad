@@ -375,6 +375,8 @@ export class Game {
       this.audio.beep(this.gunOut ? 700 : 500, 0.06);
     };
     this.input.onLeftClick = () => this.tryShoot();
+    this.input.onMiddleClick = () => { if (!this.gunOut) this.input.onRightClick(); }; // bullet time needs the gun: draw it
+    this.input.onWheel = (dir) => this.wheelGun(dir);
     this.audio = new GameAudio(this.bikeDef.style || this.bikeDef.type);
     this._gesture = () => this.audio.ensure();
     window.addEventListener('keydown', this._gesture);
@@ -394,21 +396,7 @@ export class Game {
         const id = candidates.length
           ? candidates[(candidates.indexOf(this.weapon.id) + 1) % candidates.length]
           : null;
-        if (id) {
-          equipWeapon(id);
-          this.weapon = getEquippedWeapon();
-          this.gunCd = this.weapon.cd * this.gunCdMul;
-          this.hud.weaponName = this.weapon.unique
-            ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
-          applyGearVisuals(this.playerPM, {
-            ...this.gunLook(),
-            armourLvl: this.career.upgrades.armour,
-            engineLvl: this.career.upgrades.engine, upgrades: this.career.upgrades,
-          });
-          this.hud.message = this.hud.weaponName;
-          this.hud.messageT = 1.2;
-          this.audio.beep(760, 0.05);
-        }
+        if (id) this.takeGun(id);
       }
     };
     window.addEventListener('keydown', this._keydown);
@@ -665,7 +653,7 @@ export class Game {
     // bullet time: hold SHIFT with the pistol out — the world slows and the
     // camera swings round so you can shoot at whoever's chasing you
     const btWant = racing && this.gunOut &&
-      (this.input.has('Shift') || this.input.touch.focus) &&
+      (this.input.has('Shift') || this.input.midHeld || this.input.touch.focus) &&
       this.btMeter > 0.02 && !this.player.crashed;
     this.btActive = btWant;
     if (btWant) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
@@ -1301,6 +1289,32 @@ export class Game {
     }
     if (r === 'dead' && !ai.eliminated) this.riderDown(ai);
     return r;
+  }
+
+  // swap to an owned gun mid-ride
+  takeGun(id) {
+    equipWeapon(id);
+    this.weapon = getEquippedWeapon();
+    this.gunCd = this.weapon.cd * this.gunCdMul;
+    this.hud.weaponName = this.weapon.unique
+      ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
+    applyGearVisuals(this.playerPM, {
+      ...this.gunLook(),
+      armourLvl: this.career.upgrades.armour,
+      engineLvl: this.career.upgrades.engine, upgrades: this.career.upgrades,
+    });
+    this.hud.message = this.hud.weaponName;
+    this.hud.messageT = 1.2;
+    this.audio.beep(760, 0.05);
+  }
+
+  // wheel: through every owned gun in key order, relics before their factory gun
+  wheelGun(dir) {
+    if (this.paused || this.hud.finished) return false;
+    if (!dir) return true;
+    const own = loadArsenal().owned, all = Object.keys(WEAPONS).flatMap((b) => [...Object.keys(UNIQUES).filter((u) => UNIQUES[u].base === b), b]).filter((id) => own[id]);
+    if (all.length > 1) this.takeGun(all[(all.indexOf(this.weapon.id) + dir + all.length) % all.length]);
+    return true;
   }
 
   riderDown(ai) {
@@ -2721,6 +2735,7 @@ export class Game {
     this._lastGear = P.info.gear;
     this.audio.setEngine(this.revs, this._revCut > 0 ? 0 : this.input.state.throttle, P.info.gear,
       Math.min(1, Math.abs(P.speed) / 75));
+    this.audio.setTunnel(this.track.tunnelAt(P.info.s));
     this.audio.setWind(Math.min(1, Math.abs(P.speed) / 78), this.player.draft || 0);
 
     // spatial: listener rides the camera; every AI bike is a positional drone

@@ -10,7 +10,9 @@ export class Input {
     this.touch = { steer: 0, throttle: 0, brake: 0, focus: false };
     this.onLeftClick = null;  // fire
     this.onRightClick = null; // draw / holster
+    this.onMiddleClick = null; // wheel pressed
     this.fireHeld = false;    // true while the left button is down (auto weapons)
+    this.midHeld = false;     // wheel pressed: bullet time, look back (same as SHIFT)
     this._down = (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
       this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -23,7 +25,8 @@ export class Input {
       this.mouse.y = e.clientY;
     };
     this._md = (e) => {
-      if (e.button === 2) this.onRightClick && this.onRightClick();
+      if (e.button === 1) { e.preventDefault(); this.midHeld = true; this.onMiddleClick && this.onMiddleClick(); } // no browser autoscroll
+      else if (e.button === 2) this.onRightClick && this.onRightClick();
       else if (e.button === 0) {
         this.fireHeld = true;
         this.onLeftClick && this.onLeftClick();
@@ -31,6 +34,20 @@ export class Input {
     };
     this._mu = (e) => {
       if (e.button === 0) this.fireHeld = false;
+      if (e.button === 1) this.midHeld = false;
+    };
+    this.onWheel = null; // next / previous gun; returns false when the page may scroll instead
+    this._wheelSum = 0; this._wheelT = 0; this._wheelStep = 0;
+    this._wh = (e) => {
+      if (e.ctrlKey || !this.onWheel || !e.deltaY) return;
+      if (this.midHeld) { e.preventDefault(); return; } // a pressed wheel rolls by accident
+      const now = performance.now(), d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+      if (now - this._wheelT > 250 || Math.sign(d) !== Math.sign(this._wheelSum)) this._wheelSum = 0;
+      this._wheelT = now; this._wheelSum += d;
+      if (this.onWheel(0) === false) { this._wheelSum = 0; return; }
+      e.preventDefault();
+      // one notch, one gun; a trackpad's long glide steps at a readable pace
+      if (Math.abs(this._wheelSum) >= 30 && now - this._wheelStep > (Math.abs(d) < 40 ? 400 : 140)) { this.onWheel(Math.sign(d)); this._wheelStep = now; this._wheelSum = 0; }
     };
     this._ctx = (e) => e.preventDefault(); // right-click is a game button now
   }
@@ -41,10 +58,11 @@ export class Input {
     window.addEventListener('mousemove', this._mm);
     window.addEventListener('mousedown', this._md);
     window.addEventListener('mouseup', this._mu);
+    window.addEventListener('wheel', this._wh, { passive: false });
     window.addEventListener('contextmenu', this._ctx);
     window.addEventListener('blur', this._blur = () => {
       this.keys.clear();
-      this.fireHeld = false;
+      this.fireHeld = this.midHeld = false;
     });
   }
 
@@ -54,6 +72,7 @@ export class Input {
     window.removeEventListener('mousemove', this._mm);
     window.removeEventListener('mousedown', this._md);
     window.removeEventListener('mouseup', this._mu);
+    window.removeEventListener('wheel', this._wh);
     window.removeEventListener('contextmenu', this._ctx);
     window.removeEventListener('blur', this._blur);
   }

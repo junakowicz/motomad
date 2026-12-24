@@ -24,15 +24,15 @@ function render(ctx, dur, ch, fn) {
 const wander = (hz) => { let a = Math.random(), b = Math.random(), t = 0; return (dt) => { t += dt * hz; if (t >= 1) { t -= 1; a = b; b = Math.random(); } const s = t * t * (3 - 2 * t); return a + (b - a) * s; }; };
 
 export class BlastAudio {
-  constructor(ctx, duckable) {
+  constructor(ctx, duckable, out = ctx.destination) {
     this.ctx = ctx; this.pos = { x: 0, y: 0, z: 0 }; this.live = []; this.buf = {}; this.recorded = null;
     // everything else in the game goes through here on its way out
     this.duck = ctx.createGain(); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.3;
-    duckable.disconnect(); duckable.connect(this.dull); this.dull.connect(this.duck); this.duck.connect(ctx.destination);
+    duckable.disconnect(); duckable.connect(this.dull); this.dull.connect(this.duck); this.duck.connect(out);
     this.in = ctx.createGain(); this.in.gain.value = 0.62;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 5; lim.attack.value = 0.03; lim.release.value = 0.3; // slow attack: the hit gets through whole
     const trim = ctx.createWaveShaper(), curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) curve[i] = Math.tanh((i / 1024 - 1) * 1.5) * 0.98; trim.curve = curve; // and saturates instead of clipping
-    this.in.connect(lim); lim.connect(trim); trim.connect(ctx.destination);
+    this.in.connect(lim); lim.connect(trim); trim.connect(out);
     // the valley answering: sparse slaps first, then a long dark wash
     this.hall = ctx.createConvolver(); this.hall.buffer = render(ctx, 3.4, 2, (d, n, sr) => {
       let y = 0; for (let i = 0; i < n; i++) { const t = i / sr, k = 0.05 + 0.32 * Math.exp(-t * 2.6); y += k * ((Math.random() * 2 - 1) - y); d[i] = y * Math.exp(-t * 1.5) * Math.min(1, t / 0.09) * 0.7; }
