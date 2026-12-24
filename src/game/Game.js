@@ -14,6 +14,7 @@ import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicl
 import { PostFX, RoadDust, ExplosionFX, BlastStorm, GroundStamps, SkidMarks, softDotTexture, hardDotTexture,
   GroundDepth, makeSoft, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, racePayout } from './career.js';
+import { tuneBike, fitTownGear } from './gear.js';
 import { loadSettings, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 
 const PHYS_DT = 1 / 120;
@@ -58,24 +59,30 @@ export class Game {
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
     const pmod = rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
+    // one-off parts from the settlements ride along in the same bundle
+    this.townGear = pmod.gear || [];
+    this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });
+    this.missileMul *= pmod.skyfire ?? 1;
+    this.breachMul = pmod.breach ?? 1; // extra bite against machines
+    this.mendMul = pmod.mend ?? 1;
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
     // damage; career gun upgrades and perks still multiply on top
     this.weapon = getEquippedWeapon();
     this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunCd = this.weapon.cd * this.gunCdMul;
     // Tyrian generator: shots draw from a charge pool that trickles back
-    this.ammoMax = 35;
+    this.ammoMax = 35 * (pmod.charge ?? 1);
     this.ammo = this.ammoMax;
-    this.ammoRegen = 3.15;
+    this.ammoRegen = 3.15 * (pmod.recharge ?? 1);
     this.dryT = 0;
     // Tyrian shield: armour soaks weapon hits until it's beaten flat, then
     // slowly rebuilds once nobody has hit you for a few seconds
-    this.armorMax = 90 + 30 * up.armour;
+    this.armorMax = 90 + 30 * up.armour + (pmod.plate || 0);
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
     // life under the plate: hits past armour drain it; at zero the stage
     // is over for you
-    this.hpMax = 100;
+    this.hpMax = 100 + (pmod.life || 0);
     this.hp = this.hpMax;
     this.playerDowned = false;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
@@ -134,6 +141,7 @@ export class Game {
     const pm = createBikeMesh(styledColors(this.bikeDef.colors), this.bikeDef.style || this.bikeDef.type, 7);
     this.playerPM = pm;
     // wear what you bought: weapon furniture, armour plate, engine hardware
+    fitTownGear(pm, this.townGear);
     applyGearVisuals(pm, {
       weaponId: weaponBase(this.weapon.id), armourLvl: up.armour, engineLvl: up.engine });
     this.playerMesh = pm.group;
@@ -732,7 +740,7 @@ export class Game {
     this.ammo = Math.min(this.ammoMax, this.ammo + this.ammoRegen * simDt);
     this.dryT = Math.max(0, this.dryT - dt);
     if (this.armorRegenDelay > 0) this.armorRegenDelay -= simDt;
-    else this.armor = Math.min(this.armorMax, this.armor + 3 * simDt);
+    else this.armor = Math.min(this.armorMax, this.armor + 3 * this.mendMul * simDt);
     this.hud.ammo = this.ammo;
     this.hud.ammoMax = this.ammoMax;
     // reticle readiness ring: how close the NEXT shot is, and which gate
@@ -1181,7 +1189,7 @@ export class Game {
   // every weapon hit on the player lands here: armour soaks it into a
   // brief wobble; with the plate beaten flat you take the full stun
   damagePlayer(dmg, stunDur) {
-    this.armorRegenDelay = 4.5;
+    this.armorRegenDelay = 4.5 / this.mendMul;
     if (this.armor >= 1) {
       const spill = dmg - this.armor; // overflow once the plate cracks
       this.armor = Math.max(0, this.armor - dmg);
@@ -1416,20 +1424,20 @@ export class Game {
           this.statBikeHits++;
         }
       } else if (bestZone === 'tanker') {
-        best.hp -= w.dmg;
+        best.hp -= w.dmg * this.breachMul;
         this.sparks.burst(end, 16, 7);
         this.hud.hitT = 0.25;
         this.audio.beep(620, 0.06);
         if (best.hp <= 0) this.explodeTanker(best, true);
       } else if (bestZone === 'gunship') {
-        best.hp -= w.dmg;
+        best.hp -= w.dmg * this.breachMul;
         this.sparks.burst(end, 18, 8);
         this.hud.hitT = 0.25;
         this.hud.gunshipInfo = { hp: Math.max(0, Math.ceil(best.hp)), max: best.maxHp, t: 1.4 };
         this.audio.beep(480, 0.06); // armour clank
         if (best.hp <= 0) this.downGunship(best, true);
       } else if (bestZone === 'launcher') {
-        best.hp -= w.dmg;
+        best.hp -= w.dmg * this.breachMul;
         this.sparks.burst(end, 16, 7);
         this.hud.hitT = 0.25;
         this.hud.launcherInfo = { hp: Math.max(0, Math.ceil(best.hp)), max: best.maxHp, t: 1.4 };
@@ -1442,7 +1450,7 @@ export class Game {
         this.interceptRocket(best);
         this.hud.hitT = 0.35;
       } else if (bestZone === 'drone') {
-        best.hp -= w.dmg;
+        best.hp -= w.dmg * this.breachMul;
         this.sparks.burst(end, 14, 7);
         this.hud.hitT = 0.25;
         this.audio.beep(700, 0.05);

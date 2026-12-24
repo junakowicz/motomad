@@ -1,347 +1,282 @@
 import * as THREE from 'three';
-import { makeTile } from './textures.js';
+import { World } from './world.js'; // its flames, and its shader patches
+import { SurfaceBakery } from './surfaces.js';
+import { Sky } from './sky.js';
+import { getLook } from './looks.js';
+import { shared, installFog, restoreFog, lam, skin } from './materials.js';
+import { Terrain, waterMaterial, vnoise, fbm } from './terrain.js';
+import { Kit, S, COL } from './kit.js';
+import { Flora } from './flora.js';
+import { PostFX } from './post.js';
+import { mulberry } from './districts.js';
+import { createBikeMesh, applyGearVisuals, poseBike } from './bikeMesh.js';
+import { getBike } from './bikes.js';
+import { styledColors } from './style.js';
+import { TOWNS, dressTown, plate } from './towns.js';
+import { buildFolk, poseFolk } from './townsfolk.js';
+import { TOWNSFOLK } from './townTalk.js';
+import { fitTownGear } from './gear.js';
 
 // ---------------------------------------------------------------------------
-// HubWorld — the RPG layer's town view: a fixed isometric (orthographic)
-// camera over a wasteland village, a walkable rider, and a handful of NPCs
-// to talk to. Original-Fallout staging: dusty brown palette, long low sun,
-// campfire, junk props. React (HubScreen) polls `state` for proximity and
-// drives dialogue; `locked` freezes movement while a conversation is open.
+// HubWorld: a town on foot. A long lens from the old Fallout angle, but the
+// town is made of the same stuff as the stages: baked surfaces, real sun,
+// grown trees, and the player's own rider and bike. Anything between the lens
+// and the player dissolves around them. React (HubScreen) polls `state` for
+// proximity and drives dialogue; `locked` freezes movement meanwhile.
 // ---------------------------------------------------------------------------
+const LENS = new THREE.Vector3(1, 0.86, 1).normalize(), FOV = 27, SPEED = 3.7, EDGE = 21;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sm = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 
-const VIEW_H = 17; // metres of world visible vertically
-
-function figure({ jacket = 0x4a3c30, pants = 0x2e2a26, skin = 0xc09a78, hat = null }) {
-  const g = new THREE.Group();
-  const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const box = (w, h, d, c, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    g.add(m);
-    return m;
+// cut a dithered hole through whatever hides the player
+function cutaway(mat, U) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r); sh.uniforms.uHero = U.hero; sh.uniforms.uLens = U.lens;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut;').replace('#include <fog_vertex>', `#include <fog_vertex>
+      { vec4 cq=vec4(transformed,1.0);
+      #ifdef USE_INSTANCING
+        cq=instanceMatrix*cq;
+      #endif
+      vCut=(modelMatrix*cq).xyz; }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform vec3 uHero,uLens;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 cd=vCut-uHero, cv=normalize(uLens-uHero); float ct=dot(cd,cv), cr=length(cd-cv*ct);
+        float ck=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        if(ct>0.75&&vCut.y>uHero.y-0.75&&ck>smoothstep(1.5,2.9,cr)) discard; }`);
   };
-  const legL = box(0.16, 0.78, 0.2, pants, -0.11, 0.39, 0);
-  const legR = box(0.16, 0.78, 0.2, pants, 0.11, 0.39, 0);
-  box(0.5, 0.58, 0.3, jacket, 0, 1.07, 0);
-  const armL = box(0.13, 0.55, 0.18, jacket, -0.32, 1.08, 0);
-  const armR = box(0.13, 0.55, 0.18, jacket, 0.32, 1.08, 0);
-  const head = box(0.3, 0.28, 0.28, skin, 0, 1.53, 0);
-  if (hat !== null) box(0.34, 0.1, 0.32, hat, 0, 1.7, 0);
-  // legs/arms pivot at the hip/shoulder: shift geometry so rotation looks right
-  for (const limb of [legL, legR]) limb.geometry.translate(0, -0.39, 0), limb.position.y = 0.78;
-  for (const limb of [armL, armR]) limb.geometry.translate(0, -0.27, 0), limb.position.y = 1.35;
-  return { group: g, legL, legR, armL, armR, head };
+  mat.customProgramCacheKey = () => `cut|${key}`;
 }
 
-function house(rng, opts = {}) {
-  const g = new THREE.Group();
-  const w = 3.6 + rng() * 2.2, d = 3.2 + rng() * 1.8, h = 2.4 + rng() * 1.0;
-  const walls = [0x8a7d6a, 0x7d6f5c, 0x94836c, 0x6e6252][Math.floor(rng() * 4)];
-  const roofC = [0x5f4636, 0x584a3a, 0x6b4a30][Math.floor(rng() * 3)];
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshLambertMaterial({ map: makeTile(walls, { contrast: 0.22 }) }));
-  body.position.y = h / 2;
-  body.castShadow = body.receiveShadow = true;
-  g.add(body);
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(1, 1, 4),
-    new THREE.MeshLambertMaterial({ map: makeTile(roofC, { contrast: 0.3 }) }));
-  roof.geometry.rotateY(Math.PI / 4);
-  roof.scale.set(w * 0.85, 0.9 + rng() * 0.6, d * 0.85);
-  roof.position.y = h + roof.scale.y / 2 - 0.02;
-  roof.castShadow = true;
-  g.add(roof);
-  const dark = new THREE.MeshLambertMaterial({ color: 0x241d16 });
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.4, 0.06), dark);
-  door.position.set((rng() - 0.5) * w * 0.4, 0.7, d / 2 + 0.02);
-  g.add(door);
-  for (let k = 0; k < 1 + Math.floor(rng() * 2); k++) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.06), dark);
-    win.position.set((k === 0 ? -1 : 1) * w * 0.28, h * 0.62, d / 2 + 0.02);
-    g.add(win);
+// what towns.js builds with
+class TownBuilder {
+  constructor(world, id, def, name, kit, flora) { Object.assign(this, { w: world, def, name, K: kit, F: flora }); this.r = mulberry(id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0); this.colliders = []; this.decks = []; this.fires = []; this.lights = []; this.signs = []; }
+
+  y(x, z) { return this.w.height(x, z); }
+  cell(x, z) { this.K.key = `${Math.floor(x / 36)},${Math.floor(z / 36)}`; return ((Math.floor(x / 36) + 20) * 50 + Math.floor(z / 36) + 20) * 300; }
+  at(x, z, ry, fn) { const top = !this.K.stack.length; if (top) this.cell(x, z); this.K.at(x, top ? this.ground(x, z) : 0, z, ry, fn); }
+  ground(x, z) { return this.deckAt(x, z) ? 0 : this.y(x, z); }
+  put(x, z, ry, fn, o) { this.at(x, z, ry, () => this.solid(fn, o)); }
+
+  // run fn, then wall off the footprint of whatever it made at body height
+  solid(fn, { r = 0, box = null, depth = false } = {}) {
+    const K = this.K, M = K.M.clone(); if (r) { fn(); const p = new THREE.Vector3().applyMatrix4(M); this.colliders.push({ x: p.x, z: p.z, r }); return; }
+    if (box) { fn(); this.collide(0, 0, box[0], box[1]); return; }
+    const n0 = new Map(); for (const [k, b] of K.chunks) n0.set(k, b.pos.n); fn();
+    const inv = M.clone().invert(), v = new THREE.Vector3(); let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const [k, B] of K.chunks) for (let i = n0.get(k) || 0, P = B.pos.a; i < B.pos.n; i += 9) {
+      const T = [0, 3, 6].map((q) => v.set(P[i + q], P[i + q + 1], P[i + q + 2]).applyMatrix4(inv).toArray()), lo = Math.min(T[0][1], T[1][1], T[2][1]), hi = Math.max(T[0][1], T[1][1], T[2][1]);
+      if (hi < 0.3 || lo > 1.5) continue; for (const t of T) { a = Math.min(a, t[0]); b = Math.max(b, t[0]); c = Math.min(c, t[2]); d = Math.max(d, t[2]); }
+    }
+    if (a > b) return; if (depth) d = Math.min(d, 0.1); // a porch is for walking under
+    this.collide((a + b) / 2, (c + d) / 2, b - a, d - c);
   }
-  g.userData.radius = Math.max(w, d) * 0.62;
-  if (opts.rot != null) g.rotation.y = opts.rot;
-  return g;
+
+  collide(x, z, w, d) { const M = this.K.M, p = new THREE.Vector3(x, 0, z).applyMatrix4(M), e = M.elements; this.colliders.push({ x: p.x, z: p.z, w: w / 2, d: d / 2, c: e[0] / Math.hypot(e[0], e[2]), s: -e[2] / Math.hypot(e[0], e[2]) }); }
+  deckAt(x, z) { return this.decks.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1); }
+  deck(cx, z0, w, d) { // planked platform at street level
+    const { K, r } = this; this.decks.push({ x0: cx - w / 2, x1: cx + w / 2, z0, z1: z0 + d }); const along = w > d ? 0.42 : 0; void along;
+    for (let z = z0; z < z0 + d; z += 0.31) for (let x = cx - w / 2; x < cx + w / 2 - 0.05;) { const l = Math.min(cx + w / 2 - x, 2.4 + r() * 3); this.cell(x, z); const k = 0.62 + r() * 0.5; K.box('kit', l - 0.03, 0.09, 0.28, { x: x + l / 2, y: -0.09 + r() * 0.012, z: z + 0.15, ry: (r() - 0.5) * 0.012, col: COL.wood.map((q) => q * k), surf: S.wood, ao: 1 }); x += l; }
+    for (let x = cx - w / 2 + 0.2; x < cx + w / 2; x += 2.4) K.box('kit', 0.22, 0.25, d, { x, y: -0.34, z: z0 + d / 2, col: COL.woodD, surf: S.wood });
+  }
+
+  quay(fn) { for (let x = -58; x < 60; x += 4) { this.cell(x, 11); fn(x); } }
+  tree(type, x, z, sc = 1, cast = false) { if (cast || this.taken(x, z, 0.8)) { if (cast) return; } const r = this.r, y = this.y(x, z); if (y < -0.6 && !this.def.swamp) return; this.F.add(type, this.cell(x, z), x, this.def.swamp ? -1 : y - 0.1, z, { ry: r() * 6.28, sc, tint: 0.8 + r() * 0.45, hue: (r() - 0.5) * 0.3 }); this.colliders.push({ x, z, r: 0.42 }); }
+  taken(x, z, pad = 0) { return this.colliders.some((c) => hit(c, x, z, pad)) || this.w.onRoad(x, z, pad) > 0 || (this.def.pools || []).some((p) => Math.abs(x - p[0]) < p[2] / 2 + 0.5 && Math.abs(z - p[1]) < p[3] / 2 + 0.5); }
+  scatter(types, n, clear) { const r = this.r; for (let i = 0; i < n * 2.2; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 46, x = Math.cos(a) * d, z = Math.sin(a) * d, y = this.y(x, z); if ((d < clear && r() < 0.93) || y < -0.4 || Math.abs(this.y(x + 0.6, z) - y) > 0.6 || Math.abs(this.y(x, z + 0.6) - y) > 0.6 || this.deckAt(x, z) || this.taken(x, z, 0.3)) continue; const ty = types[Math.floor(r() * types.length)], dry = ty === 'bushD'; this.F.add(ty, this.cell(x, z), x, y - (dry ? 0.1 : 0.03), z, { ry: r() * 6.28, sc: (0.55 + r() * 0.6) * (dry ? 0.5 : 1), tint: (0.75 + r() * 0.5) * (dry ? 2.4 : 1), hue: (r() - 0.5) * 0.4 }); } }
+  reeds(n) { const r = this.r; for (let i = 0; i < n; i++) { const a = r() * 6.283, d = 13 + r() * 34, x = Math.cos(a) * d, z = Math.sin(a) * d; if (this.deckAt(x, z) || fbm(x / 7, z / 7) < 0.42) continue; this.F.add(r() < 0.75 ? 'reeds' : 'bushL', this.cell(x, z), x, -1.25, z, { ry: r() * 6, sc: 0.7 + r() * 0.5, tint: 0.7 + r() * 0.5 }); } }
+  world(x, y, z) { return new THREE.Vector3(x, y, z).applyMatrix4(this.K.M); }
+  fire(x, y, z, k = 1) { this.fires.push({ p: this.world(x, y, z), k }); }
+  light(x, y, z, c = 0xffa050, i = 15) { this.lights.push({ p: this.world(x, y, z), c, i }); }
+  sign(text, w, h, x, y, z, { rx = 0, big = false } = {}) { this.signs.push({ text, w, h, big, m: this.K.M.clone().multiply(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z)) }); this.K.box('kit', w + 0.08, h + 0.08, 0.05, { x, y: y - h / 2 - 0.04, z: z - 0.05, col: COL.dark, surf: S.rust }); }
 }
 
-function mulberry32(a) {
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function hit(c, x, z, pad) { // inside a collider grown by pad?
+  const dx = x - c.x, dz = z - c.z; if (c.r) return dx * dx + dz * dz < (c.r + pad) ** 2;
+  return Math.abs(dx * c.c - dz * c.s) < c.w + pad && Math.abs(dx * c.s + dz * c.c) < c.d + pad;
 }
+
+const EXTRAS = [
+  { suit: 0x514636, trim: 0x4a5548, cloth: 0x5c5a44, head: 'hood', mask: 'scarf', poncho: true }, { suit: 0x3c3f3a, trim: 0x7d6a44, hat: 0x4a4234, head: 'cap', mask: 'scarf', pack: true }, { suit: 0x5a4a3a, trim: 0x3d4a55, hat: 0x5a4630, head: 'brim', mask: 'scarf' },
+  { suit: 0x43382f, trim: 0x6d3a28, cloth: 0x7a5a3c, head: 'hood', mask: 'gas', poncho: true }, { suit: 0x47503f, trim: 0x5b4a34, hat: 0x2f352c, head: 'cap', mask: 'beard', skin: 0x7c5a3e }, { suit: 0x4d3d33, trim: 0x77684a, cloth: 0x4b5560, head: 'hood', mask: 'scarf', skin: 0x6b4a34 },
+];
 
 export class HubWorld {
-  constructor(container) {
-    this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(this.renderer.domElement);
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, weapon = 'pistol', gear = [] } = {}) {
+    this.container = container; this.disp = [];
+    const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, q = (this.q = handheld ? 0 : 2);
+    const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
+    this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); R.setPixelRatio(this.pr); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
+    const scene = (this.scene = new THREE.Scene());
 
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9a8468); // dusty haze
-    this.scene.fog = new THREE.Fog(0x9a8468, 55, 110);
+    // ---- air and light, borrowed from the stage that ends here
+    const look = (this.look = getLook(C.look)); look.sky.az = C.sun[0]; look.sky.el = C.sun[1];
+    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? 1024 : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
+    shared.grime.value = grime.map; shared.keepAlpha.value = 0; shared.time.value = 0; shared.wet.value = C.wet || 0; shared.dust.value.set(look.ground.soil).multiplyScalar(0.62);
+    const sky = (this.sky = new Sky(R, look, { seed: 3.1, night: !!C.night })); installFog(sky.sunDir, sky.sunGlow, 9);
+    scene.fog = new THREE.Fog(sky.fogColor.clone(), 60, C.night ? 210 : 300); scene.environment = sky.env; scene.environmentIntensity = look.env * (C.night ? 1.5 : 0.85); scene.add(sky.dome);
+    const sun = (this.sun = new THREE.DirectionalLight(look.sun, look.sunK * (C.night ? 1.6 : 1))); sun.castShadow = true; sun.shadow.mapSize.setScalar(q ? 4096 : 2048); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.8; scene.add(sun, sun.target);
+    const fill = new THREE.DirectionalLight(C.night ? 0x7f9cff : sky.fogColor.clone().lerp(new THREE.Color(1, 1, 1), 0.5), C.night ? 0.5 : 0.9); fill.position.set(8, 7, 11); scene.add(fill); // sky bounce from the lens side, so faces and backs still read
 
-    const aspect = container.clientWidth / Math.max(1, container.clientHeight);
-    this.camera = new THREE.OrthographicCamera(
-      -VIEW_H * aspect / 2, VIEW_H * aspect / 2, VIEW_H / 2, -VIEW_H / 2, 0.1, 200);
-    this.camOffset = new THREE.Vector3(16, 13.5, 16);
+    // ---- the place
+    this.land(bk, grime);
+    const kit = new Kit(bk, null, { night: !!C.night }), flora = (this.flora = new Flora(R, look, { dir: sky.sunDir, color: new THREE.Color(look.sun).multiplyScalar(look.sunK * 0.5) }, {}));
+    const T = (this.T = new TownBuilder(this, townId, C, name, kit, flora));
+    kit.ivy = (x, y, z, w, h, top) => flora.addMatrix('ivy', T.cell(kit.M.elements[12], kit.M.elements[14]), kit.M.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, top ? h : -h, 1))), 0.7 + T.r() * 0.6, (T.r() - 0.5) * 0.5);
+    kit.rooftopTrees = (w, d, y, over) => { const n = Math.round(over * w * d / 60); for (let i = 0; i < n; i++) { const p = new THREE.Vector3((T.r() - 0.5) * w * 0.9, y + 0.6, -T.r() * d).applyMatrix4(kit.M); flora.add(T.r() < 0.5 ? 'treeB' : 'bushL', T.cell(p.x, p.z), p.x, p.y, p.z, { ry: T.r() * 6, sc: 0.5 + T.r() * 0.5 }); } };
+    for (const [ax, o, w] of C.road || []) for (let k = 0; k < 26; k++) { const s = -38 + T.r() * 76, d = o + (T.r() < 0.5 ? -1 : 1) * (w / 2 + T.r() * 0.7), [x, z] = ax === 'x' ? [s, d] : [d, s]; T.cell(x, z); kit.rock(0.08 + T.r() * 0.16, T.r, { x, y: this.height(x, z) + 0.02, z, col: COL.concD }); }
+    dressTown(T); kit.build(scene, this.disp); flora.build(scene);
+    this.U = { hero: { value: new THREE.Vector3() }, lens: { value: new THREE.Vector3() } };
+    for (const m of [...Object.values(kit.mats), ...Object.values(flora.M)]) cutaway(m, this.U); for (const m of flora.meshes) if (!m.material.customProgramCacheKey().startsWith('cut|')) cutaway(m.material, this.U);
+    this.colliders = T.colliders;
+    for (const s of T.signs) { const t = plate(s.text, T.r, s.big), m = lam({ map: t, color: new THREE.Color(1.7, 1.6, 1.5), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8 }, { amt: 0.45, rust: 0.4, dust: 0.1 }), me = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), m); me.applyMatrix4(s.m); me.castShadow = me.receiveShadow = true; cutaway(m, this.U); scene.add(me); this.disp.push(t, m, me.geometry); }
+    this.flames(T.fires); this.lamps = T.lights.slice(0, q ? 9 : 4).map((l) => { const p = new THREE.PointLight(l.c, l.i * (C.night ? 1.5 : 1), 13, 1.7); p.position.copy(l.p); scene.add(p); return p; });
+    this.fireLights = T.fires.map((f) => { const p = new THREE.PointLight(0xff7a2c, 30, 17, 1.6); p.position.copy(f.p).y += 0.7; scene.add(p); return p; }); this.motes();
 
-    // long low wasteland sun + warm bounce
-    const hemi = new THREE.HemisphereLight(0xcbb392, 0x4a3c2e, 1.1);
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffd9a0, 1.45);
-    sun.position.set(-22, 18, 10);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
-    sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.far = 90;
-    this.scene.add(sun);
+    // ---- the player: same leathers, same helmet, off the bike
+    const b = getBike(bikeId || undefined), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style || b.type, 7)); applyGearVisuals(pm, { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0 });
+    this.gear(gear); this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g);
+    poseBike(pm, 0.4, 0, 0); pm.group.position.set(C.bike[0], this.floor(C.bike[0], C.bike[1]), C.bike[1]); pm.group.rotation.set(0, C.bike[2] ?? 0.5, -0.13); scene.add(pm.group);
+    for (const o of [-0.62, 0, 0.62]) this.colliders.push({ x: C.bike[0] + Math.sin(C.bike[2]) * o, z: C.bike[1] + Math.cos(C.bike[2]) * o, r: 0.42 });
 
-    // dirt ground
-    const groundTex = makeTile(0x6e5c46, { contrast: 0.22 });
-    groundTex.repeat.set(30, 30);
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshLambertMaterial({ map: groundTex }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-    // the old highway the village grew around — cracked strip of asphalt
-    const roadTex = makeTile(0x4c4a48, { contrast: 0.18 });
-    roadTex.repeat.set(2, 24);
-    const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(7, 240),
-      new THREE.MeshLambertMaterial({ map: roadTex }));
-    road.rotation.x = -Math.PI / 2;
-    road.position.y = 0.02;
-    road.receiveShadow = true;
-    this.scene.add(road);
-
-    // village: houses flanking the road
-    const rng = mulberry32(4711);
-    this.colliders = [];
-    const lots = [
-      [-8, -14, 0.5], [-9, -4, 0.2], [-8.5, 6, -0.3], [-9, 15, 0.4],
-      [8, -11, -0.4], [8.5, -1, 0.1], [8, 9, -0.2], [9, 18, 0.3],
-      [-15, 0, 1.1], [15, 4, -1.2],
-    ];
-    for (const [x, z, rot] of lots) {
-      const hs = house(rng, { rot });
-      hs.position.set(x, 0, z);
-      this.scene.add(hs);
-      this.colliders.push({ x, z, r: hs.userData.radius });
-    }
-
-    // junk props: barrels, crates
-    const barrelMat = new THREE.MeshLambertMaterial({ map: makeTile(0x704a30, { contrast: 0.3 }) });
-    const crateMat = new THREE.MeshLambertMaterial({ map: makeTile(0x6a5638, { contrast: 0.25 }) });
-    for (let i = 0; i < 14; i++) {
-      const side = rng() > 0.5 ? 1 : -1;
-      const x = side * (4.8 + rng() * 9), z = -18 + rng() * 36;
-      const barrel = rng() > 0.45;
-      const m = barrel
-        ? new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.9, 9), barrelMat)
-        : new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.7, 0.8), crateMat);
-      m.position.set(x, barrel ? 0.45 : 0.35, z);
-      m.rotation.y = rng() * Math.PI;
-      m.castShadow = m.receiveShadow = true;
-      this.scene.add(m);
-      this.colliders.push({ x, z, r: 0.55 });
-    }
-
-    // campfire: flickering point light + ember cone
-    this.fire = new THREE.PointLight(0xff8033, 1.6, 14, 1.6);
-    this.fire.position.set(4.2, 1.0, 3.5);
-    this.scene.add(this.fire);
-    const embers = new THREE.Mesh(
-      new THREE.ConeGeometry(0.45, 0.5, 7),
-      new THREE.MeshBasicMaterial({ color: 0xff7a26 }));
-    embers.position.set(4.2, 0.25, 3.5);
-    this.scene.add(embers);
-    this.colliders.push({ x: 4.2, z: 3.5, r: 0.8 });
-
-    // the player's bike, parked where the stage ended
-    const bike = new THREE.Group();
-    const bmat = new THREE.MeshLambertMaterial({ color: 0x8a1f18 });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.42, 0.4), bmat);
-    frame.position.y = 0.62;
-    frame.castShadow = true;
-    bike.add(frame);
-    const tmat = new THREE.MeshLambertMaterial({ color: 0x181818 });
-    for (const wx of [-0.75, 0.75]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.16, 12), tmat);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(wx, 0.34, 0);
-      wheel.castShadow = true;
-      bike.add(wheel);
-    }
-    bike.position.set(1.8, 0, -8.5);
-    bike.rotation.y = 0.5;
-    bike.rotation.z = 0.16; // on its kickstand
-    this.scene.add(bike);
-    this.colliders.push({ x: 1.8, z: -8.5, r: 1.1 });
-
-    // ------------------------------------------------------------ people
-    this.player = figure({ jacket: 0x5a2320, pants: 0x2c2c30, hat: 0x8a1f18 });
-    this.player.group.position.set(0, 0, -5);
-    this.scene.add(this.player.group);
-    this.heading = Math.PI; // facing the village
-
+    // ---- everyone else
+    const st = (s, x, z) => { const c = Math.cos(s[2] || 0), n = Math.sin(s[2] || 0); return [s[0] + x * c + z * n, s[1] - x * n + z * c]; };
+    const [hx, hz] = st(C.fire, 1.25, -1.35), [wx, wz] = st(C.shop, -1.5, -0.5), [mx, mz] = st(C.stall, -1.2, 0.95);
+    this.folk = []; const add = (o, spec) => { const f = { ...buildFolk({ ...spec, lod: q ? spec.lod ?? 1 : 2 }), t: this.folk.length * 2.7, arms: 'hang', talk: 0, headY: 0, phase: 0, go: 0, ...o }; f.y = this.floor(f.x, f.z); f.face = f.h; f.group.position.set(f.x, f.y, f.z); f.group.rotation.y = f.h; scene.add(f.group); this.folk.push(f); return f; };
+    const F = TOWNSFOLK[townId] || TOWNSFOLK.ember, who = (c, x, z, h) => add({ id: c.id, name: c.name, role: c.role, x, z, h }, { ...c.look, lod: 0 });
     this.npcs = [
-      {
-        id: 'harrow', name: 'HARROW', role: 'village elder',
-        x: -6.2, z: -2.6, face: 0.9,
-        fig: figure({ jacket: 0x6a6252, pants: 0x3a352c, skin: 0xb08d6c, hat: 0x4a4438 }),
-      },
-      {
-        id: 'wrench', name: 'WRENCH', role: 'mechanic',
-        x: 3.2, z: -7.2, face: -2.2,
-        fig: figure({ jacket: 0x38445a, pants: 0x2a2a2a, skin: 0xc09a78 }),
-      },
-      {
-        id: 'moth', name: 'MOTH', role: 'courier broker',
-        x: 5.4, z: 4.6, face: -0.6,
-        fig: figure({ jacket: 0x54402c, pants: 0x332e26, skin: 0xa8845e, hat: 0x241d16 }),
-      },
+      who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
-    for (const n of this.npcs) {
-      n.fig.group.position.set(n.x, 0, n.z);
-      n.fig.group.rotation.y = n.face;
-      this.scene.add(n.fig.group);
+    for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
+    this.crowd(add, st, C, T.r); this.pins();
+
+    // ---- lens
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 700); this.focus = new THREE.Vector3(this.player.x, 1, this.player.z); this.zoom = 1; this.intro = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
+    this.fx = new PostFX(R, 2, 2, { night: !!C.night, grade: look.grade, exposure: look.exposure * (C.night ? 1.15 : 1), sunDir: null, sunColor: sky.sunGlow, quality: q, wet: C.wet || 0 });
+
+    // ---- input: keys, or click / tap where to go
+    this.keys = {}; this.goal = null; this.marker = null;
+    this._down = (e) => { const k = e.key.toLowerCase(); this.keys[k] = true; if (k.startsWith('arrow') || 'wasd'.includes(k)) { this.goal = null; this.intro = Math.max(this.intro, 0.72); } }; this._up = (e) => { this.keys[e.key.toLowerCase()] = false; }; this._blur = () => { this.keys = {}; };
+    window.addEventListener('keydown', this._down); window.addEventListener('keyup', this._up); window.addEventListener('blur', this._blur);
+    this._ptr = (e) => { if (!this.locked) this.point(e.clientX, e.clientY); }; R.domElement.style.touchAction = 'none'; R.domElement.addEventListener('pointerdown', this._ptr);
+    this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
+
+    this.state = { near: null, walking: false }; this.locked = false; this.clock = 0; this.disposed = false; this.slow = 0; this._last = performance.now(); this._tick = this._tick.bind(this);
+    for (let i = 0; i < 3; i++) this.separate(this.player); requestAnimationFrame(this._tick);
+  }
+
+  gear(ids) { fitTownGear(this.pm, ids); } // a part goes on while you watch
+
+  // ---- ground ------------------------------------------------------------------
+  onRoad(x, z, pad = 0) { let k = 0; for (const [ax, o, w] of this.def.road || []) k = Math.max(k, w / 2 + pad - Math.abs((ax === 'x' ? z : x) - o)); return k; }
+  height(x, z) {
+    const C = this.def, d = Math.hypot(x, z), far = sm(d, 20, 60);
+    let y = (vnoise(x * 0.9, z * 0.9) - 0.5) * 0.1 + (vnoise(x * 0.21 + 9, z * 0.21) - 0.5) * 0.22 + (C.flat || C.paved ? 0 : far * (vnoise(x * 0.06, z * 0.06 + 5) * 5 - 1));
+    if (C.hill) y += C.hill(x, z);
+    const rd = this.onRoad(x, z, 0); if (rd > -3) { y *= 1 - sm(rd, -3, -0.2) * 0.75; y = THREE.MathUtils.lerp(y, -0.1, sm(rd, 0.15, 0.9)); }
+    for (const p of C.pools || []) { const e = Math.min(p[2] / 2 - Math.abs(x - p[0]), p[3] / 2 - Math.abs(z - p[1])); if (e > -0.6) y = e > 0 ? THREE.MathUtils.lerp(y, -0.55, sm(e, 0, 0.35)) : Math.max(y, 0.26 * sm(e, -0.6, -0.2)); }
+    if (C.quay) y = z > C.quay ? -4 : y * 0.4;
+    if (C.cliff) { const e = (x + z) * 0.707 - C.cliff + vnoise(x * 0.3, z * 0.3) * 1.6; if (e > 0) y -= Math.min(34, e * 7 + vnoise(x * 0.4, z * 0.4) * 3); }
+    if (C.swamp) y = -1.6 + (d > 24 ? sm(vnoise(x * 0.08 + 3, z * 0.08), 0.5, 0.72) * 1.3 : 0);
+    return y;
+  }
+
+  floor(x, z) { return this.T.deckAt(x, z) ? 0 : Math.max(this.height(x, z), this.onRoad(x, z) > 0 ? 0 : -9); }
+  walkable(x, z) { if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return false; if (this.T.deckAt(x, z)) return true; const y = this.height(x, z); return y > -0.32 && y < 0.75 && Math.abs(this.height(x + 0.4, z) - y) < 0.5 && Math.abs(this.height(x, z + 0.4) - y) < 0.5; }
+
+  land(bk, grime) {
+    const C = this.def, N = 260, L = 150, g = new THREE.PlaneGeometry(L, L, N, N).rotateX(-Math.PI / 2), P = g.attributes.position, mixA = new Float32Array(P.count * 4), col = new Float32Array(P.count * 3);
+    for (let i = 0; i < P.count; i++) { // finer in the middle, where people look at their feet
+      const u = P.getX(i) / (L / 2), v = P.getZ(i) / (L / 2), x = (u * 0.5 + u * u * u * 0.5) * L / 2, z = (v * 0.5 + v * v * v * 0.5) * L / 2; P.setXYZ(i, x, this.height(x, z), z);
+      const d = Math.hypot(x, z), yard = sm(d, 19, 8), n = (fbm(x / 9 + 4, z / 9) - 0.42) * 2, k = 0.86 + vnoise(x * 0.5, z * 0.5) * 0.24; let path = 0; if (C.path) for (let q = 1; q < C.path.length; q++) { const [ax, az] = C.path[q - 1], [bx, bz] = C.path[q], t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1); path = Math.max(path, sm(Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t), 4, 1.6)); }
+      const dry = Math.max(yard * 0.85, path); mixA.set([clamp(C.mix[0] * (1.2 - dry * 1.15) + n * 0.25, 0, 1), clamp(C.mix[1] + dry * 0.25 + n * 0.2, 0, 1), clamp(C.mix[2] + n * 0.2, 0, 1), C.hill && !C.rock ? 0 : C.rock ? sm(d, 24, 34) * 0.7 : 0], i * 4); col.set([k, k, k], i * 3);
     }
+    g.setAttribute('aMix', new THREE.BufferAttribute(mixA, 4)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+    const mat = Terrain.prototype.makeMaterial.call({ look: this.look, t: { disposables: this.disp } }, bk, grime), me = new THREE.Mesh(g, mat); me.receiveShadow = true; if (C.hill || C.cliff) me.castShadow = true; this.scene.add(me); this.disp.push(g); this.groundMesh = me;
+    for (const [i, [ax, o, w]] of (C.road || []).entries()) { const s = bk.road('asphalt', { width: w, length: 40, seed: 5 + i, wet: C.wet || 0, roadColor: this.look.road.tar, dirtColor: this.look.road.dirt }), rg = new THREE.PlaneGeometry(w + 0.8, 150, 1, 1).rotateX(-Math.PI / 2), uv = rg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * 3.75); const rm = new THREE.Mesh(rg, skin(s, { metalness: 0 }, { amt: 0.8, dust: C.night ? 0.1 : 0.55 })); rm.position.set(ax === 'x' ? 0 : o, 0.004 + i * 0.006, ax === 'x' ? o : 0); if (ax === 'x') rm.rotation.y = Math.PI / 2; rm.receiveShadow = true; this.scene.add(rm); this.disp.push(rg, rm.material); }
+    if (C.water != null) { const w = waterMaterial(C.water, { rough: 0.12 }), m = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), w); m.position.y = C.cliff ? -26 : C.swamp ? -1.0 : -1.15; m.receiveShadow = true; this.scene.add(m); this.disp.push(m.geometry, w); }
+    for (const p of C.pools || []) { const w = waterMaterial(C.poolCol, { rough: 0.05 }), m = new THREE.Mesh(new THREE.PlaneGeometry(p[2], p[3]).rotateX(-Math.PI / 2), w); m.position.set(p[0], -0.05, p[1]); m.receiveShadow = true; this.scene.add(m); this.disp.push(m.geometry, w); }
+  }
 
-    // ------------------------------------------------------------ input
-    this.keys = {};
-    this._down = (e) => { this.keys[e.key.toLowerCase()] = true; };
-    this._up = (e) => { this.keys[e.key.toLowerCase()] = false; };
-    window.addEventListener('keydown', this._down);
-    window.addEventListener('keyup', this._up);
+  // the stages' fire and smoke, at campfire size
+  flames(F) {
+    const n0 = this.scene.children.length; World.prototype.fires.call({ dress: { fire: F.map((f) => f.p) }, fog0: this.sky.fogColor, scene: this.scene, look: this.look, t: { disposables: this.disp } }, this.scene);
+    const m = this.scene.children[n0]?.material; if (m) m.vertexShader = m.vertexShader.replace('26.+fract(vS)*18.:2.6', '8.+fract(vS)*3.:1.25').replace('13.:2.2', '3.2:.95');
+  }
 
-    this._resize = () => {
-      const w = container.clientWidth, h = container.clientHeight;
-      if (!w || !h) return;
-      this.renderer.setSize(w, h);
-      const a = w / h;
-      this.camera.left = -VIEW_H * a / 2;
-      this.camera.right = VIEW_H * a / 2;
-      this.camera.updateProjectionMatrix();
-    };
-    window.addEventListener('resize', this._resize);
+  motes() { // dust in the light (fireflies of ash by night)
+    const n = 240, p = new Float32Array(n * 3); for (let i = 0; i < p.length; i++) p[i] = Math.random(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: shared.time, uC: { value: new THREE.Color(this.look.sun) }, uP: { value: new THREE.Vector3() }, uK: { value: this.pr * 2.6 } }, vertexShader: 'uniform float uT,uK; uniform vec3 uP; varying float a; void main(){ vec3 b=vec3(30.,9.,30.), q=position*b+vec3(uT*.7,sin(uT*.4+position.x*40.)*.5,uT*.35); q=mod(q-uP,b)-b*vec3(.5,0.,.5)+uP; a=.5+.5*sin(uT*1.6+position.z*60.); a*=smoothstep(15.,9.,distance(q.xz,uP.xz)); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); gl_PointSize=uK*(.6+position.x); }', fragmentShader: 'uniform vec3 uC; varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(uC*1.1,smoothstep(.5,.1,d)*a*.34); }' });
+    this.dust = new THREE.Points(g, m); this.dust.frustumCulled = false; this.dust.renderOrder = 4; this.scene.add(this.dust); this.disp.push(g, m);
+  }
 
-    // React reads this once per frame
-    this.state = { near: null, walking: false };
-    this.locked = false; // dialogue open — no walking
-    this.clock = 0;
-    this.walkPhase = 0;
-    this.disposed = false;
-    this._last = performance.now();
-    this._tick = this._tick.bind(this);
-    requestAnimationFrame(this._tick);
+  // ---- people --------------------------------------------------------------------
+  crowd(add, st, C, r) {
+    const free = (x, z, p = 0.45) => this.walkable(x, z) && !this.colliders.some((c) => hit(c, x, z, p)), max = this.q ? (C.night ? 9 : 6) : 3; let n = 0; const spec = () => EXTRAS[n++ % EXTRAS.length], still = (f) => this.colliders.push({ x: f.x, z: f.z, r: 0.3 });
+    { const [x, z] = st(C.fire, -1.25, 1.0); if (free(x, z)) still(add({ x, z, h: Math.atan2(C.fire[0] - x, C.fire[1] - z), arms: 'warm' }, spec())); } { const [x, z] = st(C.shop, -3.2, -2.75); still(add({ x, z, h: (C.shop[2] || 0) + Math.PI, arms: 'work' }, spec())); }
+    for (let i = 0; i < 260 && this.folk.length < 3 + max; i++) { // walkers get a clear line to pace
+      const x = (r() - 0.5) * 34, z = (r() - 0.5) * 34, a = r() * 6.283, l = 5 + r() * 7; if (Math.hypot(x - C.spawn[0], z - C.spawn[1]) < 3) continue; let ok = true; for (let d = 0; d <= l && ok; d += 0.5) ok = free(x + Math.sin(a) * d, z + Math.cos(a) * d, 0.55); if (ok) add({ x, z, h: a, path: [x, z, x + Math.sin(a) * l, z + Math.cos(a) * l], wait: r() * 5, leg: 0, arms: r() < 0.25 ? 'gun' : 'hang' }, spec());
+    }
+  }
+
+  pins() { // amber chevron over whoever has something to say
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); g.lineJoin = 'round'; g.beginPath(); g.moveTo(10, 16); g.lineTo(32, 30); g.lineTo(54, 16); g.lineTo(32, 54); g.closePath(); g.lineWidth = 9; g.strokeStyle = '#1a0d05'; g.stroke(); g.fillStyle = '#ffb040'; g.fill();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, fog: false }); this.disp.push(t, m); for (const n of this.npcs) { n.pin = new THREE.Sprite(m); n.pin.scale.setScalar(0.42); n.pin.renderOrder = 9; this.scene.add(n.pin); }
+  }
+
+  separate(P) { for (const c of this.colliders) { const pad = 0.3; if (!hit(c, P.x, P.z, pad)) continue; const dx = P.x - c.x, dz = P.z - c.z; if (c.r) { const d = Math.hypot(dx, dz) || 1e-3, k = (c.r + pad) / d; P.x = c.x + dx * k; P.z = c.z + dz * k; } else { let u = dx * c.c - dz * c.s, v = dx * c.s + dz * c.c; const eu = c.w + pad - Math.abs(u), ev = c.d + pad - Math.abs(v); if (eu < ev) u += Math.sign(u || 1) * eu; else v += Math.sign(v || 1) * ev; P.x = c.x + u * c.c + v * c.s; P.z = c.z - u * c.s + v * c.c; } } }
+
+  // shortest way round: A* over a half-metre grid, then straightened
+  route(tx, tz) {
+    const G = 0.5, N = 86, at = (i) => (i - N / 2) * G, id = (x) => clamp(Math.round(x / G + N / 2), 0, N - 1); this.grid ||= (() => { const a = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = this.walkable(at(i), at(j)) && !this.colliders.some((c) => hit(c, at(i), at(j), 0.33)) ? 1 : 0; return a; })();
+    const A = this.grid, P = this.player, near = (i, j) => { for (let q = 0; q < 14; q++) { let best = -1, bd = 1e9; for (let y = -q; y <= q; y++) for (let x = -q; x <= q; x++) { const a = i + x, b = j + y; if (a < 0 || b < 0 || a >= N || b >= N || !A[b * N + a]) continue; const d = x * x + y * y; if (d < bd) { bd = d; best = b * N + a; } } if (best >= 0) return best; } return -1; };
+    const s = near(id(P.x), id(P.z)), e = near(id(tx), id(tz)); if (s < 0 || e < 0) return null; const g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), open = [s], F = new Float32Array(N * N), ex = e % N, ey = (e / N) | 0; g[s] = 0; let end = s, bestH = 1e9;
+    for (let it = 0; open.length && it < 7400; it++) { let k = 0; for (let i = 1; i < open.length; i++) if (F[open[i]] < F[open[k]]) k = i; const c = open[k]; open[k] = open[open.length - 1]; open.pop(); const x = c % N, y = (c / N) | 0, hh = Math.hypot(x - ex, y - ey); if (hh < bestH) { bestH = hh; end = c; } if (c === e) break; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const i = x + a, j = y + b, n = j * N + i; if ((!a && !b) || i < 0 || j < 0 || i >= N || j >= N || !A[n] || (a && b && (!A[y * N + i] || !A[j * N + x]))) continue; const d = g[c] + Math.hypot(a, b); if (d < g[n] - 1e-4) { if (from[n] < 0 || g[n] === 1e9) open.push(n); else if (!open.includes(n)) open.push(n); g[n] = d; from[n] = c; F[n] = d + Math.hypot(i - ex, j - ey); } } }
+    const path = []; for (let c = end; c >= 0 && c !== s; c = from[c]) path.unshift([at(c % N), at((c / N) | 0)]); const see = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 0.25) if (!A[id(a[1] + (b[1] - a[1]) * d / l) * N + id(a[0] + (b[0] - a[0]) * d / l)]) return false; return true; }; const out = []; let c = [P.x, P.z]; while (path.length) { let k = path.length - 1; while (k > 0 && !see(c, path[k])) k--; c = path[k]; out.push(c); path.splice(0, k + 1); } return out;
+  }
+
+  point(cx, cy) {
+    const b = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), this.camera); this.intro = Math.max(this.intro, 0.72);
+    const p = new THREE.Vector3(), mid = new THREE.Vector3(); let who = null, bd = 0.9; for (const n of this.npcs) { mid.set(n.x, n.y + 1, n.z); const d = ray.ray.distanceToPoint(mid); if (d < bd) { bd = d; who = n; } }
+    if (who) { this.goal = this.route(who.x + Math.sin(who.face) * 1.45, who.z + Math.cos(who.face) * 1.45); this.meet = who.id; } else { if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return; this.goal = this.route(p.x, p.z); this.meet = null; }
   }
 
   _tick(now) {
-    if (this.disposed) return;
-    requestAnimationFrame(this._tick);
-    const dt = Math.min(0.05, (now - this._last) / 1000);
-    this._last = now;
-    this.clock += dt;
+    if (this.disposed) return; requestAnimationFrame(this._tick);
+    const raw = Math.max(0, (now - this._last) / 1000), dt = Math.min(0.05, raw), P = this.player, K = this.keys; this._last = now; this.clock += dt; shared.time.value += dt;
+    let mx = 0, mz = 0; if (!this.locked) { const f = (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), r = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0); mx = r - f; mz = -f - r; if (!mx && !mz && this.goal) { const g = this.goal[0]; if (!g) { this.goal = null; if (this.meet) { this.onMeet?.(this.meet); this.meet = null; } } else { mx = g[0] - P.x; mz = g[1] - P.z; if (Math.hypot(mx, mz) < 0.16) { this.goal.shift(); } } } } else this.goal = null;
+    const moving = !!(mx || mz), ox = P.x, oz = P.z; P.v += ((moving ? 1 : 0) - P.v) * (1 - Math.exp(-dt * 11));
+    if (moving) { const l = Math.hypot(mx, mz), s = SPEED * P.v * dt; P.h = turnTo(P.h, Math.atan2(mx, mz), 1 - Math.exp(-dt * 13)); let nx = P.x + (mx / l) * s, nz = P.z + (mz / l) * s; if (!this.walkable(nx, nz)) { if (this.walkable(nx, P.z)) nz = P.z; else if (this.walkable(P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } } P.x = nx; P.z = nz; this.separate(P); if (!this.walkable(P.x, P.z)) { P.x = ox; P.z = oz; } if (this.goal) { this.stuck = Math.hypot(P.x - ox, P.z - oz) < s * 0.2 ? (this.stuck || 0) + dt : 0; if (this.stuck > 0.5) { this.goal = null; this.stuck = 0; } } }
+    const went = Math.hypot(P.x - ox, P.z - oz), stride = 0.4, go = clamp(went / Math.max(dt, 1e-3) / SPEED, 0, 1); P.go = (P.go || 0) + (go - (P.go || 0)) * (1 - Math.exp(-dt * 12)); P.phase += went / (4 * stride); P.y += (this.floor(P.x, P.z) - P.y) * (1 - Math.exp(-dt * 14)); P.g.position.set(P.x, P.y, P.z);
 
-    // camera-relative move axes (screen up/right projected onto the ground)
-    let mx = 0, mz = 0;
-    if (!this.locked) {
-      const up = (this.keys['w'] || this.keys['arrowup']) ? 1 : 0;
-      const dn = (this.keys['s'] || this.keys['arrowdown']) ? 1 : 0;
-      const lf = (this.keys['a'] || this.keys['arrowleft']) ? 1 : 0;
-      const rt = (this.keys['d'] || this.keys['arrowright']) ? 1 : 0;
-      const f = up - dn, r = rt - lf;
-      // camera sits at +X+Z looking back: screen-up is (-1,-1)/sqrt2 in xz
-      const k = Math.SQRT1_2;
-      mx = (-f * k) + (r * k);
-      mz = (-f * k) + (-r * k);
-    }
-    const moving = (mx !== 0 || mz !== 0);
-    const P = this.player.group.position;
-    if (moving) {
-      const len = Math.hypot(mx, mz);
-      mx /= len; mz /= len;
-      const SPEED = 4.4;
-      P.x += mx * SPEED * dt;
-      P.z += mz * SPEED * dt;
-      // push out of props and houses
-      for (const c of this.colliders) {
-        const dx = P.x - c.x, dz = P.z - c.z;
-        const d = Math.hypot(dx, dz);
-        if (d < c.r + 0.35 && d > 1e-4) {
-          const push = (c.r + 0.35 - d);
-          P.x += (dx / d) * push;
-          P.z += (dz / d) * push;
-        }
-      }
-      P.x = Math.max(-24, Math.min(24, P.x));
-      P.z = Math.max(-26, Math.min(28, P.z));
-      const want = Math.atan2(mx, mz);
-      let diff = want - this.heading;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.heading += diff * Math.min(1, dt * 14);
-      this.walkPhase += dt * 9;
-    } else {
-      this.walkPhase *= Math.pow(0.001, dt);
-    }
-    this.player.group.rotation.y = this.heading;
+    let near = null, bd = 2.4; for (const n of this.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); if (d < bd) { bd = d; near = n; } } this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null; this.state.walking = moving;
+    if (this.locked && near) P.h = turnTo(P.h, Math.atan2(near.x - P.x, near.z - P.z), 1 - Math.exp(-dt * 6)); P.g.rotation.y = P.h;
+    poseFolk(P.r, { phase: P.phase, go: P.go, stride, run: P.go * 0.75, t: this.clock, headY: near && !moving ? clamp(turnTo(0, Math.atan2(near.x - P.x, near.z - P.z) - P.h, 1), -0.9, 0.9) : 0 });
 
-    // walk cycle / idle sway
-    const sw = Math.sin(this.walkPhase) * (moving ? 0.65 : 0);
-    this.player.legL.rotation.x = sw;
-    this.player.legR.rotation.x = -sw;
-    this.player.armL.rotation.x = -sw * 0.7;
-    this.player.armR.rotation.x = sw * 0.7;
-    for (const n of this.npcs) {
-      const idle = Math.sin(this.clock * 1.3 + n.x * 7) * 0.045;
-      n.fig.group.rotation.y = n.face + idle;
-      n.fig.head.rotation.y = Math.sin(this.clock * 0.6 + n.z * 3) * 0.3;
+    for (const f of this.folk) {
+      f.t += dt; let want = f.face, hy = Math.sin(f.t * 0.5) * 0.35 * Math.sin(f.t * 0.23), step = 0; const dx = P.x - f.x, dz = P.z - f.z, dd = Math.hypot(dx, dz);
+      if (f.path) { f.wait -= dt; if (f.wait <= 0 && dd > 0.9) { const k = f.leg ? 0 : 2, ax = f.path[k] - f.x, az = f.path[k + 1] - f.z, l = Math.hypot(ax, az); if (l < 0.15) { f.leg ^= 1; f.wait = 2 + (f.t * 7.3 % 5); } else { step = Math.min(l, 1.15 * dt); f.x += (ax / l) * step; f.z += (az / l) * step; f.face = want = Math.atan2(ax, az); f.y = this.floor(f.x, f.z); } } }
+      if (f.id && dd < 2.8) want = Math.atan2(dx, dz); else if (dd < 3.4) hy = clamp(turnTo(0, Math.atan2(dx, dz) - f.h, 1), -1, 1);
+      f.h = turnTo(f.h, want, 1 - Math.exp(-dt * 4)); f.headY += (hy - f.headY) * (1 - Math.exp(-dt * 4)); f.go += ((step > 0 ? 1 : 0) - f.go) * (1 - Math.exp(-dt * 7)); f.phase += step / (4 * 0.27); f.talk += ((this.locked && near === f ? 1 : 0) - f.talk) * (1 - Math.exp(-dt * 5));
+      f.group.position.set(f.x, f.y, f.z); f.group.rotation.y = f.h; poseFolk(f, { phase: f.phase, go: f.go, stride: 0.27, t: f.t, arms: f.arms, headY: f.headY, headP: f.arms === 'work' ? 0.45 : 0, talk: f.talk });
+      if (f.pin) { f.pin.visible = !(this.locked && near === f); f.pin.position.set(f.x, f.y + 2.25 + Math.sin(this.clock * 2.4 + f.x) * 0.06, f.z); }
     }
+    this.fireLights.forEach((l, i) => { l.intensity = (this.def.night ? 34 : 26) * (0.86 + Math.sin(this.clock * 11 + i) * 0.1 + Math.sin(this.clock * 23.7) * 0.07); });
+    if (this.def.night) this.lamps.forEach((l, i) => { if (i === 4) l.visible = Math.sin(this.clock * 31) + Math.sin(this.clock * 3.1) > -1.35; });
 
-    // campfire flicker
-    this.fire.intensity = 1.35 + Math.sin(this.clock * 11) * 0.2 + Math.sin(this.clock * 23.7) * 0.14;
-
-    // nearest NPC in talking range
-    let near = null, bestD = 2.4;
-    for (const n of this.npcs) {
-      const d = Math.hypot(P.x - n.x, P.z - n.z);
-      if (d < bestD) { bestD = d; near = n; }
-    }
-    this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null;
-    this.state.walking = moving;
-    // NPCs turn to face you when you're close
-    if (near) {
-      const n = this.npcs.find((q) => q.id === near.id);
-      n.face += (Math.atan2(P.x - n.x, P.z - n.z) - n.face) * Math.min(1, dt * 4);
-    }
-
-    // camera follows
-    this.camera.position.set(P.x, 0, P.z).add(this.camOffset);
-    this.camera.lookAt(P.x, 1.1, P.z);
-    this.renderer.render(this.scene, this.camera);
+    // ---- lens: arrive low over the rooftops, settle at the old angle, lean in to listen
+    this.intro = Math.min(1, this.intro + dt / 3.4); const e = sm(this.intro, 0, 1), talk = this.locked && near, a = this.camera.aspect; this.zoom += ((talk ? 0.66 : 1) - this.zoom) * (1 - Math.exp(-dt * 3.5));
+    this._f ||= new THREE.Vector3(); this._f.set(P.x, P.y + 1, P.z); if (talk) { this._f.x = (P.x + near.x) / 2 + 1.9; this._f.z = (P.z + near.z) / 2 + 1.9; } this.focus.lerp(this._f, 1 - Math.exp(-dt * (talk ? 4 : 9)));
+    const D = 36 * this.zoom * Math.max(1, 0.85 / a) * (1 + (1 - e) * 0.3), yaw = Math.PI / 4 + (1 - e) * 0.42; this._d ||= new THREE.Vector3(); const pitch = THREE.MathUtils.lerp(0.2, Math.asin(LENS.y), e); this._d.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z); C.updateMatrixWorld(); this.sky.dome.position.copy(C.position); this.U.hero.value.set(P.x, P.y + 1, P.z); this.U.lens.value.copy(C.position); this.dust.material.uniforms.uP.value.set(P.x, 0, P.z); this.flora.update(C.position);
+    const s = this.sun, tx = 72 / s.shadow.mapSize.x; s.target.position.set(Math.round((this.focus.x - 5) / tx) * tx, 0, Math.round((this.focus.z - 5) / tx) * tx); s.position.copy(s.target.position).addScaledVector(this.sky.sunDir, 130); s.target.updateMatrixWorld();
+    this.fx.render(this.scene, C, dt);
+    // too heavy for this machine? trade pixels for frames
+    if (this.clock > 3) { this.slow = this.slow * 0.97 + (raw > 0.024 && raw < 0.2 ? 0.03 : 0); if (this.slow > 0.6 && this.pr > 0.75) { this.pr *= 0.82; this.slow = 0; this.renderer.setPixelRatio(this.pr); this._resize(); } }
   }
 
   dispose() {
-    this.disposed = true;
-    window.removeEventListener('keydown', this._down);
-    window.removeEventListener('keyup', this._up);
-    window.removeEventListener('resize', this._resize);
-    this.renderer.dispose();
-    if (this.renderer.domElement.parentNode) {
-      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
-    }
+    this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
+    restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
+    this.pm.group.traverse((o) => { o.geometry?.dispose(); }); shared.grime.value = null; shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

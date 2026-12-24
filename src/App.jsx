@@ -97,7 +97,7 @@ export default function App() {
   }
 
   if (screen === 'hub') {
-    return <HubScreen onExit={() => setScreen('menu')} />;
+    return <HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onExit={() => setScreen('menu')} />;
   }
 
   if (screen === 'world') {
@@ -108,14 +108,14 @@ export default function App() {
         lastLeg={lastLeg}
         onRide={startLeg}
         onVisit={() => setScreen('townvisit')}
-        onExit={() => { if (rpgLeg) { setRpgLeg(null); setScreen('world'); } else setScreen('menu'); }}
+        onExit={() => { setRpgLeg(null); setScreen('menu'); }}
       />
     );
   }
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <HubScreen name={s0.name} subtitle={`pop. ${s0.pop}`} onExit={() => setScreen('world')} />;
+    return <HubScreen rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} name={s0.name} subtitle={s0.blurb} onExit={() => setScreen('world')} />;
   }
 
   if (screen === 'champion' && champion) {
@@ -163,7 +163,7 @@ export default function App() {
       bikeId={bikeId}
       trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}
-      rpgMods={rpgLeg ? perkMods(rpg.perks) : null}
+      rpgMods={rpgLeg ? perkMods(rpg.perks, rpg.gear) : null}
       reverse={rpgLeg ? !!rpgLeg.road.reversed : false}
       banners={rpgLeg ? {
         start: SETTLEMENTS[rpgLeg.from].name,

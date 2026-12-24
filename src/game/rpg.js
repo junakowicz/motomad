@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import { AI_NAMES } from './Game.js';
+import { GEAR } from './gear.js';
 import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
 
 const KEY = 'motomad-rpg';
@@ -116,13 +117,16 @@ export const PERKS = {
 };
 
 // multiplies applied inside Game from the owned perk set
-export function perkMods(perks) {
+export function perkMods(perks, gear = []) {
   const m = { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
   for (const id of perks) {
     const p = PERKS[id];
     if (!p) continue;
     for (const k in p.mods) m[k] *= p.mods[k];
   }
+  // town parts: each touches its own key, or stacks on a perk's
+  for (const id of gear) for (const [k, v] of Object.entries(GEAR[id]?.mods || {})) m[k] = (m[k] ?? 1) * v;
+  m.gear = gear;
   return m;
 }
 
@@ -244,6 +248,7 @@ export function contractsAt(loc, state) {
         goal: 'Finish the leg top 5',
       });
     }
+    if (state.gear?.includes('guildpapers')) out[out.length - 1].reward = Math.round(out[out.length - 1].reward * 1.25);
     // relic roll: seasoned riders heading to a unique's home settlement
     // may find the job pays in iron instead of scrap
     const relicId = RELIC_HOME[road.dest];
@@ -287,6 +292,7 @@ const DEFAULTS = {
   scrap: 60, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
+  gear: [], met: {}, vouch: {}, deeds: {}, // the settlements' side of things
 };
 
 export function loadRpg() {
@@ -312,6 +318,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   s.location = road.dest;
   s.legsRidden += 1;
   s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
+  for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 
   const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
   let scrap = Math.round((22 + Math.max(0, 14 - pos) * 6
@@ -342,6 +349,9 @@ export function applyLegResult(state, { road, contract }, results, earned) {
     }
   }
   s.scrap += scrap;
+  const d = (s.deeds = { ...s.deeds }), did = (k, n) => { if (n) d[k] = (d[k] || 0) + n; };
+  did('legs', 1); did('hits', earned?.hits); did('gunships', earned?.gunships); did('launchers', earned?.launchers); did('kills', earned?.kills);
+  did('wins', +(pos === 1)); did('top3', +(pos <= 3)); did('contracts', +!!contractOk);
   const before = levelFromXp(s.xp);
   s.xp += xp;
   const after = levelFromXp(s.xp);
