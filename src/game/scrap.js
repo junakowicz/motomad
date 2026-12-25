@@ -62,11 +62,24 @@ export function bolted(K, w, h, seed, f, bolt, at, opt = {}) {
 }
 
 // ---- things that follow an existing surface ---------------------------------
-const ray = new THREE.Raycaster(), _m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), _u = new THREE.Vector3(), _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
+const _u = new THREE.Vector3(), _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
 export class Skin {
-  constructor(geos) { this.m = geos.map((g) => { const c = g.clone(); c.computeBoundingSphere(); return new THREE.Mesh(c, _m); }); }
+  // every triangle as a corner, two edges and the way it faces, ready for a few hundred rays a machine
+  constructor(geos) {
+    this.m = geos.map((g) => { const P = g.attributes.position, I = g.index, n = I ? I.count : P.count, T = new Float64Array(n * 4), was = g.boundingSphere; g.boundingSphere = null; g.computeBoundingSphere(); const s = g.boundingSphere; g.boundingSphere = was;
+      for (let t = 0, o = 0; t + 2 < n; t += 3, o += 12) { const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2, x = P.getX(a), y = P.getY(a), z = P.getZ(a), ux = P.getX(b) - x, uy = P.getY(b) - y, uz = P.getZ(b) - z, vx = P.getX(c) - x, vy = P.getY(c) - y, vz = P.getZ(c) - z; T[o] = x; T[o + 1] = y; T[o + 2] = z; T[o + 3] = ux; T[o + 4] = uy; T[o + 5] = uz; T[o + 6] = vx; T[o + 7] = vy; T[o + 8] = vz; T[o + 9] = uy * vz - uz * vy; T[o + 10] = uz * vx - ux * vz; T[o + 11] = ux * vy - uy * vx; }
+      return { T, s }; });
+  }
 
-  hit(o, d) { ray.set(o, d); const h = ray.intersectObjects(this.m, false)[0]; return h ? h.point.clone().addScaledVector(d, -this.lift) : null; }
+  hit(o, d) {
+    const X = d.x, Y = d.y, Z = d.z; let best = Infinity;
+    for (const { T, s } of this.m) { const cx = s.center.x - o.x, cy = s.center.y - o.y, cz = s.center.z - o.z, k = cx * X + cy * Y + cz * Z, cc = cx * cx + cy * cy + cz * cz, rr = s.radius * s.radius * 1.0001; if (cc - k * k > rr || (k < 0 && cc > rr)) continue;
+      for (let i = 0; i < T.length; i += 12) { let q = X * T[i + 9] + Y * T[i + 10] + Z * T[i + 11], g = -1; if (q > 0) g = 1; else if (q < 0) q = -q; else continue; // seen from either side
+        const x = o.x - T[i], y = o.y - T[i + 1], z = o.z - T[i + 2], ux = T[i + 3], uy = T[i + 4], uz = T[i + 5], vx = T[i + 6], vy = T[i + 7], vz = T[i + 8];
+        const a = g * (X * (y * vz - z * vy) + Y * (z * vx - x * vz) + Z * (x * vy - y * vx)); if (a < 0) continue; const b = g * (X * (uy * z - uz * y) + Y * (uz * x - ux * z) + Z * (ux * y - uy * x)); if (b < 0 || a + b > q) continue;
+        const h = -g * (x * T[i + 9] + y * T[i + 10] + z * T[i + 11]); if (h >= 0 && h / q < best) best = h / q; } }
+    return best < Infinity ? new THREE.Vector3(o.x + X * best, o.y + Y * best, o.z + Z * best).addScaledVector(d, -this.lift) : null;
+  }
 
   // w x h patch seen from `from` looking along `dir`, wrapped on; studs all round
   patch(K, f, from, dir, w, h, rot, { lift = 0.0035, nu = 9, nv = 7, t = 0.003, bolt = null, n = 3, seed = 1, chop = 0.14 } = {}) {

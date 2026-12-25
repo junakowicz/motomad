@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // Surface bakery — still asset-free, but the textures are now real PBR sets.
@@ -303,7 +304,7 @@ export class SurfaceBakery {
   constructor(renderer, { size = 1024 } = {}) {
     this.r = renderer;
     this.size = size;
-    this.aniso = renderer.capabilities.getMaxAnisotropy();
+    this.aniso = Math.min([1, 2, 6, 16][lvl.rank], renderer.capabilities.getMaxAnisotropy()); // how often a slanted surface is looked up
     this.scene = new THREE.Scene();
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));

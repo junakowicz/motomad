@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // Shared material layer. Everything solid is MeshStandardMaterial now, and
@@ -28,13 +29,15 @@ export const HOLE = {
 // ground, and tinted toward the sun with the same formula the sky's haze band
 // uses, so terrain melts into the sky with no seam. scene.fog.near doubles as
 // a density dial (60 = nominal) that the zone moods drive.
-const STOCK = {}; for (const k of ['fog_pars_vertex', 'fog_vertex', 'fog_pars_fragment', 'fog_fragment']) STOCK[k] = THREE.ShaderChunk[k];
+const STOCK = {}; for (const k of ['fog_pars_vertex', 'fog_vertex', 'fog_pars_fragment', 'fog_fragment', 'cube_uv_reflection_fragment']) STOCK[k] = THREE.ShaderChunk[k];
 // the hub and menus use three's own fog: hand the chunks back after a race
 export function restoreFog() { Object.assign(THREE.ShaderChunk, STOCK); }
 export function installFog(sunDir, sunGlow, haloP = 9) {
   const v = (x) => `vec3(${x.x.toFixed(5)},${x.y.toFixed(5)},${x.z.toFixed(5)})`;
   const g = `vec3(${sunGlow.r.toFixed(5)},${sunGlow.g.toFixed(5)},${sunGlow.b.toFixed(5)})`;
   const C = THREE.ShaderChunk;
+  // the light of the sky comes out of a stack of blurred pictures: LOW takes the nearest one instead of mixing two
+  C.cube_uv_reflection_fragment = lvl.rank > 1 ? STOCK.cube_uv_reflection_fragment : STOCK.cube_uv_reflection_fragment.replace('float mipInt = floor( mip );', 'mip = floor( mip + 0.5 ); mipF = 0.0; float mipInt = mip;');
   C.fog_pars_vertex = `#ifdef USE_FOG\n varying vec3 vFogW;\n#endif`;
   C.fog_vertex = `#ifdef USE_FOG\n vFogW = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif`;
   C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vFogW;\n #ifdef FOG_EXP2\n uniform float fogDensity;\n #else\n uniform float fogNear; uniform float fogFar;\n #endif\n#endif`;
@@ -54,15 +57,16 @@ export function installFog(sunDir, sunGlow, haloP = 9) {
   #endif`;
 }
 
-const TRI = /* glsl */ `
+// LOW looks at the grime from the one side the wall faces most, not from three at once
+const TRI = () => /* glsl */ `
   uniform sampler2D tGrime; uniform vec3 uDust; uniform float uWetK; uniform vec4 uGr;
   varying vec3 vGW; varying vec3 vGN;
   vec4 gG; float gUp; float gRustM;
   void triGrime(){
     vec3 n=normalize(vGN); vec3 w=pow(abs(n),vec3(5.0)); w/=(w.x+w.y+w.z); vec3 p=vGW*uGr.w;
-    vec4 a=texture2D(tGrime,p.zy), b=texture2D(tGrime,p.xz), c=texture2D(tGrime,p.xy);
     vec4 far=texture2D(tGrime,p.xz*0.13+p.y*0.09);
-    gG=a*w.x+vec4(b.rg,0.0,b.a)*w.y+c*w.z; gG.r=mix(gG.r,far.r,0.45); gUp=n.y;
+    ${lvl.rank > 1 ? `vec4 a=texture2D(tGrime,p.zy), b=texture2D(tGrime,p.xz), c=texture2D(tGrime,p.xy);
+    gG=a*w.x+vec4(b.rg,0.0,b.a)*w.y+c*w.z;` : 'bool top=w.y>0.5; gG=texture2D(tGrime,top?p.xz:w.x>w.z?p.zy:p.xy); if(top) gG.b=0.0;'} gG.r=mix(gG.r,far.r,0.45); gUp=n.y;
   }
   vec3 gBump(vec3 N, float h, float k){
     vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,N), r2=cross(N,sx); float det=dot(sx,r1);
@@ -122,7 +126,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
         ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI}${attr ? 'varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
         ${worn ? WORN_COLOR : ''}
@@ -170,9 +174,17 @@ export function pho({ shininess = 30, specular, ...p } = {}, g = null) {
 
 // textured building/sheet surfaces (baked sets) with the same ageing on top
 export function skin(set, p = {}, g = {}) {
-  return grunge(new THREE.MeshStandardMaterial({
+  const m = grunge(new THREE.MeshStandardMaterial({
     map: set.map, normalMap: set.normal, roughnessMap: set.orm, metalnessMap: set.orm,
     aoMap: set.orm, metalness: 1, roughness: 1, ...p }), { amt: 0.6, rust: 0, dust: 0.5, bump: 0.006, ...g });
+  if (m.metalnessMap === set.orm && m.roughnessMap === set.orm && m.aoMap === set.orm) { const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh) => { was(sh); oneLook(sh); }; m.customProgramCacheKey = () => key + '|orm'; }
+  return m;
+}
+
+// shade, roughness and metalness lie in one picture: look at it once, not three times
+export function oneLook(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r', 'texelRoughness.r'));
+  sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_fragment>', '#ifdef USE_METALNESSMAP\n float metalnessFactor = metalness * texelRoughness.b;\n#else\n float metalnessFactor = metalness;\n#endif');
 }
 
 // vehicles write alpha 0 so the motion-blur pass can tell "moves with the

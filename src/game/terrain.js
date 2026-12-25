@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sight } from './detail.js';
+import { sight, now as lvl } from './detail.js';
 import { shared, HOLE } from './materials.js';
 import { canSink } from './events.js';
 
@@ -381,7 +381,10 @@ export class Terrain {
   makeMaterial(bakery, grime) {
     const G = this.look.ground, c = (x) => new THREE.Color(x).multiplyScalar(1.55);
     const s = {}; for (const k of ['soil', 'grass', 'gravel', 'rock', 'sand']) s[k] = bakery.get(k, { relief: k === 'grass' ? 0.07 : k === 'rock' ? 0.22 : 0.09, metres: 4 });
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }), rank = lvl.rank;
+    // the ground fills half the picture. Up close every layer is laid out twice, at two sizes, so that no tile
+    // shows, each with its own relief; LOW lays them once with one relief for all, LOWEST paints it flat
+    const two = (k, a, b, f) => (rank > 1 ? `mix(texture2D(t_${k},${a}),texture2D(t_${k},${b}),${f})` : `texture2D(t_${k},${a})`);
     mat.onBeforeCompile = (sh) => {
       const U = sh.uniforms;
       for (const k in s) {
@@ -405,11 +408,11 @@ export class Terrain {
             float farK=smoothstep(14.0,70.0,dist)*0.6;
             // rock on the steeps, projected from the side it faces
             vec3 aN=abs(N); vec2 rp=(aN.x>aN.z?vTW.zy:vTW.xy)*vec2(0.16,0.16); float steep=smoothstep(0.80,0.58,N.y+(g1.a-0.6)*0.25);
-            vec4 so=mix(texture2D(t_soil,u1),texture2D(t_soil,u2),farK);
-            vec4 gr=mix(texture2D(t_grass,u1*1.1),texture2D(t_grass,u2*1.7),farK);
-            vec4 gv=mix(texture2D(t_gravel,u1*0.8),texture2D(t_gravel,u2),farK);
-            vec4 sa=mix(texture2D(t_sand,u1*0.7),texture2D(t_sand,u2*0.9),farK*0.8);
-            vec4 ro=mix(texture2D(t_rock,rp),texture2D(t_rock,rp*0.23+0.4),0.45);
+            vec4 so=${two('soil', 'u1', 'u2', 'farK')};
+            vec4 gr=${two('grass', 'u1*1.1', 'u2*1.7', 'farK')};
+            vec4 gv=${two('gravel', 'u1*0.8', 'u2', 'farK')};
+            vec4 sa=${two('sand', 'u1*0.7', 'u2*0.9', 'farK*0.8')};
+            vec4 ro=${two('rock', 'rp', 'rp*0.23+0.4', '0.45')};
             float ng=g1.r*0.6+g1.a*0.4, nb=g2.r;
             float wG=smoothstep(0.0,0.35,vMix.x*1.25-ng*0.75-nb*0.15+0.12), wV=smoothstep(0.0,0.3,vMix.y*1.15-g1.g*0.4-(1.0-ng)*0.72+0.05), wS=smoothstep(0.0,0.4,vMix.z*1.3-ng*0.7);
             vec4 W=vec4(1.0,wV*1.6,wS*1.8,wG*1.9); W*=vec4(0.35+so.a,0.25+gv.a,0.45+sa.a*0.7,0.3+gr.a); W=pow(W,vec4(3.0)); W/=dot(W,vec4(1.0));
@@ -417,10 +420,10 @@ export class Terrain {
             vec3 col=so.rgb*c_soil*W.x+gv.rgb*c_gravel*W.y+sa.rgb*c_sand*W.z+gr.rgb*c_grass*W.w; col=mix(col,ro.rgb*c_rock,wR);
             col*=0.78+0.44*g2.a; col*=0.84+0.32*g1.a; col*=1.0-0.22*smoothstep(0.35,0.8,g2.r);
             float hh=mix(so.a*W.x+gv.a*W.y+sa.a*W.z+gr.a*W.w,ro.a,wR);
-            vec2 t=(texture2D(n_soil,u1).xy*W.x+texture2D(n_gravel,u1*0.8).xy*W.y+texture2D(n_sand,u1*0.7).xy*W.z+texture2D(n_grass,u1*1.1).xy*W.w)*2.0-1.0;
+            ${rank > 0 ? `vec2 t=(${rank > 1 ? 'texture2D(n_soil,u1).xy*W.x+texture2D(n_gravel,u1*0.8).xy*W.y+texture2D(n_sand,u1*0.7).xy*W.z+texture2D(n_grass,u1*1.1).xy*W.w' : 'texture2D(n_soil,u1).xy'})*2.0-1.0;
             float nf=clamp(1.0-dist/120.0,0.15,1.0); vec3 flatN=normalize(N+vec3(t.x,0.0,-t.y)*1.15*nf);
             vec2 tr=(texture2D(n_rock,rp).xy*2.0-1.0)*1.5; vec3 rN=normalize(N+(aN.x>aN.z?vec3(0.0,tr.y,tr.x):vec3(tr.x,tr.y,0.0)));
-            gNrm=normalize(mix(flatN,rN,wR)); gRough=mix(0.96,0.88,wR);
+            gNrm=normalize(mix(flatN,rN,wR));` : 'gNrm=N;'} gRough=mix(0.96,0.88,wR);
             gPud=uWetK*smoothstep(0.52,0.36,ng*0.7+hh*0.45)*smoothstep(0.93,0.99,N.y); col*=1.0-uWetK*0.38; gRough=mix(gRough,0.6,uWetK*0.7); gRough=mix(gRough,0.05,gPud); gNrm=normalize(mix(gNrm,N,gPud)); col*=1.0-gPud*0.45;
             diffuseColor.rgb*=col*vColor; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')

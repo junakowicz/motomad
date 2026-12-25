@@ -22,16 +22,16 @@ const CELLS = [0.016, 0.034, 0.07, 0.14]; // metres; what is thinner than a cell
 function soup(n, ni) { return { n: 0, p: new Float32Array(n * 3), N: new Float32Array(n * 3), c: new Float32Array(n * 3), s: new Float32Array(n * 4), w: new Float32Array(n * 3), j: new Uint8Array(n * 4), k: new Uint8Array(n * 4), g: new Uint8Array(n), i: new Uint32Array(ni), m: 0 }; }
 
 export function thin(A, cell) {
-  const { n, p, N, c, s, w, j, k, g, i: I } = A, inv = 1 / cell, cells = new Map(), of = new Uint32Array(n); let q = 0;
-  for (let v = 0; v < n; v++) {
-    const key = ((Math.round(p[v * 3] * inv) & 2047) * 2048 + (Math.round(p[v * 3 + 1] * inv) & 2047)) * 2048 + (Math.round(p[v * 3 + 2] * inv) & 2047) + g[v] * 8589934592; let e = cells.get(key);
-    if (e === undefined) cells.set(key, (e = q++)); of[v] = e;
+  const { n, p, N, c, s, w, j, k, g, i: I } = A, inv = 1 / cell, of = new Uint32Array(n); let q = 0, bits = 1; while (bits < n * 2) bits *= 2; const full = bits - 1, slot = new Int32Array(bits).fill(-1), ka = new Int32Array(n), kb = new Int32Array(n);
+  for (let v = 0; v < n; v++) { // an open table instead of a Map: ten times as fast, and this runs for every rider while loading
+    const a = ((Math.round(p[v * 3] * inv) & 2047) << 11) | (Math.round(p[v * 3 + 1] * inv) & 2047), b = ((Math.round(p[v * 3 + 2] * inv) & 2047) << 8) | g[v]; let h = (Math.imul(a, 73856093) ^ Math.imul(b, 83492791)); h = (h ^ (h >>> 15)) & full;
+    while (slot[h] >= 0 && (ka[slot[h]] !== a || kb[slot[h]] !== b)) h = (h + 1) & full; let e = slot[h]; if (e < 0) { e = slot[h] = q++; ka[e] = a; kb[e] = b; } of[v] = e;
   }
   // where a cell's corner goes: the point nearest to all the planes that meet in it
   const M = new Float64Array(q * 4), Q = new Float64Array(q * 9);
   for (let v = 0; v < n; v++) { const e = of[v] * 4; M[e] += p[v * 3]; M[e + 1] += p[v * 3 + 1]; M[e + 2] += p[v * 3 + 2]; M[e + 3]++; }
   for (let e = 0; e < q; e++) { const t = 1 / M[e * 4 + 3]; M[e * 4] *= t; M[e * 4 + 1] *= t; M[e * 4 + 2] *= t; }
-  const out = new Uint32Array(A.m); let m = 0; const seen = new Set();
+  const out = new Uint32Array(A.m); let m = 0, room = 1; while (room < A.m) room *= 2; const last = room - 1, seen = new Int32Array(room).fill(-1); // where in `out` a triangle of these three cells stands
   for (let t = 0; t < A.m; t += 3) {
     const a = I[t], b = I[t + 1], d = I[t + 2], ea = of[a], eb = of[b], ed = of[d], ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
     const ux = p[b * 3] - ax, uy = p[b * 3 + 1] - ay, uz = p[b * 3 + 2] - az, vx = p[d * 3] - ax, vy = p[d * 3 + 1] - ay, vz = p[d * 3 + 2] - az;
@@ -39,8 +39,10 @@ export function thin(A, cell) {
       for (let h = 0; h < 3; h++) { const e = h === 0 ? ea : h === 1 ? eb : ed; if ((h === 1 && e === ea) || (h === 2 && (e === ea || e === eb))) continue; const o = e * 9, r = x * (M[e * 4] - ax) + y * (M[e * 4 + 1] - ay) + z * (M[e * 4 + 2] - az); // plane seen from the middle of the cell
         Q[o] += l * x * x; Q[o + 1] += l * x * y; Q[o + 2] += l * x * z; Q[o + 3] += l * y * y; Q[o + 4] += l * y * z; Q[o + 5] += l * z * z; Q[o + 6] -= l * r * x; Q[o + 7] -= l * r * y; Q[o + 8] -= l * r * z; } }
     if (ea === eb || eb === ed || ea === ed) continue;
-    const f = ea < eb && ea < ed ? (ea * q + eb) * q + ed : eb < ed ? (eb * q + ed) * q + ea : (ed * q + ea) * q + eb; if (seen.has(f)) continue; seen.add(f); // a hundred bolts in one cell are one bolt
-    out[m] = a; out[m + 1] = b; out[m + 2] = d; m += 3;
+    let i0 = a, i1 = b, i2 = d, e0 = ea, e1 = eb, e2 = ed; if (!(ea < eb && ea < ed)) { if (eb < ed) { i0 = b; i1 = d; i2 = a; e0 = eb; e1 = ed; e2 = ea; } else { i0 = d; i1 = a; i2 = b; e0 = ed; e1 = ea; e2 = eb; } }
+    let h = Math.imul(e0, 73856093) ^ Math.imul(e1, 19349663) ^ Math.imul(e2, 83492791); h = (h ^ (h >>> 15)) & last; let old = false;
+    while (seen[h] >= 0) { const o = seen[h]; if (of[out[o]] === e0 && of[out[o + 1]] === e1 && of[out[o + 2]] === e2) { old = true; break; } h = (h + 1) & last; } if (old) continue; seen[h] = m; // a hundred bolts in one cell are one bolt
+    out[m] = i0; out[m + 1] = i1; out[m + 2] = i2; m += 3;
   }
   for (let e = 0; e < q; e++) {
     const o = e * 9, tr = (Q[o] + Q[o + 3] + Q[o + 5]) * 0.08 + 1e-12, a = Q[o] + tr, b = Q[o + 1], d = Q[o + 2], f = Q[o + 3] + tr, h = Q[o + 4], r = Q[o + 5] + tr, X = Q[o + 6], Y = Q[o + 7], Z = Q[o + 8];
@@ -129,7 +131,7 @@ export class Double {
   // what the sun sees: called round the shadow pass by the gate
   shade(on) { const m = this.mesh; if (on) { this._v = m.visible; this._g = m.geometry; m.visible = m.castShadow = this.casts && this.pm.group.visible; m.geometry = this.lods[this.dark]; } else { m.visible = this._v; m.geometry = this._g; } }
 
-  dispose() { this.show(0); this.mesh.removeFromParent(); for (const g of this.lods) g.dispose(); this.skel.dispose(); }
+  dispose() { this.show(0); this.mesh.removeFromParent(); for (const g of this.lods) g.dispose(); this.skel.dispose(); this.mesh.material.dispose(); } // the paint is shared by all races: without this it would hold on to every renderer it was ever seen by
 }
 
 // Round shadows for a whole pack in one draw call, for when the sun draws none:
@@ -190,5 +192,7 @@ export class Heap {
 export function shadowGate(renderer) {
   const sm = renderer.shadowMap, draw = sm.render, L = new Set();
   sm.render = function (lights, scene, camera) { if (!sm.enabled || !lights.length || (sm.autoUpdate === false && !sm.needsUpdate)) return draw.call(sm, lights, scene, camera); for (const h of L) h.shade(true); draw.call(sm, lights, scene, camera); for (const h of L) h.shade(false); };
+  // three.js never quite forgets a renderer; it must not remember a whole race with it
+  const end = renderer.dispose; renderer.dispose = function () { L.clear(); sm.render = draw; end.call(renderer); };
   return L;
 }

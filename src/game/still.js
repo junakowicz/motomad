@@ -1,4 +1,4 @@
-import { Object3D } from 'three';
+import { Object3D, BufferGeometry, BufferAttribute } from 'three';
 
 // What has not moved needs no sums. three.js works out the place of every object
 // again in every frame, and marks everything hanging on it as moved; in a race
@@ -25,4 +25,19 @@ O.updateMatrixWorld = function (force) {
   if (this._late === true) { this._late = false; force = true; }
   const C = this.children; for (let i = 0, l = C.length; i < l; i++) C[i].updateMatrixWorld(force);
   if (top) pass = false;
+};
+
+// Which way a surface faces, the same sum as three.js does, straight on the numbers
+// instead of through nine vectors a triangle: some hundred shapes a rider, at loading.
+const G = BufferGeometry.prototype, faces = G.computeVertexNormals, plain = (a) => a.isBufferAttribute === true && a.array instanceof Float32Array && a.itemSize === 3;
+G.computeVertexNormals = function () {
+  const P = this.attributes.position; let N = this.attributes.normal; if (!P || !plain(P) || (N && !plain(N))) return faces.call(this);
+  if (N) N.array.fill(0); else this.setAttribute('normal', (N = new BufferAttribute(new Float32Array(P.count * 3), 3)));
+  const p = P.array, n = N.array, I = this.index?.array, l = I ? I.length : P.count;
+  for (let i = 0; i < l; i += 3) {
+    const a = (I ? I[i] : i) * 3, b = (I ? I[i + 1] : i + 1) * 3, c = (I ? I[i + 2] : i + 2) * 3, bx = p[b], by = p[b + 1], bz = p[b + 2], ux = p[c] - bx, uy = p[c + 1] - by, uz = p[c + 2] - bz, vx = p[a] - bx, vy = p[a + 1] - by, vz = p[a + 2] - bz, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a] += x; n[a + 1] += y; n[a + 2] += z; n[b] += x; n[b + 1] += y; n[b + 2] += z; n[c] += x; n[c + 1] += y; n[c + 2] += z;
+  }
+  for (let i = 0; i < n.length; i += 3) { const k = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1); n[i] *= k; n[i + 1] *= k; n[i + 2] *= k; }
+  N.needsUpdate = true;
 };

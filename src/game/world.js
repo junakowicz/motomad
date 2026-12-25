@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SurfaceBakery } from './surfaces.js';
 import { Sky } from './sky.js';
 import { getLook, ZONE_MOODS } from './looks.js';
-import { shared, installFog, restoreFog, lam, HOLE } from './materials.js';
+import { shared, installFog, restoreFog, lam, HOLE, oneLook } from './materials.js';
 import { canSink } from './events.js';
 import { Terrain } from './terrain.js';
 import { Kit, S, COL, hex } from './kit.js';
@@ -127,7 +127,7 @@ export class World {
     const mat = new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normal, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0 });
     mat.normalScale.setScalar(dirt ? 1.25 : 1.0);
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { tAg: { value: agg.map }, tAn: { value: agg.normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust, uHW: { value: W / 2 }, uTar: { value: new THREE.Color(L.road.tar) } });
+      oneLook(sh); Object.assign(sh.uniforms, { tAg: { value: agg.map }, tAn: { value: agg.normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust, uHW: { value: W / 2 }, uTar: { value: new THREE.Color(L.road.tar) } });
       const hole = canSink(def.id); if (hole) HOLE.uniforms(sh);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRW;${NEW ? ' attribute float aNew; varying float vNew;' : ''}`)
         .replace('#include <fog_vertex>', `#include <fog_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz;${NEW ? ' vNew=aNew;' : ''}`);
