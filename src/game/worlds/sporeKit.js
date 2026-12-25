@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Kit, hex } from '../kit.js';
-import { shared } from '../materials.js';
+import { shared, inside } from '../materials.js';
 import { fbm, vnoise } from '../terrain.js';
 
 // ---------------------------------------------------------------------------
@@ -27,7 +27,7 @@ export function mycoMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime; sh.uniforms.uWetK = shared.wet; sh.uniforms.uTime = shared.time;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSurf; varying vec4 vSk; varying vec2 vMu; varying vec3 vGW, vGN;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSurf; centroid varying vec4 vSk; varying vec2 vMu; varying vec3 vGW, vGN;').replace('#include <color_pars_vertex>', inside('color_pars_vertex'))
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { vec4 gw=vec4(transformed,1.0); vec3 gn=objectNormal;
         #ifdef USE_INSTANCING
@@ -35,9 +35,9 @@ export function mycoMat() {
         #endif
         vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn; vSk=aSurf; vMu=uv; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tGrime; uniform float uWetK, uTime; varying vec4 vSk; varying vec2 vMu; varying vec3 vGW, vGN; float mH, mMoss, mWet, mThin;
+      uniform sampler2D tGrime; uniform float uWetK, uTime; centroid varying vec4 vSk; varying vec2 vMu; varying vec3 vGW, vGN; float mH, mMoss, mWet, mThin;
       vec4 mTri(vec3 p, vec3 w){ return texture2D(tGrime,p.zy)*w.x+texture2D(tGrime,p.xz)*w.y+texture2D(tGrime,p.xy)*w.z; }
-      vec3 mBump(vec3 N, float h, float k){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,N), r2=cross(N,sx); float det=dot(sx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*k; return normalize(abs(det)*N-g); }`)
+      vec3 mBump(vec3 N, float h, float k){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,N), r2=cross(N,sx); float det=dot(sx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2)*k; return normalize(abs(det)*N-g); }`).replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 gn=normalize(vGN), w=pow(abs(gn),vec3(4.0)); w/=w.x+w.y+w.z; float K=floor(vSk.x+0.5);
         vec4 a=mTri(vGW*0.19,w), b=mTri(vGW*0.045+0.37,w), c=mTri(vGW*0.8,w); float nearK=clamp(1.3-length(vViewPosition)/70.0,0.0,1.0);

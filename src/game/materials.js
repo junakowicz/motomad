@@ -80,7 +80,7 @@ const TRI = () => /* glsl */ `
 // low parts carry mud, and everything around the engine is black with oil.
 // aWear: x painted, y edge exposure, z on at all (guns share the material)
 const WORN = /* glsl */ `
-  varying vec3 vWear; float gBare, gOil;
+  centroid varying vec3 vWear; float gBare, gOil;
   float wh(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
   float wn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
     return mix(mix(mix(wh(i),wh(i+vec3(1,0,0)),f.x),mix(wh(i+vec3(0,1,0)),wh(i+vec3(1,1,0)),f.x),f.y),
@@ -107,6 +107,11 @@ const WORN_COLOR = /* glsl */ `
   }
 `;
 
+// With smoothed edges a pixel is painted even when only its corner touches a triangle, and its colour is then
+// reckoned at the middle of the pixel, outside the triangle: on a sliver that runs off to hundreds or below zero,
+// and the glow makes a coloured flash of it. `centroid` reckons it where the two really meet.
+export const inside = (k) => THREE.ShaderChunk[k].replace(/varying /g, 'centroid varying ');
+
 // opts: amt staining, rust, dust, scale (tiles per metre), attr = per-vertex
 // (roughness, metalness, rust, emissive) from the prop kit
 export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false } = {}) {
@@ -117,7 +122,8 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
     sh.uniforms.uGr = { value: new THREE.Vector4(amt, rust, dust, scale) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; varying vec4 vSurf;' : ''}${worn ? 'attribute vec3 aWear; varying vec3 vWear;' : ''}`)
+        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; centroid varying vec4 vSurf;' : ''}${worn ? 'attribute vec3 aWear; centroid varying vec3 vWear;' : ''}`)
+      .replace('#include <color_pars_vertex>', inside('color_pars_vertex'))
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { vec4 gw=vec4(transformed,1.0); vec3 gn=objectNormal;
         #ifdef USE_INSTANCING
@@ -126,7 +132,8 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
         ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
+      .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
         ${worn ? WORN_COLOR : ''}

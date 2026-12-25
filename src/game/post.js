@@ -36,7 +36,7 @@ void main(){ vec4 c=texture2D(tAO,vUv); float s=c.r, w=1.; for(int i=-3;i<=3;i++
 
 const DOWN_FRAG = /* glsl */ `
 precision highp float; varying vec2 vUv; uniform sampler2D tS; uniform vec2 uPx; uniform float uFirst;
-vec3 S(vec2 o){ vec3 c=min(texture2D(tS,vUv+o*uPx).rgb,vec3(40.)); if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); float k=max(l-.95,0.); k=k/(k+1.2)+.012; c*=k; c/=1.+l*.08; } return c; }
+vec3 S(vec2 o){ vec3 c=clamp(texture2D(tS,vUv+o*uPx).rgb,0.,40.); if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); float k=max(l-.95,0.); k=k/(k+1.2)+.012; c*=k; c/=1.+l*.08; } return c; }
 void main(){ vec3 a=S(vec2(-2,2)),b=S(vec2(0,2)),c=S(vec2(2,2)),d=S(vec2(-2,0)),e=S(vec2(0)),f=S(vec2(2,0)),g=S(vec2(-2,-2)),h=S(vec2(0,-2)),i=S(vec2(2,-2)),j=S(vec2(-1,1)),k=S(vec2(1,1)),l=S(vec2(-1,-1)),m=S(vec2(1,-1));
   gl_FragColor=vec4(e*.125+(a+c+g+i)*.03125+(b+d+f+h)*.0625+(j+k+l+m)*.125,1.); }`;
 const UP_FRAG = /* glsl */ `
