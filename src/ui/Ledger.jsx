@@ -1,0 +1,251 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SETTLEMENTS, PERKS, xpForLevel } from '../game/rpg.js';
+import { GEAR } from '../game/gear.js';
+import { getBike } from '../game/bikes.js';
+import { loadCareer } from '../game/career.js';
+import { loadProfile } from '../game/profile.js';
+import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from '../game/weapons.js';
+import { PARTS } from '../game/parts.js';
+import { wares } from '../game/wares.js';
+import { TRACKS } from '../game/tracks.js';
+import { TOWNSFOLK } from '../game/townTalk.js';
+import { FACTION, FOUND_AT, SLOTS, RECRUITS, rankOf, crewOf, crewSlots, canFound, dropRider, restRider, stock, lend, plateCost, plateRider, kitOf, flagState, flagCount, TOWNS_ALL, allOurs } from '../game/faction.js';
+import { missions, goalOf, pin, rumours, owns, wayTo, levelBrings, flagMission, lostRoad, joinText, cap } from '../game/missions.js';
+import { PartIcon, gunKind, gunPic } from './Parts.jsx';
+import { face, shoot } from './faces.js';
+import { GATE, Ways } from './Arena.jsx';
+import { arenaState, bossCount, BOSSES } from '../game/bosses.js';
+import { GLYPH } from './glyphs.js';
+import { capArt, flagArt } from './cap.js';
+import { page, note } from './paper.js';
+import { play } from './uiSound.js';
+import './ledger.css';
+
+// ---------------------------------------------------------------------------
+// The ledger: one book for what to do next, what you carry, who rides with you
+// and whose towns they are. It lies over the map or the town. Every page takes
+// arrows and Enter, and anything can be tapped; a page gets the arrows first
+// (nav.current), and what it does not use turns to the next page.
+// ---------------------------------------------------------------------------
+export const TABS = [['missions', 'MISSIONS'], ['bag', 'BAG'], ['crew', 'CREW'], ['faction', 'FACTION']];
+const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(e); };
+const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
+// 24 x 24: machine, gun on the bike, gun in the hand, letter, rider, talk
+const KIND = {
+  boss: GATE,
+  bike: 'M9.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5.5 16l4-7h6l3 7M9 9H6M15.5 9l-1-3h3M9.5 13h6', gun: 'M3 9h11v5H3zM14 10.5h7M14 12.5h7M8 14v6M4 20h8M6 9V6h5v3', arm: 'M2 7h19v4H12l-1 3H8l-1 6H3l1.5-9H2z', letter: 'M2 5h20v14H2zM2 6l10 8 10-8', crew: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0', talk: 'M3 4h18v11H11l-5 5v-5H3zM8 9.5h8',
+};
+const Icon = ({ kind }) => (kind === 'flag' ? <img src={flagArt()} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIND[kind]} /></svg>);
+const Caps = ({ n, of = 3, label }) => <span className="lg-caps" aria-label={label}>{Array.from({ length: of }, (_, i) => <img key={i} src={capArt()} alt="" className={i < n ? '' : 'off'} />)}</span>;
+const roll = (i, d, n) => Math.min(n - 1, Math.max(0, i + d));
+
+// ---- MISSIONS ------------------------------------------------------------------
+function Missions({ rpg, save, nav, narrow }) {
+  const own = useMemo(owns, [rpg]), list = useMemo(() => missions(rpg, own), [rpg, own]), hear = useMemo(() => rumours(rpg, own), [rpg, own]), goal = goalOf(rpg, own, list);
+  const [at, setAt] = useState(() => goal?.mission.id), i = Math.max(0, list.findIndex((m) => m.id === at)), m = list[i], box = useRef(null);
+  const toggle = () => { if (!m) return; play('pick'); save(pin(rpg, m.id)); };
+  nav.current = (k) => { if (k === 'u' || k === 'd') { const n = roll(i, k === 'u' ? -1 : 1, list.length); if (n !== i) { play('move'); setAt(list[n].id); } return true; } if (k === 'ok') { toggle(); return true; } return false; };
+  useEffect(() => { box.current?.querySelector('.on')?.scrollIntoView({ block: narrow ? 'start' : 'nearest' }); }, [at, narrow]); // on a narrow page its steps unfold underneath
+  const pinned = m && rpg.goal === m.id, step = m?.next, way = step?.town ? wayTo(rpg.location, step.town, rpg.flags) : null;
+  const sheet = m && (
+    <section className="lg-note" key={m.id} data-testid="mission">
+      <header>
+        {m.kind === 'gun' || m.kind === 'arm' ? <img src={gunPic(m.kind === 'gun' ? `a:${m.item}` : gunKind(m.item), 1, 0.9)} alt="" draggable={false} /> : <i className={`big ${m.kind}`}><Icon kind={m.kind} /></i>}
+        <div><h3>{m.name}</h3><p>{m.does}</p></div>
+      </header>
+      <div className="lg-mid">
+        {m.who && <p className="lg-from">{m.what} from {m.who} in {cap(m.town)}, {m.price} scrap.</p>}
+        <ol className={m.any ? 'any' : ''}>{m.steps.map((q, n) => <li key={q.key || n} className={q.state}><b>{q.text}</b>{q.note && q.state !== 'done' && <span>{q.note}</span>}</li>)}</ol>
+        {way && <p className="lg-way">{way.first ? `${way.free ? `Fast travel to ${cap(way.roads[way.free - 1].dest)}` : 'The way there'}${way.roads[way.free] ? `${way.free ? ', then ' : ': '}${way.roads.length - way.free > 1 ? `${way.roads.length - way.free} roads, first ` : ''}${trackName(way.roads[way.free].trackId)} to ${cap(way.roads[way.free].dest)}` : ''}.` : step.ride ? `You are there. The road is ${trackName(step.ride.trackId)}.` : 'You are there.'}</p>}
+      </div>
+      <button className={`lg-act ${pinned ? '' : 'hot'}`} onClick={press(toggle)} data-testid="pin">{pinned ? 'TAKE THE PIN OUT' : 'PIN IT TO THE MAP'}</button>
+    </section>
+  );
+  const group = (title, rows) => rows.length > 0 && <React.Fragment key={title}><h4>{title}</h4>{rows.map((q) => (
+    <React.Fragment key={q.id}>
+      <button className={`lg-row ${q === m ? 'on' : ''} ${rpg.goal === q.id ? 'pinned' : ''}`} onClick={press(() => { if (q !== m) { play('move'); setAt(q.id); } })} data-testid={`mission-${q.id}`}>
+        <i><Icon kind={q.kind} /></i><b>{q.name}<small>{q.next?.text}</small></b>
+        {rpg.goal === q.id ? <em className="pin">PINNED</em> : q.kind === 'flag' ? <Ways f={q.state} /> : q.pays ? <em><small>pays </small>{q.pays}</em> : q.price ? <em>{q.price}<small> scrap</small></em> : null}
+      </button>
+      {narrow && q === m && sheet}
+    </React.Fragment>
+  ))}</React.Fragment>;
+  const ours = list.filter((q) => ['letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = list.filter((q) => q.kind === 'boss'), goods = list.filter((q) => !ours.includes(q) && !big.includes(q));
+  return (
+    <div className="lg-two">
+      <div className="lg-list" ref={box}>
+        {group('ON THE ROAD', ours)}{group(big.length > 1 ? 'ARENAS THAT ARE OPEN' : 'AN ARENA IS OPEN', big)}{group('PEOPLE HAVE ASKED FOR THINGS', goods)}
+        {hear.length > 0 && <div className="lg-hear"><h4>HEARD, NOT SEEN</h4>{hear.slice(0, 3).map((q) => <p key={q.id}>{q.text}</p>)}{hear.length > 3 && <p className="more">And {hear.length - 3} more things that people only talk about.</p>}</div>}
+        {!list.length && <p className="lg-none">Everything is done, and everything is yours. Ride for the sake of it.</p>}
+      </div>
+      {!narrow && sheet}
+    </div>
+  );
+}
+
+// ---- BAG ------------------------------------------------------------------------
+function Bag({ rpg, nav, ctx }) {
+  const box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
+  nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
+  const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own); // built in: gone from the bag
+  const who = (slot, id) => { const q = stock(rpg, slot, ctx).find((x) => x.id === id); return q?.with === 'you' ? 'you' : q?.with ? cap(RECRUITS[q.with].name) : null; };
+  const things = (slot, ids, name, mk, kind) => ids.map((id) => { const w = who(slot, id); return <li key={id} className={w ? 'used' : ''}>{kind && <img src={gunPic(kind(id), Math.max(1, mk(id)), 0.9)} alt="" draggable={false} />}<b>{name(id)}</b><small>{mk(id) ? `MK${mk(id)}` : ''}{w && <u>{w === 'you' ? 'in use' : `with ${w}`}</u>}</small></li>; });
+  const hand = Object.keys(a.owned).filter((id) => a.owned[id] && WEAPONS[id]), iron = Object.keys(a.owned).filter((id) => a.owned[id] && (UNIQUES[id] || LOST[id])), rack = Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
+  return (
+    <div className="lg-bag" ref={box}>
+      <section className="lg-purse"><div><b>{rpg.scrap}</b><span>scrap</span></div><div><b>{rpg.fuel}<small> of {rpg.fuelMax}</small></b><span>fuel</span></div></section>
+      <section className="wide"><h4>PARTS</h4>
+        {parts.length ? <ul className="lg-parts">{parts.map(([id, w]) => <li key={id} data-testid={`bag-${id}`}><PartIcon id={id} /><b>{PARTS[id].name}</b><small>{w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting.` : 'Nobody has asked for it yet. Somebody will.'}</small></li>)}</ul> : <p className="lg-none">No parts in the bag. The people who build things tell you what they need.</p>}
+      </section>
+      <section><h4>MACHINES</h4><ul className="lg-things">{things('bike', ctx.career.bikes, (id) => getBike(id).name, () => 0)}</ul></section>
+      <section><h4>GUNS FOR THE HAND</h4><ul className="lg-things">{things('gun', hand, (id) => WEAPONS[id].name, (id) => a.owned[id], gunKind)}</ul></section>
+      <section><h4>THINGS WITH A STORY</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => (LOST[id] ? a.owned[id] : 0), gunKind)}</ul> : <p className="lg-none">None yet. Seasoned riders are paid in them, and a few people in the south build them.</p>}</section>
+      <section><h4>GUNS FOR THE BIKE</h4>{rack.length ? <ul className="lg-things">{things('mount', rack, (id) => BIKE_GUNS[id].name, (id) => a.mounts[id], (id) => `a:${id}`)}</ul> : <p className="lg-none">None yet.</p>}</section>
+      {rpg.perks.length + rpg.gear.length > 0 && <section className="all"><h4>WHAT YOU HAVE LEARNED, AND BOLTED ON</h4><ul className="lg-parts three">{rpg.perks.filter((id) => PERKS[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg><b>{PERKS[id].name}</b><small>{PERKS[id].desc}</small></li>)}{rpg.gear.filter((id) => GEAR[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GEAR[id].glyph} /></svg><b>{GEAR[id].name}</b><small>{GEAR[id].does}</small></li>)}</ul></section>}
+    </div>
+  );
+}
+
+// ---- CREW -------------------------------------------------------------------------
+const SLOT = [['bike', 'BIKE'], ['gun', 'GUN'], ['mount', 'BIKE GUN'], ['plate', 'PLATE']];
+const quote = (id) => Object.values(TOWNSFOLK[RECRUITS[id].town] || {}).find((p) => p?.id === id)?.join;
+const soon = (rpg) => (canFound(rpg) ? 'There is a letter for you on the map. Read it first.' : `Nobody follows a stranger. Reach level ${FOUND_AT}, and somebody will write to you.`);
+
+function Crew({ rpg, save, nav, ctx }) {
+  const crew = crewOf(rpg), slots = crewSlots(rpg), [at, setAt] = useState([0, 0]), [open, setOpen] = useState(null), [sure, setSure] = useState(null), [, redraw] = useState(0), box = useRef(null);
+  useEffect(() => { const t = setTimeout(() => { if (shoot(crew.map((m) => m.id))) redraw((n) => n + 1); }, 60); return () => clearTimeout(t); }, [crew.length]);
+  const c = Math.min(at[0], Math.max(0, crew.length - 1)), r = at[1], m = crew[c], go = (a, b) => { play('move'); setSure(null); setAt([a, b]); };
+  const picks = (who, slot) => [{ id: null, name: slot === 'bike' ? getBike(RECRUITS[who.id].bike).name : slot === 'gun' ? 'PISTOL' : 'NOTHING', own: true }, ...stock(rpg, slot, ctx).filter((q) => !(slot === 'gun' && q.id === 'pistol'))];
+  const now = (who, slot) => { const k = kitOf(rpg, crew.find((q) => q.id === who.id), ctx), v = slot === 'mount' ? k.mount?.id : k[slot]; return who[slot] && v === who[slot] ? who[slot] : null; };
+  const start = (who, slot) => {
+    if (slot === 'plate') { const s = plateRider(rpg, who.id); play(s ? 'launch' : 'back'); if (s) save(s); return; }
+    const list = picks(who, slot); play('pick'); setOpen({ id: who.id, slot, i: Math.max(0, list.findIndex((q) => q.id === now(who, slot))) });
+  };
+  const give = (q) => { const s = q.with === 'you' ? null : lend(rpg, open.id, open.slot, q.id, ctx); play(s ? 'pick' : 'back'); if (s) { save(s); setOpen(null); } };
+  const rest = (who) => { play('pick'); save(restRider(rpg, who.id, !who.rest)); }, drop = (who) => { if (sure !== who.id) { play('move'); setSure(who.id); return; } play('back'); setSure(null); setAt([0, 0]); save(dropRider(rpg, who.id)); };
+  nav.current = (k) => {
+    if (open) { const list = picks(crew.find((q) => q.id === open.id), open.slot); if (k === 'esc' || k === 'l') { play('back'); setOpen(null); } else if (k === 'ok') give(list[open.i]); else if (k === 'u' || k === 'd') { play('move'); setOpen({ ...open, i: (open.i + (k === 'u' ? -1 : 1) + list.length) % list.length }); } return true; }
+    if (!m) return k !== 'l' && k !== 'r' && k !== 'esc';
+    if (k === 'u' || k === 'd') { const n = roll(r, k === 'u' ? -1 : 1, 6); if (n !== r) go(c, n); return true; }
+    if (k === 'l' || k === 'r') { const n = c + (k === 'l' ? -1 : 1); if (n < 0 || n >= crew.length) return false; go(n, r); return true; }
+    if (k === 'ok') { if (r < 4) start(m, SLOT[r][0]); else if (r === 4) rest(m); else drop(m); return true; }
+    if (k === 'esc' && sure) { setSure(null); return true; } return false;
+  };
+  useEffect(() => { box.current?.querySelector('.lg-pick .on, .lg-slot.on, .lg-foot .on')?.scrollIntoView({ block: 'nearest' }); }, [at, open?.i]);
+  if (!rpg.founded) return <p className="lg-lone" data-testid="crew-soon">{soon(rpg)}</p>;
+  const free = Object.keys(RECRUITS).filter((id) => !crew.some((q) => q.id === id) && rpg.met?.[id]).map((id) => joinText(id, rpg)).sort((a, b) => a.effort - b.effort);
+  return (
+    <div className="lg-crew" ref={box}>
+      {crew.map((who, n) => {
+        const kit = kitOf(rpg, who, ctx), sorry = quote(who.id)?.gone;
+        return (
+          <section key={who.id} className={`lg-man ${n === c ? 'on' : ''} ${who.rest || who.hurt ? 'home' : ''}`} data-testid={`crew-${who.id}`}>
+            <header>
+              <div className="lg-face">{face(who.id) && <img src={face(who.id)} alt={who.name} draggable={false} />}</div>
+              <div><h3>{who.name}</h3><p className="tag">{'★'.repeat(who.stars)}<s>{'★'.repeat(5 - who.stars)}</s> {who.tag}</p>
+                <p className="trust">Trust <Caps n={who.trust} label={`trust ${who.trust} of 3`} /></p>
+                <p className="record">{who.rides} {who.rides === 1 ? 'ride' : 'rides'}, {who.wins} won</p></div>
+            </header>
+            <p className={`mood ${who.hurt ? 'bad' : who.trust === 1 || who.rest ? '' : 'talk'}`}>{who.hurt ? `Hurt. Out for ${who.hurt} more ${who.hurt === 1 ? 'ride' : 'rides'}.` : who.trust === 1 ? 'One more bullet from you, and they are gone.' : who.rest ? 'Stays at home today.' : sorry}</p>
+            {SLOT.map(([slot, label], k) => {
+              const cost = plateCost(who), mine = slot !== 'plate' && now(who, slot), away = slot !== 'plate' && who[slot] && !mine;
+              return (
+                <button key={slot} className={`lg-slot ${n === c && r === k ? 'on' : ''} ${mine ? 'lent' : ''} ${slot === 'plate' && (cost == null || rpg.scrap < cost) ? 'poor' : ''}`} onClick={press(() => { setSure(null); setAt([n, k]); start(who, slot); })} data-testid={`slot-${who.id}-${slot}`}>
+                  <small>{label}</small>
+                  {slot === 'plate' ? <><b className="lg-pips">{[1, 2, 3].map((v) => <i key={v} className={v <= who.plate ? 'on' : ''} />)}</b><span>{cost == null ? 'all of it' : `one more, ${cost} scrap`}</span></>
+                    : <><b>{slot === 'bike' ? getBike(kit.bike).name : slot === 'gun' ? stock(rpg, 'gun', ctx).find((q) => q.id === mine)?.name || 'PISTOL' : mine ? BIKE_GUNS[mine].name : 'NOTHING'}</b><span>{away ? 'you took it back' : mine ? 'lent by you' : slot === 'mount' ? '' : 'their own'}</span></>}
+                </button>
+              );
+            })}
+            <div className="lg-foot">
+              <button className={n === c && r === 4 ? 'on' : ''} onClick={press(() => { setAt([n, 4]); setSure(null); rest(who); })} data-testid={`rest-${who.id}`}>{who.rest ? 'BRING ALONG' : 'LEAVE AT HOME'}</button>
+              <button className={`${n === c && r === 5 ? 'on' : ''} ${sure === who.id ? 'sure' : ''}`} onClick={press(() => { setAt([n, 5]); drop(who); })} data-testid={`drop-${who.id}`}>{sure === who.id ? 'SURE? PRESS AGAIN' : 'LET GO'}</button>
+            </div>
+            {open?.id === who.id && (
+              <div className="lg-pick" data-testid="lend">
+                <h4>{SLOT.find((q) => q[0] === open.slot)[1]} FOR {who.name}<button onClick={press(() => { play('back'); setOpen(null); })} aria-label="Close">×</button></h4>
+                <p>There is one of each. What you lend is not in your hands.</p>
+                <div>{picks(who, open.slot).map((q, k) => <button key={q.id || 'own'} className={`${k === open.i ? 'on' : ''} ${q.with === 'you' ? 'no' : ''}`} onClick={press(() => give(q))} onPointerEnter={(e) => { if (e.pointerType === 'mouse' && k !== open.i) setOpen({ ...open, i: k }); }} data-testid={`lend-${q.id || 'own'}`}><b>{q.name}{q.lvl > 1 && ` MK${q.lvl}`}</b><span>{q.own ? (open.slot === 'mount' ? 'bare bike' : 'their own') : q.with === 'you' ? 'you are using it' : q.with === who.id ? 'has it now' : q.with ? `${cap(RECRUITS[q.with].name)} has it` : 'free'}</span></button>)}</div>
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {Array.from({ length: SLOTS.length - crew.length }, (_, k) => crew.length + k).map((n) => (
+        <section key={n} className="lg-man empty" data-testid={`empty-${n}`}>
+          {n < slots ? <><h3>ROOM FOR ONE</h3>{n === crew.length ? free.length ? <><p>People who might come:</p><ul>{free.slice(0, 4).map((q) => <li key={q.key}><b>{q.text}</b>{q.note}</li>)}</ul></> : <p>Talk to people in the towns. Some of them have a bike and no plans.</p> : <p>And for one more.</p>}</> : <><h3>LEVEL {SLOTS[n]}</h3><p>Then there is room for another rider.</p></>}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// ---- FACTION --------------------------------------------------------------------------
+function Faction({ rpg, save, nav, onEnding }) {
+  const rank = rankOf(rpg.xp), up = rank.next, towns = Object.keys(SETTLEMENTS), [at, setAt] = useState(() => Math.max(0, towns.indexOf(/^flag:/.test(rpg.goal || '') ? rpg.goal.slice(5) : rpg.location))), grid = useRef(null);
+  const town = towns[at], f = flagState(rpg, town), done = allOurs(rpg), pinned = rpg.goal === `flag:${town}`, next = rank.level + 1, floor = xpForLevel(rank.level), top = xpForLevel(next);
+  const toggle = () => { if (f.flag) { play('back'); return; } play('pick'); save(pin(rpg, `flag:${town}`)); };
+  nav.current = (k) => {
+    if (!rpg.founded) return k === 'ok' || k === 'u' || k === 'd'; const cols = getComputedStyle(grid.current).gridTemplateColumns.split(' ').length, d = { u: -cols, d: cols, l: -1, r: 1 }[k];
+    if (k === 'ok') { toggle(); return true; } if (!d) return false; if ((k === 'l' && at % cols === 0) || (k === 'r' && (at % cols === cols - 1 || at === towns.length - 1))) return false;
+    const n = at + d; if (n >= 0 && n < towns.length) { play('move'); setAt(n); } return true;
+  };
+  useEffect(() => { grid.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }, [at]);
+  const bar = <section className="lg-rank"><div><h3>{rank.name}</h3><span>level {rank.level}</span></div><i><u style={{ width: `${Math.round((100 * (rpg.xp - floor)) / (top - floor))}%` }} /></i><p>{top - rpg.xp} xp to level {next}. {levelBrings(next, rpg)}.{up && up.level === next ? ` They will call you ${cap(up.name)}.` : up ? ` ${cap(up.name)} from level ${up.level}.` : ''}</p></section>;
+  if (!rpg.founded) return <div className="lg-fac">{bar}<p className="lg-lone" data-testid="faction-soon">{soon(rpg)}</p></div>;
+  const m = f.flag ? null : flagMission(town, rpg), pit = arenaState(rpg, town), gone = lostRoad(rpg, town);
+  return (
+    <div className="lg-fac">
+      <div className="lg-side">
+        <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} machines beaten</p></div></section>
+        {bar}
+        <section className="lg-gives"><h4>WHAT A FLAG BRINGS</h4><p>Fuel is free in that town. Everybody there gives you a friend’s price. And it puts 3 scrap aside for every ride you finish, anywhere. Between two towns of ours you need not race: the map has fast travel.</p>{done && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST PAGE</button>}</section>
+      </div>
+      <div className="lg-side">
+        <div className="lg-towns" ref={grid}>
+          {towns.map((t, i) => { const q = flagState(rpg, t); return <button key={t} className={`${i === at ? 'on' : ''} ${q.flag ? 'ours' : ''} ${q.ready ? 'ready' : ''}`} onClick={press(() => { if (i !== at) { play('move'); setAt(i); } })} data-testid={`fac-${t}`}><b>{SETTLEMENTS[t].name}</b>{!(q.flag && q.boss) && <Ways f={q} />}{q.flag && <img src={flagArt()} alt="ours" />}</button>; })}
+        </div>
+        <section className="lg-town" key={town} data-testid="fac-town">
+          <h3>{SETTLEMENTS[town].name}</h3><Ways f={f} words />
+          {f.flag ? <p>Ours. The kindcap is in the ground, and the fuel is free.</p> : (
+            <><p>Come first riding into {cap(town)} on each of these. Riding out counts for the town at the other end.</p><ul>{f.legs.map((l) => <li key={l.trackId} className={l.won ? 'won' : ''}>{trackName(l.trackId)}, from {cap(l.from)}<span>{l.won ? 'won' : l.trackId === gone?.trackId ? 'theirs again' : 'still to win'}</span></li>)}</ul>
+              {f.ready ? <p>Go there and plant the flag.</p> : null}
+              {m && <button className={`lg-act ${pinned ? '' : 'hot'}`} onClick={press(toggle)} data-testid="pin-town">{pinned ? 'TAKE THE PIN OUT' : 'PIN IT TO THE MAP'}</button>}</>
+          )}
+          <p className={`pit ${pit.state}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg>{pit.state === 'shut' ? 'The arena is shut until every road is won.' : pit.state === 'open' ? `The arena is open. ${pit.boss.name} is in there.` : `${pit.boss.name} is beaten.`}</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const narrowNow = () => matchMedia('(max-aspect-ratio: 9/10)').matches;
+export default function Ledger({ rpg, save, tab = 'missions', back = 'MAP', onTab, onClose, onEnding }) {
+  const nav = useRef(null), [narrow, setNarrow] = useState(narrowNow), i = TABS.findIndex((t) => t[0] === tab), keys = useRef(null);
+  const ctx = useMemo(() => ({ career: loadCareer(), arsenal: loadArsenal(), bikeId: loadProfile().bike }), [rpg]);
+  const turn = (d) => { play('pick'); onTab(TABS[(i + d + TABS.length) % TABS.length][0]); };
+  keys.current = (e) => {
+    const c = e.key.length === 1 ? e.key.toLowerCase() : e.key, k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'ok', Escape: 'esc', Backspace: 'esc' }[c];
+    if (TABS[+c - 1]) { e.preventDefault(); if (TABS[+c - 1][0] !== tab) { play('pick'); onTab(TABS[+c - 1][0]); } return; }
+    if (c === 'l' || c === 'p') { if (!e.repeat) onClose(); return; }
+    if (!k || (k === 'ok' && (e.repeat || document.activeElement?.matches?.('.lg button:focus-visible')))) return;
+    e.preventDefault(); if (nav.current?.(k)) return; if (k === 'l' || k === 'r') turn(k === 'l' ? -1 : 1); else if (k === 'esc' && !e.repeat) onClose();
+  };
+  useEffect(() => { // while the book is open, no key reaches what is underneath
+    const f = (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; e.stopImmediatePropagation(); keys.current(e); }, w = () => setNarrow(narrowNow());
+    window.addEventListener('keydown', f, true); window.addEventListener('resize', w); return () => { window.removeEventListener('keydown', f, true); window.removeEventListener('resize', w); };
+  }, []);
+  const Page = { missions: Missions, bag: Bag, crew: Crew, faction: Faction }[tab];
+  return (
+    <div className="lg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="ledger" style={{ '--page': page(), '--note': note() }}>
+      <div className="lg-in">
+        <header className="lg-top">
+          <nav>{TABS.map(([id, name], n) => <button key={id} className={id === tab ? 'on' : ''} onClick={press(() => { if (id !== tab) { play('pick'); onTab(id); } })} data-testid={`ledger-${id}`}><i>{n + 1}</i>{name}</button>)}</nav>
+          <button className="lg-back" onClick={press(onClose)} data-testid="ledger-close">{back}<i>×</i></button>
+        </header>
+        <div className={`lg-page ${tab}`}><Page key={tab} rpg={rpg} save={save} nav={nav} ctx={ctx} narrow={narrow} onEnding={onEnding} /></div>
+        <footer className="lg-keys"><span><b>1 2 3 4</b>or <b>←→</b>Page</span><span><b>↑↓</b>{tab === 'bag' ? 'Scroll' : 'Select'}</span>{tab !== 'bag' && <span><b>ENTER</b>{tab === 'crew' ? 'Change' : 'Pin or unpin'}</span>}<span><b>ESC</b>{back === 'MAP' ? 'Map' : 'Town'}</span></footer>
+      </div>
+    </div>
+  );
+}

@@ -16,8 +16,9 @@ import { getBike } from '../game/bikes.js';
 import { ownedBikes } from '../game/career.js';
 import { CUSTOMS } from '../game/customs.js';
 import { styledColors, playerLook } from '../game/style.js';
-import { weaponBase, fittedBikeGun } from '../game/weapons.js';
+import { gunModel, fittedBikeGun } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
+import { room, useLevel, levelOf } from '../game/detail.js';
 
 const BASE = `${import.meta.env.BASE_URL}plates/`;
 export const plateThumb = (id) => `${BASE}${id}-s.webp`;
@@ -33,6 +34,7 @@ const VIEWS = {
   home: { sx: 0.36, dist: 3.75, yaw: -0.72, fov: 40, blur: 0.9, tilt: 0 },
   deploy: { sx: 0.46, dist: 5.9, yaw: -0.95, fov: 43, blur: 0.15, tilt: 0.035 },
   machine: { sx: 0.27, dist: 3.7, yaw: -1.15, fov: 38, blur: 2.4, tilt: -0.045 },
+  season: { sx: 2.1, dist: 5.9, yaw: -0.95, fov: 43, blur: 2.4, tilt: 0.035 }, // two plates cover the page: the machine waits outside
   options: { sx: 0.62, dist: 3.5, yaw: -0.5, fov: 38, blur: 3.2, tilt: 0 },
 };
 const ROOM = { sport: 1, cross: 1.08, akira: 1.24 }; // longer machines stand further back
@@ -49,16 +51,16 @@ function canvasTex(w, h, draw) {
 
 export class MenuScene {
   constructor(mount, { light = false, calm = false, onFrame = null, onReady = null } = {}) {
-    Object.assign(this, { mount, light, calm, onFrame, onReady });
+    Object.assign(this, { mount, light, calm, onFrame, onReady }); useLevel(levelOf()); const rm = (this.rm = room());
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
-    this.prCap = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2);
+    this.prCap = Math.min(window.devicePixelRatio || 1, light ? 1.5 : 2, rm.pr);
     r.toneMapping = THREE.ACESFilmicToneMapping; r.autoClear = false; r.setClearColor(0x050403);
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(r.domElement);
     this.back = new THREE.Scene(); this.scene = new THREE.Scene(); this.front = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.05, 1500);
     this.pmrem = new THREE.PMREMGenerator(r);
-    this.bakery = new SurfaceBakery(r, { size: light ? 256 : 512 });
+    this.bakery = new SurfaceBakery(r, { size: light ? 256 : rm.bake });
     shared.grime.value = this.bakery.get('grime', { relief: 0.03, metres: 3 }).map;
     shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
     this.cache = new Map(); this.view = 'home'; this.v = { ...VIEWS.home };
@@ -74,7 +76,7 @@ export class MenuScene {
 
   _lights() {
     const s = (this.sun = new THREE.DirectionalLight(0xffffff, 0)); s.castShadow = true;
-    s.shadow.mapSize.set(this.light ? 1024 : 2048, this.light ? 1024 : 2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.015; s.shadow.radius = 5;
+    s.shadow.mapSize.setScalar(Math.min(this.light ? 1024 : 2048, this.rm.sun)); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.015; s.shadow.radius = 5;
     Object.assign(s.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 0.5, far: 24 });
     // two studio lights nobody would find on that road: a soft key from the
     // menu side so the paint reads, and a cool kicker along the far edge
@@ -274,7 +276,7 @@ export class MenuScene {
     if (this.pm) { this.bikes.remove(this.pm.group); const mats = new Set(); this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.isSprite) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); }
     const b = getBike(bikeId), mine = ownedBikes(career).includes(b), same = this.bikeId === b.id; this.reveal = !mine ? 0 : same && this.reveal < 1 ? 0.01 : 1; this.locked = !mine; this.bikeId = b.id;
     const st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
-    applyGearVisuals(pm, { weaponId: weaponBase(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
+    applyGearVisuals(pm, { weaponId: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
     pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.room = CUSTOMS[st]?.room || ROOM[st] || 1; this.lamps = (CUSTOMS[st]?.lamps || LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;
@@ -291,6 +293,9 @@ export class MenuScene {
   drag(dx) { this.spinV = THREE.MathUtils.clamp(dx * 0.12, -2.4, 2.4); this.spin += dx * 0.009; this.dragT = 1.6; }
   launch() { this.launching = true; this.flash = 1; }
 
+  // the dial on the settings page has moved
+  setDetail() { const rm = (this.rm = room()), s = this.sun.shadow; this.prCap = Math.min(window.devicePixelRatio || 1, this.light ? 1.5 : 2, rm.pr); s.map?.dispose(); s.map = null; s.mapSize.setScalar(Math.min(this.light ? 1024 : 2048, rm.sun)); this.resize(); }
+
   resize() {
     const w = this.mount.clientWidth || innerWidth, h = this.mount.clientHeight || innerHeight;
     fitPixels(this.renderer, h, this.prCap); this.renderer.setSize(w, h); this._mirrorSize(); this.cam.aspect = w / h; this.motes.material.uniforms.uPx.value = this.renderer.getPixelRatio() * h / 900;
@@ -301,7 +306,7 @@ export class MenuScene {
   }
 
   frame(step) {
-    const now = performance.now(), dt = step ?? Math.min(0.05, (now - this._last) / 1000); this._last = now; this.t += dt;
+    const now = performance.now(); if (step == null && now - this._last < this.rm.gap) return; const dt = step ?? Math.min(0.05, (now - this._last) / 1000); this._last = now; this.t += dt;
     if (!this.cur || !this.pm) return;
     const v = this.v, V = VIEWS[this.view], cam = this.cam, asp = cam.aspect, tall = asp < 0.9;
     for (const k in V) v[k] = damp(v[k], V[k], 3.4, dt);

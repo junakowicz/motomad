@@ -1,0 +1,10 @@
+/* one rule of the game on every loading screen */
+.tip { max-width: min(calc(var(--u, 1vh) * 78), 88vw); text-align: left; text-shadow: 0 1px 8px #000; }
+.tip b { display: block; font-family: var(--heavy, Impact, sans-serif); font-weight: 400; color: var(--amber, #e59a3a); font-size: max(calc(var(--u, 1vh) * 3.1), 15px); letter-spacing: .03em; }
+.tip p, .mm-load .tip p { margin: .35em 0 0; font-size: max(calc(var(--u, 1vh) * 2.8), 14px); line-height: 1.35; }
+.mm-load-text .tip { margin-top: calc(var(--u) * 1.6); }
+.mm-load .go.tip-go { position: relative; display: inline-block; margin-top: calc(var(--u) * 2.4); padding-bottom: calc(var(--u) * 1); font-size: max(calc(var(--u) * 2.4), 12px); letter-spacing: .05em; opacity: .6; text-shadow: 0 1px 8px #000; }
+.mm-load .go.tip-go.on { opacity: 1; }
+/* over a contract: the job is below, the rule is up in the corner */
+.mm-load > .tip { position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * 6); }
+.mm-load.tip-load { z-index: 7; background: #050302; } .mm-load.tip-load .mm-title { font-size: calc(var(--u) * 9); }

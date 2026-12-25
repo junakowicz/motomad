@@ -10,8 +10,10 @@
 //                            `or` is the scrap that will do instead, for deeds
 //                            that a hazard switched off in SETTINGS would block
 //             trust          only for riders the town has vouched for
+//   job     the pay for one job posted in that town (rpg.js puts it up once
+//           somebody has asked you for the part, and until you have it)
 //   seen    nobody has it: it is lying about, and this is what you find
-// Everybody who does not sell a bike or a gun holds exactly one part.
+// In the belt, everybody who does not sell a bike or a gun holds exactly one part.
 // ---------------------------------------------------------------------------
 export const PARTS = {
   // SPLINTER
@@ -53,6 +55,36 @@ export const PARTS = {
   magnets: { for: 'plasma', town: 'oracle', who: 'root', trust: 1, name: 'MEMORY MAGNETS', glyph: 'M8 7h15v27a9 9 0 0 0 18 0V7h15v27a24 24 0 0 1-48 0zM8 18h15M41 18h15' },
   carbons: { for: 'plasma', town: 'lastlight', name: 'ARC CARBONS', seen: 'A bundle of carbon rods from the old lamp, wrapped in a newspaper. The news is not good. It is also forty years old.', glyph: 'M12 59V15l5-10 5 10v44zM27 59V15l5-10 5 10v44zM42 59V15l5-10 5 10v44zM7 30h50M7 42h50' },
   gasbottle: { for: 'plasma', town: 'gullport', name: 'TORPEDO FLASK', seen: 'An air flask out of a torpedo. Three hundred atmospheres, and it has never leaked. It has never been let off, either.', glyph: 'M18 60V27c0-8 5-12 14-12s14 4 14 12v33zM27 15V7h10v8M21 6h22M18 37h28' },
+
+  // ---- the south and the east ----
+  // SECOND OPINION
+  idea: { for: 'second', town: 'oracle', name: 'A SPARE THOUGHT', seen: 'A chip the size of a fingernail, on a little cushion. It is warm. When you look away and back again, it is facing the other way.', glyph: 'M20 20h24v24H20zM27 27h10v10H27zM26 20V9M32 20V6M38 20V9M26 55V44M32 58V44M38 55V44M20 26H9M20 32H6M20 38H9M55 26H44M58 32H44M55 38H44' },
+  // TIN BEES
+  queen: { for: 'bees', town: 'pinehollow', name: 'THE TIN QUEEN', seen: 'A tin bee as long as your thumb, sitting in an old beehive. The other hives are empty. This one is not empty. It is waiting.', glyph: 'M32 14a6 6 0 1 0 .1 0M27 9l-5-5M37 9l5-5M32 26c-8 0-11 8-9 18l9 16 9-16c2-10-1-18-9-18zM24 36h16M23 43h18M27 51h10M25 28C14 18 6 20 5 26c0 7 9 10 18 8M39 28c11-10 19-8 20-2 0 7-9 10-18 8' },
+  // QUIET PLEASE
+  horn: { for: 'hush', town: 'lowwater', who: 'sill', trust: 1, name: 'FOGHORN THROAT', glyph: 'M6 27h10v10H6zM16 28l16-6v20l-16-6M32 22 56 8v48L32 42zM56 8a6 24 0 0 1 0 48M20 38v14h9V41' },
+  // GOOD NEIGHBOUR
+  tracker: { for: 'mirror', town: 'gantry', who: 'tminus', trust: 1, name: 'STAR TRACKER', glyph: 'M10 36 40 14l9 12-30 22zM40 14l6-5 9 12-6 5M10 36l-4 3 9 12 4-3M28 42v18M28 48 16 60M28 48l12 12M52 38l2 5 5 1-4 4 1 5-4-3-5 3 1-5-4-4 5-1z' },
+  // THE GARDENER
+  bellows: { for: 'gardener', town: 'lowwater', job: 'escort', name: 'LOCK BELLOWS', glyph: 'M8 14h48v7H8zM12 21l5 5-5 5 5 5-5 5 5 5M52 21l-5 5 5 5-5 5 5 5-5 5M17 26h30M17 36h30M14 46h36v6H14zM28 52h8v9h-8z' },
+  glassbell: { for: 'gardener', town: 'noon', name: 'BELL JAR', seen: 'A glass bell with a small dead plant under it. The label says THIS ONE WILL BE FINE. The glass is perfect.', glyph: 'M32 4a3 3 0 1 0 .1 0M32 10c-12 0-18 9-18 20v22h36V30c0-11-6-20-18-20zM8 52h48v7H8zM32 52V32M32 40c-7 0-9-5-9-9 6 0 9 3 9 9M32 36c5 0 8-4 8-8-5 0-8 3-8 8' },
+  // LONG HANDSHAKE
+  spindle: { for: 'thread', town: 'tomorrow', name: 'HOUSE SPINDLE', seen: 'The spindle from a machine that used to knit houses. There is a metre of wall still on it. It is quite a nice wall.', glyph: 'M32 3v58M18 12h28v6H18zM18 46h28v6H18zM22 18c-3 9-3 19 0 28M42 18c3 9 3 19 0 28M20 24h24M19 30h26M19 36h26M20 42h24M45 40l14 12' },
+  cord: { for: 'thread', town: 'verde', job: 'duel', name: 'RUDDER CABLE', glyph: 'M32 8a24 24 0 1 0 24 24M32 16a16 16 0 1 0 16 16M32 24a8 8 0 1 0 8 8M32 8h22M56 32v24M50 50h12v10H50zM50 4h10v8H50z' },
+  // YESTERDAY
+  clock: { for: 'yesterday', town: 'noon', who: 'gnomon', trust: 1, name: 'THE STOPPED CLOCK', glyph: 'M58 34a26 26 0 1 1-52 0 26 26 0 1 1 52 0M32 34V14M32 34V20M32 11v3M32 54v3M9 34h3M52 34h3M24 4h16M32 4v4M34 34a2 2 0 1 1-4 0 2 2 0 1 1 4 0' },
+  countdown: { for: 'yesterday', town: 'gantry', name: 'THE LAST TEN SECONDS', seen: 'A reel of tape in a desk drawer. Somebody has written on it, in pencil, TEN TO ONE. DO NOT PLAY. Under that, in ink: WHY NOT.', glyph: 'M56 32a24 24 0 1 1-48 0 24 24 0 1 1 48 0M38 32a6 6 0 1 1-12 0 6 6 0 1 1 12 0M32 12v8M49 42l-7-4M15 42l7-4M50 48h10v10H46' },
+  // THE VALET
+  ticket: { for: 'valet', town: 'lowwater', name: 'PARKING TICKET', seen: 'A parking ticket under the wiper of a ship. It is made of something that has not faded. The fine is still going up. You can see it go up.', glyph: 'M10 8h44v48l-5-5-6 5-5-5-6 5-6-5-5 5-6-5-5 5zM18 18h20M18 26h28M18 34h28M18 42h12M44 14v8' },
+  tone: { for: 'valet', town: 'neon', job: 'duel', name: 'THE PARKING TONE', glyph: 'M8 24h12l14-12v40L20 40H8zM42 24c4 5 4 11 0 16M49 17c8 9 8 21 0 30M56 11c11 13 11 29 0 42' },
+  // HEAVY THOUGHT
+  plumb: { for: 'heavy', town: 'mothercap', name: 'CROOKED PLUMB BOB', seen: 'A lead weight on a string, hung from a nail. It does not hang straight down. It hangs a little to the east, and it seems quite sure about it.', glyph: 'M20 4h24M32 4 42 30M36 28l12 4-2 9-9 14-5-16zM36 36l11 3M14 60h36' },
+  counterweight: { for: 'heavy', town: 'tomorrow', who: 'host', trust: 1, name: 'DEMONSTRATION WEIGHT', glyph: 'M24 14a8 8 0 1 1 16 0M18 20h28l10 38H8zM22 32h20M20 41h24M27 50h10' },
+  core: { for: 'heavy', town: 'gorge', job: 'purge', name: 'THE CORE SAMPLE', glyph: 'M22 6h20v52H22zM22 6a10 4 0 0 0 20 0M22 58a10 4 0 0 0 20 0M22 18c7 5 13-3 20 2M22 28c7 6 13-2 20 2M22 36h20M22 42c7-4 13 5 20 0' },
+  // ASK ABOVE
+  dishkey: { for: 'above', town: 'highcliff', job: 'purge', name: 'UPLINK KEY', glyph: 'M8 10c0 22 16 38 38 38zM27 29 46 10M50 10a4 4 0 1 1-8 0 4 4 0 1 1 8 0M20 44l-6 16h16M50 26c4 4 4 10 0 14M57 20c8 8 8 18 0 26' },
+  almanac: { for: 'above', town: 'mothercap', who: 'veil', trust: 1, name: 'ALMANAC OF MOVING LIGHTS', glyph: 'M32 14C24 8 14 8 6 11v42c8-3 18-3 26 3 8-6 18-6 26-3V11c-8-3-18-3-26 3zM32 14v42M14 22l3 3 5-6M40 22h11M40 30h11M14 34h10M14 42h10M45 38l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z' },
+  foil: { for: 'above', town: 'lastlight', job: 'escort', name: 'ROLL OF GOLD FOIL', glyph: 'M14 12a8 8 0 1 0 .1 0M14 16a4 4 0 1 0 .1 0M14 12h34v16H14M48 28v8l-5 5 5 5v12H26V28M32 36l8-4M32 46l8-4M54 10l2 5 5 1-4 4 1 5-4-3-4 3 1-5-4-4 5-1z' },
 };
 
 export const partsOf = (item) => Object.keys(PARTS).filter((id) => PARTS[id].for === item);
@@ -64,10 +96,12 @@ export const missing = (item, s) => partsOf(item).filter((id) => !s.parts?.[id])
 export function partDeal(id, s) {
   const p = PARTS[id], left = p.deed ? Math.max(0, p.deed[1] - (s.deeds?.[p.deed[0]] || 0)) : 0;
   const scrap = p.scrap || (left ? p.or : 0) || 0, off = s.vouch?.[p.town] ? 0.75 : 1;
-  return { own: !!s.parts?.[id], left, open: p.trust ? !!s.vouch?.[p.town] : !left, cost: Math.round(scrap * off), full: scrap, fuel: p.fuel || 0 };
+  return { own: !!s.parts?.[id], left, job: p.job || null, open: p.job ? false : p.trust ? !!s.vouch?.[p.town] : !left, cost: Math.round(scrap * off), full: scrap, fuel: p.fuel || 0 };
 }
 export function takePart(s, id) { // -> new state, or null
   const d = partDeal(id, s);
   if (d.own || (!d.open && !d.cost) || s.scrap < d.cost || s.fuel < d.fuel) return null;
   return { ...s, scrap: s.scrap - d.cost, fuel: s.fuel - d.fuel, parts: { ...s.parts, [id]: 1 } };
 }
+// jobs worth posting in this town: the pay is a part somebody has asked you for
+export const partJobs = (town, s, known) => Object.keys(PARTS).filter((id) => PARTS[id].town === town && PARTS[id].job && !s.parts?.[id] && known(PARTS[id].for));

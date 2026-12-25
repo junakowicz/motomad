@@ -6,14 +6,15 @@ import { ROADS, fuelCost, roadsFrom, saveRpg } from './rpg.js';
 // exception is a rider with neither the fuel nor the scrap to leave.
 // ---------------------------------------------------------------------------
 export const QUARRY = {
-  coyote: { one: 'COYOTE', many: 'COYOTES', pay: 5, n: 12, hint: 'Some of them will go for you. Shoot those first.' },
-  duck: { one: 'DUCK', many: 'DUCKS', pay: 5, n: 12, hint: 'They fly fast and they do not stop. Aim right at them.' },
-  lizard: { one: 'LIZARD', many: 'LIZARDS', pay: 5, n: 12, hint: 'They run, stop, and run again. Shoot when they stop.' },
-  rat: { one: 'RAT', many: 'RATS', pay: 3, n: 20, hint: 'Small and quick, and never alone.' },
-  scorpion: { one: 'MUTANT SCORPION', many: 'MUTANT SCORPIONS', pay: 8, n: 8, hint: 'Two shots to crack the shell. They will come for you.' },
-  eel: { one: 'EEL', many: 'EELS', pay: 6, n: 10, hint: 'They come up out of the water and they jump. Some jump at you.' },
+  coyote: { one: 'COYOTE', many: 'COYOTES', pay: 2, n: 12, hint: 'Some of them will go for you. Shoot those first.' },
+  duck: { one: 'DUCK', many: 'DUCKS', pay: 2, n: 12, hint: 'They fly fast and they do not stop. Aim right at them.' },
+  lizard: { one: 'LIZARD', many: 'LIZARDS', pay: 2, n: 12, hint: 'They run, stop, and run again. Shoot when they stop.' },
+  rat: { one: 'RAT', many: 'RATS', pay: 1, n: 20, hint: 'Small and quick, and never alone.' },
+  scorpion: { one: 'MUTANT SCORPION', many: 'MUTANT SCORPIONS', pay: 3, n: 8, hint: 'Two shots to crack the shell. They will come for you.' },
+  eel: { one: 'EEL', many: 'EELS', pay: 2, n: 10, hint: 'They come up out of the water and they jump. Some jump at you.' },
 };
-const HOME = { ember: 'coyote', pinehollow: 'coyote', highcliff: 'lizard', gullport: 'eel', kampong: 'eel', verde: 'duck', lastlight: 'duck', brine: 'scorpion', gorge: 'lizard', oracle: 'rat', neon: 'rat' };
+const HOME = { ember: 'coyote', pinehollow: 'coyote', highcliff: 'lizard', gullport: 'eel', kampong: 'eel', verde: 'duck', lastlight: 'duck', brine: 'scorpion', gorge: 'lizard', oracle: 'rat', neon: 'rat',
+  lowwater: 'eel', mothercap: 'rat', noon: 'scorpion', gantry: 'lizard', tomorrow: 'duck' };
 export const quarryOf = (town) => HOME[town] || 'coyote';
 
 export function stranded(s) { // even with every scrap turned into fuel

@@ -25,6 +25,7 @@ export class GroundDepth {
     this.screen = new THREE.Vector2(width * pr, height * pr);
     this.override = new THREE.MeshBasicMaterial();
     this.override.colorWrite = false; // depth only
+    this.soft = []; this.empty = false;
   }
 
   resize(width, height) {
@@ -32,11 +33,17 @@ export class GroundDepth {
     this.rt.setSize(Math.max(2, Math.floor(width * pr / 2)), Math.max(2, Math.floor(height * pr / 2)));
     this.rt.depthTexture.image.width = this.rt.width;
     this.rt.depthTexture.image.height = this.rt.height;
-    this.screen.set(width * pr, height * pr);
+    this.screen.set(width * pr, height * pr); this.empty = false;
   }
 
-  render(scene, camera) {
+  // near, far and fade distance for a particle shader; far follows the camera
+  range(camera, dist) { const v = new THREE.Vector3(camera.near, camera.far, dist); this.soft.push(v); return v; }
+
+  render(scene, camera, skip = false) {
     const r = this.renderer;
+    for (const v of this.soft) v.y = camera.far;
+    if (skip) { if (!this.empty) { this.empty = true; r.setRenderTarget(this.rt); r.clear(true, true, false); r.setRenderTarget(null); } return; } // no ground in it: dust fades nowhere, and costs nothing
+    this.empty = false;
     const prevOverride = scene.overrideMaterial;
     const prevFog = scene.fog;
     scene.overrideMaterial = this.override;
@@ -76,7 +83,7 @@ export function makeSoft(mat, gdepth, camera, softDist = 1.2) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGDepth = { value: gdepth.rt.depthTexture };
     sh.uniforms.uScreen = { value: gdepth.screen };
-    sh.uniforms.uSoftP = { value: new THREE.Vector3(camera.near, camera.far, softDist) };
+    sh.uniforms.uSoftP = { value: gdepth.range(camera, softDist) };
     sh.fragmentShader = sh.fragmentShader
       .replace('void main() {', SOFT_GLSL + '\nvoid main() {')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
@@ -709,7 +716,7 @@ export class SmokePlumes {
         uGlow: { value: opts.glow || new THREE.Vector4(0, -999, 0, 0) },
         tGDepth: { value: gdepth.rt.depthTexture },
         uScreen: { value: gdepth.screen },
-        uSoftP: { value: new THREE.Vector3(camera.near, camera.far, opts.softDist ?? 1.8) },
+        uSoftP: { value: gdepth.range(camera, opts.softDist ?? 1.8) },
       },
       transparent: true, depthWrite: false,
     });

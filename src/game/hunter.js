@@ -192,11 +192,11 @@ const between = (a, b) => a + Math.random() * (b - a);
 const roll = () => { let r = Math.random(), n = 1; for (const p of VISITS) { if ((r -= p) < 0) return n; n++; } return 1; };
 let opener = null; // index of the squad that came first last time
 export class AirPatrol {
-  constructor(squads) { this.squads = squads; this.resetAll(); }
+  constructor(squads, calm = false) { this.squads = squads; this.calm = calm; this.resetAll(); } // calm: a quiet road, nobody comes unasked
   // want: { squad, done() }, a contract on one of them: that one comes early, and keeps coming
   wanted() { return this.want && !this.want.done() ? this.want.squad : null; }
   resetAll() {
-    this.left = roll() - (this.want ? 1 : 0); // a contract brings its own, on top of at most the rest
+    this.left = (this.calm ? 0 : roll()) - (this.want ? 1 : 0); // a contract brings its own, on top of at most the rest
     // a lone visitor may show up almost anywhere on the road, company starts sooner
     this.t = this.want ? 8 : this.left === 1 ? between(12, 70) : between(10, 35);
     this.last = null; this.due = null; this.first = true; for (const q of this.squads) q.resetAll();

@@ -8,15 +8,17 @@ import { crush, weight } from './crashAudio.js';
 
 const R = (a, b) => a + Math.random() * (b - a), white = () => Math.random() * 2 - 1;
 // noise through a band that slides from f0 to f1 while it dies
-function gust(a, sr, at, f0, f1, tau, g, q = 0.8) {
+export function gust(a, sr, at, f0, f1, tau, g, q = 0.8) {
   const i0 = Math.floor(at * sr), n = Math.min(a.length - i0, Math.floor(tau * 6 * sr)), S = 64; let b = null;
   for (let i = 0; i < n; i++) { if (i % (S * 8) === 0) { const u = Math.min(1, i / (tau * 3 * sr)), nb = band(sr, f0 * Math.pow(f1 / f0, u), q); if (b) for (let k = 0; k < S; k++) nb(white()); b = nb; } a[i0 + i] += b(white()) * Math.exp(-i / (tau * sr)) * Math.min(1, i / (0.002 * sr)) * g; }
 }
 // a mains arc: noise let through in uneven bites
-function tear(a, sr, at, rate, len, g, f = 1700) {
+export function tear(a, sr, at, rate, len, g, f = 1700) {
   const i0 = Math.floor(at * sr), n = Math.floor(len * sr), hi = band(sr, f, 0.7), lo = band(sr, f * 0.3, 0.8); let p = 1, k = rate, amp = 1;
   for (let i = 0; i < n && i0 + i < a.length; i++) { p += k / sr; if (p >= 1) { p = 0; k = rate * R(0.6, 1.5); amp = R(0.35, 1); } const w = white(); a[i0 + i] += (hi(w) + lo(w) * 1.3) * amp * Math.exp(-p * 3.4) * Math.pow(1 - i / n, 1.3) * g; }
 }
+// a parking gate's buzzer: a reed too worn to hold a note, pressed flat and let go
+function buzz(a, sr, at, len, g) { const i0 = Math.floor(at * sr), n = Math.floor(len * sr), lo = band(sr, 430, 0.8), hi = band(sr, 1250, 0.9); let p = 1, k = 118; for (let i = 0; i < n && i0 + i < a.length; i++) { p += k / sr; if (p >= 1) { p = 0; k = 118 * R(0.8, 1.22); } const w = white(); a[i0 + i] += (lo(w) * 1.4 + hi(w)) * Math.exp(-p * 2.6) * Math.min(1, i / (0.006 * sr), (n - i) / (0.008 * sr)) * g; } }
 const KINDS = {
   laser: [0.42, (a, sr) => { weight(a, sr, 0, 190, 0.035, 1.6); tear(a, sr, 0, 105, 0.3, 1.5, 1500); gust(a, sr, 0, 2600, 700, 0.045, 0.9); }],
   acid: [0.4, (a, sr) => { weight(a, sr, 0, 210, 0.04, 2.2); gust(a, sr, 0, 620, 210, 0.05, 1.6); crush(a, sr, 7, 0.05, 180, 700, 0.35, 0.02); }],
@@ -28,8 +30,22 @@ const KINDS = {
   'ice!': [0.45, (a, sr) => { weight(a, sr, 0, 170, 0.04, 2.0); crush(a, sr, 34, 0.06, 300, 1700, 0.55); crush(a, sr, 16, 0.22, 500, 1500, 0.2, 0.05); }],
   'shock!': [0.4, (a, sr) => { crush(a, sr, 16, 0.02, 500, 3400, 0.7); tear(a, sr, 0, 70, 0.26, 1.2, 2000); }],
   'plasma!': [0.9, (a, sr) => { weight(a, sr, 0, 95, 0.12, 3.6); gust(a, sr, 0, 900, 120, 0.1, 1.6, 0.6); crush(a, sr, 24, 0.12, 160, 1000, 0.4); }],
+  // a spring let go, five small lids, wings like a rasp
+  bees: [0.75, (a, sr) => { weight(a, sr, 0, 230, 0.025, 1.7); for (let i = 0; i < 5; i++) crush(a, sr, 5, 0.012, 420, 2100, 0.5, 0.01 + i * 0.055); tear(a, sr, 0.05, 165, 0.62, 1.0, 1050); for (let t = 0; t < 0.42; t += R(0.018, 0.03)) crush(a, sr, 1, 0.002, 700, 2600, 0.22, t); }],
+  'bees!': [0.16, (a, sr) => { weight(a, sr, 0, 170, 0.012, 1); crush(a, sr, 7, 0.014, 500, 2400, 0.28); gust(a, sr, 0, 3000, 700, 0.013, 1.5, 0.5); }],
+  // the arm stops dead, and then something a long way off begins to scorch
+  mirror: [0.5, (a, sr) => { weight(a, sr, 0, 190, 0.03, 2.0); crush(a, sr, 7, 0.012, 320, 1500, 0.5); tear(a, sr, 0.02, 48, 0.36, 0.9, 1500); crush(a, sr, 20, 0.3, 700, 2600, 0.2, 0.04); }],
+  'mirror!': [0.4, (a, sr) => { weight(a, sr, 0, 210, 0.03, 1.2); crush(a, sr, 30, 0.2, 500, 2700, 0.35); tear(a, sr, 0, 60, 0.18, 0.5, 1900); }],
+  // rope run off a drum
+  thread: [0.6, (a, sr) => { weight(a, sr, 0, 160, 0.04, 2.0); gust(a, sr, 0, 620, 1500, 0.045, 1.0); for (let t = 0.01; t < 0.36; t += R(0.012, 0.022) * (1 + t * 2)) crush(a, sr, 1, 0.002, 260, 1500, 0.34 * (1 - t), t); }],
+  'thread!': [0.7, (a, sr) => { weight(a, sr, 0, 130, 0.055, 2.8); crush(a, sr, 14, 0.03, 180, 1000, 0.5); tear(a, sr, 0.06, 24, 0.5, 0.75, 430); }], // it takes the weight, and creaks
+  valet: [0.3, (a, sr) => { weight(a, sr, 0, 210, 0.022, 1.3); crush(a, sr, 6, 0.006, 600, 2400, 0.7); crush(a, sr, 4, 0.005, 500, 1900, 0.35, 0.09); }],
+  'valet!': [1.7, (a, sr) => { buzz(a, sr, 0.02, 0.15, 0.9); buzz(a, sr, 0.25, 0.3, 0.9); for (let i = 0; i < 4; i++) { crush(a, sr, 4, 0.005, 700, 2600, 0.42, i * 0.42); crush(a, sr, 3, 0.005, 500, 1900, 0.28, i * 0.42 + 0.24); } }], // two presses, then the lamps' relay
+  // a relay, and an open line
+  above: [0.62, (a, sr) => { weight(a, sr, 0, 200, 0.025, 1.5); crush(a, sr, 6, 0.007, 500, 2200, 0.7); tear(a, sr, 0.05, 92, 0.4, 0.75, 1350); crush(a, sr, 4, 0.006, 500, 1900, 0.5, 0.47); }],
+  'above!': [1.7, (a, sr) => { crush(a, sr, 30, 0.012, 420, 3400, 0.9); weight(a, sr, 0, 120, 0.09, 4.6); weight(a, sr, 0.004, 55, 0.2, 3.4); tear(a, sr, 0.004, 40, 0.3, 1.0, 820); crush(a, sr, 34, 0.6, 240, 1500, 0.24, 0.12); weight(a, sr, 0.3, 62, 0.3, 0.9); }],
 };
-const LEVEL = { laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
+const LEVEL = { bees: 0.5, 'bees!': 0.3, mirror: 0.45, 'mirror!': 0.35, thread: 0.5, 'thread!': 0.5, valet: 0.35, 'valet!': 0.4, above: 0.4, 'above!': 1.0,  laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
 
 export class AutoAudio {
   constructor(ctx, out, id) {

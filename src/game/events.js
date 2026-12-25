@@ -22,6 +22,11 @@ export const POOL = {
   dunecoast: ['twister', 'turbine', 'boxes', 'train', 'plane', 'station'],
   seacliffs: ['slide', 'sink', 'turbine', 'crane', 'station', 'boxes'],
   ascent: ['idol', 'tree', 'pylon', 'sink', 'station', 'crane'],
+  canal: ['crane', 'boxes', 'station', 'sink', 'pylon', 'plane'],
+  mirrors: ['twister', 'pylon', 'train', 'station', 'turbine', 'plane'],
+  sporewood: ['tree', 'sink', 'boxes', 'pylon', 'plane', 'station'],
+  launch: ['station', 'stack', 'sphere', 'crane', 'train', 'plane'],
+  model: ['idol', 'crane', 'sink', 'train', 'pylon', 'station'],
 };
 export const poolFor = (id) => POOL[id] || ['stack', 'sphere', 'plane', 'station'];
 export const canSink = (id) => poolFor(id).includes('sink');

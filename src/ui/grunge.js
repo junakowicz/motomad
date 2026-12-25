@@ -13,7 +13,11 @@ const fbm = (x, y) => N1(x, y) * 0.5 + N2(x * 2, y * 2) * 0.28 + N3(x * 4, y * 4
 const mix = (a, b, t) => a + (b - a) * t, sat = (x) => Math.min(1, Math.max(0, x)), ss = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d', { willReadFrequently: true })]; }
 function pixels(w, h, fn) { const [c, x] = canvas(w, h), im = x.createImageData(w, h), o = [0, 0, 0, 0]; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { fn(i, j, o); im.data.set(o, (j * w + i) * 4); } x.putImageData(im, 0, 0); return [c, x]; }
-const url = (c) => `url("${c.toDataURL('image/png')}")`;
+// A short address, never the picture itself spelled out: these end up in custom
+// properties, and the browser reads every one of them again for every element
+// each time the page tilts. Half a megabyte of letters cost 50 ms a frame.
+export const pictureUrl = (c, type = 'image/png', q) => { const b = atob(c.toDataURL(type, q).split(',')[1]), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); const u = URL.createObjectURL(new Blob([a], { type })), im = new Image(); im.src = u; (pictureUrl.kept ||= []).push(im); return u; };
+const url = (c) => `url("${pictureUrl(c)}")`;
 
 export { rng, fbm, mix, ss, sat, canvas, pixels };
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sight } from './detail.js';
 import { shared, HOLE } from './materials.js';
 import { canSink } from './events.js';
 
@@ -211,7 +212,7 @@ export class Terrain {
     const T = this.t, L = this.look, S = T.samples;
     this.mat = this.makeMaterial(bakery, grimeSet);
     this.group = new THREE.Group();
-    const reach = T.def.fogDist * 0.98;
+    const reach = sight(T.def.fogDist) * 0.98;
     const ROOT = 384;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const s of S) { x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); }
@@ -227,10 +228,12 @@ export class Terrain {
       const half = size / 2, d = cd(x + half, z + half, half);
       if (d > reach) return;
       if (size > 96 && d < size * 0.42) {
+        if (half === 96) this.sheet = []; // the four finest tiles of a square go out together: one draw call, not four
         for (const [a, b] of [[0, 0], [half, 0], [0, half], [half, half]]) rec(x + a, z + b, half);
+        if (half === 96) { this.lay(this.sheet, true); this.sheet = null; }
         return;
       }
-      this.chunk(x, z, size, size === 96 ? 32 : 24);
+      const one = this.chunk(x, z, size, size === 96 ? 32 : 24); if (!one) return; if (this.sheet) this.sheet.push(one); else this.lay([one], size === 96);
     };
     for (let x = Math.floor((x0 - reach) / ROOT) * ROOT; x < x1 + reach; x += ROOT)
       for (let z = Math.floor((z0 - reach) / ROOT) * ROOT; z < z1 + reach; z += ROOT) rec(x, z, ROOT);
@@ -274,7 +277,7 @@ export class Terrain {
         dist[k] = q.d; tun[k] = this.rec.tunnel[q.i] ? 1 : 0;
       }
     }
-    if (this.seaSide && H.every((h) => h < this.sea - 1.5)) return; // open sea floor: nobody will look
+    if (this.seaSide && H.every((h) => h < this.sea - 1.5)) return null; // open sea floor: nobody will look
     const m = div + 1, V = m * m + m * 4;
     const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), aM = new Float32Array(V * 4), aC = new Float32Array(V * 3);
     let k = 0;
@@ -286,13 +289,16 @@ export class Terrain {
       return k++;
     };
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) put(i, j, 0);
-    const idx = [];
+    const idx = [], far = []; // far: the same ground with a quarter of the triangles
     const mouth = this.t.halfWidth + 4.5;
+    const open = (i, j) => { const a = j * m + i, b = a + 1, c = a + m, d = c + 1, mixT = tun[a] + tun[b] + tun[c] + tun[d]; return mixT > 0 && mixT < 4 && Math.min(dist[a], dist[b], dist[c], dist[d]) < mouth; }; // tunnel mouth
     for (let j = 0; j < div; j++) for (let i = 0; i < div; i++) {
-      const a = j * m + i, b = a + 1, c = a + m, d = c + 1;
-      const mixT = tun[a] + tun[b] + tun[c] + tun[d];
-      if (mixT > 0 && mixT < 4 && Math.min(dist[a], dist[b], dist[c], dist[d]) < mouth) continue; // tunnel mouth
+      if (open(i, j)) continue; const a = j * m + i, b = a + 1, c = a + m, d = c + 1;
       idx.push(a, c, b, b, c, d);
+    }
+    for (let j = 0; j < div; j += 2) for (let i = 0; i < div; i += 2) {
+      const holes = open(i, j) || open(i + 1, j) || open(i, j + 1) || open(i + 1, j + 1), n2 = holes ? 1 : 2;
+      for (let v = 0; v < 2; v += n2) for (let u = 0; u < 2; u += n2) { if (holes && open(i + u, j + v)) continue; const a = (j + v) * m + i + u, b = a + n2, c = a + m * n2, d = c + n2; far.push(a, c, b, b, c, d); }
     }
     // skirts hide the seams between resolutions
     const drop = size * 0.05;
@@ -303,21 +309,30 @@ export class Terrain {
         const g = (u) => (e === 0 ? u : e === 1 ? u * m + div : e === 2 ? div * m + u : u * m);
         const a = g(t), b = g(t + 1), c = b0 + t, d = b0 + t + 1;
         if ((tun[a] || tun[b]) && Math.min(dist[a], dist[b]) < mouth + 6) continue; // never hang into a bore
-        if (e === 0 || e === 1) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+        for (const I of [idx, far]) if (e === 0 || e === 1) I.push(a, b, c, b, d, c); else I.push(a, c, b, b, c, d);
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('aMix', new THREE.BufferAttribute(aM, 4));
-    geo.setAttribute('color', new THREE.BufferAttribute(aC, 3));
-    geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, this.mat);
-    mesh.receiveShadow = true;
-    mesh.castShadow = size === 96;
-    mesh.layers.enable(1);
-    this.group.add(mesh);
-    this.t.disposables.push(geo);
+    return { pos, nor, aM, aC, idx, far };
+  }
+
+  // tiles into one mesh; its index holds the full ground first, then the coarse one
+  lay(tiles, cast) {
+    if (!tiles.length) return; const geo = new THREE.BufferGeometry(), join = (k, n) => { const a = new Float32Array(tiles.reduce((q, t) => q + t[k].length, 0)); let o = 0; for (const t of tiles) { a.set(t[k], o); o += t[k].length; } return new THREE.BufferAttribute(a, n); };
+    geo.setAttribute('position', join('pos', 3)); geo.setAttribute('normal', join('nor', 3)); geo.setAttribute('aMix', join('aM', 4)); geo.setAttribute('color', join('aC', 3));
+    const all = []; let full = 0; for (const k of ['idx', 'far']) { let v0 = 0; for (const t of tiles) { for (const i of t[k]) all.push(i + v0); v0 += t.pos.length / 3; } if (k === 'idx') full = all.length; }
+    geo.setIndex(all); geo.setDrawRange(0, full);
+    const mesh = new THREE.Mesh(geo, this.mat); mesh.receiveShadow = true; mesh.castShadow = cast; mesh.layers.enable(1); mesh.matrixAutoUpdate = false;
+    this.group.add(mesh); this.t.disposables.push(geo); this.keep(mesh, full, all.length - full);
+  }
+
+  // every piece of ground, and the part of its index the coarse version lives in
+  keep(mesh, full, rest = 0) { const g = mesh.geometry; g.computeBoundingBox(); g.computeBoundingSphere(); (this.pieces ||= []).push({ m: mesh, g, b: g.boundingBox, full, rest, far: false }); }
+
+  // coarse: metres from which a quarter of the triangles will do; soft: how far the depth pass needs ground
+  view(cam, coarse, soft) {
+    const x = cam.position.x, z = cam.position.z;
+    for (const p of this.pieces || []) { const b = p.b, dx = Math.max(b.min.x - x, 0, x - b.max.x), dz = Math.max(b.min.z - z, 0, z - b.max.z), d = Math.sqrt(dx * dx + dz * dz), far = p.rest > 0 && d > coarse * (p.far ? 0.9 : 1);
+      p.m.visible = d < cam.far; p.m.layers.mask = d < soft ? 3 : 1; if (far !== p.far) { p.far = far; if (far) p.g.setDrawRange(p.full, p.rest); else p.g.setDrawRange(0, p.full); } }
   }
 
   // roadside strip sharing the terrain material: exact against the road
@@ -327,14 +342,14 @@ export class Terrain {
     const offs = vergeOffs(hw, wd);
     const out = new Float32Array(7);
     const CH = 60;
-    for (const side of [1, -1]) for (let c0 = 0; c0 < T.N - 1; c0 += CH) {
+    for (let c0 = 0; c0 < T.N - 1; c0 += CH) {
       const c1 = Math.min(T.N - 1, c0 + CH), rows = c1 - c0 + 1, m = offs.length;
-      const pos = new Float32Array(rows * m * 3), aM = new Float32Array(rows * m * 4), aC = new Float32Array(rows * m * 3);
+      const pos = new Float32Array(rows * m * 6), aM = new Float32Array(rows * m * 8), aC = new Float32Array(rows * m * 6);
       const idx = [];
-      for (let r = 0; r < rows; r++) {
+      for (const side of [1, -1]) for (let r = 0; r < rows; r++) {
         const i = c0 + r, s = S[i];
         for (let k = 0; k < m; k++) {
-          const d = offs[k], x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, v = r * m + k;
+          const d = offs[k], x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, v = r * m + k + (side > 0 ? 0 : rows * m);
           const e = d - hw;
           let y = vergeAt(s, d, side, hw);
           const q = { d, i, y: s.y, base: s.y, side };
@@ -358,8 +373,8 @@ export class Terrain {
       g.setAttribute('color', new THREE.BufferAttribute(aC, 3));
       g.setIndex(idx); g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, this.mat);
-      mesh.receiveShadow = true; mesh.layers.enable(1);
-      scene.add(mesh); T.disposables.push(g);
+      mesh.receiveShadow = true; mesh.layers.enable(1); mesh.matrixAutoUpdate = false;
+      scene.add(mesh); T.disposables.push(g); this.keep(mesh, idx.length);
     }
   }
 

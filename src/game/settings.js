@@ -20,6 +20,10 @@ export const AGGRO_MULT = RATE;
 export const RES_STOPS = ['auto', 720, 480, 360, 240];
 export const lowRes = (res) => res !== 'auto' && res <= 480;
 
+// how finely the world is cut and how far it is drawn; what each level means is
+// in detail.js. AUTO finds out what the machine can do and remembers it
+export const DETAIL_STOPS = ['auto', 'high', 'medium', 'low', 'lowest'];
+
 // Set how many real pixels a canvas `h` CSS pixels tall gets. `cap` is what AUTO
 // would use. Low settings snap to whole screen pixels, so every block is the
 // same size, and are scaled up without smoothing.
@@ -44,9 +48,10 @@ export function loadSettings() {
     s = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
   } catch { /* unreadable save: fall back to normal */ }
   return { ...s, missiles: level(s.missiles), aggression: level(s.aggression), riding: level(s.riding) || NORMAL,
-    res: RES_STOPS.includes(s.res) ? s.res : 'auto' };
+    res: RES_STOPS.includes(s.res) ? s.res : 'auto', detail: DETAIL_STOPS.includes(s.detail) ? s.detail : 'auto', fps: s.fps === true };
 }
 
 export function saveSettings(s) {
   localStorage.setItem(KEY, JSON.stringify(s));
+  globalThis.dispatchEvent?.(new Event('motomad-settings')); // the FPS meter is on every screen and hears it at once
 }

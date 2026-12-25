@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { grunge } from './grunge.js';
-import { WEAPONS, UNIQUES, weaponBase, loadArsenal } from '../game/weapons.js';
 
 // Twin-stick touch layer. Left stick rides (x steer, up throttle, down
 // brake). The right stick IS the mouse: touching it draws the gun, its
@@ -108,25 +107,8 @@ export default function TouchControls({ gameRef }) {
     const g = gameRef.current;
     if (g) g.input.touch.focus = false;
   };
-  // next frame with anything owned on it; the Game's key handler picks
-  // relics first within the frame, exactly like pressing 1-5
-  const swap = (e) => {
-    e.preventDefault();
-    const g = gameRef.current;
-    if (!g) return;
-    const frames = Object.keys(WEAPONS);
-    const a = loadArsenal();
-    const cur = frames.indexOf(weaponBase(g.weapon.id));
-    for (let k = 1; k <= frames.length; k++) {
-      const idx = (cur + k) % frames.length;
-      const owned = a.owned[frames[idx]] ||
-        Object.keys(UNIQUES).some((u) => UNIQUES[u].base === frames[idx] && a.owned[u]);
-      if (owned) {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: String(idx + 1) }));
-        return;
-      }
-    }
-  };
+  // the next thing you own, relics and lost guns included: the same walk as the mouse wheel
+  const swap = (e) => { e.preventDefault(); gameRef.current?.wheelGun(1); };
   const pause = (e) => {
     e.preventDefault();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

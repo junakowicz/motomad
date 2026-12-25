@@ -1,16 +1,22 @@
 // ---------------------------------------------------------------------------
 // The RPG spine (Phase 1): persistent rider state — scrap, fuel, XP, perks,
 // current settlement — plus the wasteland graph (settlements as nodes, the
-// nine race tracks as the roads between them) and the contract generator
+// stages as the roads between them) and the contract generator
 // that parameterizes existing race modes into quests.
 // ---------------------------------------------------------------------------
 
 import { AI_NAMES } from './Game.js';
 import { GEAR } from './gear.js';
 import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
+import { PARTS, partJobs } from './parts.js';
+import { hotRoad } from './threat.js';
+import { wares } from './wares.js';
+import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
+import { atStake, bossPay } from './bosses.js';
 
 const KEY = 'motomad-rpg';
 
+// x, y: a position on the map sheet, in units of 1.5 and 1 (wastelandMap.js)
 export const SETTLEMENTS = {
   lastlight: {
     name: 'LASTLIGHT', pop: 29, x: 42, y: 72,
@@ -56,9 +62,30 @@ export const SETTLEMENTS = {
     name: 'KAMPONG', pop: 45, x: 88, y: 74,
     blurb: 'Stilt houses over brown water. Best fish and worst roads in the belt.',
   },
+  // ---- the south and the east
+  lowwater: {
+    name: 'LOW WATER', pop: 71, x: 100, y: 103,
+    blurb: 'A town in the bottom of a ship lock. Somebody still opens the gates on time, for no ships.',
+  },
+  mothercap: {
+    name: 'MOTHERCAP', pop: 33, x: 74, y: 121,
+    blurb: 'Houses under one enormous mushroom. Nobody here has raised their voice in years.',
+  },
+  noon: {
+    name: 'NOON', pop: 54, x: 109, y: 31,
+    blurb: 'A town in the only shade for forty miles. The mirrors make the light. Nobody has a clock.',
+  },
+  gantry: {
+    name: 'GANTRY', pop: 88, x: 129, y: 71,
+    blurb: 'Built around the foot of a cable that goes straight up. Some days it moves.',
+  },
+  tomorrow: {
+    name: 'TOMORROW', pop: 6, x: 125, y: 117,
+    blurb: 'A show town for a better life. The lawns are perfect. Six people live here, and they whisper.',
+  },
 };
 
-// roads: the nine stages, each connecting two settlements
+// roads: every stage connects two settlements
 export const ROADS = [
   { trackId: 'riviera', a: 'ember', b: 'brine', km: 6.6 },
   { trackId: 'valley', a: 'ember', b: 'pinehollow', km: 7.2 },
@@ -78,6 +105,12 @@ export const ROADS = [
   // the ocean road, and the pilgrim road that climbs away from the end of it
   { trackId: 'seacliffs', a: 'gullport', b: 'lastlight', km: 6.0 },
   { trackId: 'ascent', a: 'lastlight', b: 'oracle', km: 6.1 },
+  // out of the belt: east past the mirrors, south down the empty canal
+  { trackId: 'mirrors', a: 'neon', b: 'noon', km: 6.6 },
+  { trackId: 'launch', a: 'noon', b: 'gantry', km: 6.8 },
+  { trackId: 'canal', a: 'kampong', b: 'lowwater', km: 6.4 },
+  { trackId: 'sporewood', a: 'lowwater', b: 'mothercap', km: 6.0 },
+  { trackId: 'model', a: 'lowwater', b: 'tomorrow', km: 6.2 },
 ];
 
 export function roadsFrom(loc) {
@@ -222,7 +255,31 @@ function relicify(c, relicId, rnd) {
   return c;
 }
 
+// ---- small fields: a handful of riders instead of twelve, and what you have to
+// do about them. foes are indices in rivals.js; your crew rides along (not in a
+// duel) and never counts as one of them.
+const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'], low = (t) => t.toLowerCase();
+function fieldJob(type, road, rnd, n = 3 + Math.floor(rnd() * 3)) {
+  const to = SETTLEMENTS[road.dest].name, all = AI_NAMES.map((_, i) => i), foes = [];
+  const draw = (k, pool) => { for (let i = 0; i < k; i++) foes.push(...pool.splice(Math.floor(rnd() * pool.length), 1)); };
+  if (type === 'duel') {
+    draw(1, all.slice(0, 8)); const name = AI_NAMES[foes[0]];
+    return { type, road, foes, targetName: name, reward: 110, xp: 150, title: `SETTLE IT WITH ${name}`,
+      desc: `Nobody else on the road, and half of ${to} at the other end with money on it. No crew, no excuses. First one through the gate is right.`, goal: `Finish before ${name}` };
+  }
+  draw(type === 'purge' ? n : 5, all); foes.sort((a, b) => a - b);
+  if (type === 'escort') {
+    const guest = GUESTS[Math.floor(rnd() * GUESTS.length)];
+    return { type, road, foes, guest, reward: 170, xp: 210, title: `BRING ${guest.name} TO ${to}`,
+      desc: `Five riders have been paid to stop ${guest.name} from getting there. They will be shooting at somebody who cannot shoot back. Stay close, and do not hit the wrong bike.`, goal: `Keep ${guest.name} alive to the finish` };
+  }
+  return { type: 'purge', road, foes, n, reward: 60 + n * 32, xp: 90 + n * 34, title: `CLEAR THE ROAD TO ${to}`,
+    desc: `${n === 5 ? 'Five' : n === 4 ? 'Four' : 'Three'} riders have been stopping everything that moves on this road. Stop them. All of them, before the gate. Yours do not count, so look before you shoot.`,
+    goal: `Take out all ${low(COUNT[n])} before the finish. Never your own` };
+}
+
 // quests are parameterized race modes on a specific road out of town
+const WAGE = 0.5; // what a job pays of the sums above it: the one number to turn if everybody gets rich or nobody does
 export function contractsAt(loc, state) {
   const roads = roadsFrom(loc);
   const out = [];
@@ -233,8 +290,8 @@ export function contractsAt(loc, state) {
   };
   const types = ['delivery', 'gunships', 'launchers', 'milkrun', 'assassin', 'vertibirds', 'hunters', 'drones', 'kills'];
   for (let i = 0; i < Math.min(2, roads.length); i++) {
-    const road = roads[Math.floor(rnd() * roads.length)];
-    const type = types[Math.floor(rnd() * types.length)];
+    const road0 = roads[Math.floor(rnd() * roads.length)];
+    const { road, type } = hotRoad(roads, road0, types[Math.floor(rnd() * types.length)], seed >>> 8); // nothing to shoot down on a quiet road
     const destName = SETTLEMENTS[road.dest].name;
     if (type === 'delivery') {
       out.push({
@@ -320,13 +377,41 @@ export function contractsAt(loc, state) {
     const prev = slots.get(k);
     if (!prev || (c.relicId && !prev.relicId)) slots.set(k, c);
   }
-  return [...slots.values()];
+  // one job with a small field, always; what it is and where it goes changes with every ride
+  let s2 = (seed ^ (loc.charCodeAt(loc.length - 1) * 7919 + state.legsRidden * 104729)) >>> 0;
+  const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; }; r2();
+  const kinds = ['purge', 'duel', 'purge', 'escort'], jobs = [...slots.values(), fieldJob(kinds[(state.legsRidden + loc.length) % 4], roads[Math.floor(r2() * roads.length)], r2)];
+  if (state.gear?.includes('guildpapers')) jobs[jobs.length - 1].reward = Math.round(jobs[jobs.length - 1].reward * 1.25);
+  // and the jobs that pay with a part somebody has asked you for: they stay up until you have it
+  const list = wares(state), known = (item) => list.some((w) => w.id === item && w.known && !w.own);
+  for (const id of partJobs(loc, state, known)) {
+    const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2);
+    jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is the ${low(PARTS[id].name)}.` });
+  }
+  for (const j of jobs) j.reward = Math.round((j.reward * WAGE) / 5) * 5;
+  return jobs;
+}
+
+// a machine lies on its side in the arena of the town you are in -> { state, summary }
+export function applyBoss(state) {
+  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], s = { ...state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 } };
+  const up = levelFromXp(s.xp) - levelFromXp(state.xp); s.pendingPerks += up; saveRpg(s); return { state: s, summary: { scrap, xp, first, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
+}
+
+// it won, or you left in the middle -> { state, summary: { road: { trackId, from } | null, tries } }
+// Which road goes is settled by the save, so trying again from an old page changes nothing.
+export function applyBossLoss(state) {
+  const town = state.location, tries = (state.tries?.[town] || 0) + 1, s = { ...state, tries: { ...state.tries, [town]: tries } }, legs = atStake(state, town) ? flagState(state, town).legs.filter((l) => l.won) : [];
+  const road = legs[(state.legsRidden * 7 + tries * 3 + town.length) % (legs.length || 1)] || null;
+  if (road) { s.won = { ...state.won }; delete s.won[legKey(road.trackId, town)]; }
+  saveRpg(s); return { state: s, summary: { road: road && { trackId: road.trackId, from: road.from }, tries } };
 }
 
 // did the finished leg satisfy the contract?
 export function contractDone(contract, results, earned) {
   const me = results.find((r) => r.isPlayer);
   if (!me) return false;
+  if (me.out && (contract.type === 'milkrun' || contract.type === 'delivery' || contract.relicId)) return false; // a place counts for those who get there
   if (contract.type === 'delivery') {
     if (contract.needHits && (earned?.hits || 0) < contract.needHits) return false;
     return me.pos === 1;
@@ -338,15 +423,20 @@ export function contractDone(contract, results, earned) {
   }
   if (['gunships', 'launchers', 'vertibirds', 'hunters', 'drones', 'kills'].includes(contract.type)) return (earned?.[contract.type] || 0) >= contract.n;
   if (contract.type === 'milkrun') return me.pos <= contract.pos;
+  if (contract.type === 'duel') return me.pos === 1 && !me.out;
+  if (contract.type === 'purge') return !me.out && results.filter((r) => r.side === 'foe').every((r) => r.out);
+  if (contract.type === 'escort') { const g = results.find((r) => r.side === 'guest'); return !me.out && !!g && !g.out; }
   return false;
 }
 
 // ------------------------------------------------------------------ save file
 const DEFAULTS = {
-  scrap: 60, fuel: 34, fuelMax: 44,
+  scrap: 20, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
   gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, // the settlements' side of things
+  founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
+  bosses: {}, tries: {}, // beaten in their arenas, and lost in a row: bosses.js
 };
 
 export function loadRpg() {
@@ -368,21 +458,21 @@ export function saveRpg(state) {
 export function applyLegResult(state, { road, contract }, results, earned) {
   const s = { ...state, perks: [...state.perks] };
   const me = results.find((r) => r.isPlayer);
-  const pos = me ? me.pos : 13;
-  s.location = road.dest;
+  const pos = me ? me.pos : 13, wrecked = !!me?.out;
+  if (!wrecked) s.location = road.dest; // killed on the way: you wake up where you set out
   s.legsRidden += 1;
   s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
   for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 
   const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
-  let scrap = Math.round((22 + Math.max(0, 14 - pos) * 6
-    + (earned?.gunships || 0) * 35 + (earned?.launchers || 0) * 12
-    + (earned?.hits || 0) * 2) * scrapMul);
-  let xp = 40 + Math.max(0, 14 - pos) * 12
+  // a little for turning up, more for every place, and most for the first three; no place without a finish. Hits pay in PTS
+  let scrap = Math.round((10 + (wrecked ? 0 : Math.max(0, 14 - pos) * 2 + ([0, 20, 10, 5][pos] || 0))
+    + (earned?.gunships || 0) * 8 + (earned?.launchers || 0) * 2) * scrapMul);
+  let xp = 40 + (wrecked ? 0 : Math.max(0, 14 - pos) * 12)
     + (earned?.gunships || 0) * 60 + (earned?.launchers || 0) * 25;
 
   let contractOk = null;
-  let relicWon = null;
+  let relicWon = null, partWon = null;
   if (contract) {
     contractOk = contractDone(contract, results, earned);
     if (contractOk) {
@@ -398,25 +488,30 @@ export function applyLegResult(state, { road, contract }, results, earned) {
         scrap += Math.round(contract.reward * 0.5 * scrapMul);
       } else {
         scrap += Math.round(contract.reward * scrapMul);
+        if (contract.partId) { s.parts = { ...s.parts, [contract.partId]: 1 }; partWon = contract.partName; }
       }
       xp += contract.xp;
     }
   }
+  if (!wrecked) scrap += 3 * flagCount(s); // what our towns put aside for every ride you finish
   s.scrap += scrap;
   const d = (s.deeds = { ...s.deeds }), did = (k, n) => { if (n) d[k] = (d[k] || 0) + n; };
-  did('legs', 1); did('hits', earned?.hits); did('gunships', earned?.gunships); did('launchers', earned?.launchers); did('kills', earned?.kills);
-  did('wins', +(pos === 1)); did('top3', +(pos <= 3)); did('contracts', +!!contractOk);
+  did('legs', +!wrecked); did('hits', earned?.hits); did('gunships', earned?.gunships); did('launchers', earned?.launchers); did('kills', earned?.kills);
+  did('wins', +(pos === 1 && !wrecked)); did('top3', +(pos <= 3 && !wrecked)); did('contracts', +!!contractOk);
   const before = levelFromXp(s.xp);
   s.xp += xp;
   const after = levelFromXp(s.xp);
   if (after > before) s.pendingPerks += after - before;
+  const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
 
   saveRpg(s);
   return {
     state: s,
     summary: {
-      pos, scrap, xp, contractOk, relicWon,
+      pos, scrap, xp, contractOk, relicWon, partWon, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
+      from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
+      back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there
     },
   };
 }

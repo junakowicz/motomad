@@ -4,6 +4,9 @@ import * as B from './structures.js';
 import * as W from './relics.js';
 import { lam, shared } from './materials.js';
 import { fbm } from './terrain.js';
+import { DITCH_ZONES } from './worlds/ditchZones.js';
+import { SPORE_ZONES } from './worlds/sporeZones.js';
+import { LAUNCH_ZONES } from './worlds/launchZones.js';
 
 // ---------------------------------------------------------------------------
 // Dressing for the two authored roads, mixed into Dresser (districts.js).
@@ -103,7 +106,7 @@ export const WONDERS = {
   },
   // past the camera's reach the sea is one flat band of colour up to the sky
   horizon(col) {
-    const g = new THREE.RingGeometry(this.t.def.fogDist * 0.72, 40000, 72, 1).rotateX(-Q), m = new THREE.ShaderMaterial({ fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uHor: { value: col }, uSea: { value: this.g.sea } },
+    const g = new THREE.RingGeometry(this.t.def.fogDist * 0.36, 40000, 72, 1).rotateX(-Q), m = new THREE.ShaderMaterial({ fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uHor: { value: col }, uSea: { value: this.g.sea } },
       vertexShader: '#include <common>\n#include <fog_pars_vertex>\nuniform float uSea; void main(){ vec4 mvPosition=viewMatrix*vec4(cameraPosition.x+position.x,uSea,cameraPosition.z+position.z,1.); gl_Position=projectionMatrix*mvPosition; gl_Position.z=gl_Position.w*.99999;\n#include <fog_vertex>\n}',
       fragmentShader: '#include <common>\n#include <fog_pars_fragment>\nuniform vec3 uHor; void main(){ gl_FragColor=vec4(0.,0.,0.,1.);\n#include <fog_fragment>\ngl_FragColor.rgb=mix(gl_FragColor.rgb,uHor,.66*(1.-.45*smoothstep(1500.,12000.,length(vFogW)))); }' });
     const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = -1; this.scene.add(me); this.t.disposables.push(g, m);
@@ -197,3 +200,7 @@ function screen(g, w, h, txt, c, r, k = 0.5) { // a panel nobody ever switched o
 }
 function signTex(w, h, draw, r) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g, w, h); void r; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 void fbm;
+
+// ---- the south and the east ------------------------------------------------------
+// each file: { kinds: [...], whole: [...], fence: { kind: [...] }, draw: { kind(D) {}, helper_() {} } }
+for (const Z of [DITCH_ZONES, SPORE_ZONES, LAUNCH_ZONES]) { WONDER_KINDS.push(...Z.kinds); for (const k of Z.whole) WONDER_WHOLE.add(k); Object.assign(WONDER_FENCE, Z.fence); Object.assign(WONDERS, Z.draw); }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { World } from './world.js';
 import { ZONE_MOODS } from './looks.js';
 import { openEdges } from './fall.js';
+import { planPortals } from './portal.js';
 
 // Track: an OPEN A->B Catmull-Rom spline sampled every ~3 m into a lookup
 // table. Everything queries this table: physics (nearest centreline point,
@@ -65,6 +66,7 @@ export class Track {
       this.samples[i].wallR = wd;
     }
 
+    planPortals(this);
     this.planRails();
     this.disposables = [];
   }

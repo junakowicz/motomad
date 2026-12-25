@@ -33,6 +33,9 @@ export const LOOKS = [
 export function voiceOf(b) { return { sex: b?.bust ? 'f' : 'm', pitch: b ? Math.min(1.1, Math.max(0.86, 1 + (1 - (b.tall ?? 1)) * 0.55 + (1 - (b.chest?.[0] ?? 1)) * 0.16)) : 1 }; }
 for (const l of LOOKS) { l.hump ??= false; l.dark = 0.38; l.bare = !!l.build.bust; l.voice = voiceOf(l.build); } // paler panels than the player's: the outline has to read at speed
 
+// a rider described the same way outside this file (faction.js): who is 'm' or 'w'
+export function person({ who, build, ...o }) { const b = who === 'w' ? woman(build) : B(build); return { ...o, build: b, hump: !!o.hump, dark: 0.38, bare: !!b.bust, voice: voiceOf(b) }; }
+
 // ---- the player's own body, picked in the garage; the default is the modelled one
 export const BODY = {
   sex: [['m', 'MAN'], ['f', 'WOMAN']],

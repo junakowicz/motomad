@@ -72,8 +72,16 @@ function suitMat(base, acc, dark) {
       .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15; mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`)
       .replace('#include <aomap_fragment>', '{ float ao=nt.b; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=0.45+0.55*ao; }');
   };
-  m.customProgramCacheKey = () => 'suit';
+  m.customProgramCacheKey = () => 'suit'; m.userData.paint = U;
   return m;
+}
+// the same leathers as plain colours, corner by corner: fn(vertex of lods[0], colour out)
+let sheets = null;
+export function suitPaint(r) {
+  const px = (im) => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 256, 256); return g.getImageData(0, 0, 256, 256).data; };
+  sheets ||= { m: px(D.mask.image), n: px(D.nrm.image) }; const { uBase, uAcc, uDark } = r.suit.material.userData.paint, uv = r.lods[0].attributes.uv, base = uBase.value, acc = uAcc.value, dark = uDark.value, grey = new THREE.Color().setRGB(0.42, 0.39, 0.33);
+  const f = (v, out) => { const x = Math.min(255, Math.max(0, Math.floor(uv.getX(v) * 256))), y = Math.min(255, Math.max(0, Math.floor((1 - uv.getY(v)) * 256))), o = (y * 256 + x) * 4; out.copy(base).lerp(dark, sheets.m[o + 1] / 255).lerp(acc, sheets.m[o] / 255).lerp(grey, (sheets.m[o + 2] / 255) * 0.75).multiplyScalar(0.55 + 0.45 * sheets.n[o + 2] / 255); };
+  f.rough = 0.6; return f;
 }
 export const kitMat = () => grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012 });
 

@@ -22,7 +22,7 @@ export const WEAPONS = {
     ],
   },
   smg: {
-    name: 'CHATTERBOX SMG', price: 260,
+    name: 'CHATTERBOX SMG', price: 520,
     blurb: 'Hold the trigger, hose the road. Each round stings, the stream drowns.',
     levels: [
       { cd: 0.12, pellets: 1, spread: 0.028, dmg: 0.4, stun: 0.35, cost: 2.8 },
@@ -31,7 +31,7 @@ export const WEAPONS = {
     ],
   },
   scatter: {
-    name: 'GATEBREAKER SCATTER', price: 340,
+    name: 'GATEBREAKER SCATTER', price: 680,
     blurb: 'A fistful of pellets. Devastating beside a bike, polite at range.',
     levels: [
       { cd: 0.85, pellets: 5, spread: 0.075, dmg: 0.5, stun: 0.55, range: 80, cost: 15 },
@@ -40,7 +40,7 @@ export const WEAPONS = {
     ],
   },
   rail: {
-    name: 'PROPHET RAIL', price: 520,
+    name: 'PROPHET RAIL', price: 1040,
     blurb: 'Rust Prophet relic. Long wind-up, and something downrange stops existing.',
     levels: [
       { cd: 1.15, pellets: 1, spread: 0, dmg: 3, stun: 1.9, cost: 24 },
@@ -49,7 +49,7 @@ export const WEAPONS = {
     ],
   },
   thumper: {
-    name: 'GUILD THUMPER', price: 700,
+    name: 'GUILD THUMPER', price: 1400,
     blurb: 'Fires a fused slug that detonates on arrival. The road remembers.',
     levels: [
       { cd: 1.5, pellets: 1, spread: 0.012, dmg: 2, stun: 1.2, boom: 0.55, blast: 6, cost: 32 },
@@ -119,6 +119,48 @@ export const UNIQUES = {
 };
 
 // ---------------------------------------------------------------------------
+// Lost machines: five hand guns out of the south and the east. Either so old
+// that nobody knows what they were for, or so new that they never had time to
+// break. Built once by one person each, from parts (parts.js), paid in scrap,
+// and made faster by the same person.
+//   base   the factory frame it is drawn from until it has its own model
+//   act    what it does that no other gun does; Game asks lostGuns.js
+//     seek   the round turns after whoever you last had in the sight
+//     shove  no hole, a push: riders in a wide cone are thrown sideways
+//     echo   whoever it hits is hit a second time, a moment later
+//     turn   spores: they stop shooting at you and start on each other
+//     well   opens a small heavy place that drags riders in and slows them
+// ---------------------------------------------------------------------------
+export const LOST = {
+  second: { base: 'pistol', act: 'seek', damageType: 'kinetic', name: 'SECOND OPINION', town: 'lowwater', price: 640, more: [420, 640], color: '#ffd27a',
+    does: 'Its rounds turn in the air and go after whoever was in your sight', blurb: 'Found in a shipping container marked STATIONERY. You point it roughly. It asks itself if you meant that, and then it corrects you.',
+    levels: [{ cd: 0.42, pellets: 1, spread: 0, dmg: 1.05, stun: 1.0, cost: 7.4 }, { cd: 0.37, pellets: 1, spread: 0, dmg: 1.15, stun: 1.1, cost: 7.1 }, { cd: 0.32, pellets: 1, spread: 0, dmg: 1.25, stun: 1.2, cost: 6.8 }] },
+  hush: { base: 'scatter', act: 'shove', damageType: 'kinetic', name: 'QUIET PLEASE', town: 'noon', price: 760, more: [480, 720], color: '#e8dcc0',
+    does: 'A wall of silence that throws everybody in front of you sideways', blurb: 'It used to keep birds off the mirrors. There are no birds now. There is also no sound in the second after it, and then there is a lot.',
+    levels: [{ cd: 1.5, pellets: 1, spread: 0, dmg: 0.45, stun: 0.5, range: 42, push: 7, cost: 17 }, { cd: 1.3, pellets: 1, spread: 0, dmg: 0.5, stun: 0.55, range: 48, push: 8, cost: 16 }, { cd: 1.1, pellets: 1, spread: 0, dmg: 0.55, stun: 0.6, range: 54, push: 9, cost: 15 }] },
+  gardener: { base: 'thumper', act: 'turn', damageType: 'corrosive', name: 'THE GARDENER', town: 'mothercap', price: 960, more: [600, 880], color: '#d9b06a',
+    does: 'Spores. Whoever breathes them stops shooting at you and starts on their friends', blurb: 'It throws a puffball the size of a fist. For a few seconds the rider inside the cloud remembers who started all this, and it was not you.',
+    levels: [{ cd: 1.9, pellets: 1, spread: 0.01, dmg: 0.6, stun: 0.3, turn: 5, blast: 5, cost: 24 }, { cd: 1.65, pellets: 1, spread: 0.008, dmg: 0.7, stun: 0.3, turn: 6.5, blast: 5.5, cost: 22 }, { cd: 1.4, pellets: 1, spread: 0.006, dmg: 0.8, stun: 0.35, turn: 8, blast: 6, cost: 20 }] },
+  yesterday: { base: 'rail', act: 'echo', damageType: 'cryo', name: 'YESTERDAY', town: 'tomorrow', price: 1120, more: [700, 1040], color: '#9fd8ff',
+    does: 'Hits once now, and once more a moment later, wherever they have got to', blurb: 'The label says NOT FOR SALE UNTIL, and then a year that nobody lived to see. The second shot is the same shot. It is just late.',
+    levels: [{ cd: 1.25, pellets: 1, spread: 0, dmg: 1.75, stun: 1.3, echo: 1, late: 1.3, cost: 22 }, { cd: 1.08, pellets: 1, spread: 0, dmg: 2.1, stun: 1.4, echo: 1, late: 1.2, cost: 21 }, { cd: 0.94, pellets: 1, spread: 0, dmg: 2.5, stun: 1.5, echo: 1, late: 1.1, cost: 20 }] },
+  heavy: { base: 'thumper', act: 'well', damageType: 'kinetic', name: 'HEAVY THOUGHT', town: 'gantry', price: 1400, more: [860, 1280], color: '#b48cff',
+    does: 'Opens a small heavy place on the road. Everybody near it leans in', blurb: 'The lift needed something to pull against. This is a piece of what it pulled against. Keep it on the bike, not in a pocket. The pocket will not cope.',
+    levels: [{ cd: 2.6, pellets: 1, spread: 0.006, dmg: 0.9, stun: 0.4, blast: 11, hold: 1.5, cost: 33 }, { cd: 2.25, pellets: 1, spread: 0.005, dmg: 1.1, stun: 0.45, blast: 12, hold: 1.7, cost: 31 }, { cd: 1.9, pellets: 1, spread: 0.004, dmg: 1.3, stun: 0.5, blast: 13, hold: 1.9, cost: 29 }] },
+};
+export const lostGunIn = (town) => Object.keys(LOST).find((id) => LOST[id].town === town) || null;
+export const lostGunPrice = (id, lvl, rpg) => { const g = LOST[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)); };
+// paid in scrap -> { arsenal, rpg }, or null
+export function buyLostGun(id, rpg) {
+  const a = loadArsenal(), lvl = a.owned[id] || 0, cost = lostGunPrice(id, lvl, rpg);
+  if (cost == null || rpg.scrap < cost || (!lvl && missing(id, rpg).length)) return null;
+  a.owned[id] = lvl + 1; if (!lvl) a.equipped = id;
+  saveArsenal(a); return { arsenal: a, rpg: { ...rpg, scrap: rpg.scrap - cost } };
+}
+// everything that goes in the hand, whatever shelf it came off
+export const handGun = (id) => WEAPONS[id] || UNIQUES[id] || LOST[id] || null;
+
+// ---------------------------------------------------------------------------
 // The second slot: a gun bolted to the bike that looks after itself. It turns
 // to whatever is closest ahead and fires when its own cells are full, so it
 // never drinks from the gun in your hand. Only ever sold in one settlement
@@ -127,16 +169,27 @@ export const UNIQUES = {
 // the hit points of trucks, aircraft and towers.
 // ---------------------------------------------------------------------------
 export const BIKE_GUNS = {
-  laser: { name: 'COAL EYE', what: 'Laser', town: 'ember', price: 180, more: [130, 210], cd: [5, 4, 3], dmg: 14, machine: 0.6, stun: 0.35, range: 80, color: '#ff5a34',
+  laser: { name: 'COAL EYE', what: 'Laser', town: 'ember', price: 360, more: [260, 420], cd: [5, 4, 3], dmg: 14, machine: 0.6, stun: 0.35, range: 80, color: '#ff5a34',
     does: 'A beam that lands at once and leaves them burning', blurb: 'The eye out of a steelworks furnace door. It still looks for something to keep hot.' },
-  acid: { name: 'PICKLER', what: 'Acid', town: 'brine', price: 240, more: [160, 250], cd: [6, 4.8, 3.6], dmg: 12, machine: 0.8, stun: 0.3, range: 65, color: '#a8e63c',
+  acid: { name: 'PICKLER', what: 'Acid', town: 'brine', price: 480, more: [320, 500], cd: [6, 4.8, 3.6], dmg: 12, machine: 0.8, stun: 0.3, range: 65, color: '#a8e63c',
     does: 'Eats armour twice as fast as anything else', blurb: 'What the salt pans leave at the bottom, thrown with feeling.' },
-  ice: { name: 'COLD STORAGE', what: 'Ice', town: 'gullport', price: 300, more: [200, 300], cd: [6, 4.8, 3.6], dmg: 10, machine: 0.5, stun: 0.3, range: 80, color: '#b9dcff',
+  ice: { name: 'COLD STORAGE', what: 'Ice', town: 'gullport', price: 600, more: [400, 600], cd: [6, 4.8, 3.6], dmg: 10, machine: 0.5, stun: 0.3, range: 80, color: '#b9dcff',
     does: 'Slows whoever it hits, more once their armour is gone', blurb: 'The freezer off a trawler, taught to throw what it makes.' },
-  shock: { name: 'BAD WEATHER', what: 'Lightning', town: 'verde', price: 380, more: [240, 360], cd: [7, 5.6, 4.2], dmg: 10, machine: 0.7, stun: 0.6, range: 60, color: '#5fd7ff',
+  shock: { name: 'BAD WEATHER', what: 'Lightning', town: 'verde', price: 760, more: [480, 720], cd: [7, 5.6, 4.2], dmg: 10, machine: 0.7, stun: 0.6, range: 60, color: '#5fd7ff',
     does: 'Jumps from the first rider to two more beside them', blurb: 'Thirty years of storms went into that airliner. This is where they come out.' },
-  plasma: { name: 'SMALL SUN', what: 'Plasma', town: 'gorge', price: 460, more: [290, 430], cd: [8, 6.4, 5], dmg: 26, machine: 1.5, stun: 0.8, range: 75, color: '#d58cff',
+  plasma: { name: 'SMALL SUN', what: 'Plasma', town: 'gorge', price: 920, more: [580, 860], cd: [8, 6.4, 5], dmg: 26, machine: 1.5, stun: 0.8, range: 75, color: '#d58cff',
     does: 'Slow, heavy, and it bursts on whoever is near', blurb: 'A rock cutter with the safety cage taken off. The rock never complained.' },
+  // the south and the east
+  bees: { name: 'TIN BEES', what: 'Bees', town: 'lowwater', price: 680, more: [440, 660], cd: [7, 5.6, 4.2], dmg: 5, n: 5, machine: 0.25, stun: 0.25, range: 75, color: '#ffc24a',
+    does: 'Lets five of them out. They sting whoever is closest and come home', blurb: 'A box of clockwork bees from a time when that was cheaper than real ones. They were for the flowers. There were not many flowers.' },
+  mirror: { name: 'GOOD NEIGHBOUR', what: 'Mirror', town: 'noon', price: 800, more: [520, 780], cd: [5, 4, 3], dmg: 6, machine: 1.5, stun: 0.25, range: 70, color: '#fff2b8',
+    does: 'Burns rockets, grenades and drones out of the air. When the sky is clear it dazzles whoever is in front', blurb: 'One mirror out of ten thousand, still following the sun. It has decided that you are worth keeping out of trouble.' },
+  thread: { name: 'LONG HANDSHAKE', what: 'Thread', town: 'mothercap', price: 920, more: [600, 880], cd: [8, 6.4, 5], dmg: 4, hold: 2.2, machine: 0.3, stun: 0.2, range: 60, color: '#e8d2a0',
+    does: 'A living thread. It takes hold of the rider ahead, slows them and pulls you along', blurb: 'The wood is one animal, and this is one of its fingers. It does not let go because it is angry. It lets go when it has finished saying hello.' },
+  valet: { name: 'THE VALET', what: 'Signal', town: 'tomorrow', price: 1080, more: [680, 1020], cd: [9, 7.2, 5.6], dmg: 0, hold: 1.8, machine: 0.5, stun: 0, range: 65, color: '#7ff0d0',
+    does: 'Politely parks the closest rider ahead. Their own bike does it', blurb: 'Every machine built after a certain year still listens for the parking signal. Hardly anybody remembers agreeing to that.' },
+  above: { name: 'ASK ABOVE', what: 'Sky', town: 'gantry', price: 1360, more: [840, 1240], cd: [11, 9, 7], dmg: 30, machine: 2.4, stun: 0.9, range: 95, blast: 5, color: '#cfe4ff',
+    does: 'Asks something in orbit for help. It answers a second later, from straight above', blurb: 'Nobody has been up there for sixty years. It still says good morning, it still knows where you are, and it is very glad to be asked.' },
 };
 export const bikeGunIn = (town) => Object.keys(BIKE_GUNS).find((id) => BIKE_GUNS[id].town === town) || null;
 // what the next level costs from its seller (level 1 is the gun), null when there is none
@@ -152,8 +205,9 @@ export function fitBikeGun(id) { const a = loadArsenal(); if (id && !a.mounts[id
 export const fittedBikeGun = (a = loadArsenal()) => (a.mounts?.[a.mount] && BIKE_GUNS[a.mount] ? { id: a.mount, lvl: Math.min(3, a.mounts[a.mount]) } : null);
 
 // gear visuals and slot keys care about the frame, not the name on it
+export const gunModel = (id) => (LOST[id] ? id : weaponBase(id)); // what it looks like: relics borrow a frame, the lost guns have their own
 export function weaponBase(id) {
-  return UNIQUES[id] ? UNIQUES[id].base : id;
+  return UNIQUES[id]?.base || LOST[id]?.base || id;
 }
 
 export function upgradeCost(id, lvl) {
@@ -211,7 +265,7 @@ export function equipWeapon(id) {
 // resolved stats for the equipped weapon (what Game consumes)
 export function getEquippedWeapon() {
   const a = loadArsenal();
-  const id = a.owned[a.equipped] ? a.equipped : 'pistol';
+  const id = a.owned[a.equipped] && handGun(a.equipped) ? a.equipped : 'pistol';
   const u = UNIQUES[id];
   if (u) {
     return {
@@ -219,6 +273,8 @@ export function getEquippedWeapon() {
       damageType: u.damageType, special: u.special || null, ...u.stats,
     };
   }
+  const g = LOST[id];
+  if (g) { const lvl = Math.min(a.owned[id], g.levels.length); return { id, lvl, lost: true, base: g.base, act: g.act, name: g.name, damageType: g.damageType, special: null, color: g.color, ...g.levels[lvl - 1] }; }
   const lvl = Math.min(a.owned[id] || 1, WEAPONS[id].levels.length);
   return {
     id, lvl, base: id, name: WEAPONS[id].name, damageType: 'kinetic',

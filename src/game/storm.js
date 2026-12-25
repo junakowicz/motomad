@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // AirStorm — the air is never empty. Grit, ash, embers and torn scraps hang in
@@ -77,13 +78,13 @@ export class AirStorm {
       uHit: U(this.hits.map((h) => h.v)), uAir: U(air), uPix: U(0.001), uWet: U(rain ? 0.35 : 1), uFloor: U(0) };
     const make = (n, vs, fs, kind) => {
       const q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
-      const a = new Float32Array(n * 3), b = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) a[i * 3 + j] = Math.random(); b.set([kind(Math.random()), Math.random() ** 2, Math.random(), Math.random()], i * 4); }
+      const a = new Float32Array(n * 3), b = new Float32Array(n * 4); // in order of rank, so that only those who show up need to be sent
+      for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) a[i * 3 + j] = Math.random(); b.set([kind(Math.random()), Math.random() ** 2, Math.random(), (i + Math.random()) / n], i * 4); }
       g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(a, 3)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n;
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: this.u, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide }));
       m.frustumCulled = false; m.renderOrder = 6; scene.add(m); return m;
     };
-    this.bits = make([3000, 10000, 20000][quality], BIT_VERT, BIT_FRAG, (r) => (r < 0.44 ? 0 : r < 0.72 ? 1 : r < 0.90 ? 2 : 3));
+    this.bits = make((this.most = Math.min(lvl.bits, [3000, 10000, 20000][quality])), BIT_VERT, BIT_FRAG, (r) => (r < 0.44 ? 0 : r < 0.72 ? 1 : r < 0.90 ? 2 : 3));
     this.wisps = make([14, 40, 70][quality], WISP_VERT, WISP_FRAG, () => 0); this.wisps.renderOrder = 5;
   }
 
@@ -109,6 +110,7 @@ export class AirStorm {
     if (dt <= 0) return; u.uT.value += dt; this._gust(dt);
     if (this.last) { this._d.copy(c.position).sub(this.last).divideScalar(dt); if (this._d.lengthSq() < 22500) this.vel.lerp(this._d, 1 - Math.exp(-dt * 12)); } else this.last = new THREE.Vector3();
     this.last.copy(c.position);
+    let k = u.uBase.value * u.uGust.value; for (const h of this.hits) if (h.t < 9) k += h.v.w; const n = Math.min(this.most, lvl.bits); this.bits.geometry.instanceCount = Math.min(n, Math.ceil(this.most * Math.min(1, k + 0.045)));
     for (const h of this.hits) if (h.t < 9) { h.t += dt; h.v.z = h.r * (1 - Math.exp(-h.t * 5)) + h.t * 0.8; h.v.w = h.s * Math.min(1, h.t * 8) * Math.max(0, 1 - h.t / 9) ** 1.2; }
   }
 }

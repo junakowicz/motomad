@@ -292,12 +292,12 @@ export function poseBike(pm, angle, cf, cr) {
   r.arm.rotation.x = Math.asin(Math.max(-0.4, Math.min(0.4, cr / Math.abs(r.wr - r.armP.z))));
 }
 
-export function createBlobShadow() {
+export function createBlobShadow(dark = 0.34) {
   const cv = document.createElement('canvas');
   cv.width = 64; cv.height = 64;
   const g = cv.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(0,0,0,0.34)');
+  grad.addColorStop(0, `rgba(0,0,0,${dark})`); if (dark > 0.4) grad.addColorStop(0.45, `rgba(0,0,0,${dark * 0.8})`);
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);

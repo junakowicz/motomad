@@ -21,6 +21,9 @@ import { buildLoot, buildBlock } from './loot.js';
 import { fitTownGear } from './gear.js';
 import { loadSettings, fitPixels } from './settings.js';
 import { Hunt } from './hunt.js';
+import { raiseFlag } from './worlds/flag.js';
+import { now as lvl, useLevel, levelOf, learnTown, giveUp, Governor, sunTurn, sunLines } from './detail.js';
+import { lens, shadowGate } from './lod.js';
 
 // ---------------------------------------------------------------------------
 // HubWorld: a town on foot. A long lens from the old Fallout angle, but the
@@ -106,20 +109,20 @@ const EXTRAS = [
 ];
 
 export class HubWorld {
-  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {} } = {}) {
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false } = {}) {
     this.container = container; this.disp = [];
-    const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, q = (this.q = handheld ? 0 : 2);
+    const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
-    this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); this.prCap = this.pr; this.res = loadSettings().res; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
+    this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); this.prCap = this.pr; this.res = set.res; if (this.res === 'auto' && lvl.lines) this.pr = Math.min(this.pr, lvl.lines / (container.clientHeight || innerHeight)); this.up = { renderer: R, auto: set.detail === 'auto', res: this.res }; this.gov = new Governor((k) => this.stepDown(k)); this.n = 0; R.shadowMap.enabled = true; R.shadowMap.type = lvl.rank > 1 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
     const scene = (this.scene = new THREE.Scene());
 
     // ---- air and light, borrowed from the stage that ends here
     const look = (this.look = getLook(C.look)); look.sky.az = C.sun[0]; look.sky.el = C.sun[1];
-    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? 1024 : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
+    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? lvl.bake : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
     shared.grime.value = grime.map; shared.keepAlpha.value = 0; shared.time.value = 0; shared.wet.value = C.wet || 0; shared.dust.value.set(look.ground.soil).multiplyScalar(0.62);
     const sky = (this.sky = new Sky(R, look, { seed: 3.1, night: !!C.night })); installFog(sky.sunDir, sky.sunGlow, 9);
     scene.fog = new THREE.Fog(sky.fogColor.clone(), 60, C.night ? 210 : 300); scene.environment = sky.env; scene.environmentIntensity = look.env * (C.night ? 1.5 : 0.85); scene.add(sky.dome);
-    const sun = (this.sun = new THREE.DirectionalLight(look.sun, look.sunK * (C.night ? 1.6 : 1))); sun.castShadow = true; sun.shadow.mapSize.setScalar(q ? 4096 : 2048); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.8; scene.add(sun, sun.target);
+    const sun = (this.sun = new THREE.DirectionalLight(look.sun, look.sunK * (C.night ? 1.6 : 1))); sun.castShadow = true; sun.shadow.mapSize.setScalar(q ? sunLines() : Math.min(2048, sunLines())); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 260 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.8; scene.add(sun, sun.target);
     const fill = new THREE.DirectionalLight(C.night ? 0x7f9cff : sky.fogColor.clone().lerp(new THREE.Color(1, 1, 1), 0.5), C.night ? 0.5 : 0.9); fill.position.set(8, 7, 11); scene.add(fill); // sky bounce from the lens side, so faces and backs still read
 
     // ---- the place
@@ -129,7 +132,7 @@ export class HubWorld {
     kit.ivy = (x, y, z, w, h, top) => flora.addMatrix('ivy', T.cell(kit.M.elements[12], kit.M.elements[14]), kit.M.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, top ? h : -h, 1))), 0.7 + T.r() * 0.6, (T.r() - 0.5) * 0.5);
     kit.rooftopTrees = (w, d, y, over) => { const n = Math.round(over * w * d / 60); for (let i = 0; i < n; i++) { const p = new THREE.Vector3((T.r() - 0.5) * w * 0.9, y + 0.6, -T.r() * d).applyMatrix4(kit.M); flora.add(T.r() < 0.5 ? 'treeB' : 'bushL', T.cell(p.x, p.z), p.x, p.y, p.z, { ry: T.r() * 6, sc: 0.5 + T.r() * 0.5 }); } };
     for (const [ax, o, w] of C.road || []) for (let k = 0; k < 26; k++) { const s = -38 + T.r() * 76, d = o + (T.r() < 0.5 ? -1 : 1) * (w / 2 + T.r() * 0.7), [x, z] = ax === 'x' ? [s, d] : [d, s]; T.cell(x, z); kit.rock(0.08 + T.r() * 0.16, T.r, { x, y: this.height(x, z) + 0.02, z, col: COL.concD }); }
-    dressTown(T); kit.build(scene, this.disp); flora.build(scene);
+    dressTown(T); kit.build(scene, this.disp); this.heap = kit.heap; this.heap.texel = 72 / sun.shadow.mapSize.x; shadowGate(R).add(this.heap); flora.build(scene);
     this.U = { hero: { value: new THREE.Vector3() }, lens: { value: new THREE.Vector3() } };
     for (const m of [...Object.values(kit.mats), ...Object.values(flora.M)]) cutaway(m, this.U); for (const m of flora.meshes) if (!m.material.customProgramCacheKey().startsWith('cut|')) cutaway(m.material, this.U);
     this.colliders = T.colliders;
@@ -151,11 +154,12 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); this.scatterLoot(lyingIn(townId), parts, C); this.crowd(add, st, C, T.r); this.pins();
+    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId), parts, C); this.crowd(add, st, C, T.r); this.pins();
+    this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); // one of ours
 
     // ---- lens
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 700); this.focus = new THREE.Vector3(this.player.x, 1, this.player.z); this.zoom = 1; this.intro = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
-    this.fx = new PostFX(R, 2, 2, { night: !!C.night, grade: look.grade, exposure: look.exposure * (C.night ? 1.15 : 1), sunDir: null, sunColor: sky.sunGlow, quality: q, wet: C.wet || 0 });
+    this.fx = new PostFX(R, 2, 2, { night: !!C.night, grade: look.grade, exposure: look.exposure * (C.night ? 1.15 : 1), sunDir: null, sunColor: sky.sunGlow, quality: q, lens: lvl.lens, wet: C.wet || 0 });
 
     // ---- input: keys, or click / tap where to go
     this.keys = {}; this.goal = null; this.marker = null;
@@ -202,6 +206,19 @@ export class HubWorld {
       const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const dx = a[i + 12] - best[0], dz = a[i + 14] - best[1]; if (Math.hypot(dx, dz) < 1.7 || Math.hypot(dx - 1.1, dz - 1.1) < 1.5) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } }
     }
   }
+  // the fourth person: somebody with a bike of their own and nothing keeping them. C.rider overrides the spot
+  visitor(c, who, C) {
+    let at = C.rider; if (!at) {
+      const spots = [], [sx, sz] = C.spawn, clear = (x, z, r) => !this.colliders.some((k) => hit(k, x, z, r));
+      for (let x = -14; x <= 14; x += 0.75) for (let z = -14; z <= 14; z += 0.75) {
+        const d = Math.hypot(x - sx, z - sz); if (d < 4.5 || d > 15 || !this.walkable(x, z) || !clear(x, z, 0.9) || this.onRoad(x, z, 0.4) > 0 || Math.hypot(x - C.bike[0], z - C.bike[1]) < 3) continue;
+        const n = Math.min(9, ...this.npcs.map((q) => Math.hypot(q.x - x, q.z - z))); if (n < 3.5 || ![0.8, 1.6, 2.4, 3.2].every((t) => clear(x + t * 0.707, z + t * 0.707, 0.1))) continue; // never hidden from the lens
+        spots.push([Math.abs(d - 7) * 0.4 - n * 0.3, x, z]);
+      }
+      spots.sort((p, q) => p[0] - q[0]); const ok = spots.slice(0, 40).find(([, x, z]) => { const r = this.route(x, z), e = r?.[r.length - 1]; return e && Math.hypot(e[0] - x, e[1] - z) < 0.8; }); this.grid = null; if (!ok) { console.warn('no room for', c.id); return; } at = ok.slice(1);
+    }
+    const n = who(c, at[0], at[1], at[2] ?? Math.atan2(C.spawn[0] - at[0], C.spawn[1] - at[1])); this.npcs.push(n); this.colliders.push({ x: n.x, z: n.z, r: 0.28 });
+  }
   // something nobody has claimed, off to one side where a look round finds it
   scatterLoot(id, parts, C) {
     if (!id || parts[id]) return;
@@ -246,7 +263,7 @@ export class HubWorld {
   walkable(x, z) { if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return false; if (this.T.deckAt(x, z)) return true; const y = this.height(x, z); return y > -0.32 && y < 0.75 && Math.abs(this.height(x + 0.4, z) - y) < 0.5 && Math.abs(this.height(x, z + 0.4) - y) < 0.5; }
 
   land(bk, grime) {
-    const C = this.def, N = 260, L = 150, g = new THREE.PlaneGeometry(L, L, N, N).rotateX(-Math.PI / 2), P = g.attributes.position, mixA = new Float32Array(P.count * 4), col = new Float32Array(P.count * 3);
+    const C = this.def, N = lvl.rank > 1 ? 260 : 150, L = 150, g = new THREE.PlaneGeometry(L, L, N, N).rotateX(-Math.PI / 2), P = g.attributes.position, mixA = new Float32Array(P.count * 4), col = new Float32Array(P.count * 3);
     for (let i = 0; i < P.count; i++) { // finer in the middle, where people look at their feet
       const u = P.getX(i) / (L / 2), v = P.getZ(i) / (L / 2), x = (u * 0.5 + u * u * u * 0.5) * L / 2, z = (v * 0.5 + v * v * v * 0.5) * L / 2; P.setXYZ(i, x, this.height(x, z), z);
       const d = Math.hypot(x, z), yard = sm(d, 19, 8), n = (fbm(x / 9 + 4, z / 9) - 0.42) * 2, k = 0.86 + vnoise(x * 0.5, z * 0.5) * 0.24; let path = 0; if (C.path) for (let q = 1; q < C.path.length; q++) { const [ax, az] = C.path[q - 1], [bx, bz] = C.path[q], t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1); path = Math.max(path, sm(Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t), 4, 1.6)); }
@@ -350,16 +367,22 @@ export class HubWorld {
     this.intro = Math.min(1, this.intro + dt / 3.4); const e = sm(this.intro, 0, 1), talk = this.locked && near, a = this.camera.aspect; this.zoom += ((talk ? 0.66 : 1) - this.zoom) * (1 - Math.exp(-dt * 3.5));
     this._f ||= new THREE.Vector3(); this._f.set(P.x, P.y + 1, P.z); if (talk) { this._f.x = (P.x + near.x) / 2 + 1.9; this._f.z = (P.z + near.z) / 2 + 1.9; } this.focus.lerp(this._f, 1 - Math.exp(-dt * (talk ? 4 : 9)));
     const D = 36 * this.zoom * Math.max(1, 0.85 / a) * (1 + (1 - e) * 0.3), yaw = Math.PI / 4 + (1 - e) * 0.42; this._d ||= new THREE.Vector3(); const pitch = THREE.MathUtils.lerp(0.2, Math.asin(LENS.y), e); this._d.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z); C.updateMatrixWorld(); this.sky.dome.position.copy(C.position); this.U.hero.value.set(P.x, P.y + 1, P.z); this.U.lens.value.copy(C.position); this.dust.material.uniforms.uP.value.set(P.x, 0, P.z); this.flora.update(C.position);
+    const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z); C.updateMatrixWorld(); this.sky.dome.position.copy(C.position); this.U.hero.value.set(P.x, P.y + 1, P.z); this.U.lens.value.copy(C.position); this.dust.material.uniforms.uP.value.set(P.x, 0, P.z); lens.set(C, this.renderer.domElement.height); this.heap.view(C, lvl.kit); this.flora.update(C.position); sunTurn(this.renderer, this.n++);
     this.hunt?.update(dt, C); // first person: takes the lens over
     const s = this.sun, tx = 72 / s.shadow.mapSize.x; s.target.position.set(Math.round((this.focus.x - 5) / tx) * tx, 0, Math.round((this.focus.z - 5) / tx) * tx); s.position.copy(s.target.position).addScaledVector(this.sky.sunDir, 130); s.target.updateMatrixWorld();
     this.fx.render(this.scene, C, dt);
-    // too heavy for this machine? trade pixels for frames
-    if (this.clock > 3 && this.res === 'auto') { this.slow = this.slow * 0.97 + (raw > 0.024 && raw < 0.2 ? 0.03 : 0); if (this.slow > 0.6 && this.pr > 0.75) { this.pr *= 0.82; this.slow = 0; this.renderer.setPixelRatio(this.pr); this._resize(); } }
+    this.gov.frame(raw * 1000, this.clock < 2);
+  }
+
+  // too heavy for this machine? detail and pixels for frames, as on the road (Game.js)
+  stepDown(k) {
+    this.up.h = this.container.clientHeight || 1; const got = giveUp(this.up, k); if (!got) return false; this.gov.fell = true;
+    if (got.level) { const s = this.sun.shadow, m = Math.min(s.mapSize.x, sunLines()); if (m !== s.mapSize.x) { s.map?.dispose(); s.map = null; s.mapSize.setScalar(m); this.heap.texel = 72 / m; } this.fx.setLens(lvl.lens); learnTown(lvl.id); }
+    if (got.less) { this.pr = got.pr; this.renderer.setPixelRatio(got.pr); this._resize(); } return true;
   }
 
   dispose() {
-    this.stopHunt(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
+    if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopHunt(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
     restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
     for (const o of [this.pm.group, this.sale?.pm.group, ...(this.sale?.bits || [])]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }

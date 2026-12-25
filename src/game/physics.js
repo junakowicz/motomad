@@ -11,6 +11,7 @@
 // gravity — which is exactly what launches you off tabletops and whoops.
 
 import { surfaceMods } from './bikes.js';
+import { meet, besideIt } from './portal.js';
 
 export const G = 9.81;
 
@@ -92,7 +93,7 @@ export class BikePhysics {
     this.crashed = false;
     this.crashTimer = 0;
     const a = this.again; this.again = null; // whatever they hit is still there: beside it, in the open lane
-    this.placeAt(q.s - (a?.back || 0), a?.lat || 0);
+    const s = q.s - (a?.back || 0); this.placeAt(s, besideIt(this.track, s, a?.lat || 0));
   }
 
   terrainVy(gy, dt) {
@@ -141,7 +142,7 @@ export class BikePhysics {
 
     if (this.crashed) {
       this.crashTimer -= dt;
-      if (this.crashTimer <= 0) this.respawn();
+      if (this.crashTimer <= 0 && !this.guard) this.respawn(); // over the line: they stay down, the race is run
       return;
     }
 
@@ -378,11 +379,17 @@ export class BikePhysics {
     // corridor narrows inside tunnels, on bridge decks, and against
     // guardrails — which only exist on one side, hence per-side limits
     this.info.wall = -1; // sideways speed into a barrier while touching it
-    if (Math.abs(q2.lateral) > wd) {
+    // a pier in the mouth of a tunnel, and the face beside it: walls too, only
+    // you can meet these head on
+    const M = this.track.mouths.length ? meet(this.track, q, q2, Math.abs(this.speed)) : null;
+    if (M?.square) { this.again = M.again; this.halt = M.side; this.info.wall = 11; this.crash(); return; }
+    if (M?.stop) { this.x -= q2.sample.tx * M.back; this.z -= q2.sample.tz * M.back; this.speed = 0; }
+    if (M?.clip) { this.speed *= 0.8; this.hitV = clamp(this.hitV + M.side * 1.6, -3.6, 3.6); }
+    if (M || Math.abs(q2.lateral) > wd) {
       const sm = q2.sample;
-      const sign = Math.sign(q2.lateral);
+      const sign = M ? -M.side : Math.sign(q2.lateral);
       // shove back inside the wall
-      const overshoot = q2.lateral - sign * wd;
+      const overshoot = q2.lateral - (M ? M.at : sign * wd);
       this.x -= sm.nx * overshoot;
       this.z -= sm.nz * overshoot;
       // impact severity = lateral component of velocity
@@ -393,7 +400,7 @@ export class BikePhysics {
       // clipping the barrier mid-flight is a glance, not a crash
       if (latSpeed > 11 && this.y < gy + 1.4) {
         // a knee-high wall stops the wheels, not what sits on them
-        if (!this.guard && this.track.over?.[sign > 0 ? 0 : 1][q2.index]) { this.fell = true; this.vault = 3.2; this.info.s = q2.s; this.info.lateral = q2.lateral; return; }
+        if (!M && !this.guard && this.track.over?.[sign > 0 ? 0 : 1][q2.index]) { this.fell = true; this.vault = 3.2; this.info.s = q2.s; this.info.lateral = q2.lateral; return; }
         this.crash(); return;
       }
       this.speed *= 1 - 0.55 * clamp(latSpeed / 11, 0, 1);

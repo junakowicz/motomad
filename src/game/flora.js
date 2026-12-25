@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shared, grunge } from './materials.js';
+import { bySize, lens } from './lod.js';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // Flora — trees are grown (tapered, branching trunks) and dressed in foliage
@@ -126,6 +128,13 @@ const blob = (n, rad, h, size, seed) => { const r = lcg(seed), G = new Geo(); fo
 
 function growCactus(seed) { const r = lcg(seed), G = new Geo(), h = 4 + r() * 3; const col = (a, b, c, d) => { G.limb(a, b, c, d, 9, 0.9 + r() * 0.2); }; col(V(0, -0.3, 0), V(0, h, 0), 0.34, 0.3); col(V(0, h, 0), V(0, h + 0.28, 0), 0.3, 0.06); for (let i = 0; i < 3; i++) { if (r() < 0.25) continue; const a = r() * 6.28, y = h * (0.35 + r() * 0.25), o = 0.95, e = V(Math.cos(a) * o, y + 0.25, Math.sin(a) * o); col(V(0, y, 0), e, 0.2, 0.22); const t = e.clone().add(V(0, 1 + r() * 1.6, 0)); col(e, t, 0.22, 0.19); col(t, t.clone().add(V(0, 0.18, 0)), 0.19, 0.04); } return G.done(); }
 
+// what grows low and thick, and has nothing in it to run into
+const SMALL = /^(grass|reeds|fern|ivy)/;
+// one tree as five geometries over the same corners: all its limbs, then only those thicker than so many metres
+const LIMB = [0, 0.18, 0.3, 0.45, 0.7];
+function twigs(geo) { bySize(geo); return LIMB.map((min) => { if (!min) return geo; const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setDrawRange(0, Math.max(3, geo.userData.cut(min))); return g; }); }
+const limbs = (size) => { let l = 0; while (l < LIMB.length - 1 && size > LIMB[l + 1]) l++; return l; };
+
 export class Flora {
   constructor(renderer, look, sun, { density = 1 } = {}) {
     const an = Math.min(8, renderer.capabilities.getMaxAnisotropy()), F = look.flora;
@@ -153,7 +162,7 @@ export class Flora {
       palmA: t(growPalm(81, 8), { leaf: M.frond }), palmB: t(growPalm(87, 10.5), { leaf: M.frond }), cactus: { parts: [{ geo: growCactus(91), mat: cact, cast: true }], range: 330 }, cactusB: { parts: [{ geo: growCactus(97), mat: cact, cast: true }], range: 330 },
       ivy: { parts: [{ geo: (() => { const G = new Geo(); G.card(V(0, 0, 0), V(0.5, 0, 0), V(0, 0.5, 0), V(0, 0.45, 0.9).normalize(), 1); const g = G.done(); g.attributes.color.array.fill(1); return g; })(), mat: M.ivy, cast: false, tint: true }], range: 330 },
     };
-    for (const k in this.types) for (const p of this.types[k].parts) this.disp.push(p.geo);
+    for (const k in this.types) for (const p of this.types[k].parts) { if (!p.tint && p.geo.attributes.position.count > 200) p.fine = twigs(p.geo); this.disp.push(p.geo, ...(p.fine || [])); }
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(); this._c = new THREE.Color();
     this.count = 0;
     void mergeGeometries;
@@ -177,7 +186,7 @@ export class Flora {
       const T = this.types[c.type], n = c.m.length / 16;
       for (const p of T.parts) {
         const im = new THREE.InstancedMesh(p.geo, p.mat, n); im.instanceMatrix.array.set(c.m); if (p.tint) for (let i = 0; i < n; i++) im.setColorAt(i, col.setRGB(c.c[i * 3], c.c[i * 3 + 1], c.c[i * 3 + 2]));
-        im.castShadow = p.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.range = T.range; g.add(im); this.meshes.push(im);
+        im.castShadow = p.cast; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.range = T.range; im.userData.n = n; im.userData.small = SMALL.test(c.type); im.userData.fine = p.fine || null; im.matrixAutoUpdate = false; g.add(im); this.meshes.push(im);
       }
     }
     this.cells.clear(); scene.add(g);
@@ -197,6 +206,10 @@ export class Flora {
     return { texture: t, w, h };
   }
 
-  update(cam) { for (const m of this.meshes) { const b = m.boundingSphere; m.visible = b.center.distanceTo(cam) - b.radius < m.userData.range; } }
+  // small plants end sooner and stand thinner at a low detail. Nothing you can
+  // ride into is ever left out: trees, cactuses and bushes only lose their twigs
+  update(cam) {
+    const px = lvl.kit / lens.k; for (const m of this.meshes) { const b = m.boundingSphere, u = m.userData, d = b.center.distanceTo(cam) - b.radius; if (!(m.visible = d < u.range * (u.small ? lvl.grow : Math.max(lvl.grow, 0.62)))) continue; if (u.small) m.count = Math.ceil(u.n * lvl.thick); if (u.fine) m.geometry = u.fine[limbs(Math.max(d, 1) * px)]; }
+  }
   dispose() { for (const d of this.disp) d.dispose(); for (const m of this.meshes) m.dispose(); }
 }

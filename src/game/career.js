@@ -21,8 +21,10 @@ export const RACE_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0];
 
 // PTS payout by finishing position
 export function racePayout(pos) {
-  return Math.max(20, 280 - 30 * (pos - 1));
+  return Math.max(10, 100 - 10 * (pos - 1));
 }
+// and for each of these on the way: the results page and the race read the same list
+export const PAY = { hits: 3, bikeHits: 1, tankers: 8, armour: 15, gunners: 10, gunships: 25, launchers: 5, barrels: 2, kills: 12, intercepts: 2, drones: 10 };
 
 function defaults() {
   return {

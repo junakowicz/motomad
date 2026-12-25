@@ -270,7 +270,7 @@ const ROCKET_LIFE = 12;    // enough for a full-range (~300 m) flight
 const ROCKET_TURN = 0.85;  // rad/s of homing: a ~37 m turning circle — lazy
 
 export class LauncherBattery {
-  constructor(scene, track) {
+  constructor(scene, track, max = Infinity) { // max: quiet roads have few or none (threat.js)
     this.scene = scene;
     this.track = track;
     this.list = [];
@@ -282,7 +282,8 @@ export class LauncherBattery {
     // tunnel or on a bridge (nudge downstream until clear)
     const L = track.length;
     let idx = 0;
-    for (let s0 = 620; s0 < L - 450; s0 += 750) {
+    const gap = max < 99 ? (L - 1070) / max : 750;
+    for (let s0 = 620 + (max < 99 ? gap / 2 : 0); s0 < L - 450; s0 += gap) {
       let s = s0 + (((idx * 7919) % 13) / 13 - 0.5) * 160;
       let tries = 0;
       while ((track.isInTunnel(s) || track.isOnBridge(s)) && tries++ < 8) s += 70;

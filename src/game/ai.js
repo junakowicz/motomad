@@ -64,6 +64,7 @@ export class AIRider {
   // a fresh day: some are better or worse than usual, most hardly change
   newRace() {
     this.form = (Math.random() + Math.random() - 1) * this.style.form * 3;
+    this.hold = null; // a speed they choose to stay under, set from outside (crewRide.js)
     this.slipT = 0;   // running wide after a botched braking zone
     this.slipSide = 0;
     this.onBrakes = false;
@@ -196,6 +197,9 @@ export class AIRider {
     // past the finish line: cruise out and pull up before the road ends
     if (this.progress > track.finishS) target = Math.min(target, 10);
     if (raceT < st.react) target = 0; // still asleep on the grid
+    if (this.hold !== null) target = Math.min(target, Math.max(this.hold, this.speed - 5 * dt)); // rolled off, not braked
+    const { ahead: A, behind: Bh, side: Sd } = this.near, tail = A && A.ally && Math.abs(A.lat - this.lateral) < 1.3;
+    if (tail && A.ds < 11) target = Math.min(target, A.v + Math.max(0, A.ds - 5) * 1.2); // nobody rides into the back of a friend
     // not clear of the truck yet: follow it rather than ride into it
     const block = this.near.truck;
     if (block && block.ds > 0 && Math.abs(block.lat - this.lateral) < 2.5) target = Math.min(target, block.v + Math.max(0, block.ds - 7) * 1.1);
@@ -251,15 +255,19 @@ export class AIRider {
     const wander = Math.sin(this.wanderPhase) * 1.5 * st.weave;
     let line = inside * st.line + this.baseLat * 0.4 + wander;
     // racecraft: what they do about the riders around them
-    const { ahead: A, behind: Bh, side: Sd } = this.near, open = 1 - Math.min(1, Math.abs(ahead.curv) * 150);
+    const open = 1 - Math.min(1, Math.abs(ahead.curv) * 150);
     if (st.tow && A && open > 0) { // sit in their wake, then swing out and go
       const want = A.ds > 7 ? A.lat : A.lat + (A.lat > 0 ? -2.4 : 2.4);
       line += (want - line) * st.tow * open * clamp((42 - A.ds) / 14, 0, 1);
     }
-    if (st.block && Bh && Bh.ds > 4) line += (Bh.lat - line) * st.block * 0.8 * clamp((26 - Bh.ds) / 8, 0, 1);
-    if (st.push && Sd) {
+    if (tail && A.ds < 22) line += (A.lat + (this.lateral < A.lat ? -2.6 : 2.6) - line) * 0.8;
+    if (Bh && Bh.ally) { // you want to come by: out of your way, on the side that has the room
+      if (Bh.you && Bh.ds < 24 && Math.abs(Bh.lat - this.lateral) < 2.2) { const d = this.lateral < Bh.lat ? -1 : 1, x = Bh.lat + d * 2.8; line += ((Math.abs(x) > track.halfWidth - 1.3 ? Bh.lat - d * 2.8 : x) - line) * 0.8; }
+    } else if (st.block && Bh && Bh.ds > 4) line += (Bh.lat - line) * st.block * 0.8 * clamp((26 - Bh.ds) / 8, 0, 1);
+    const push = Sd && Sd.ally ? -1 : st.push; // elbows are for the others
+    if (push && Sd) {
       const d = Math.sign(Sd.lat - this.lateral) || 1;
-      line += (Sd.lat - d * (st.push > 0 ? 0.95 : 3) - line) * Math.min(1, Math.abs(st.push)) * 0.8;
+      line += (Sd.lat - d * (push > 0 ? 0.95 : 3) - line) * Math.min(1, Math.abs(push)) * 0.8;
     }
     // a truck is seen from afar: pick a side once, and hold it until past
     const Tk = this.near.truck;
@@ -295,6 +303,9 @@ export class AIRider {
     // lateral move, it doesn't slide flat. (curv < 0 = left turn; lean > 0
     // = leaning left; +latVel is a leftward move.)
     const sm = track.interpAt(this.s);
+    // knocked wide in a bend: the barrier holds them here as it does in a stun
+    const lim = Math.min((this.lateral > 0 ? sm.wallL : sm.wallR) ?? sm.wallD, track.wallDist) - 1.2;
+    if (Math.abs(this.lateral) > lim && !track.openAt(sm, Math.sign(this.lateral))) { this.lateral = clamp(this.lateral, -lim, lim); this.latVel = 0; }
     this.yawRate = -this.speed * sm.curv + latAcc / Math.max(this.speed, 5);
     const targetLean = clamp(
       Math.atan2(-this.speed * this.speed * track.interpAt(this.s + this.speed * 0.26).curv + latAcc * 0.6, 9.81), -0.9, 0.9);

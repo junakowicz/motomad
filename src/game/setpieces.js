@@ -252,7 +252,7 @@ export class SetPieces {
     const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz || 1, half = Math.sqrt(L) / 2, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
     for (const m of this.g.world.flora.meshes) {
       const c = m.boundingSphere; if (c && Math.hypot(c.center.x - mx, c.center.z - mz) > c.radius + half + r) continue; const e = m.instanceMatrix.array; let hit = false;
-      for (let i = 0; i < m.count * 16; i += 16) {
+      for (let i = 0; i < m.instanceMatrix.count * 16; i += 16) {
         const x = e[i + 12], z = e[i + 14], k = clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1); if (Math.hypot(x - a.x - dx * k, z - a.z - dz * k) > r || Math.abs(e[i + 5]) < 0.05) continue;
         this.mown.push([m, i, e.slice(i, i + 16)]); e[i + 4] *= 0.04; e[i + 5] *= 0.04; e[i + 6] *= 0.04; hit = true;
       }

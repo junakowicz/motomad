@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lam, grunge, skin, shared } from './materials.js';
+import { bySize, Heap } from './lod.js';
 
 // ---------------------------------------------------------------------------
 // Kit — a small CSG-free modelling API that pours static geometry straight
@@ -35,7 +36,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _u = new THREE.Vector3
 
 export class Kit {
   constructor(bakery, track, { night = false } = {}) {
-    this.track = track;
+    this.track = track; this.bakery = bakery;
     this.chunks = new Map();
     this.key = 0;
     this.M = new THREE.Matrix4();
@@ -196,7 +197,7 @@ export class Kit {
   }
 
   build(scene, disposables) {
-    const grp = new THREE.Group();
+    const grp = new THREE.Group(); this.heap = new Heap();
     for (const [, b] of this.chunks) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(b.pos.done(), 3));
@@ -204,8 +205,8 @@ export class Kit {
       g.setAttribute('color', new THREE.BufferAttribute(b.col.done(), 3));
       if (b.uv) g.setAttribute('uv', new THREE.BufferAttribute(b.uv.done(), 2));
       if (b.surf) g.setAttribute('aSurf', new THREE.BufferAttribute(b.surf.done(), 4));
-      const m = new THREE.Mesh(g, this.mats[b.mat]);
-      m.castShadow = m.receiveShadow = true;
+      const m = new THREE.Mesh(bySize(g), this.mats[b.mat]);
+      m.castShadow = m.receiveShadow = true; this.heap.add(m);
       grp.add(m); disposables.push(g);
     }
     for (const k in this.mats) disposables.push(this.mats[k]);

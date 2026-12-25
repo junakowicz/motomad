@@ -68,11 +68,28 @@ const hinge = ({ H, lat, foot, rest, r, crown = 0, wide = 4, ...more }) => ({
   ...more,
 });
 
+// in SPOREWOOD it is a parasol that never opened: snakeskin leg, scaly head, a soft foot that has rotted through
+function drumstick(make, r) {
+  const skin = { surf: [0.86, 0, 0, 0] }, bone = hex(0xa28c64), dark = hex(0x5d412a), pale = hex(0xb4a88e), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const stump = make((K) => { K.lathe('kit', [[4.1, -1.2], [3.3, 0.05], [2.5, 0.9], [1.9, 1.35], [1.3, 0.9], [0.02, 0.7]], 20, { col: mul(dark, 0.9), ...skin }); for (let i = 0; i < 40; i++) { const a = rr(r, 0, TAU), q = rr(r, 1.2, 2.1); K.beam([Math.cos(a) * q, 0.7, Math.sin(a) * q], [Math.cos(a) * q * 1.2, rr(r, 1.4, 2.5), Math.sin(a) * q * 1.2], rr(r, 0.06, 0.16), { t2: 0.03, col: mul(pale, rr(r, 0.6, 1)), ...skin }); } for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; K.rock(rr(r, 0.25, 0.6), r, { x: Math.cos(a) * 3.6, y: 0, z: Math.sin(a) * 3.6, col: hex(0x3d3524), surf: S.rock }); } });
+  const shaft = make((K) => {
+    const bend = (y) => [Math.sin(y * 0.13 + 1) * 0.7 - 0.59, y, Math.sin(y * 0.18) * 0.45], rad = (y) => 1.0 - y * 0.011 + 0.55 * Math.exp(-y * 0.7);
+    for (let y = 0, i = 0; y < 21; y += 0.75, i++) limb(K, bend(y), bend(y + 0.79), rad(y) * (i % 2 ? 1.05 : 1), rad(y + 0.75) * (i % 2 ? 0.98 : 1.04), 14, { col: mul(mix(bone, dark, i % 2 ? 0.62 : 0.05), rr(r, 0.85, 1.1)), ...skin }); // cracked into bands as it stretched
+    for (let i = 0; i < 30; i++) { const a = r() * TAU; K.beam([Math.cos(a) * 1.2, 0.2, Math.sin(a) * 1.2], [Math.cos(a) * 1.5, rr(r, -1.6, -0.4), Math.sin(a) * 1.5], rr(r, 0.06, 0.18), { t2: 0.03, col: mul(pale, rr(r, 0.6, 1)), ...skin }); }
+    const [tx, , tz] = bend(19); K.lathe('kit', [[1.15, 17.6], [1.9, 17.2], [2.05, 17.5], [1.15, 18.2]], 20, { x: tx, z: tz, col: pale, ...skin, cap: false, inner: true }); // the ring
+    const head = [[1.0, 19.6], [2.5, 19.0], [2.95, 19.5], [3.1, 20.8], [3.02, 22.2], [2.72, 23.7], [2.2, 25.2], [1.55, 26.4], [1.0, 27.1], [0.78, 27.5], [0.6, 27.95], [0.05, 28.2]], at = (y) => { for (let i = 3; i < head.length; i++) if (y <= head[i][1]) { const [q0, a] = head[i - 1], [q1, b] = head[i]; return [q0 + (q1 - q0) * (y - a) / (b - a), Math.atan2(q0 - q1, b - a)]; } return [0.1, 1.2]; };
+    for (let i = 0; i + 1 < head.length; i++) K.lathe('kit', [head[i], head[i + 1]], 30, { x: tx, z: tz, col: mix(bone, dark, clamp((head[i][1] - 20) / 8, 0, 1) * 0.8), ...skin, cap: i + 2 === head.length }); for (let i = 0; i < 48; i++) { const a = i / 48 * TAU; K.beam([tx + Math.cos(a) * 1.05, 19.62, tz + Math.sin(a) * 1.05], [tx + Math.cos(a) * 2.5, 19.0, tz + Math.sin(a) * 2.5], 0.06, { t2: 0.14, col: mul(pale, 0.7), ...skin }); }
+    for (let y = 19.7, k = 0; y < 27.2; y += 0.42, k++) { const [q, lean] = at(y), n = Math.round(q * 6.4), t = (y - 19.7) / 7.5; for (let i = 0; i < n; i++) { if (r() < 0.2 - t * 0.2) continue; const a = (i + (k % 2) * 0.5 + rr(r, -0.2, 0.2)) / n * TAU, w = rr(r, 0.3, 0.52) * (0.75 + t * 0.5); K.at(tx + Math.sin(a) * q, y, tz + Math.cos(a) * q, a, () => K.box('kit', w * 1.5, w, 0.08, { z: 0.11, rx: -lean + 0.26, rz: Math.PI + rr(r, -0.3, 0.3), col: mul(mix(dark, bone, rr(r, 0, 0.35) * (1 - t)), rr(r, 0.7, 1.1)), ...skin, taper: 0.3 })); } } // the skin tears into rows of flakes, closed at the knob
+  });
+  return [stump, shaft];
+}
+
 // a dead giant: root plate, bent trunk, a crown of broken limbs
 const LEAFY = new Set(['valley', 'isla', 'kampong', 'mangrove']);
 const tree = hinge({
   H: 27, lat: 0.16, foot: 1.15, rest: 1.1, r: 1.2, crown: 3, wide: 7, weight: 1.5,
   build(sp, make, r) {
+    this.say = sp.t.def.id === 'sporewood' ? 'IT IS COMING DOWN' : 'TREE COMING DOWN'; if (sp.t.def.id === 'sporewood') return drumstick(make, r);
     const id = sp.t.def.id, burnt = id === 'firebreak', snow = id === 'ascent', bark = { col: burnt ? hex(0x15110e) : hex(snow ? 0x54483e : 0x4e3f31), surf: [0.95, 0, 0, 0] }, leaf = LEAFY.has(id), greens = [0x3c4a22, 0x4c5a2a, 0x5a6230, 0x2f3d1f, 0x6b6433].map(hex);
     const stump = make((K) => { K.lathe('kit', [[4.3, -1.2], [3.7, 0.05], [2.7, 0.75], [1.2, 0.95], [0.02, 0.9]], 20, { col: hex(0x3b2e22), surf: S.rock }); for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, q = rr(r, 2.1, 3.9); K.rock(rr(r, 0.3, 0.75), r, { x: Math.cos(a) * q, y: 0.05 + Math.max(0, 3.6 - q) * 0.5, z: Math.sin(a) * q, col: hex(0x4a3a2a), surf: S.rock }); } });
     const shaft = make((K) => {
@@ -445,7 +462,7 @@ const twister = {
   build(sp, make, r) {
     const W = sp.g.world, L = W.look, dust = new THREE.Color(L.ground.soil).lerp(new THREE.Color(L.ground.sand || L.ground.soil), 0.5), sun = new THREE.Color(L.sun), g = new THREE.CylinderGeometry(1, 1, 1, 44, 40, true).translate(0, 0.5, 0), root = new THREE.Group();
     const mk = (k) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: k ? THREE.FrontSide : THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      uniforms: { uT: { value: 0 }, uK: { value: 1 }, uW: { value: k }, uDust: { value: dust }, uSun: { value: sun }, uDir: { value: W.sky.sunDir.clone() }, uFog: { value: W.fog0 }, uFar: { value: sp.g.scene.fog.far } },
+      uniforms: { uT: { value: 0 }, uK: { value: 1 }, uW: { value: k }, uDust: { value: dust }, uSun: { value: sun }, uDir: { value: W.sky.sunDir.clone() }, uFog: { value: W.fog0 }, uFar: W.farU || { value: sp.g.scene.fog.far } },
       vertexShader: `uniform float uT,uW; varying float vH; varying vec3 vN,vP,vQ; void main(){ float h=uv.y, a=uv.x*6.28318; vH=h; vec2 d=vec2(cos(a),sin(a));
         float rad=mix(1.5,13.0,pow(h,1.55))+3.2*exp(-h*22.0); rad*=1.0+uW*0.45+0.11*sin(a*3.0+uT*5.0-h*16.0)+0.07*sin(a*5.0-uT*3.0+h*31.0); rad+=uW*1.2;
         vec2 c=vec2(sin(uT*0.7+h*3.3),cos(uT*0.55+h*2.6))*h*8.0+vec2(sin(uT*2.1+h*9.0),cos(uT*1.7+h*8.0))*1.1*h; 

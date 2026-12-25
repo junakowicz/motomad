@@ -1,0 +1,119 @@
+// ---------------------------------------------------------------------------
+// The words on the loading screens. Between them they explain every rule of
+// the game, one at a time, in the order a new rider needs them.
+//
+//   at      where it may show: road (any race), wild (a ride on the map),
+//           town, arena
+//   when    (c) => it is worth saying now; c = { rpg, track, mode, touch, season }
+//   now     it is about exactly this place or this moment: goes first
+//   text    {draw} {focus} {rear} {swap} {reset} {ledger} become the control
+//           this player has in front of them (keys, or buttons on the glass)
+//   glass   other words for a touch screen, where it works differently there
+//
+// Unread ones come first, top to bottom (on the map: in turns). When all are read they come at
+// random. One counts as read once it was up long enough to be read.
+// ---------------------------------------------------------------------------
+import { arenaState, atStake } from './bosses.js'; // only used inside functions
+import { fastTowns, flagState, crewSlots } from './faction.js';
+import { isQuiet } from './threat.js';
+
+const KEY = 'motomad-tips';
+const KEYS = { draw: 'The right mouse button', focus: 'SHIFT, or the wheel pressed down,', rear: 'SPACE', swap: 'The mouse wheel, or the number keys,', reset: 'R', ledger: 'L' };
+const GLASS = { focus: 'Holding the FOCUS button', swap: 'The GUN button', ledger: 'The LEDGER button' };
+const founded = (c) => !!c.rpg?.founded, crew = (c) => !!c.rpg?.crew?.length, keys = (c) => !c.touch, town = (c) => c.rpg?.location;
+const EDGES = ['seacliffs', 'ascent'];
+
+export const TIPS = [
+  // ---- riding
+  { id: 'brake', at: ['road', 'wild'], title: 'BRAKE BEFORE THE BEND', text: 'Do your braking while the bike is still upright, then lean. A bike on its side has very little grip left for stopping.' },
+  { id: 'rider', at: ['road', 'wild'], title: 'HIT THE RIDER', text: 'Aim at the rider, not at the bike. It wrecks their steering, and the bike does the rest.' },
+  { id: 'draw', at: ['road', 'wild'], title: 'ONE HAND ON THE BARS', text: '{draw} takes the gun out and puts it away. With one hand on the bars you cannot lean as far, so put it away before the corner.',
+    glass: 'Touch the right stick and the gun comes out. Let go and it is away again. With one hand on the bars you cannot lean as far, so let go before the corner.' },
+  { id: 'charge', at: ['road', 'wild'], title: 'LET IT BREATHE', text: 'There is no ammunition to look for. Every shot uses charge, and charge comes back by itself. The ring around the sight shows when you can fire again.' },
+  { id: 'draft', at: ['road', 'wild'], title: 'HIDE BEHIND SOMEBODY', text: 'Tuck in close behind another bike. It breaks the wind for you, and you go faster than you could alone. Then pull out and pass.' },
+  { id: 'armour', at: ['road', 'wild'], title: 'FIRST THE ARMOUR, THEN YOU', text: 'Armour takes the hits, and it mends by itself when nobody has hit you for a while. What is under it does not. When your life is gone, you are out.' },
+  { id: 'focus', at: ['road', 'wild'], title: 'BULLET TIME', text: '{focus} slows the world down so you can aim, and takes the gun out if it is away. The meter has to be full before you can use it.' },
+  { id: 'wasteland', at: ['road'], when: (c) => !c.rpg?.legsRidden, title: 'THERE IS A WHOLE WASTELAND', text: 'The best bikes and the strangest guns are not in the garage. Choose WASTELAND in the menu and go and find them.' },
+  { id: 'wide', at: ['road', 'wild'], title: 'WHEN IT RUNS WIDE', text: 'Too fast into a corner and the tyres let go. You hear it, and the bike drifts to the outside. Roll off and wait. Turning harder does not help.' },
+  { id: 'shootdown', at: ['road', 'wild'], title: 'SHOOT IT OUT OF THE AIR', text: 'You can hit a rocket while it is still flying, and drones too. It is worth the charge.' },
+  { id: 'rear', at: ['road', 'wild'], when: keys, title: 'THE REAR BRAKE', text: '{rear} locks the back wheel and swings the bike round. Good for one very tight corner. Bad for everything else.' },
+  { id: 'jump', at: ['road', 'wild'], title: 'THE SAME HUMP', text: 'At 60 it is nothing. At 200 it is a jump, and in the air you can neither steer nor brake. Know where you want to come down before you leave.' },
+  { id: 'burn', at: ['road', 'wild'], title: 'IT ALL BURNS', text: 'Drums beside the road and fuel trucks on it blow up when you hit them. Everybody near has a bad time. That can be you.' },
+  { id: 'events', at: ['road', 'wild'], title: 'THINGS FALL DOWN', text: 'When something big is about to block the road, a line tells you which side stays open. Believe it.' },
+  { id: 'rounds', at: ['road', 'wild'], title: 'NOT ALL ROUNDS ARE THE SAME', text: 'Acid eats armour. Ice slows people down. Fire goes on burning, and a shock shakes them for longer.' },
+  { id: 'swap', at: ['road', 'wild'], title: 'CHANGE GUNS', text: '{swap} changes the gun in your hand, also in the middle of a race.' },
+  { id: 'habits', at: ['road', 'wild'], title: 'THEY ALL HAVE HABITS', text: 'Twelve riders, twelve ways to ride. Some brake too late, some block the road, some get tired near the end. Learn the names.' },
+  { id: 'theirbikes', at: ['road', 'wild'], title: 'YOU COULD RIDE THAT', text: 'Every rival has a different bike. If you like what just went past you, somebody in some town sells one.' },
+  { id: 'surface', at: ['road', 'wild'], title: 'ROAD AND DIRT', text: 'A road bike slides about on dirt. A dirt bike gives a little away on the road. Choose the bike for the ride, not the other way round.' },
+  { id: 'rain', at: ['road', 'wild'], title: 'RAIN', text: 'Now and then it rains, and there is less grip in every corner. Brake earlier and lean less.' },
+  { id: 'edge', at: ['road', 'wild'], when: (c) => EDGES.includes(c.track), now: true, title: 'NO WALL, NO ROAD', text: 'Where the wall is broken and the posts are red and white, you can ride right over the edge. That is the end of the ride.' },
+  { id: 'line', at: ['road', 'wild'], title: 'JUST GET ACROSS', text: 'If you crash right before the finish and you or the bike slides over the line, it counts. It is not pretty. It counts.' },
+  { id: 'revs', at: ['road', 'wild'], title: 'BEFORE THE START', text: 'You can rev the engine while you wait for GO. It does not help at all. Everybody does it.' },
+  { id: 'reset', at: ['road', 'wild'], when: keys, title: 'STUCK?', text: '{reset} puts you back on the road at once.' },
+  { id: 'points', at: ['road'], title: 'POINTS BUY SPEED', text: 'Every race pays points, win or lose. The garage turns them into engine, tyres, brakes, armour and guns.' },
+  { id: 'lowres', at: ['road'], title: 'OLD SCREEN, SMOOTH RIDE', text: 'If the game stutters, choose a lower resolution in the settings. It looks older and it runs much better.' },
+  { id: 'knockout', at: ['road'], when: (c) => c.mode === 'knockout', now: true, title: 'DO NOT BE LAST', text: 'Every fifteen seconds the last rider is out. You do not have to be first until the end. You only have to be not last.' },
+  { id: 'season-full', at: ['road'], when: (c) => c.season === 'full', now: true, title: 'A LONG SEASON', text: 'The first ten home get points, from 15 down to 1. A wrecked rider gets nothing. Your season is saved after every race, so you can stop any time and go on later.' },
+  { id: 'season-last', at: ['road'], when: (c) => c.season === 'last', now: true, title: 'ONE GOES HOME', text: 'After every race the last rider is out for good. If somebody gets wrecked, the first one wrecked goes instead, and everybody else is patched up. It is saved after every race, also when it is you.' },
+  { id: 'package', at: ['road', 'wild'], when: (c) => c.mode === 'package', now: true, title: 'WHO HAS THE CRATE?', text: 'Whoever brings the crate over the line wins, from any place. Shake up the rider who carries it, stay close, and it is yours.' },
+
+  // ---- the wasteland, first steps
+  { id: 'map', at: ['wild', 'town'], title: 'FROM TOWN TO TOWN', text: 'Every ride on the map is a real race, and it costs fuel. Finish, and you are in the next town. Get wrecked, and you wake up where you started.' },
+  { id: 'talk', at: ['town'], title: 'TALK TO PEOPLE', text: 'Walk up to people and hear them out. They sell bikes and guns, and they know where the missing pieces are.' },
+  { id: 'jobs', at: ['wild', 'town'], title: 'TAKE A JOB', text: 'The board in every town has work for your next ride. A job pays much more than just arriving.' },
+  { id: 'fuel', at: ['wild', 'town'], title: 'NO FUEL, NO RIDE', text: 'Every town sells fuel. If you have no scrap for it either, go hunting. Everybody starts again sometime.' },
+  { id: 'parts', at: ['wild', 'town'], title: 'PARTS FIRST, THEN MONEY', text: 'Good bikes and strange guns have to be built. The seller tells you what is missing. Find it in other towns, bring it back, and then you pay.' },
+  { id: 'trust', at: ['town'], title: 'BE A FRIEND', text: 'In every town somebody will ask you one question. Give a good answer and the town trusts you: lower prices, and a few things that are only for friends.' },
+  { id: 'loot', at: ['town'], title: 'LOOK ROUND THE CORNERS', text: 'Some parts belong to nobody. They lie about in towns with a small glint over them. Walk up and take them.' },
+  { id: 'mount', at: ['wild', 'town'], title: 'A GUN FOR THE BIKE', text: 'Towns sell guns that bolt to the bike. They pick the closest target ahead and fire by themselves, so you can watch the road.' },
+  { id: 'ledger', at: ['wild', 'town'], title: 'LOST? OPEN THE LEDGER', text: '{ledger} opens it, on the map and in town. It says what you can get, where the pieces are and what comes first. Pin one thing and the map shows the way.' },
+  { id: 'level', at: ['wild', 'town'], title: 'YOU GET BETTER', text: 'Rides give you experience. At every new level you choose one thing that you do better from then on.' },
+  { id: 'hunt', at: ['town'], title: 'THERE IS SOMETHING BEHIND THE SHED', text: 'Once after every ride you can hunt around the town. It is small money. It is still money.' },
+  { id: 'iron', at: ['wild', 'town'], title: 'PAID IN IRON', text: 'Some jobs pay with a gun. There is one of each, and no shop has them. Those jobs are harder, and they are worth it.' },
+  { id: 'partjobs', at: ['wild', 'town'], title: 'PAID IN PARTS', text: 'Some parts cannot be bought. They are the pay for a job, and the job goes up on the board once somebody has asked you for the part.' },
+  { id: 'quiet', at: ['wild'], when: (c) => isQuiet(c.track), now: true, title: 'A QUIET ROAD', text: 'No rocket towers here and nothing in the sky. Just the road and the others. Some roads are like that.' },
+  { id: 'back', at: ['wild'], title: 'THERE AND BACK', text: 'The way back is the same road from the other side. Every corner you learned is new again.' },
+  { id: 'south', at: ['wild', 'town'], title: 'THE MACHINES THAT STILL WORK', text: 'Far in the south and the east there are things that never broke. People there sell guns that nobody here would believe.' },
+
+  // ---- the Undergrowth
+  { id: 'rank', at: ['wild', 'town'], title: 'A NAME ON THE ROAD', text: 'Experience is also your rank, from nobody to legend. When enough people know your name, one of them will write to you.' },
+  { id: 'people', at: ['wild', 'town'], when: founded, title: 'YOUR OWN PEOPLE', text: 'Up to three riders can join you. They live in the towns, and each of them wants something first. New places open as your rank goes up.' },
+  { id: 'ochre', at: ['wild'], when: crew, now: true, title: 'OCHRE IS YOURS', text: 'Riders with ochre cloth are with you. Look before you shoot. Hit them too often and they leave.' },
+  { id: 'lend', at: ['wild', 'town'], when: crew, title: 'THERE IS ONE OF EACH THING', text: 'In the ledger you can lend your riders a bike, a gun or some armour. What they carry, you do not. You can take it back any time.' },
+  { id: 'rest', at: ['wild', 'town'], when: crew, title: 'LET THEM REST', text: 'A rider who was knocked out needs a ride or two to get well. You can also leave anybody at home.' },
+  { id: 'theirwin', at: ['wild'], when: crew, title: 'THEIR WIN IS YOUR WIN', text: 'If one of your riders comes in first, the road counts as won. It does not have to be you.' },
+  { id: 'bothways', at: ['wild', 'town'], when: founded, title: 'A ROAD HAS TWO ENDS', text: 'Come first and the road is won for the town you arrive in. For the town at the other end, you have to win it riding back.' },
+  { id: 'flag', at: ['wild', 'town'], when: founded, title: 'HOW A TOWN BECOMES OURS', text: 'Win every road into it. Then beat what waits in its arena. Then plant the flag. In that order.' },
+  { id: 'ours', at: ['wild', 'town'], when: (c) => !!Object.keys(c.rpg?.flags || {}).length, title: 'A TOWN WITH YOUR FLAG', text: 'It gives you fuel for nothing and lower prices, and it puts a little scrap aside for you on every ride.' },
+  { id: 'fast', at: ['wild', 'town'], when: (c) => !!c.rpg && fastTowns(c.rpg).length > 0, now: true, title: 'NO NEED TO RACE', text: 'Between towns that fly your flag you can travel on the map at once. It costs nothing and it pays nothing.' },
+  { id: 'jobkinds', at: ['wild', 'town'], when: (c) => founded(c) && crewSlots(c.rpg) > 0, title: 'SMALL FIELDS', text: 'Some jobs have only a few riders in them: clear the road, settle it with one person, or bring somebody through alive. Your own never count as targets.' },
+
+  // ---- the arenas
+  { id: 'arenaopen', at: ['town'], when: (c) => !!c.rpg && arenaState(c.rpg, town(c)).state === 'open', now: true, title: 'THE ARENA IS OPEN', text: 'Every road into this town is won. Now something very big would like to talk to you. Bring a good gun and good armour.' },
+  { id: 'arenaalmost', at: ['town'], when: (c) => founded(c) && flagState(c.rpg, town(c)).need - flagState(c.rpg, town(c)).won === 1, title: 'ONE ROAD LEFT', text: 'Win one more road into this town and its arena opens.' },
+  { id: 'round', at: ['arena'], title: 'GO ROUND IT', text: 'Nothing this big turns like a motorbike. Stay beside it or behind it. Never stay in front.' },
+  { id: 'stake', at: ['arena'], when: (c) => !!c.rpg && atStake(c.rpg, town(c)), title: 'WHAT YOU CAN LOSE', text: 'Lose here, or leave in the middle, and one of the roads you won is theirs again. The arena opens when you have won it back.' },
+  { id: 'opening', at: ['arena'], title: 'WAIT FOR THE MISTAKE', text: 'Most of it is armour, and armour only makes sparks. Every machine has a moment when something soft is open. The bar with its name turns yellow then.' },
+  { id: 'warning', at: ['arena'], title: 'IT ALWAYS TELLS YOU', text: 'Before every attack something moves or makes a noise. Watch the machine, not the sight.' },
+  { id: 'realgun', at: ['arena'], title: 'BRING A REAL GUN', text: 'With the pistol you came with, this takes a very long time and no mistakes. There is no shame in going shopping first.' },
+  { id: 'floor', at: ['arena'], title: 'NOTHING IN HERE LASTS', text: 'What you hide behind takes a hit or two for you, and then it is gone. The machine rides straight through it anyway.' },
+  { id: 'arenamark', at: ['arena'], title: 'LOOK AT THE FLOOR', text: 'Whatever comes down from above shows its mark on the floor first. When the ring has closed, be somewhere else.' },
+  { id: 'arenamend', at: ['arena'], title: 'IT MENDS SLOWLY HERE', text: 'In an arena your armour takes more than twice as long to come back. A hit you never took is worth more than a shot you landed.' },
+  { id: 'arenathird', at: ['arena'], title: 'THREE PARTS', text: 'Its bar has three parts. Each time one is gone, something falls off the machine, and it thinks of something new.' },
+  { id: 'arenaarrow', at: ['arena'], title: 'WHERE DID IT GO?', text: 'When you cannot see the machine, the small arrow at the edge of the screen points at it. The number is how far away it is.' },
+];
+
+const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+export const tipSeen = (id) => !!read()[id];
+export function markTip(id) { const r = read(); r[id] = (r[id] || 0) + 1; try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { /* private mode */ } }
+let last = []; // the ones just shown, so that none comes twice in a row
+
+export function pickTip(at, c = {}) { // -> { id, title, text, fresh }, or null
+  const r = read(), fit = TIPS.filter((t) => { try { return t.at.includes(at) && (!t.when || t.when(c)); } catch { return false; } }); if (!fit.length) return null;
+  const fresh = fit.filter((t) => !r[t.id]), old = fit.filter((t) => !last.slice(0, fit.length >> 1).includes(t.id));
+  // out on the map the riding and the wasteland take turns, or a new rider would hear about fuel after twenty rides
+  const turn = at === 'wild' && fresh.find((t) => t.at.includes('road') === (Object.keys(r).length % 2 === 1));
+  const t = fresh.find((q) => q.now) || turn || fresh[0] || (old.length ? old : fit)[Math.floor(Math.random() * (old.length || fit.length))];
+  last = [t.id, ...last].slice(0, 8); const names = c.touch ? GLASS : KEYS;
+  return { id: t.id, title: t.title, text: ((c.touch && t.glass) || t.text).replace(/\{(\w+)\}/g, (_, k) => names[k] || k), fresh: !r[t.id] };
+}

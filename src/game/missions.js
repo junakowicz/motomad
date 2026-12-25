@@ -1,0 +1,181 @@
+// ---------------------------------------------------------------------------
+// What to do next, in plain sentences, worked out from the save alone. The
+// ledger, the map and the towns all read this; nothing here changes the save
+// except pin(), which writes rpg.goal.
+//
+//   mission  { id, kind, item, name, what, does, who, town, price, left, steps, next }
+//     id     'bike:rat', 'gun:laser', 'arm:second', 'talk', 'letter', 'crew', 'flag:noon', 'boss:noon'
+//     kind   bike | gun (bolted on) | arm (in the hand) | talk | letter | crew | flag | boss
+//     state  flags only: flagState of the town; lost: a road there has to be won back; pays: what an open arena pays
+//     left   steps still open; any: one of the steps is enough
+//   step     { text, note, state, town, effort, job, ride, key }
+//     state  done | next (exactly one while anything is open) | later
+//     town   where you have to be for it; ride: { trackId, dest } a leg to win
+//     effort what it costs you, roughly in scrap: the cheapest one is suggested
+// ---------------------------------------------------------------------------
+import { SETTLEMENTS, ROADS, PERKS, roadsFrom, levelFromXp, xpForLevel } from './rpg.js';
+import { getBike } from './bikes.js';
+import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
+import { loadCareer } from './career.js';
+import { PARTS, partDeal } from './parts.js';
+import { wares, folk } from './wares.js';
+import { TOWNSFOLK } from './townTalk.js';
+import { TRACKS } from './tracks.js';
+import { RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, joinDeal, flagState, fastTowns } from './faction.js';
+import { arenaState, bossPay } from './bosses.js';
+
+// EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
+export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
+// THE TIN QUEEN needs no second article, and nobody says the small print out loud
+export const the = (name) => { const n = name.split(',')[0]; return /^(THE|A|AN) /.test(n) ? n : `the ${n}`; };
+export const both = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '');
+const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+export const DO = { // deeds as something you go and do
+  contracts: (n) => `finish ${many(n, 'contract')}`, hits: (n) => `land ${many(n, 'hit')} on riders`, gunships: (n) => `shoot down ${many(n, 'gunship')}`, launchers: (n) => `destroy ${many(n, 'rocket tower')}`,
+  legs: (n) => `ride ${many(n, 'leg')}`, top3: (n) => `finish ${many(n, 'leg')} in the top three`, kills: (n) => `take out ${many(n, 'rider')}`, wins: (n) => `win ${many(n, 'leg')}`,
+};
+const PAINS = { contracts: 35, hits: 2, gunships: 45, launchers: 20, legs: 18, top3: 25, kills: 25, wins: 40 };
+const JOB = { escort: 'You bring one rider through alive.', duel: 'You against one rider, alone.', purge: 'You clear a few riders off the road.' };
+export const tester = (town) => Object.values(TOWNSFOLK[town] || {}).find((p) => p?.test) || null;
+export const owns = () => { const a = loadArsenal(); return { bikes: loadCareer().bikes, mounts: a.mounts, owned: a.owned }; };
+
+// shortest way over the roads -> { hops, km, first: the road to take now, roads: all of them }
+// Give the flags as well and a road between two towns of ours counts for nothing:
+// nobody has to race it. free: how many of those come first.
+export function wayTo(from, to, flags = null) {
+  const best = { [from]: { km: 0, hops: 0, first: null, roads: [], free: 0 } }, open = [from]; if (from === to) return best[from];
+  while (open.length) {
+    open.sort((a, b) => best[a].km - best[b].km); const at = open.shift(); if (at === to) return best[at];
+    for (const r of roadsFrom(at)) { const q = best[at], own = !!(flags?.[at] && flags[r.dest]), km = q.km + r.km * (own ? 1e-3 : 1); if (best[r.dest] && best[r.dest].km <= km) continue; best[r.dest] = { km, hops: q.hops + (own ? 0 : 1), first: q.first || r, roads: [...q.roads, r], free: own && q.free === q.roads.length ? q.free + 1 : q.free }; if (!open.includes(r.dest)) open.push(r.dest); }
+  }
+  return { hops: 99, km: 999, first: null, roads: [], free: 0 };
+}
+
+const step = (s, o) => { const { hops } = o.town ? wayTo(s.location, o.town, s.flags) : { hops: 0 }; return { note: '', job: null, ride: null, key: null, town: null, done: false, ...o, effort: (o.effort || 0) + hops * 30 }; };
+const pays = (s, cost) => Math.max(0, cost - s.scrap) * 1.2 + cost * 0.3, short = (have, need, of) => (have < need ? `You have ${have}${of ? ` ${of}` : ''}.` : '');
+
+// one part, as something to go and do
+function partStep(id, s) {
+  const p = PARTS[id], d = partDeal(id, s), T = cap(p.town), W = p.who ? cap(folk(p.who).name) : '', X = the(p.name), o = { key: id, town: p.town };
+  if (d.own) return step(s, { ...o, done: true, text: `You have ${X}.` });
+  if (p.seen) return step(s, { ...o, text: `Find ${X}, lying about in ${T}.`, note: 'Walk round and look for the glint.', effort: 8 });
+  if (p.job) return step(s, { ...o, job: p.job, text: `Take the job in ${T} that pays with ${X}.`, note: JOB[p.job], effort: 34 });
+  if (p.trust) { const q = tester(p.town); return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: answer ${!q || q.id === p.who ? 'the' : `${cap(q.name)}’s`} question.` }); }
+  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${d.cost} scrap.` : ''}` });
+  if (d.cost) return step(s, { ...o, effort: pays(s, d.cost), text: `Buy ${X} from ${W} in ${T} for ${d.cost} scrap.`, note: short(s.scrap, d.cost) });
+  if (d.fuel) return step(s, { ...o, effort: d.fuel, text: `Swap ${d.fuel} fuel for ${X} with ${W} in ${T}.`, note: short(s.fuel, d.fuel) });
+  return step(s, { ...o, text: `${W} in ${T} will give you ${X}.`, note: 'You earned it.' });
+}
+
+// sets the states: one step is next, the cheapest of those that can be done now
+function mission(m, steps, last = null) {
+  const open = steps.filter((q) => !q.done), all = last ? [...steps, last] : steps, now = open.length ? open.reduce((a, b) => (b.effort < a.effort ? b : a)) : last;
+  for (const q of all) q.state = q.done ? 'done' : q === now ? 'next' : 'later';
+  if (last && last !== now) last.note = ''; // no use counting your scrap before it is time to pay
+  return { item: null, does: '', who: null, town: now?.town || null, price: 0, any: false, ...m, steps: all, next: now || null, left: all.filter((q) => !q.done).length };
+}
+
+const WHAT = { bike: 'Machine', gun: 'Gun for the bike', arm: 'Gun for the hand' };
+const does = (w) => (w.kind === 'bike' ? getBike(w.id).tagline : `${(w.kind === 'gun' ? BIKE_GUNS : LOST)[w.id].does}.${w.kind === 'gun' ? ' It aims by itself.' : ''}`);
+export function itemMission(w, s) { // w: a row of wares()
+  const W = cap(w.who.name), T = cap(w.town), parts = w.parts.map((p) => partStep(p.id, s));
+  const buy = step(s, { town: w.town, key: 'buy', effort: pays(s, w.price), text: `${parts.length ? 'Bring' : 'Take'} ${w.price} scrap to ${W} in ${T}.`, note: short(s.scrap, w.price) || (parts.length ? '' : 'It is ready made.') });
+  return mission({ id: `${w.kind}:${w.id}`, kind: w.kind, item: w.id, name: w.name, what: WHAT[w.kind], does: does(w), who: W, town: w.town, price: w.price }, parts, buy);
+}
+
+function talkMission(s, shop) { // nobody has told you anything yet
+  const dark = new Set(shop.filter((w) => !w.known && !w.own).map((w) => w.town)); if (!dark.size) return null;
+  const town = [...dark].sort((a, b) => wayTo(s.location, a).km - wayTo(s.location, b).km)[0], n = Object.values(TOWNSFOLK[town] || {}).filter((p) => p?.id && !s.met?.[p.id]).length;
+  return mission({ id: 'talk', kind: 'talk', name: 'TALK TO PEOPLE', what: 'Free', does: 'The people who sell bikes and guns tell you what they need. Then it is written down here.' },
+    [step(s, { key: 'talk', town, text: town === s.location ? `Walk into ${cap(town)} and talk.` : `Ride to ${cap(town)}, walk in and talk.`, note: `${many(n, 'person', 'people')} there ${n === 1 ? 'does' : 'do'} not know you yet.` })]);
+}
+
+function letterMission(s) {
+  if (s.founded) return null; const open = canFound(s), need = xpForLevel(FOUND_AT) - s.xp;
+  return mission({ id: 'letter', kind: 'letter', name: open ? 'THERE IS A LETTER' : 'GET NOTICED', what: 'Free', does: open ? 'It is addressed to you, and it came a long way.' : 'Somebody a long way south is waiting for a rider who gets there.' },
+    [step(s, { key: 'level', done: open, effort: Math.max(0, need) * 0.8, text: open ? 'People know your name.' : `Reach level ${FOUND_AT}.`, note: open ? '' : `${need} xp to go. Every ride counts, and winning counts more.` })],
+    step(s, { key: 'letter', text: 'Open the letter.', note: open ? 'It is on the map.' : '' }));
+}
+
+export function joinText(id, s) { // what it takes for one of them to come along
+  const r = RECRUITS[id], d = joinDeal(id, s), W = cap(r.name), T = cap(r.town), q = tester(r.town), o = { key: id, town: r.town };
+  if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${d.cost} scrap.`, note: 'You owe an apology.' });
+  if (d.trust) return step(s, { ...o, effort: 5, text: `Ask ${W} in ${T}.`, note: d.open ? '' : `Earn the town’s trust first: answer ${q ? `${cap(q.name)}’s` : 'the'} question.` });
+  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[d.deed[0]] || 30), pays(s, d.cost)), text: `Ask ${W} in ${T}.`, note: `First ${DO[d.deed[0]](d.deed[1])}${d.left < d.deed[1] ? `, ${d.left} to go` : ''}. Or pay ${d.cost} scrap.` });
+  return step(s, { ...o, effort: pays(s, d.cost), text: d.cost ? `Ask ${W} in ${T}. It takes ${d.cost} scrap.` : `Ask ${W} in ${T}.`, note: d.cost ? short(s.scrap, d.cost) : 'You did what it takes.' });
+}
+function crewMission(s) {
+  if (!s.founded) return null; const n = s.crew?.length || 0, m = { id: 'crew', kind: 'crew', what: 'Crew', any: true };
+  if (n >= crewSlots(s)) {
+    const at = nextSlotAt(s); if (!at) return null;
+    return mission({ ...m, name: 'ROOM FOR ONE MORE', does: 'The better you are known, the more people can ride with you.' }, [step(s, { key: 'level', effort: (xpForLevel(at) - s.xp) * 0.8, text: `Reach level ${at}.`, note: `Then there is room for ${n === 1 ? 'a second' : 'a third'} rider.` })]);
+  }
+  const free = Object.keys(RECRUITS).filter((id) => !s.crew?.some((c) => c.id === id)), met = free.filter((id) => s.met?.[id]).map((id) => joinText(id, s)).sort((a, b) => a.effort - b.effort).slice(0, 3);
+  if (!met.length) { const town = free.map((id) => RECRUITS[id].town).sort((a, b) => wayTo(s.location, a).km - wayTo(s.location, b).km)[0]; met.push(step(s, { key: 'look', effort: 5, town, text: `Walk into ${cap(town)} and talk to everybody.`, note: 'Somebody there has a bike, and nothing to keep them.' })); }
+  return mission({ ...m, name: n ? 'ANOTHER RIDER' : 'YOUR FIRST RIDER', does: met.length > 1 ? 'There is room for one. Any of these will do.' : 'There is room for one.' }, met);
+}
+
+const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
+// the road a machine took back when it beat you. The arena only opens with all of them won, so whatever is missing after a lost fight is that one
+export function lostRoad(s, town) {
+  if (!s.tries?.[town] || s.bosses?.[town]) return null; const l = flagState(s, town).legs.find((q) => !q.won); return l ? { trackId: l.trackId, from: l.from, name: trackName(l.trackId) } : null;
+}
+export function flagMission(town, s) {
+  const f = flagState(s, town), T = cap(town), lost = lostRoad(s, town);
+  const legs = f.legs.map((l) => { const name = trackName(l.trackId), F = cap(l.from), back = lost?.trackId === l.trackId; return step(s, { key: l.trackId, done: l.won, town: l.from, ride: { trackId: l.trackId, dest: town }, effort: 40, text: l.won ? `${name}, from ${F}: won.` : `Win ${name}${back ? ' back' : ''}, riding from ${F} to ${T}.`, note: l.won ? '' : 'You or one of yours has to be first.' }); });
+  return mission({ id: `flag:${town}`, kind: 'flag', name: lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!lost, what: 'Town', does: lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
+}
+// the arena as a step. Nobody says who is in there before the doors are open
+function pit(town, s) {
+  const { boss, state } = arenaState(s, town), T = cap(town), o = { key: 'arena', town };
+  return step(s, state === 'beaten' ? { ...o, done: true, text: `${boss.name} is beaten.` } : state === 'open' ? { ...o, text: `Beat ${boss.name} in ${T}.`, note: boss.hint, effort: 25 } : { ...o, text: `Beat what waits in the arena of ${T}.`, note: 'The arena opens when all the roads are won.', effort: 1e3 });
+}
+export function bossMission(town, s) {
+  const { boss } = arenaState(s, town);
+  return mission({ id: `boss:${town}`, kind: 'boss', item: town, name: boss.name, what: 'Arena', does: `${boss.what}. ${boss.size} metres of it.`, pays: bossPay(s, town).scrap }, [pit(town, s)]);
+}
+export function nextFlag(s) { // the town that is closest to being ours
+  const free = Object.keys(SETTLEMENTS).filter((t) => !s.flags?.[t]); if (!free.length) return null;
+  const cost = (t) => { const f = flagState(s, t); const { km } = wayTo(s.location, t, s.flags); return f.ready ? km - 1e3 : (f.need - f.won) * 20 + km * 0.6; };
+  return free.map((t) => [cost(t), t]).sort((a, b) => a[0] - b[0])[0][1];
+}
+
+// everything open, most useful first
+export function missions(s, own = owns()) {
+  const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
+  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
+  if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
+  for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
+  const talk = items.length ? null : talkMission(s, shop);
+  return [...us, talk, ...items].filter(Boolean);
+}
+const hot = (m) => (m.kind === 'letter' && m.left === 1) || (m.kind === 'flag' && m.left === 1); // it only has to be opened, or planted
+const worth = (m) => (hot(m) ? -1e4 : m.lost ? -200 : 0) + (m.next?.effort || 0) + (m.any ? 0 : (m.left - 1) * 10) + (m.kind === 'talk' ? -60 : 0);
+export const suggest = (list) => (list.length ? list.reduce((a, b) => (worth(b) < worth(a) ? b : a)) : null);
+export const pin = (s, id) => ({ ...s, goal: s.goal === id ? null : id });
+
+// the one thing on the map: what you pinned, or else the cheapest step there is
+export function goalOf(s, own = owns(), list = missions(s, own)) {
+  const mine = list.find((m) => m.id === s.goal), m = mine || suggest(list); if (!m) return null;
+  const town = m.next?.town || null, way = town ? wayTo(s.location, town, s.flags) : null, ride = m.next?.ride, fast = way?.free ? way.roads[way.free - 1].dest : null; // as far as our own roads go, nobody has to race
+  return { fast: fastTowns(s).includes(fast) ? fast : null, mission: m, step: m.next, pinned: !!mine, town, here: town === s.location, way: town === s.location ? (ride ? roadsFrom(town).find((r) => r.trackId === ride.trackId) : null) : way?.first || null };
+}
+
+// ---- hearsay: one line each, about things nobody has offered you yet ---------------
+const HEARD = {
+  laser: 'Somebody on the toll road took the eye out of a furnace. It still blinks.', acid: 'They keep something in a jar at the salt pans, and they feed it.', ice: 'A freezer went missing off a trawler. People say that it throws things.',
+  shock: 'Out where the parrots are, the thunder comes from indoors.', plasma: 'The miners have a light down there that they do not look at.', bees: 'Something on a stranded ship has been buzzing for sixty years.',
+  mirror: 'One mirror in the desert stopped following the sun. Now it follows people.', thread: 'There is a wood in the south that shakes hands. It does not let go quickly.', valet: 'In one very clean town, cars stop when you ask them nicely.',
+  above: 'Somebody in the east talks to the sky. Lately the sky answers.', second: 'There is a gun in the south that argues with whoever holds it.', hush: 'All the birds left the mirror fields in one afternoon. Something told them to.',
+  gardener: 'Down south they grow their houses. There is one barrel that nobody may water.', yesterday: 'Somebody has a sealed box with a date on it. The date is wrong.', heavy: 'In one workshop out east, everything on the bench leans the same way.',
+};
+export function rumours(s, own = owns()) {
+  return wares(s, own.bikes, own.mounts, own.owned).filter((w) => !w.known && !w.own).map((w) => ({ id: `${w.kind}:${w.id}`, kind: w.kind, km: wayTo(s.location, w.town).km, text: w.kind === 'bike' ? getBike(w.id).clue : HEARD[w.id] })).sort((a, b) => a.km - b.km);
+}
+
+// what a level brings, for the bar on the faction page
+export function levelBrings(level, s) {
+  const slot = SLOTS.indexOf(level), perk = s.perks.length + s.pendingPerks < Object.keys(PERKS).length;
+  return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : perk ? 'You pick a perk' : 'Nothing but the respect';
+}
+export const levelOf = (s) => levelFromXp(s.xp), roadsTotal = ROADS.length * 2;

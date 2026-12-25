@@ -9,11 +9,15 @@
 //                 and while you have yet to earn it
 //   ride, gun     whoever sells the town's machine or bike gun. `need` is said
 //                 while you still owe them parts, `pitch` once it can be had
+//   arm           whoever builds a gun for the hand (LOST in weapons.js)
+//   rider         a fourth person, in some towns: may join you (southTalk.js)
 //   part          whoever holds something another town is waiting for (parts.js
 //                 has what they want for it): `held` until you have earned it,
 //                 `gone` when it is yours
 // look goes straight to buildFolk().
 // ---------------------------------------------------------------------------
+import { SOUTH, RIDERS } from './southTalk.js';
+
 export const TOWNSFOLK = {
   ember: {
     elder: { id: 'harrow', name: 'HARROW', role: 'village elder', look: { build: [0.99, 1.02], coat: true, suit: 0x4c4436, trim: 0x6b4a2c, cloth: 0x6f6148, hat: 0x3a2f22, head: 'brim', mask: 'beard', grey: true, poncho: true },
@@ -202,5 +206,7 @@ export const TOWNSFOLK = {
       pitch: 'Eel-gut net, woven behind the plate. When armour cracks, the net pulls it shut again. Faster than you would like to watch.', held: 'The net is for winners. That is not poetry. A loser stops, and it dries out and shrinks. Win a couple, then come.', sold: 'Keep it damp. How? That is between you and the weather.',
       ride: { ask: 'What is under that net?', need: 'The red bike that everybody says is at the bottom of the river. CYCLONE 2019. It wants a gyro, its other key, and a gear that drives both wheels at once. That was three secrets. You owe me.', pitch: 'CYCLONE 2019. It came down the river from Neo-City one night with the lights still on. NITRO has one and believes it is the only one. Let us not tell NITRO. That secret is included.', sold: 'It dreams about the city. If it pulls that way, let it.' } },
   },
+  ...SOUTH,
 };
+for (const [town, rider] of Object.entries(RIDERS)) TOWNSFOLK[town].rider = rider;
 export const folkOf = (town, id) => Object.values(TOWNSFOLK[town] || TOWNSFOLK.ember).find((c) => c.id === id);

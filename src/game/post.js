@@ -80,7 +80,7 @@ const FINAL_FRAG = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tC, tDepth, tAO, tBloom, tShaft, tEye, tSSR; uniform vec2 uKey; uniform float uWetR;
-uniform float uFinish, uTime, uAspect, uExp, uNight, uMB, uQ, uSpeed, uBloomK, uSat, uCon, uRain;
+uniform float uFinish, uTime, uAspect, uExp, uNight, uMB, uQ, uSh, uSpeed, uBloomK, uSat, uCon, uRain;
 uniform vec2 uPx; uniform mat4 uReproj; uniform vec3 uLift, uGain, uShadow, uShaftC;
 uniform vec4 uRipples[${MAX_RIPPLES}];
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
@@ -100,7 +100,7 @@ void main(){
   if(uQ>.5) col*=mix(vec3(1.),mix(vec3(texture2D(tAO,uv).r),vec3(1.),.0)*vec3(1.,.99,.97)+.02,.92);
   if(uWetR>.001){ vec4 rf=texture2D(tSSR,uv)*.4+(texture2D(tSSR,uv+vec2(0.,uPx.y*3.))+texture2D(tSSR,uv-vec2(0.,uPx.y*3.))+texture2D(tSSR,uv+vec2(uPx.x*2.,0.))+texture2D(tSSR,uv-vec2(uPx.x*2.,0.)))*.15; col=mix(col,rf.rgb,rf.a*step(.5,c0.a)); }
   vec3 bloom=texture2D(tBloom,uv).rgb; float dirt=.55+1.6*smoothstep(.45,.95,vn(vUv*vec2(uAspect,1.)*7.)*.5+vn(vUv*vec2(uAspect,1.)*23.)*.35+vn(vUv*61.)*.2); col+=bloom*uBloomK*mix(1.,dirt,.45);
-  if(uQ>.5) { vec3 sh=vec3(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) sh+=texture2D(tShaft,uv+vec2(x,y)*uPx*4.).rgb; col+=sh/9.*uShaftC; }
+  if(uSh>.5) { vec3 sh=vec3(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) sh+=texture2D(tShaft,uv+vec2(x,y)*uPx*4.).rgb; col+=sh/9.*uShaftC; }
   float eye=clamp(1.0*pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); float vg=dot(vd,vd); col*=1.-vg*.62*uFinish; 
   col=aces(col*1.12);
   // grade: split tone, contrast around mid grey, saturation
@@ -111,10 +111,27 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// the short way to the same picture: ripples, bloom, exposure and grade, and none
+// of the rest. Eight texture reads instead of sixty.
+const PLAIN_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tC, tBloom, tEye; uniform vec2 uKey; uniform float uFinish, uTime, uAspect, uExp, uBloomK, uSat, uCon; uniform vec3 uLift, uGain, uShadow; uniform vec4 uRipples[${MAX_RIPPLES}];
+float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 aces(vec3 c){ const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c=A*c; vec3 a=c*(c+.0245786)-.000090537,b=c*(.983729*c+.4329510)+.238081; return clamp(B*(a/b),0.,1.); }
+void main(){
+  vec2 uv=vUv; for(int i=0;i<${MAX_RIPPLES};i++){ vec4 r=uRipples[i]; if(r.w<=.001) continue; vec2 d=vUv-r.xy; d.x*=uAspect; float L=length(d); float ring=exp(-pow((L-r.z*.55)*22.,2.)); uv+=normalize(d+1e-5)*ring*(1.-r.z)*r.w*.022/uAspect; }
+  vec3 col=texture2D(tC,uv).rgb*.96; if(uBloomK>.001) col+=texture2D(tBloom,uv).rgb*uBloomK*.93;
+  float eye=clamp(pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); col*=1.-dot(vd,vd)*.62*uFinish; col=aces(col*1.12);
+  float l=dot(col,vec3(.2126,.7152,.0722)); col=mix(col*uShadow,col,smoothstep(0.,.42,l)); col=col*uGain+uLift*(1.-l); vec3 g=sqrt(max(col,0.)); g=(g-.45)*uCon+.45; col=max(g,0.); col*=col; l=dot(col,vec3(.2126,.7152,.0722)); col=mix(vec3(l),col,uSat);
+  col+=(hash(gl_FragCoord.xy+fract(uTime*7.13)*431.)-.5)*(.030-.016*l)*sqrt(max(l,.004)+.03)*uFinish; gl_FragColor=vec4(max(col,0.),1.);
+  #include <colorspace_fragment>
+}`;
+
 export class PostFX {
-  constructor(renderer, width, height, { night = false, grade = {}, exposure = 1, sunDir = null, sunColor = null, quality = 2, wet = 0 } = {}) {
+  constructor(renderer, width, height, { night = false, grade = {}, exposure = 1, sunDir = null, sunColor = null, quality = 2, wet = 0, lens = quality > 0 ? 2 : 0 } = {}) {
     this.renderer = renderer;
-    this.quality = quality;
+    this.quality = quality; this.lens = lens; this.wet = wet; // lens: see detail.js
     this.sunDir = sunDir;
     this.quadScene = new THREE.Scene();
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -132,7 +149,7 @@ export class PostFX {
     this.uniforms = {
       tC: U(null), tDepth: U(null), tAO: U(null), tBloom: U(null), tShaft: U(null), tEye: U(null), tSSR: U(null), uWetR: U(wet), uKey: U(new THREE.Vector2(night ? 0.075 : 0.215, night ? 0.5 : 0.75)),
       uFinish: U(1), // vignette + grain; 0 for menu plates, which get their own
-      uTime: U(0), uAspect: U(1), uExp: U(exposure), uNight: U(night ? 1 : 0), uMB: U(0), uQ: U(quality > 0 ? 1 : 0), uSpeed: U(0),
+      uTime: U(0), uAspect: U(1), uExp: U(exposure), uNight: U(night ? 1 : 0), uMB: U(0), uQ: U(lens > 1 ? 1 : 0), uSh: U(lens > 0 ? 1 : 0), uSpeed: U(0),
       uBloomK: U(night ? 0.95 : 0.55), uSat: U((grade.sat ?? 1) * (night ? 1 : 1.16)), uCon: U((grade.con ?? 1.05) * (night ? 1.02 : 1.13)), uRain: U(0),
       uPx: U(new THREE.Vector2()), uReproj: U(new THREE.Matrix4()),
       uLift: U(v3(grade.lift, [0, 0, 0])), uGain: U(v3(grade.gain, [1, 1, 1])), uShadow: U(v3(grade.shadow, [1, 1, 1])),
@@ -140,35 +157,38 @@ export class PostFX {
       uRipples: U(Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, 1, 0))),
     };
     this.ssr = M(SSR_FRAG, { tDepth: U(null), tC: U(null), uP: U(new THREE.Matrix4()), uIP: U(new THREE.Matrix4()), uCW: U(new THREE.Matrix4()), uWet: U(wet), uFar: U(400), uPx: U(new THREE.Vector2()) });
-    if (quality < 1) this.uniforms.uWetR.value = 0;
+    this.uniforms.uWetR.value = lens > 0 ? wet : 0;
     this.meter = M(METER_FRAG, { tC: U(null), tPrev: U(null), uRate: U(1) });
-    this.final = M(FINAL_FRAG, this.uniforms);
+    this.final = M(FINAL_FRAG, this.uniforms); this.plain = M(PLAIN_FRAG, this.uniforms); // only the one in use is ever compiled
     this.ripples = this.uniforms.uRipples.value;
     this.rippleIdx = 0;
-    this.exposure = exposure;
+    this.exposure = exposure; this.bloomK = this.uniforms.uBloomK.value;
     this._v = new THREE.Vector3();
     this._vp = new THREE.Matrix4(); this._prev = new THREE.Matrix4(); this._hasPrev = false;
     this.resize(width, height);
   }
 
+  // another lens in the middle of a race
+  setLens(l) { if (l === this.lens) return; const U = this.uniforms; this.lens = l; U.uQ.value = l > 1 ? 1 : 0; U.uSh.value = l > 0 ? 1 : 0; U.uWetR.value = l > 0 ? this.wet : 0; this.resize(this.W, this.H); }
+
   _freeRTs() { for (const r of this.rts || []) r.dispose(); this.rts = []; }
 
   resize(width, height) {
-    this._freeRTs();
+    this.W = width; this.H = height; this._freeRTs();
     const pr = this.renderer.getPixelRatio();
     const w = Math.max(2, Math.floor(width * pr)), h = Math.max(2, Math.floor(height * pr));
     const mk = (a, b, o = {}) => {
       const r = new THREE.WebGLRenderTarget(Math.max(1, a | 0), Math.max(1, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
       this.rts.push(r); return r;
     };
-    this.rt = mk(w, h, { samples: this.quality > 0 ? 4 : 2, depthBuffer: true });
+    this.rt = mk(w, h, { samples: this.lens > 1 ? 4 : this.lens > 0 ? 2 : 0, depthBuffer: true });
     this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    this.aoA = mk(w / 2, h / 2, { type: THREE.HalfFloatType }); this.aoB = mk(w / 2, h / 2);
-    this.shRT = mk(w / 4, h / 4); this.ssrRT = this.uniforms.uWetR.value > 0 ? mk(w / 2, h / 2) : null;
+    const full = this.lens > 1; this.aoA = mk(full ? w / 2 : 1, full ? h / 2 : 1); this.aoB = mk(full ? w / 2 : 1, full ? h / 2 : 1);
+    this.shRT = mk(this.lens > 0 ? w / 4 : 1, this.lens > 0 ? h / 4 : 1); this.ssrRT = this.uniforms.uWetR.value > 0 ? mk(w / 2, h / 2) : null;
     this.eye = [mk(1, 1), mk(1, 1)]; this._eyeFresh = true;
     this.pyr = [];
-    let a = w / 2, b = h / 2;
-    for (let i = 0; i < 6 && Math.min(a, b) > 4; i++) { this.pyr.push([mk(a, b), mk(a, b)]); a /= 2; b /= 2; }
+    const k = this.lens > 0 ? 2 : this.lens === 0 ? 4 : 8, deep = [2, 3, 5, 6][this.lens + 1]; /* without any bloom a lamp loses its colour */ let a = w / k, b = h / k;
+    for (let i = 0; i < deep && Math.min(a, b) > 4; i++) { this.pyr.push([mk(a, b), mk(a, b)]); a /= 2; b /= 2; }
     this.w = w; this.h = h;
     this.uniforms.uAspect.value = width / Math.max(1, height);
     this.uniforms.uPx.value.set(1 / w, 1 / h);
@@ -189,6 +209,9 @@ export class PostFX {
     this.renderer.render(this.quadScene, this.quadCam);
   }
 
+  // every shader of the place at once, while the loading card is up: built on first sight, each one stops the race
+  warm(scene, camera) { this.renderer.setRenderTarget(this.rt); this.renderer.compile(scene, camera); this.renderer.setRenderTarget(null); }
+
   cut() { this._hasPrev = false; this._eyeFresh = true; } // camera teleported: no smear this frame
 
   render(scene, camera, dt) {
@@ -200,13 +223,15 @@ export class PostFX {
     R.render(scene, camera);
     R.autoClear = false;
     const D = this.rt.depthTexture, C = this.rt.texture;
-    if (this.quality > 0) {
+    if (this.lens > 1) {
       const a = this.ao.uniforms;
       a.tDepth.value = D; a.uPx.value.set(1 / this.w, 1 / this.h); a.uIP.value.copy(camera.projectionMatrixInverse);
       const e = camera.projectionMatrix.elements; a.uProj.value.set(e[0], e[5], 0, 0); a.uFar.value = camera.far;
       this._pass(this.ao, this.aoA);
       this.blur.uniforms.tAO.value = this.aoA.texture; this.blur.uniforms.uDir.value.set(2 / this.w, 0); this._pass(this.blur, this.aoB);
       this.blur.uniforms.tAO.value = this.aoB.texture; this.blur.uniforms.uDir.value.set(0, 2 / this.h); this._pass(this.blur, this.aoA);
+    }
+    if (this.lens > 0) {
       if (this.sunDir) {
         this._v.copy(camera.position).addScaledVector(this.sunDir, 100).project(camera);
         const s = this.shaft.uniforms, on = this._v.z < 1 && Math.abs(this._v.x) < 1.9 && Math.abs(this._v.y) < 1.9;
@@ -225,7 +250,7 @@ export class PostFX {
       const u = this.down.uniforms; u.tS.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1;
       this._pass(this.down, dn); src = dn;
     });
-    let up = this.pyr[this.pyr.length - 1][0];
+    let up = this.pyr.length ? this.pyr[this.pyr.length - 1][0] : null;
     for (let i = this.pyr.length - 2; i >= 0; i--) {
       const u = this.up.uniforms; u.tS.value = up.texture; u.tB.value = this.pyr[i][0].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uK.value = 0.85;
       this._pass(this.up, this.pyr[i][1]); up = this.pyr[i][1];
@@ -233,20 +258,20 @@ export class PostFX {
     { const u = this.meter.uniforms; u.tC.value = C; u.tPrev.value = this.eye[0].texture; u.uRate.value = this._eyeFresh ? 1 : 1 - Math.exp(-dt * 1.9); this._pass(this.meter, this.eye[1]); this.eye.reverse(); this._eyeFresh = false; U.tEye.value = this.eye[0].texture; }
     // reprojection for motion blur
     this._vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (this._hasPrev && this.quality > 0 && dt > 0) {
+    if (this._hasPrev && this.lens > 0 && dt > 0) {
       U.uReproj.value.copy(this._vp).invert().premultiply(this._prev);
       U.uMB.value = Math.min(1.1, 0.0046 / Math.max(dt, 0.004)); // ~ a 100° shutter at 60 fps, frame-rate independent
     } else U.uMB.value = 0;
     this._prev.copy(this._vp); this._hasPrev = true;
-    U.tC.value = C; U.tDepth.value = D; U.tAO.value = this.aoA.texture; U.tBloom.value = up.texture; U.tShaft.value = this.shRT.texture;
+    U.tC.value = C; U.tDepth.value = D; U.tAO.value = this.aoA.texture; U.tBloom.value = up ? up.texture : null; U.uBloomK.value = up ? this.bloomK : 0; U.tShaft.value = this.shRT.texture;
     U.uExp.value = this.exposure;
-    this._pass(this.final, null);
+    this._pass(this.lens > 0 ? this.final : this.plain, null);
     R.autoClear = auto;
   }
 
   dispose() {
     this._freeRTs();
-    for (const m of [this.ao, this.blur, this.down, this.up, this.shaft, this.ssr, this.meter, this.final]) m.dispose();
+    for (const m of [this.ao, this.blur, this.down, this.up, this.shaft, this.ssr, this.meter, this.final, this.plain]) m.dispose();
     this.quad.geometry.dispose();
   }
 }

@@ -131,7 +131,7 @@ export class RideBody {
     const S = this.S, c = this.shift.x, ch = this.lead.x, ac = Math.min(1.05, Math.abs(c)), ho = cross ? ch : c, kn = clamp(this.knee.x, 0, 1), dn = clamp(this.down.x, 0, 1), st = this.stand.x;
     const g = r.gun, wantG = this.wantGun ? 1 : 0; r.gunUp = clamp(r.gunUp + clamp(wantG - r.gunUp, -dt / 0.3, dt / 0.33), 0, 1); r.gunMount.visible = r.gunUp > 0.16;
     let ay = 0; if (r.gunUp > 0) { // barrel chases the target, heavier guns later
-      _inv.copy(r.group.matrixWorld).invert(); _a.copy(this.aimPt).applyMatrix4(_inv); _s.set(-0.2, 1.22, 0.08); _a.sub(_s).normalize();
+      r.group.updateWorldMatrix(true, false); _inv.copy(r.group.matrixWorld).invert(); _a.copy(this.aimPt).applyMatrix4(_inv); _s.set(-0.2, 1.22, 0.08); _a.sub(_s).normalize();
       r.aim.copy(_a); this.aimed = true; // the arm points where you point, at once
       ay = Math.atan2(r.aim.x, r.aim.z);
     } else this.aimed = false;

@@ -1,11 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatTime } from '../game/Game.js';
 import { riderName } from '../game/profile.js';
-import { RIVALS } from '../game/rivals.js';
-import { bikeOf } from '../game/bikes.js';
+import { riderOf, machineOf } from '../game/wildcards.js';
+import { ME, settle } from '../game/season.js';
+import { GoesHome, fateOf } from './Season.jsx';
+import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
+import { RECRUITS, GUESTS, rankOf } from '../game/faction.js';
+import { BOSSES } from '../game/bosses.js';
+import { cap, missions } from '../game/missions.js';
+import { capArt } from './cap.js';
+import { PAY } from '../game/career.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
-import { plateFull } from './menuScene.js';
 import './menu.css';
 import './race.css';
 
@@ -34,7 +40,7 @@ export function Choices({ items, onEsc }) {
   );
 }
 
-export function Paused({ place, onResume, onRestart, onExit, exitName }) {
+export function Paused({ place, onResume, onRestart, onExit, exitName, season }) {
   return (
     <div className="mm rr rr-pause" style={grunge().vars}>
       <div className="rr-left">
@@ -43,51 +49,89 @@ export function Paused({ place, onResume, onRestart, onExit, exitName }) {
         <Choices items={[
           { name: 'RESUME', go: onResume, test: 'resume' },
           { name: 'RESTART', line: 'Back to the start line', go: onRestart, test: 'restart' },
-          { name: exitName, line: 'This run will not count', go: onExit, test: 'quit' },
+          { name: exitName, line: season ? 'The season is saved. This race starts again' : 'This run will not count', go: onExit, test: 'quit' },
         ]} />
       </div>
     </div>
   );
 }
 
-const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
+export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
 const star = (n) => <em aria-label={`${n} of 5 stars`}>{'★'.repeat(n)}</em>;
 
-function Board({ rows }) {
+export function Board({ rows }) {
   return (
     <table className="rr-board"><tbody>
       {rows.map((r, i) => (
-        <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.out ? 'out' : ''}`} style={{ '--i': i }}>
-          <td>{i + 1}</td>
-          <td>{r.me ? riderName() : r.name}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{bikeOf(r.name) && <i>{bikeOf(r.name).name}</i>}</small>}</td>
+        <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
+          <td>{r.n ?? i + 1}</td>
+          <td><s>{r.me ? riderName() : r.name}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}
     </tbody></table>
   );
 }
-const rivalOf = (name) => RIVALS.find((v) => v.name === name);
+const idOf = (name) => Object.keys(SETTLEMENTS).find((id) => SETTLEMENTS[id].name === name);
+const friendOf = (r) => (r.side === 'crew' ? RECRUITS[r.id] : r.side === 'guest' ? GUESTS.find((g) => g.id === r.id) : null);
 
-const EARN = [
-  ['Rider hits', 'hits', 15], ['Bike hits', 'bikeHits', 5], ['Trucks', 'tankers', 40], ['Armour wrecked', 'armour', 80], ['Door gunners', 'gunners', 50],
-  ['Aircraft', 'gunships', 120], ['Launchers', 'launchers', 30], ['Barrels', 'barrels', 8], ['Riders downed', 'kills', 60], ['Rockets shot down', 'intercepts', 12], ['Drones downed', 'drones', 45],
-];
+// what all this scrap is for: the thing you pinned, or the cheapest one that only needs paying
+function saving() {
+  const s = loadRpg(), list = missions(s).filter((m) => m.price), m = list.find((q) => q.id === s.goal) || list.filter((q) => q.next?.key === 'buy').sort((a, b) => a.price - b.price)[0]; if (!m) return null;
+  if (m.next?.key !== 'buy') return ['', `${m.name}.`, `Next: ${m.next.text}`];
+  return s.scrap >= m.price ? ['big', `YOU CAN PAY FOR ${m.name}`, `${m.who} in ${cap(m.town)} is waiting. ${m.price} scrap.`] : ['', `Saving for ${m.name}.`, `${s.scrap} of ${m.price} scrap.`];
+}
 
-export function Results({ hud, place, tournament, leg, onRestart, onExit }) {
-  const me = hud.results.find((r) => r.isPlayer) || { pos: hud.results.length }, e = hud.earned, sum = leg?.summary;
-  const items = tournament ? [
-    { name: tournament.raceIdx + 1 >= tournament.total ? 'FINAL STANDINGS' : 'NEXT RACE', go: tournament.onNext, test: 'next-race' }, { name: 'MAIN MENU', line: 'Ends the tournament', go: onExit, test: 'results-exit' },
-  ] : leg ? [{ name: 'BACK TO THE MAP', go: onExit, test: 'results-exit' }]
+// what the ride changed for the crew and for the town, one plain line each
+function News({ sum, dest }) {
+  const n = sum.news, town = cap(dest), art = useMemo(() => capArt('#d9a441', '#3a2413'), []), up = useMemo(() => { if (!sum.levelUp) return null; const x = loadRpg().xp, a = rankOf(x - sum.xp), b = rankOf(x); return { ...b, fresh: a.name !== b.name }; }, [sum]);
+  const crew = n?.crew || [], lines = [], gone = new Set(n?.quit), founded = useMemo(() => !!loadRpg().founded, []);
+  if (n?.plant) lines.push(['big', 'THE TOWN IS READY FOR A FLAG', `${town} has seen enough. ${sum.back ? 'Ride there' : 'Go in'} and plant it.`]);
+  else if (n?.won && n.arena) lines.push(['big', 'EVERY ROAD IS OURS. THE ARENA IS OPEN.', `${BOSSES[idOf(dest)]?.name || 'Something'} is waiting in ${town}.`]);
+  else if (n?.won) lines.push(['', n.won === 'you' ? `You won the road into ${town}.` : `${cap(n.won)} won it, and that counts as yours.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
+  if (n?.won && sum.from && !sum.both) lines.push(['', `It counts for ${town} only.`, `To win it for ${cap(sum.from)} too, come first riding back.`]);
+  if (n?.arena && !n.won && !sum.back) lines.push(['', `The arena in ${town} is still open.`, '']);
+  if (sum.partWon) lines.push(['', `${sum.partWon} is in your bag.`, '']);
+  const goal = useMemo(saving, [sum]); if (goal) lines.push(goal);
+  if (up) lines.push(['', `LEVEL ${up.level}${up.fresh ? `. THEY CALL YOU ${up.name}` : ''}`, 'Pick a perk on the map.']);
+  if (!lines.length && !crew.length) return null;
+  return (
+    <div className="rr-sheet rr-news" data-testid="news">
+      {lines.map(([k, a, b]) => <p key={a} className={k}><b>{a}</b> {b}</p>)}
+      {crew.map((c) => (
+        <p key={c.id} className={gone.has(c.name) || c.out || c.hits ? 'bad' : ''}><b>{c.name}</b> {gone.has(c.name) ? `left you. You can say sorry in ${cap(RECRUITS[c.id].town)}.`
+          : c.by ? `was wrecked by you, and is hurt for ${c.hurt} rides.` : c.out ? `crashed, and is hurt for ${c.hurt} rides.` : c.hits ? 'was hit by you and has noticed.' : `came ${nth(c.pos).toLowerCase()}.`}
+          {!gone.has(c.name) && <span aria-label={`trust ${c.trust} of 3`}>{[1, 2, 3].map((i) => <img key={i} src={art} alt="" className={i <= c.trust ? '' : 'off'} />)}{c.trust > (c.was ?? c.trust) ? 'trusts you more' : c.trust < (c.was ?? c.trust) ? 'trusts you less' : ''}</span>}</p>
+      ))}
+    </div>
+  );
+}
+
+const EARN = [ // what each pays is in career.js
+  ['Rider hits', 'hits'], ['Bike hits', 'bikeHits'], ['Trucks', 'tankers'], ['Armour wrecked', 'armour'], ['Door gunners', 'gunners'],
+  ['Aircraft', 'gunships'], ['Launchers', 'launchers'], ['Barrels', 'barrels'], ['Riders downed', 'kills'], ['Rockets shot down', 'intercepts'], ['Drones downed', 'drones'],
+].map(([label, k]) => [label, k, PAY[k]]);
+
+export function Results({ hud, place, season, leg, onRestart, onExit }) {
+  const [v] = useState(() => (season ? settle(season, hud.results) : null)); // counts from here on, whatever happens to the page
+  const rows = v ? v.rows : hud.results, me = rows.find((r) => r.isPlayer) || { pos: rows.length }, e = hud.earned, sum = leg?.summary;
+  const items = season ? [
+    v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
+    { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
+  ].filter(Boolean) : leg ? [{ name: 'BACK TO THE MAP', go: onExit, test: 'results-exit' }]
     : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: 'MAIN MENU', go: onExit, test: 'results-exit' }];
   return (
-    <div className="mm rr" style={grunge().vars} data-testid="results">
+    <div className={`mm rr ${v ? `sn-res ${v.kind}` : ''}`} style={grunge().vars} data-testid="results">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
         <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
+        {v?.home && <GoesHome v={v} />}
+        {v?.kind === 'full' && <p className="mm-sub" data-testid="season-points">{v.got ? `${v.got} point${v.got > 1 ? 's' : ''} for you` : 'No points'}, {v.pts} in all. That is {nth(v.place).toLowerCase()} in the championship.</p>}
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
-            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `SOMEBODY HAULED YOU TO ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
-            <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.levelUp && '. Level up: pick a perk on the map'}{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
+            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
+            {sum.back && <span data-testid="woke">Somebody dragged you back to {cap(sum.back)}.</span>}
+            <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
           </div>
         )}
         {e && (
@@ -103,32 +147,17 @@ export function Results({ hud, place, tournament, leg, onRestart, onExit }) {
       </div>
       <div className="rr-right">
         <div className="rr-sheet">
-          <Board rows={hud.results.map((r) => ({ name: r.name, me: r.isPlayer, out: r.out, value: r.time, rival: rivalOf(r.name) }))} />
+          <Board rows={rows.map((r) => ({ name: r.name, me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r)) || r.time, side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' ? null : riderOf(r.name)) }))} />
           {hud.lapTimes.length > 1 && <p className="rr-laps">{hud.lapTimes.map((t, i) => <span key={i} className={hud.bestLap === t ? 'best' : ''}>LAP {i + 1} {formatTime(t)}</span>)}</p>}
         </div>
-        {tournament && (
+        {sum && <News sum={sum} dest={leg.dest} />}
+        {v?.kind === 'full' && (
           <div className="rr-sheet">
-            <h3>CHAMPIONSHIP, RACE {tournament.raceIdx + 1} OF {tournament.total}</h3>
-            <Board rows={Object.entries(tournament.standings).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, pts]) => ({ name, me: name === 'YOU', value: pts }))} />
+            <h3>CHAMPIONSHIP AFTER {v.race} OF {v.total}</h3>
+            <Board rows={v.table.filter((r, i) => i < (v.place > 5 ? 4 : 5) || r.name === ME).map((r) => ({ n: r.place, name: r.name, me: r.name === ME, value: r.pts }))} />
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-export function Champion({ table, trackId, onDone }) {
-  const won = table[0].name === 'YOU', mine = table.findIndex((r) => r.name === 'YOU') + 1;
-  return (
-    <div className="mm rr rr-champ" style={grunge().vars}>
-      <img className="rr-back" src={plateFull(trackId)} alt="" /><div className="mm-shade" /><div className="mm-grain" />
-      <div className="rr-left">
-        <div className="mm-tag">{won ? riderName() : 'CHAMPIONSHIP'}</div>
-        <h2 className="mm-title">{won ? 'CHAMPION' : table[0].name}</h2>
-        <p className="mm-sub">{won ? 'Five roads, twelve riders, one name on the plate.' : `Takes the title. You finished ${nth(mine).toLowerCase()} overall.`}</p>
-        <Choices items={[{ name: 'MAIN MENU', go: onDone, test: 'champion-done' }]} onEsc={onDone} />
-      </div>
-      <div className="rr-right"><div className="rr-sheet"><Board rows={table.map((r) => ({ name: r.name, me: r.name === 'YOU', value: `${r.pts} pts`, rival: rivalOf(r.name) }))} /></div></div>
     </div>
   );
 }
