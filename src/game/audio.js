@@ -5,6 +5,7 @@ import { CrashAudio } from './crashAudio.js';
 import { VoiceAudio } from './voices.js';
 import { TunnelAudio } from './tunnelAudio.js';
 import { MotorAudio, rivalMotor } from './motorAudio.js';
+import { Pulse, Ring, coarse } from './soundLoad.js';
 
 // WebAudio engine synth — no samples, but a lot more engine-shaped than a
 // bare oscillator:
@@ -63,6 +64,7 @@ export class GameAudio {
     if (this.ready || typeof AudioContext === 'undefined') return;
     try {
       const ctx = (this.ctx = new AudioContext());
+      coarse(ctx.listener); this.pulse = new Pulse(ctx); this.shots = new Ring(ctx, 14);
       const p = this.profile;
       this.master = ctx.createGain();
       this.master.gain.value = 0.5;
@@ -274,7 +276,7 @@ export class GameAudio {
   }
 
   makePanner(x, y, z) {
-    const p = this.ctx.createPanner();
+    const p = coarse(this.ctx.createPanner());
     p.panningModel = 'equalpower';
     p.distanceModel = 'inverse';
     p.refDistance = 10;
@@ -298,10 +300,19 @@ export class GameAudio {
     }
   }
 
+  // the sound thread fell behind: lighten it at once, before it stops for good, and try the full mix again later
+  keepUp() {
+    // Its clock has not moved since the last frame: nothing told to it now would be heard, it would only queue up behind the jam
+    const now = performance.now(), c = this.ctx.currentTime; this.still = c === this._clock; if (!this.still) this._moved = now; this._clock = c; this.jammed = now - (this._moved ?? now) > 250 && this.ctx.state === 'running';
+    if (this.leanTill && now > this.leanTill) { this.leanTill = 0; this.blasts.shed(false); }
+    if (this.pulse.behind(now) < 0.12) return;
+    this.pulse.reset(now); this.shots.drop(); this.blasts.shed(true); this.sheds = (this.sheds || 0) + 1; this.leanTill = now + Math.min(120, 15 * this.sheds) * 1000;
+  }
+
   // listener rides the camera — this is what makes everything stereo/directional
   updateListener(pos, fwd) {
     if (!this.ready) return;
-    this.voices.update(); this.blasts.pos.x = pos.x; this.blasts.pos.y = pos.y; this.blasts.pos.z = pos.z;
+    this.keepUp(); this.blasts.pos.x = pos.x; this.blasts.pos.y = pos.y; this.blasts.pos.z = pos.z; if (this.still) return; this.voices.update();
     const l = this.ctx.listener;
     const t = this.ctx.currentTime;
     if (l.positionX) {
@@ -612,7 +623,7 @@ export class GameAudio {
 
   setAIEngine(i, x, y, z, rpm, audible, style) {
     const e = this.aiEngines && this.aiEngines[i];
-    if (!e) return;
+    if (!e || this.still) return;
     const t = this.ctx.currentTime, p = PROFILES[style] || PROFILES.sport, big = p.pitch ?? 1, vol = p.electric ? 0 : 1;
     this.setPannerPos(e.panner, x, y + 0.5, z);
     if (p.electric) (e.motor ||= rivalMotor(this.ctx, e.panner))(rpm, big, this.muted || !audible ? 0 : 0.14); else e.motor?.(0, 1, 0);
@@ -629,7 +640,7 @@ export class GameAudio {
   }
 
   setEngine(rpm, throttle, gear, speed01 = 0) {
-    if (!this.ready) return;
+    if (!this.ready || this.still) return;
     const p = this.profile;
     const t = this.ctx.currentTime;
     if (p.electric) { this.setMotor(rpm, throttle, t); return; }
@@ -955,11 +966,11 @@ export class GameAudio {
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = R(4800, 20000); lp.Q.value = 0.5;
       const g = ctx.createGain();
-      const base = level * vol;
+      const base = level * vol; let ends = 0;
       if (gateTail) {
         // cut the baked echo -> a dry, snappy report (very different feel)
         g.gain.setValueAtTime(base, t);
-        g.gain.setTargetAtTime(0.0001, t + R(0.05, 0.18), R(0.03, 0.1));
+        g.gain.setTargetAtTime(0.0001, t + R(0.05, 0.18), R(0.03, 0.1)); ends = t + 1.1;
       } else {
         g.gain.value = base;                          // let the echo ring out
       }
@@ -979,6 +990,7 @@ export class GameAudio {
       send.gain.value = R(0.04, 0.13) * vol;
       g.connect(send); send.connect(this._echoBus());
       src.start(t, R(0, 0.006));                      // random attack trim
+      if (ends) src.stop(ends); this.shots.add([src], g, [g, send]);
     };
 
     const rate = R(0.72, 1.42);                        // ~1 octave of swing
@@ -1012,7 +1024,7 @@ export class GameAudio {
   // FORMANT sweep (the vocal "ow"), chest thump, whip tail, slap-back echo.
   // Every layer rolls its own frequencies/durations so no two sound alike.
   gunshot(vol = 1, pos = null) {
-    if (!this.ready || this.muted) return;
+    if (!this.ready || this.muted || this.jammed) return;
     // real recorded shot once it's decoded — with per-shot variations so
     // no two are identical; falls back to the synth until then
     if (this.gunBuf) { this._sampleShot(vol, pos); return; }
@@ -1079,7 +1091,7 @@ export class GameAudio {
 
   // pos places it in the world; scale is the blast size; kind: ground | air | cookoff
   explosion(pos = null, scale = 1, kind = 'ground') {
-    if (!this.ready || this.muted) return;
+    if (!this.ready || this.muted || this.jammed) return;
     this.blasts.play(pos, scale, kind);
   }
 
@@ -1089,7 +1101,7 @@ export class GameAudio {
   // spatial whoosh pool for rockets in flight: each voice is filtered noise
   // riding a panner; Game hands us the live rocket list every frame
   updateRockets(rockets) {
-    if (!this.ready) return;
+    if (!this.ready || this.still) return;
     if (!this.rocketVoices) {
       this.rocketVoices = [];
       for (let i = 0; i < 5; i++) {
@@ -1134,7 +1146,7 @@ export class GameAudio {
 
   // wind rush: rises with speed, roars louder and darker in the draft
   setWind(speed01, draft = 0) {
-    if (!this.ready) return;
+    if (!this.ready || this.still) return;
     if (!this.wind) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuf;
@@ -1157,7 +1169,7 @@ export class GameAudio {
 
   // squeal, scrub, gravel: follows the slip readings of skid.js. null = silence
   setTyres(fx, cam) {
-    if (!this.ready) return;
+    if (!this.ready || (this.still && fx)) return;
     if (!fx) { this.tyres?.quiet(); this.setScrape(0); return; }
     this.tyres ||= new TyreAudio(this.ctx, this.master, (x, y, z) => this.makePanner(x, y, z));
     this.tyres.update(fx.bikes, { dirt: fx.dirt, wet: fx.wet, muted: this.muted, cam, place: (p, x, y, z, snap) => this.setPannerPos(p, x, y, z, snap) });
@@ -1175,7 +1187,7 @@ export class GameAudio {
   }
 
   // blows and scrapes (crashAudio.js). kind: bike, wall, fall, body
-  hit(kind, k = 0.5) { if (this.ready && !this.muted) (this.crashes ||= new CrashAudio(this.ctx, this.master)).hit(kind, k); }
+  hit(kind, k = 0.5) { if (this.ready && !this.muted && !this.jammed) (this.crashes ||= new CrashAudio(this.ctx, this.master)).hit(kind, k); }
   // a rider's voice (voices.js). kind: hurt, die, shout, laugh
   // the gun on the bike: its shot, or that shot landing
   bikeGun(id, hit = false, near = 1) { if (this.ready && !this.muted) (this.autos?.id === id ? this.autos : (this.autos = new AutoAudio(this.ctx, this.master, id))).play(hit, near); }

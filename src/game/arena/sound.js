@@ -1,3 +1,4 @@
+import { coarse } from '../soundLoad.js';
 import { crush, weight } from '../crashAudio.js';
 
 // ---------------------------------------------------------------------------
@@ -63,14 +64,14 @@ export class ArenaSound {
   // a running noise. Set level (0..1), rate and pos on it whenever you like; ref is how many metres away it is still close
   voice(kind, { level = 0, rate = 1, pos = null, ref = 26, gain = 0.5 } = {}) { const v = { kind, level, rate, pos: pos && { ...pos }, ref, gain, n: null, off: false }; this.voices.push(v); return v; }
   at(kind, pos, k = 1, rate = R(0.92, 1.08)) {
-    const b = this.buf[kind], c = this.ctx, B = this.a.blasts; if (!b || !GAIN[kind] || !B || this.a.muted || this.quiet || !Number.isFinite(pos.x + pos.z + k + rate)) return; const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = c.createPanner(), wet = c.createGain(); s.buffer = b; s.playbackRate.value = rate * (k > 1 ? Math.pow(k, -0.25) : 1); g.gain.value = GAIN[kind] * clamp(k, 0.05, 1.6);
+    const b = this.buf[kind], c = this.ctx, B = this.a.blasts; if (!b || !GAIN[kind] || !B || this.a.muted || this.quiet || !Number.isFinite(pos.x + pos.z + k + rate)) return; const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = coarse(c.createPanner()), wet = c.createGain(); s.buffer = b; s.playbackRate.value = rate * (k > 1 ? Math.pow(k, -0.25) : 1); g.gain.value = GAIN[kind] * clamp(k, 0.05, 1.6);
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = kind === 'dull' || kind === 'bite' ? 30 : 22; pan.rolloffFactor = 1; pan.positionX.value = pos.x; pan.positionY.value = pos.y || 0; pan.positionZ.value = pos.z; wet.gain.value = kind === 'dull' ? 0.06 : 0.3; s.connect(g); g.connect(pan); pan.connect(B.in); pan.connect(wet); wet.connect(B.send); s.start(t); s.onended = () => { pan.disconnect(); wet.disconnect(); };
   }
   crowd(k) { if (this.people) this.people.level = 0.32 + 0.68 * clamp(k, 0, 1); }
   update() {
     if (!this.a.ready || !this.a.blasts) return; if (!this.jobs) { this._bake(); this.people = this.voice('crowd', { level: 0.3, gain: 0.3 }); }
     const c = this.ctx, t = c.currentTime, mute = this.a.muted || this.quiet; for (const v of this.voices) {
-      if (!v.n) { const b = this.buf[v.kind]; if (!b || v.off) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopEnd = b.duration - 0.2; g.gain.value = 0; let to = this.a.master, pan = null; if (v.pos) { pan = c.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = v.ref; pan.rolloffFactor = 1.1; pan.connect(to); to = pan; } s.connect(g); g.connect(to); s.start(t, Math.random() * 2); v.n = { s, g, pan }; }
+      if (!v.n) { const b = this.buf[v.kind]; if (!b || v.off) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopEnd = b.duration - 0.2; g.gain.value = 0; let to = this.a.master, pan = null; if (v.pos) { pan = coarse(c.createPanner()); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = v.ref; pan.rolloffFactor = 1.1; pan.connect(to); to = pan; } s.connect(g); g.connect(to); s.start(t, Math.random() * 2); v.n = { s, g, pan }; }
       const n = v.n; n.g.gain.setTargetAtTime(mute ? 0 : clamp(v.level, 0, 1.5) * v.gain * 2, t, 0.09); n.s.playbackRate.setTargetAtTime(clamp(v.rate, 0.3, 3), t, 0.12); if (n.pan && v.pos) { n.pan.positionX.setTargetAtTime(v.pos.x, t, 0.05); n.pan.positionY.setTargetAtTime(v.pos.y || 0, t, 0.05); n.pan.positionZ.setTargetAtTime(v.pos.z, t, 0.05); } }
   }
   hush(on) { this.quiet = on; if (this.a.ready) this.update(); }

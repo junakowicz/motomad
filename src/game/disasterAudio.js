@@ -1,4 +1,5 @@
 import { crush, weight } from './crashAudio.js';
+import { coarse } from './soundLoad.js';
 
 // ---------------------------------------------------------------------------
 // Voices of the slow disasters: they start before you can see what is wrong
@@ -49,7 +50,7 @@ const bake = (B, kind) => {
 export const disasterJobs = (B) => Object.keys(BAKE).map((k) => () => { B.buf[k] = bake(B, k); });
 
 export function disasterVoice(B, pos, kind) {
-  const c = B.ctx, buf = B.buf[kind]; if (!buf) return null; const t = c.currentTime, loop = !!LOOP[kind], s = c.createBufferSource(), g = c.createGain(), pan = c.createPanner(), wet = c.createGain(); s.buffer = buf; s.loop = loop; if (loop) s.loopEnd = buf.duration - 0.2;
+  const c = B.ctx, buf = B.buf[kind]; if (!buf) return null; const t = c.currentTime, loop = !!LOOP[kind], s = c.createBufferSource(), g = c.createGain(), pan = coarse(c.createPanner()), wet = c.createGain(); s.buffer = buf; s.loop = loop; if (loop) s.loopEnd = buf.duration - 0.2;
   pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = kind === 'arc' ? 16 : 34; pan.rolloffFactor = 1; pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z; wet.gain.value = 0.35;
   s.connect(g); g.connect(pan); pan.connect(B.in); pan.connect(wet); wet.connect(B.send); const lvl = { groan: 1.25, wood: 1.25, slide: 1.25, arc: 1.3, train: 1.2, wind: 1.15 }[kind];
   g.gain.setValueAtTime(loop ? 0.001 : lvl, t); if (loop) g.gain.setTargetAtTime(lvl, t, 0.35); s.playbackRate.value = kind === 'arc' ? R(0.8, 1.25) : 1; s.start(t); s.onended = () => { pan.disconnect(); wet.disconnect(); };

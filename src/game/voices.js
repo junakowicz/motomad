@@ -1,3 +1,5 @@
+import { coarse } from './soundLoad.js';
+
 // ---------------------------------------------------------------------------
 // The pack's voices: pain, last cries, war shouts and laughter. Real people,
 // all CC0 from opengameart.org: Female Hurt Grunts & Groans, Female Exasperated
@@ -44,7 +46,7 @@ export class VoiceAudio {
     if (this.live.length >= MOUTHS) { const low = this.live.reduce((a, b) => (RANK[b.kind] < RANK[a.kind] ? b : a)); if (!who.own && RANK[low.kind] >= RANK[kind]) return false; this.cut(low); }
     const set = CLIPS[who.sex][kind]; let n = Math.floor(Math.random() * set.length); if (n === L['#' + kind]) n = (n + 1) % set.length; // never the same take twice
     L[kind] = t; L['#' + kind] = n; this.last.set(who.id, L); if (talk) this.crowdT = t;
-    const [off, len] = set[n], src = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(), pan = this.ctx.createPanner(), rate = who.pitch * (0.97 + Math.random() * 0.06);
+    const [off, len] = set[n], src = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(), pan = coarse(this.ctx.createPanner()), rate = who.pitch * (0.97 + Math.random() * 0.06);
     src.buffer = buf; src.playbackRate.value = rate; f.type = 'lowpass'; const far = Math.hypot(p.x - ear.x, p.z - ear.z); f.frequency.value = 800 + 3000 * Math.exp(-far / 45); g.gain.value = LEVEL[kind] * (who.own ? 0.85 : 1); // through a helmet, then through the air
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 10; pan.rolloffFactor = 1.3; /* the guns' own curve (audio.js makePanner): a shout louder than the shot sounds like it is in your ear */
     src.connect(f); f.connect(g); g.connect(pan); const dry = this.ctx.createGain(), wet = this.ctx.createGain(); dry.gain.value = 0.62 - 0.3 * Math.min(1, far / 60); wet.gain.value = 0.5 + 0.4 * Math.min(1, far / 50); pan.connect(dry); dry.connect(this.bus); pan.connect(wet); wet.connect(this.air);

@@ -13,6 +13,7 @@
 // ---------------------------------------------------------------------------
 import { crush } from './crashAudio.js';
 import { disasterJobs, disasterVoice } from './disasterAudio.js';
+import { Ring, coarse } from './soundLoad.js';
 
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -26,7 +27,7 @@ const wander = (hz) => { let a = Math.random(), b = Math.random(), t = 0; return
 
 export class BlastAudio {
   constructor(ctx, duckable, out = ctx.destination) {
-    this.ctx = ctx; this.pos = { x: 0, y: 0, z: 0 }; this.live = []; this.buf = {}; this.recorded = null;
+    this.ctx = ctx; this.pos = { x: 0, y: 0, z: 0 }; this.live = []; this.ring = new Ring(ctx, 7); this.lean = false; this.buf = {}; this.recorded = null;
     // everything else in the game goes through here on its way out
     this.duck = ctx.createGain(); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.3;
     duckable.disconnect(); duckable.connect(this.dull); this.dull.connect(this.duck); this.duck.connect(out);
@@ -102,12 +103,15 @@ export class BlastAudio {
   omen(pos, kind) {
     if (kind !== 'jet') return disasterVoice(this, pos, kind);
     const c = this.ctx, buf = this.buf.roar?.[0]; if (!buf) return null;
-    const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = c.createPanner(), wet = c.createGain(); s.buffer = buf; s.loop = true; s.loopStart = 0.15; s.loopEnd = 1.1;
+    const t = c.currentTime, s = c.createBufferSource(), g = c.createGain(), pan = coarse(c.createPanner()), wet = c.createGain(); s.buffer = buf; s.loop = true; s.loopStart = 0.15; s.loopEnd = 1.1;
     pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 45; pan.rolloffFactor = 0.8; pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z; wet.gain.value = 0.4;
     s.connect(g); g.connect(pan); pan.connect(this.in); pan.connect(wet); wet.connect(this.send);
     s.playbackRate.setValueAtTime(2.3, t); s.playbackRate.linearRampToValueAtTime(1.0, t + 2.8); g.gain.setValueAtTime(0.02, t); g.gain.exponentialRampToValueAtTime(1.0, t + 1.7); g.gain.setTargetAtTime(0, t + 2.7, 0.25); s.start(t); s.stop(t + 4.2);
     s.onended = () => { pan.disconnect(); wet.disconnect(); }; return null;
   }
+
+  // the sound thread cannot keep up: everything still ringing goes, and for a while a blast is only its crack, punch and body
+  shed(lean) { this.ring.drop(); this.live.length = 0; this.lean = lean; this.ring.max = lean ? 3 : 7; }
 
   // kind: ground | air (flak: all crack and echo) | cookoff (muffled, inside something)
   play(pos, scale = 1, kind = 'ground') {
@@ -118,23 +122,24 @@ export class BlastAudio {
     const size = clamp(scale, 0.35, 2.2), slow = Math.pow(size, -0.3) * R(0.92, 1.08) * (air ? 1.45 : cook ? 0.92 : 1), lvl = (0.62 + 0.38 * Math.min(1.5, size)) * (cook ? 0.6 : air ? 0.8 : 1) / (1 + busy * 0.16);
     const out = c.createGain(); out.gain.value = lvl; const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.Q.value = 0.3; tone.frequency.value = Math.max(260, (cook ? 2600 : 19000) / (1 + Math.pow(d / 42, 1.5)));
     const bass = c.createGain(); // lows skip the distance filter
-    const pan = c.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 20 + 16 * size; pan.rolloffFactor = 0.9;
+    const pan = coarse(c.createPanner()); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = 20 + 16 * size; pan.rolloffFactor = 0.9;
     const p = pos || L; if (pan.positionX) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } else pan.setPosition(p.x, p.y, p.z);
     tone.connect(out); bass.connect(out); out.connect(pan); pan.connect(this.in);
-    const wet = c.createGain(); wet.gain.value = (air ? 0.55 : 0.3) + 0.35 * (1 - near); pan.connect(wet); wet.connect(this.send);
+    const wet = c.createGain(); wet.gain.value = (air ? 0.55 : 0.3) + 0.35 * (1 - near); if (!this.lean) { pan.connect(wet); wet.connect(this.send); }
     // fall: seconds for the layer to die away. skip: silence at the head of the recording
-    const v = (buf, rate, gain, at, to, lp, fall = 0, skip = 0) => {
+    const all = [], v = (buf, rate, gain, at, to, lp, fall = 0, skip = 0) => {
       if (!buf) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.setValueAtTime(gain, at); if (fall) g.gain.setTargetAtTime(0, at + 0.09, fall); let n = s;
       if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); n = f; }
-      n.connect(g); g.connect(to); s.start(at, skip); return s;
+      n.connect(g); g.connect(to); s.start(at, skip); if (fall) s.stop(at + 0.09 + fall * 7); all.push(s); // a layer nobody can hear any more must not play on
+     
     };
     if (!fall) v(this.recorded, slow * 1.08, cook ? 0.7 : 1.7, t, tone, 0, 0.32, 0.112);                                  // crack
     v(b.punch, slow * (air ? 1.25 : 1), air ? 0.9 : 1.7, t + 0.004, bass);                      // punch
-    let last = v(this.recorded, slow * 0.5, air ? 0.25 : 0.75, t + 0.02, bass, 700, 0.55, 0.112);              // body
-    if (!air && !fall) v(b.roar?.[Math.random() < 0.5 && b.roar[1] ? 1 : 0], slow * R(0.9, 1.1), cook ? 0.35 : 0.6, t + 0.05, tone); // roar
-    if (!cook && busy < 4) last = v(b.rumble, R(0.88, 1.12) * (air ? 1.2 : 1), ((air ? 0.16 : 0.22) + 0.3 * (1 - near)), t + 0.12, bass) || last; // rumble
-    if ((kind === 'ground' || fall) && d < 160 && busy < 3) v(b.debris?.[Math.floor(Math.random() * b.debris.length)], R(0.82, 1.18), (fall ? 0.95 : 0.4) * near * Math.min(1.3, size) + 0.05, t + 0.3, tone);           // debris
-    if (last) last.onended = () => { pan.disconnect(); wet.disconnect(); out.disconnect(); };
+    v(this.recorded, slow * 0.5, air ? 0.25 : 0.75, t + 0.02, bass, 700, 0.55, 0.112);              // body
+    if (!air && !fall && !this.lean) v(b.roar?.[Math.random() < 0.5 && b.roar[1] ? 1 : 0], slow * R(0.9, 1.1), cook ? 0.35 : 0.6, t + 0.05, tone); // roar
+    if (!cook && busy < (this.lean ? 1 : 4)) v(b.rumble, R(0.88, 1.12) * (air ? 1.2 : 1), ((air ? 0.16 : 0.22) + 0.3 * (1 - near)), t + 0.12, bass); // rumble
+    if ((kind === 'ground' || fall) && d < 160 && busy < 3 && !this.lean) v(b.debris?.[Math.floor(Math.random() * b.debris.length)], R(0.82, 1.18), (fall ? 0.95 : 0.4) * near * Math.min(1.3, size) + 0.05, t + 0.3, tone);           // debris
+    this.ring.add(all, out, [pan, wet, out, tone, bass]);
 
     const hit = near * lvl * (cook ? 0.5 : 1); if (hit < 0.12) return; // the mix gets out of the way
     const g = this.duck.gain, f = this.dull.frequency, hold = (q) => { if (q.cancelAndHoldAtTime) q.cancelAndHoldAtTime(t); else { const x = q.value; q.cancelScheduledValues(t); q.setValueAtTime(x, t); } };
