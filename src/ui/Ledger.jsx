@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { gangOf, ridesLeft } from '../game/siege.js';
 import { SETTLEMENTS, PERKS, xpForLevel } from '../game/rpg.js';
 import { GEAR } from '../game/gear.js';
 import { getBike } from '../game/bikes.js';
@@ -6,11 +7,13 @@ import { loadCareer } from '../game/career.js';
 import { loadProfile } from '../game/profile.js';
 import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from '../game/weapons.js';
 import { PARTS } from '../game/parts.js';
+import { BAG, bagCount, bagged, leftWith, market } from '../game/barter.js';
+import { GOODS } from '../game/goods.js';
 import { wares } from '../game/wares.js';
 import { TRACKS } from '../game/tracks.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { FACTION, FOUND_AT, SLOTS, RECRUITS, rankOf, crewOf, crewSlots, canFound, dropRider, restRider, stock, lend, plateCost, plateRider, kitOf, flagState, flagCount, TOWNS_ALL, allOurs } from '../game/faction.js';
-import { missions, goalOf, pin, rumours, owns, wayTo, levelBrings, flagMission, lostRoad, joinText, cap } from '../game/missions.js';
+import { missions, goalOf, pin, rumours, owns, wayTo, levelBrings, flagMission, lostRoad, joinText, both, cap } from '../game/missions.js';
 import { PartIcon, gunKind, gunPic } from './Parts.jsx';
 import { face, shoot } from './faces.js';
 import { GATE, Ways } from './Arena.jsx';
@@ -32,6 +35,7 @@ const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(e); };
 const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
 // 24 x 24: machine, gun on the bike, gun in the hand, letter, rider, talk
 const KIND = {
+  siege: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v5M12 16v.5',
   boss: GATE,
   bike: 'M9.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5.5 16l4-7h6l3 7M9 9H6M15.5 9l-1-3h3M9.5 13h6', gun: 'M3 9h11v5H3zM14 10.5h7M14 12.5h7M8 14v6M4 20h8M6 9V6h5v3', arm: 'M2 7h19v4H12l-1 3H8l-1 6H3l1.5-9H2z', letter: 'M2 5h20v14H2zM2 6l10 8 10-8', crew: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0', talk: 'M3 4h18v11H11l-5 5v-5H3zM8 9.5h8',
 };
@@ -70,7 +74,7 @@ function Missions({ rpg, save, nav, narrow }) {
       {narrow && q === m && sheet}
     </React.Fragment>
   ))}</React.Fragment>;
-  const ours = list.filter((q) => ['letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = list.filter((q) => q.kind === 'boss'), goods = list.filter((q) => !ours.includes(q) && !big.includes(q));
+  const ours = list.filter((q) => ['siege', 'letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = list.filter((q) => q.kind === 'boss'), goods = list.filter((q) => !ours.includes(q) && !big.includes(q));
   return (
     <div className="lg-two">
       <div className="lg-list" ref={box}>
@@ -88,6 +92,7 @@ function Bag({ rpg, nav, ctx }) {
   const box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
   nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
   const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own); // built in: gone from the bag
+  const goods = bagged(rpg), left = leftWith(rpg);
   const who = (slot, id) => { const q = stock(rpg, slot, ctx).find((x) => x.id === id); return q?.with === 'you' ? 'you' : q?.with ? cap(RECRUITS[q.with].name) : null; };
   const things = (slot, ids, name, mk, kind) => ids.map((id) => { const w = who(slot, id); return <li key={id} className={w ? 'used' : ''}>{kind && <img src={gunPic(kind(id), Math.max(1, mk(id)), 0.9)} alt="" draggable={false} />}<b>{name(id)}</b><small>{mk(id) ? `MK${mk(id)}` : ''}{w && <u>{w === 'you' ? 'in use' : `with ${w}`}</u>}</small></li>; });
   const hand = Object.keys(a.owned).filter((id) => a.owned[id] && WEAPONS[id]), iron = Object.keys(a.owned).filter((id) => a.owned[id] && (UNIQUES[id] || LOST[id])), rack = Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
@@ -97,6 +102,8 @@ function Bag({ rpg, nav, ctx }) {
       <section className="wide"><h4>PARTS</h4>
         {parts.length ? <ul className="lg-parts">{parts.map(([id, w]) => <li key={id} data-testid={`bag-${id}`}><PartIcon id={id} /><b>{PARTS[id].name}</b><small>{w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting.` : 'Nobody has asked for it yet. Somebody will.'}</small></li>)}</ul> : <p className="lg-none">No parts in the bag. The people who build things tell you what they need.</p>}
       </section>
+      <section className="all"><h4>TO TRADE WITH <small>{bagCount(rpg)} of {BAG}</small></h4>{goods.length ? <ul className="lg-parts three">{goods.map(([id, n]) => { const m = market(id, rpg); return <li key={id} data-testid={`bag-${id}`}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GOODS[id].glyph} /></svg><b>{GOODS[id].name}{n > 1 && ` ×${n}`}</b><small>{m.dear.length ? `They pay more in ${both(m.dear.map(cap))}.` : m.cheap.length ? `Cheap in ${both(m.cheap.map(cap))}, so take it somewhere else.` : 'Somebody will want it.'}</small></li>; })}</ul> : <p className="lg-none">Nothing. Anybody in a town will barter with you: buy where there is too much of a thing, and carry it to where there is none.</p>}</section>
+      {left.length > 0 && <section className="all"><h4>ON OTHER PEOPLE’S SHELVES</h4><ul className="lg-parts three plain">{left.map((q) => <li key={q.key} data-testid={`left-${q.key}`}><b>{q.name}{q.lvl > 1 && ` MK${q.lvl}`}</b><small>{cap(q.who.name)} in {cap(q.town)} has it. {q.price} scrap, and it is yours again.</small></li>)}</ul></section>}
       <section><h4>MACHINES</h4><ul className="lg-things">{things('bike', ctx.career.bikes, (id) => getBike(id).name, () => 0)}</ul></section>
       <section><h4>GUNS FOR THE HAND</h4><ul className="lg-things">{things('gun', hand, (id) => WEAPONS[id].name, (id) => a.owned[id], gunKind)}</ul></section>
       <section><h4>THINGS WITH A STORY</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => (LOST[id] ? a.owned[id] : 0), gunKind)}</ul> : <p className="lg-none">None yet. Seasoned riders are paid in them, and a few people in the south build them.</p>}</section>
@@ -182,7 +189,7 @@ function Crew({ rpg, save, nav, ctx }) {
 
 // ---- FACTION --------------------------------------------------------------------------
 function Faction({ rpg, save, nav, onEnding }) {
-  const rank = rankOf(rpg.xp), up = rank.next, towns = Object.keys(SETTLEMENTS), [at, setAt] = useState(() => Math.max(0, towns.indexOf(/^flag:/.test(rpg.goal || '') ? rpg.goal.slice(5) : rpg.location))), grid = useRef(null);
+  const rank = rankOf(rpg.xp, rpg.ended), up = rank.next, towns = Object.keys(SETTLEMENTS), [at, setAt] = useState(() => Math.max(0, towns.indexOf(/^flag:/.test(rpg.goal || '') ? rpg.goal.slice(5) : rpg.location))), grid = useRef(null);
   const town = towns[at], f = flagState(rpg, town), done = allOurs(rpg), pinned = rpg.goal === `flag:${town}`, next = rank.level + 1, floor = xpForLevel(rank.level), top = xpForLevel(next);
   const toggle = () => { if (f.flag) { play('back'); return; } play('pick'); save(pin(rpg, `flag:${town}`)); };
   nav.current = (k) => {
@@ -199,7 +206,7 @@ function Faction({ rpg, save, nav, onEnding }) {
       <div className="lg-side">
         <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} machines beaten</p></div></section>
         {bar}
-        <section className="lg-gives"><h4>WHAT A FLAG BRINGS</h4><p>Fuel is free in that town. Everybody there gives you a friend’s price. And it puts 3 scrap aside for every ride you finish, anywhere. Between two towns of ours you need not race: the map has fast travel.</p>{done && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST PAGE</button>}</section>
+        <section className="lg-gives"><h4>WHAT A FLAG BRINGS</h4><p>Fuel is free in that town. Everybody there gives you a friend’s price. And it puts 3 scrap aside for every ride you finish, anywhere. Between two towns of ours you need not race: the map has fast travel.</p>{rpg.ended ? <p data-testid="after">The whole map was ours. Now and then a gang comes for one town. Come first on any road into it in time, or the flag comes down.{rpg.held ? ` You have seen off ${rpg.held} so far.` : ''}</p> : <p>All {TOWNS_ALL()} flags bring gold paint for your bike, and a name that nobody takes away.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST PAGE</button>}</section>
       </div>
       <div className="lg-side">
         <div className="lg-towns" ref={grid}>
@@ -207,7 +214,7 @@ function Faction({ rpg, save, nav, onEnding }) {
         </div>
         <section className="lg-town" key={town} data-testid="fac-town">
           <h3>{SETTLEMENTS[town].name}</h3><Ways f={f} words />
-          {f.flag ? <p>Ours. The kindcap is in the ground, and the fuel is free.</p> : (
+          {f.flag && rpg.siege?.town === town ? <p className="alarm">{gangOf(rpg).name} are on their way: {ridesLeft(rpg.siege.left)}. Come first on any road into {cap(town)}.</p> : f.flag ? <p>Ours. The kindcap is in the ground, and the fuel is free.</p> : (
             <><p>Come first riding into {cap(town)} on each of these. Riding out counts for the town at the other end.</p><ul>{f.legs.map((l) => <li key={l.trackId} className={l.won ? 'won' : ''}>{trackName(l.trackId)}, from {cap(l.from)}<span>{l.won ? 'won' : l.trackId === gone?.trackId ? 'theirs again' : 'still to win'}</span></li>)}</ul>
               {f.ready ? <p>Go there and plant the flag.</p> : null}
               {m && <button className={`lg-act ${pinned ? '' : 'hot'}`} onClick={press(toggle)} data-testid="pin-town">{pinned ? 'TAKE THE PIN OUT' : 'PIN IT TO THE MAP'}</button>}</>

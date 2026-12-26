@@ -6,7 +6,8 @@ import { UNIQUES, weaponBase } from './weapons.js';
 import { FACTION } from './faction.js';
 import { wildCast } from './wildcards.js';
 import { AutoGun } from './autogun.js';
-import { Mold, fin, sheet, turn } from './mold.js';
+import { Mold, fin, sheet, tube, turn } from './mold.js';
+import { banner } from './livery.js';
 
 // ---------------------------------------------------------------------------
 // Who is on the road besides you, and which of them are yours. Game keeps one
@@ -39,9 +40,9 @@ export function castOf(e) {
   }
   const k = e.kit, bike = getBike(k.bike), relic = !!UNIQUES[k.gun];
   // a lent machine looks like itself; their own wears their paint. Plate counts as yours does.
-  return { side: e.side, id: e.id, i: null, friend: true, name: e.name, tag: e.tag, stars: e.stars, style: e.style, look: e.look, bike, number: 20 + e.name.length,
+  return { side: e.side, id: e.id, i: null, friend: true, name: e.name, tag: e.tag, stars: e.stars, style: e.style, look: { ...e.look, band: 0xc4893a }, bike, number: 20 + e.name.length,
     colors: { ...(k.lent ? bike.colors : { body: e.paint[0], accent: e.paint[1] }), helmet: e.paint[0], rider: e.look.rider },
-    dot: ochre(), tier: k.plate, rank: 0, armorMax: 90 + 30 * k.plate, engine: 1, gun: k.gun, gunLvl: k.gunLvl || 1,
+    dot: ochre(), tier: k.plate, rank: 0, armorMax: 90 + 30 * k.plate + (k.worn || 0), engine: 1, gun: k.gun, gunLvl: k.gunLvl || 1,
     power: k.gun && k.gun !== 'pistol' ? 1.15 + 0.1 * ((relic ? 3 : k.gunLvl || 1) - 1) : 1 + 0.1 * ((k.gunLvl || 1) - 1), mount: k.mount, robot: !!e.robot };
 }
 
@@ -60,19 +61,20 @@ export function startGrid(grid, type) {
 }
 
 // ---- telling them apart ------------------------------------------------------
-// Ochre cloth, tied where you look at a rider from behind: round both arms, and
-// a rag off the tail.
-export function dressFriend(pm, cast) {
-  const r = pm.rider, cloth = fin(0xc4893a, 0.95, 0, 0.42, 0.16); // the faction's ochre after some weeks of road
-  for (const s of ['l', 'r']) {
-    const a = r.J[`upperarm_${s}`], d = r.J[`lowerarm_${s}`].clone().sub(a), k = (r.look?.build?.arms ?? 1), R = 0.0565 * (0.3 + 0.72 * k), K = new Mold();
-    const g = turn([[R * 0.98, -0.034], [R * 1.05, -0.028], [R * 1.01, -0.012], [R * 1.06, 0.004], [R * 1.02, 0.016], [R * 1.07, 0.027], [R * 0.97, 0.034]], 18); // wound round twice; a lathe turns about x
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.clone().normalize())); g.translate(...d.multiplyScalar(0.56).toArray());
-    K.add(g, cloth); r.bones[`upperarm_${s}`].add(K.mesh(pm.mat));
-  }
-  const T = new Mold(), t = pm.tailOffset, w = 0.24, h = 0.27; // the rag: knotted at the top, torn at the bottom
-  T.add(sheet((u, v) => { const x = (u - 0.5) * w * (0.72 + 0.28 * v), y = -v * h * (1 - 0.16 * Math.abs(Math.sin(u * 9.4))); return [x, y, -0.02 - v * 0.05 - 0.016 * Math.sin(u * 7 + v * 5)]; }, 14, 8), cloth);
-  const rag = T.mesh(pm.mat); rag.position.set(0, t.y - 0.03, t.z - 0.05); pm.chassis.add(rag); pm.rag = rag;
+// What people do who do not want to be run over by their own: a whip aerial off
+// the tail with the team's colours on it, over everybody's head, and a small
+// lamp at the tip for the dark. Ochre cloth round both arms goes with it (band
+// in wear.js). flag: the tile with the logo on, from Livery, or -1.
+const WHIP = { top: 2.16, x: 0.17, w: 0.5, t: 0.43 }; // how high the tip is, beside the seat, and the cloth
+export function dressFriend(pm, cast, flag = -1, night = false) {
+  const K = new Mold(), t = pm.tailOffset, { top, x: aside, w, t: tall } = WHIP, h = top - t.y, cloth = fin(night ? 0x8a5a1c : 0xc4862f, 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
+  K.add(tube([bend(0), bend(h * 0.35), bend(h * 0.7), bend(h)], 0.0085, 8, 5), fin(0x2a2622, 0.6, 0.4, 0.3)); K.add(turn([[0.02, 0], [0.026, 0.03], [0.014, 0.06]], 8).rotateZ(Math.PI / 2), fin(0x4a4642, 0.5, 0.7, 0.4));
+  const g = sheet((u, v) => { const [, y, z] = bend(h - 0.05 - v * tall), x = (u - 0.5) * w; return [x, y - 0.03 * Math.abs(Math.sin(u * 9.4)) * v, z - 0.012 - 0.035 * Math.sin(u * 5.2 + v * 2.4) * (0.4 + v)]; }, 10, 8), y0 = h - 0.05; // facing whoever is behind them, on a crossbar
+  K.add(g, cloth); K.add(tube([[-w / 2, h - 0.045, bend(h - 0.045)[2]], [w / 2, h - 0.045, bend(h - 0.045)[2]]], 0.006, 2, 5), fin(0x2a2622, 0.6, 0.4, 0.3));
+  K.add(new THREE.SphereGeometry(0.034, 8, 6).translate(...bend(h + 0.03)), fin(0xffb347, 0.4, 0, 0, night ? 1.1 : 2.2));
+  const at = [0, 0]; for (const p of K.parts) { if (p === g) at[1] = at[0] + p.attributes.position.count; if (!at[1]) at[0] += p.attributes.position.count; }
+  const rag = K.mesh(pm.mat); if (flag >= 0) banner(rag.geometry, flag, (p, i) => [0.5 - p.x / (tall * 0.94), (y0 - p.y) / tall, i >= at[0] && i < at[1] ? 1 : 0]);
+  rag.position.set(aside * (cast.number % 2 ? 1 : -1), t.y - 0.02, t.z + 0.09); pm.chassis.add(rag); pm.rag = rag;
   if (cast.robot) moulded(pm);
 }
 
@@ -93,14 +95,6 @@ function moulded(pm) {
   }
 }
 
-// a kindcap over the ones you must not hit
-function capTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.lineJoin = 'round';
-  const cap = () => { g.beginPath(); g.moveTo(8, 52); g.bezierCurveTo(10, 14, 36, 8, 48, 8); g.bezierCurveTo(60, 8, 86, 14, 88, 52); g.quadraticCurveTo(48, 62, 8, 52); g.closePath(); }, stem = () => { g.beginPath(); g.moveTo(38, 52); g.lineTo(35, 86); g.quadraticCurveTo(48, 92, 61, 86); g.lineTo(58, 52); g.closePath(); };
-  g.strokeStyle = 'rgba(20,11,4,.96)'; g.lineWidth = 13; stem(); g.stroke(); cap(); g.stroke(); g.fillStyle = '#efe3c4'; stem(); g.fill(); g.fillStyle = ochre(); cap(); g.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-
 // ---- what they say -------------------------------------------------------------
 // Two lines each, at most once a race. A road is mostly quiet.
 const SAYS = {
@@ -118,10 +112,6 @@ export class CrewRide {
   constructor(G, contract) {
     this.G = G; this.contract = contract; this.kind = FIELD.includes(contract?.type) ? contract.type : null;
     this.friends = G.ais.filter((a) => a.friend); this.guest = this.friends.find((a) => a.side === 'guest') || null; this.foes = G.foes; this.friendly = {};
-    this.k = clamp(0.72 / (G.fx.exposure || 1), 0.3, 1.6);
-    if (this.friends.length) {
-      const map = capTexture(); this.caps = this.friends.map((a) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: new THREE.Color(1, 1, 1).multiplyScalar(this.k), transparent: true, depthTest: false, depthWrite: false, fog: false })); s.renderOrder = 41; s.visible = false; s.userData.a = a; G.scene.add(s); return s; });
-    }
     if (this.kind === 'purge' || this.kind === 'duel') { G.ensureHuntMarker(); this.pins = this.foes.map((a) => { const s = G.huntMarker.clone(); s.visible = false; s.userData.a = a; G.scene.add(s); return s; }); } // the same pin a mark wears
     this.guns = this.friends.filter((a) => a.cast.mount && G.aiMeshes[a.slot].autoGun).map((a) => lentGun(G, this, a)).filter(Boolean);
     // how far from the one they are after each of them likes to be
@@ -158,11 +148,9 @@ export class CrewRide {
   // ---- marks in the world ---------------------------------------------------------
   _signs() {
     const G = this.G, cam = G.camera.position;
-    for (const s of this.caps || []) {
-      const a = s.userData.a, rag = G.aiMeshes[a.slot].rag; if (rag) rag.rotation.x = clamp(a.speed / 60, 0, 1) * 0.75 + 0.1 * Math.sin(G.raceT * 17 + a.slot * 2); // lifts off the tail with the wind
-      if (a.eliminated) { s.visible = false; continue; }
-      const p = a.pose(), d = Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z), k = clamp((d - 6) / 8, 0, 1) * clamp((260 - d) / 40, 0, 1), h = Math.max(0.34, d * (0.027 - 0.00004 * d)); // nearly the same size on the screen at any distance, a little smaller far away
-      s.visible = k > 0.02; s.material.opacity = 0.95 * k; s.position.set(p.x, p.y + 1.72 + h * 0.62, p.z); s.scale.set(h, h, 1);
+    for (const a of this.friends) { // a whip leans back in the wind, swings after the bike and stands a little taller the farther off it is
+      const pm = G.aiMeshes[a.slot], rag = pm.rag; if (!rag || a.eliminated) continue; const g = pm.group.position, d = Math.hypot(g.x - cam.x, g.y - cam.y, g.z - cam.z), v = clamp(a.speed / 60, 0, 1), t = G.raceT * 9 + a.slot * 2;
+      rag.rotation.set(-0.08 - v * 0.3 + 0.035 * Math.sin(t) * (0.3 + v), 0.12 * Math.sin(t * 0.6), 0.05 * Math.sin(t * 0.77 + 1)); rag.scale.setScalar(1 + clamp((d - 18) / 90, 0, 1) * 0.75);
     }
     for (const s of this.pins || []) {
       const a = s.userData.a, p = a.pose(), d = Math.abs(a.s - G.player.info.s), m = Math.min(4.5, 1.3 + d * 0.012);

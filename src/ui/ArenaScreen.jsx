@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArenaGame } from '../game/arena.js';
 import { loadBoss } from '../game/arena/index.js';
-import { arenaState, atStake, BOSSES } from '../game/bosses.js';
+import { arenaState, atStake, attempt, ATTEMPTS, BOSSES } from '../game/bosses.js';
 import { applyBoss, applyBossLoss, perkMods, saveRpg, SETTLEMENTS } from '../game/rpg.js';
 import { crewOf } from '../game/faction.js';
 import { cap } from '../game/missions.js';
@@ -27,7 +27,7 @@ const REVS = 22, HURT = /^(CRASHED|RIDER DOWN|SHOT|BLAST)/;
 export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial = false }) {
   const mount = useRef(null), game = useRef(null), was = useRef(rpg), told = useRef(false), opened = useRef(false);
   const [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(null), [end, setEnd] = useState(null), [round, setRound] = useState(0), [boss, setBoss] = useState(BOSSES[town]);
-  const home = SETTLEMENTS[town]?.name || cap(town), stake = atStake(rpg, town) && !end, save = (state) => { if (trial) saveRpg(was.current); else setRpg(state); };
+  const home = SETTLEMENTS[town]?.name || cap(town), chance = atStake(rpg, town) && !end ? attempt(rpg, town) : 0, last = chance === ATTEMPTS, save = (state) => { if (trial) saveRpg(was.current); else setRpg(state); };
 
   useEffect(() => {
     let off = false, G = null; told.current = opened.current = false;
@@ -57,14 +57,14 @@ export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial =
   return (
     <div className={`race-screen arena-screen${isTouchDevice() ? ' touch' : ''}`} data-testid="arena-screen">
       <div className="canvas-mount" ref={mount} />
-      {ready && !end && !paused && <Hud key={round} game={game} stake={stake} />}
+      {ready && !end && !paused && <Hud key={round} game={game} chance={chance} />}
       {ready && up && !end && isTouchDevice() && <TouchControls gameRef={game} />}
       <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>
       {paused && (
         <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-pause"><div className="rr-left">
           <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">{paused === 'sure' ? 'LEAVE NOW?' : 'PAUSED'}</h2>
-          {paused === 'sure' && <p className="a-line">{boss.name} will call it a win. One of the roads into {cap(town)} is theirs again, and the arena shuts until you have won it back.</p>}
-          <Choices key={paused} items={paused === 'sure' ? [{ name: 'STAY', go: () => hold(null), test: 'stay' }, { name: 'LEAVE ANYWAY', line: 'It costs a road', go: leave, test: 'leave' }] : [{ name: 'RESUME', go: () => hold(null), test: 'resume' }, { name: 'LEAVE', line: `Back to ${cap(town)}`, go: leave, test: 'quit' }]} />
+          {paused === 'sure' && <p className="a-line">{boss.name} will call it a win. {last ? `This is your last attempt: one of the roads into ${cap(town)} is theirs again, and the arena shuts until you have won it back.` : `That uses up attempt ${chance} of ${ATTEMPTS}. No road is lost yet.`}</p>}
+          <Choices key={paused} items={paused === 'sure' ? [{ name: 'STAY', go: () => hold(null), test: 'stay' }, { name: 'LEAVE ANYWAY', line: last ? 'It costs a road' : 'It costs an attempt', go: leave, test: 'leave' }] : [{ name: 'RESUME', go: () => hold(null), test: 'resume' }, { name: 'LEAVE', line: `Back to ${cap(town)}`, go: leave, test: 'quit' }]} />
         </div></div>
       )}
       {end && <Sheet end={end} boss={boss} home={home} town={town} rpg={rpg} onAgain={again} onDone={onDone} />}
@@ -73,7 +73,7 @@ export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial =
 }
 
 // what the fight says about itself, and the bike's own numbers in the race's own hand
-function Hud({ game, stake }) {
+function Hud({ game, chance }) {
   const [h, set] = useState(null);
   // the sight in every frame, the numbers thirty times a second, as on the road (HUD.jsx)
   useEffect(() => { let raf, last = 0, was = ''; const f = (now) => { const g = game.current; if (g) { const q = g.hud, sign = `${q.gunOut}|${q.message}|${q.arena.phase}|${q.arena.note}|${q.hitT > 0}`; if (q.gunOut) { const o = document.querySelector('.a-hud .h-aim'); if (o) { o.style.left = `${q.mouseX}px`; o.style.top = `${q.mouseY}px`; } } if (sign !== was || now - last > 31) { was = sign; last = now; set({ ...q, arena: { ...q.arena, edge: { ...q.arena.edge } } }); } } raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [game]);
@@ -84,7 +84,7 @@ function Hud({ game, stake }) {
       {h.stunT > 0 && <div className="h-edge hurt" style={{ opacity: Math.min(1, h.stunT * 1.2) }} />}
       {h.bt && <div className="h-edge slow" />}
       {a.phase === 'enter' && a.t > 1.1 && (
-        <div className="a-title" data-testid="arena-title"><h2>{a.name}</h2><b>{a.intro}</b><p className={plain ? 'plain' : ''}>{plain || a.hint}</p>{stake && <small>Lose here and one road is theirs again.</small>}</div>
+        <div className="a-title" data-testid="arena-title"><h2>{a.name}</h2><b>{a.intro}</b><p className={plain ? 'plain' : ''}>{plain || a.hint}</p>{chance > 0 && <small>{chance === ATTEMPTS ? 'LAST ATTEMPT. Lose here and one road is theirs again.' : `ATTEMPT ${chance} OF ${ATTEMPTS}`}</small>}</div>
       )}
       {(a.phase === 'fight' || a.phase === 'fall') && (
         <div className={`a-boss ${a.open ? 'open' : ''} ${a.hot > 0.3 ? 'hot' : ''} ${dull.current > 0.3 ? 'dull' : ''}`} data-testid="boss-bar">
@@ -128,8 +128,9 @@ function Sheet({ end, boss, home, town, rpg, onAgain, onDone }) {
       {end.won && end.levelUp && <p className="a-road good"><b>LEVEL {end.levelUp}</b>There is a new skill to choose on the map.</p>}
       {flag && <p className="a-road good"><b>NOW THE FLAG CAN GO UP</b>Nothing in {cap(town)} is against it any more.</p>}
       {road && <p className="a-road" data-testid="road-lost"><b>THEY TOOK BACK {road.toUpperCase()}</b>Win it again and the arena opens.</p>}
+      {end.chances > 0 && <p className="a-road good" data-testid="chances"><b>{end.chances === 1 ? 'ONE ATTEMPT LEFT' : `${end.chances} ATTEMPTS LEFT`}</b>{end.chances === 1 ? 'Lose that one too, and one road is theirs again.' : 'No road is lost yet.'}</p>}
       {!end.won && !end.risk && <p className="a-road good"><b>NOTHING IS LOST</b>It was beaten before, and that still counts.</p>}
-      <Choices items={!end.won && !end.risk ? [{ name: 'AGAIN', go: onAgain, test: 'again' }, back] : [back]} />
+      <Choices items={!end.won && (!end.risk || end.chances > 0) ? [{ name: end.risk ? 'TRY AGAIN' : 'AGAIN', go: onAgain, test: 'again' }, back] : [back]} />
     </div></div>
   );
 }

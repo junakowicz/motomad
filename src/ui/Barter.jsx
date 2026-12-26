@@ -1,0 +1,150 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BAG, SECS, askFor, bagCount, even, likes, line, market, nextDelivery, payFor, strike, theirs, weigh, yours } from '../game/barter.js';
+import { GOODS } from '../game/goods.js';
+import { GEAR } from '../game/gear.js';
+import { PARTS, missing } from '../game/parts.js';
+import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, WEAPONS } from '../game/weapons.js';
+import { bikeStats, getBike } from '../game/bikes.js';
+import { SECTIONS, STATS, item, statLines } from '../game/rack.js';
+import { wares } from '../game/wares.js';
+import { both } from '../game/missions.js';
+import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
+import { WearGlyph } from './Wardrobe.jsx';
+import { play } from './uiSound.js';
+import './barter.css';
+
+// Two shelves with a table between them. Yours on the left, theirs on the right;
+// what is on the table changes hands when both of you like it.
+const ICON = {
+  scrap: 'M32 6l6 8 10-2 2 10 9 5-5 9 5 9-9 5-2 10-10-2-6 8-6-8-10 2-2-10-9-5 5-9-5-9 9-5 2-10 10 2zM40 32a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+  fuel: 'M12 58V16h24l8 8v34zM20 16V8h12v8M20 28l16 20M36 28 20 48M44 28h8v18a4 4 0 0 1-8 0',
+  bike: 'M25 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M61 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M14 44l10-18h18l8 18M24 26l10 18h16M42 26l-4-10h8M18 22h12',
+};
+const Glyph = ({ d }) => <svg viewBox="0 0 64 64" aria-hidden="true"><path d={d} /></svg>;
+function Pic({ r }) {
+  if (r.kind === 'good') return <Glyph d={GOODS[r.id].glyph} />; if (r.kind === 'part') return <PartIcon id={r.id} />; if (r.kind === 'gear') return <Glyph d={GEAR[r.id].glyph} />; if (r.kind === 'wear') return <WearGlyph slot={item(r.id).slot} />;
+  if (r.kind === 'gun' || r.kind === 'auto') return <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), UNIQUES[r.id] ? 3 : Math.max(1, r.lvl), 0.9)} alt="" draggable={false} />;
+  return <Glyph d={ICON[r.kind]} />;
+}
+const first = (t) => t.replace(/^./, (c) => c.toUpperCase());
+const priceOf = (r, side) => (r.lock ? r.lock : r.kind === 'scrap' || r.kind === 'fuel' ? '' : r.fuel ? `${r.fuel} FUEL` : r.gift ? 'A GIFT' : r.price || (side ? 'NOTHING' : ''));
+const nameOf = (r) => `${r.name}${r.lvl > 1 || r.key.startsWith('up:') ? ` MK${r.lvl}` : ''}`;
+const SLOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function Row({ r, n, on, side, hot, onPick, onSee }) {
+  return (
+    <button className={`bt-row ${on ? 'on' : ''} ${r.lock ? 'lock' : ''} ${r.held ? 'held' : ''} ${hot ? 'hot' : ''}`} data-testid={`bt-${side}-${r.key}`} data-on={on || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSee(); }} onClick={(e) => { if (e.detail) e.currentTarget.blur(); onPick(e); }}>
+      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{n > 1 && <u>×{n}</u>}<em>{(side === 'give' || side === 'take') && r.price > 1 && n > 1 ? r.price * n : priceOf(r, side === 'mine')}</em>
+    </button>
+  );
+}
+
+const BARS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
+function Detail({ r, theirs: other, rpg, town, id, ctx }) {
+  if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is.</p></div>;
+  let text = '', small = null, extra = null; const tags = [];
+  if (r.kind === 'scrap') text = other ? 'What they have on them. When it is gone, you take the rest in things.' : 'Everybody takes it. That is all there is to say for it.';
+  else if (r.kind === 'fuel') text = 'Straight out of your tank. Leave enough to get home.';
+  else if (r.kind === 'good') {
+    const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
+    small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
+  } else if (r.kind === 'wear') { const q = item(r.id); text = q.text; for (const l of statLines(STATS[r.id])) tags.push(l); small = other ? 'You have it on, so look at yourself.' : null; extra = <h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5>; }
+  else if (r.kind === 'gear') { text = `${GEAR[r.id].does}.`; small = 'It counts on wasteland roads and in the arenas.'; }
+  else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
+  else if (r.kind === 'bike') { const st = bikeStats(getBike(r.id)), need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; extra = need ? <PartRows item={r.id} rpg={rpg} /> : <ul className="bt-bars">{BARS.map(([l, k]) => <li key={k}><small>{l}</small><s><u style={{ transform: `scaleX(${st[k]})` }} /></s></li>)}</ul>; }
+  else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else { tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${g.cd[r.lvl - 2]} s` }); } }
+  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = u ? u.blurb : g ? `${g.does}.` : WEAPONS[r.id].blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u) tags.push({ text: 'a relic, there is only one' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (g) tags.push({ text: `fires every ${g.levels[r.lvl - 1].cd} s` }); }
+  return (
+    <div className={`bt-what ${r.lock ? 'lock' : ''}`} data-testid="bt-what">
+      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}<p>{text}</p>{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}
+      {(r.why || small) && <p className="small">{[r.why, small].filter(Boolean).join(' ')}</p>}
+    </div>
+  );
+}
+
+const COLS = ['mine', 'give', 'take', 'their'];
+export default function Barter({ person, town, rpg, ctx, put = null, onStrike, onLook, onTalk, onClose }) {
+  const id = person.id, mine = useMemo(() => yours(rpg, town, id, ctx), [rpg, town, id, ctx]), their = useMemo(() => theirs(rpg, town, id, ctx), [rpg, town, id, ctx]);
+  const [T, setT] = useState({ give: {}, take: {} }), [at, setAt] = useState(() => ({ col: 'their', i: their[0]?.kind === 'scrap' && their.length > 1 ? 1 : 0 })), [many, setMany] = useState(null), [said, setSaid] = useState(() => ({ text: line('hello', id), n: 0 })), [half, setHalf] = useState('their'), [done, setDone] = useState(0);
+  const box = useRef(null), like = likes(town, id), say = (kind, extra = '') => setSaid((q) => ({ text: line(kind, `${id}${q.n}`) + extra, n: q.n + 1, kind }));
+
+  // what is where, right now
+  const left = (rows, t) => rows.map((r) => [r, r.n - (t[r.key] || 0)]).filter(([, n]) => n > 0), laid = (rows, t) => rows.filter((r) => t[r.key]).map((r) => [r, t[r.key]]);
+  const L = { mine: left(mine, T.give), give: laid(mine, T.give), take: laid(their, T.take), their: left(their, T.take) }, w = weigh(T.give, T.take, mine, their), gap = w.take - w.give, any = L.give.length + L.take.length > 0;
+  const cell = at.col !== 'btn' ? L[at.col]?.[Math.min(at.i, L[at.col].length - 1)] : null, row = cell?.[0] || null, foreign = at.col === 'their' || at.col === 'take';
+
+  // things to wear go on you while you think about them
+  const trying = [...L.take.map(([r]) => r), ...(foreign && row && !row.lock ? [row] : [])].filter((r) => r.kind === 'wear').map((r) => r.id), key = trying.join();
+  useEffect(() => { const t = setTimeout(() => onLook(key ? key.split(',') : []), SLOW ? 0 : 160); return () => clearTimeout(t); }, [key]);
+  useEffect(() => { box.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' }); }, [at.col, at.i]);
+  useEffect(() => { const k = put && their.find((r) => r.key === put && !r.lock); if (!k) return; const e = even({}, { [put]: 1 }, mine, their); setT({ give: e.give, take: e.take }); setAt({ col: 'take', i: 0 }); if (e.short) say('short'); }, []);
+
+  const shift = (col, r, n) => { // n of them, over the edge of the table or back
+    const side = col === 'mine' || col === 'give' ? 'give' : 'take', add = col === 'mine' || col === 'their' ? n : -n;
+    setT((q) => { const t = { ...q[side] }; t[r.key] = (t[r.key] || 0) + add; if (t[r.key] <= 0) delete t[r.key]; const o = { ...q, [side]: t };
+      if (r.fuel) { const g = { ...q.give }, f = Math.min(r.fuel, mine.find((x) => x.key === 'fuel')?.n || 0); if (add > 0 && f) g.fuel = f; else delete g.fuel; o.give = g; } return o; }); // a swap names its own price
+    play(add > 0 ? 'pick' : 'move');
+  };
+  const act = (col, r, n) => {
+    if (r.lock) { play('back'); say('locked'); return; }
+    if (n === 1) { shift(col, r, 1); return; }
+    const want = r.kind === 'scrap' ? (col === 'mine' ? gap : col === 'their' ? -gap : 0) : 1; play('move'); setMany({ col, r, max: n, n: Math.min(n, Math.max(1, want)) });
+  };
+  const count = (d) => setMany((m) => m && { ...m, n: Math.min(m.max, Math.max(1, m.n + d)) }), sure = () => { shift(many.col, many.r, many.n); setMany(null); };
+  const level = () => { const e = even(T.give, T.take, mine, their); play('pick'); setT({ give: e.give, take: e.take }); if (e.short) say('short', ` ${e.short} more.`); else if (e.over) say('over'); };
+  const offer = () => {
+    const r = strike(rpg, town, id, T.give, T.take, ctx);
+    if (!r.ok) { play('back'); say(r.why === 'short' && r.by > w.take * 0.5 ? 'far' : r.why, r.why === 'short' ? ` ${r.by} short.` : r.why === 'bag' ? ` ${r.by} too many.` : ''); return; }
+    setT({ give: {}, take: {} }); setDone((d) => d + 1); setAt((q) => ({ ...q, i: 0, col: q.col === 'btn' ? 'their' : q.col })); say(w.fuel ? 'fuelswap' : !w.take && !L.take.length ? 'gift' : !w.give ? 'take' : 'deal'); onStrike(r);
+  };
+  const BTN = [['even', 'EVEN IT OUT', level, !any], ['offer', 'OFFER', offer, !any], ['talk', 'TALK', onTalk, false], ['leave', 'LEAVE', onClose, false]];
+
+  const keys = useRef(null);
+  keys.current = (e) => {
+    const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', Escape: 'esc', Backspace: 'esc', ' ': 'offer', e: 'even', t: 'talk' }[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((k === 'ok' || k === 'offer') && document.activeElement?.matches?.('.bt button:focus-visible, .bt input')) return; e.preventDefault();
+    if (many) { if (k === 'l' || k === 'r') count(k === 'l' ? -1 : 1); else if (k === 'u' || k === 'd') count(k === 'u' ? 10 : -10); else if (!e.repeat && k === 'ok') sure(); else if (k === 'esc') { play('back'); setMany(null); } return; }
+    if (k === 'esc') { if (!e.repeat) onClose(); return; } if (k === 'talk') { if (!e.repeat) onTalk(); return; } if (k === 'even') { if (!e.repeat && any) level(); return; } if (k === 'offer') { if (!e.repeat) offer(); return; }
+    if (at.col === 'btn') {
+      if (k === 'l' || k === 'r') { play('move'); setAt({ col: 'btn', i: (at.i + (k === 'r' ? 1 : BTN.length - 1)) % BTN.length }); } else if (k === 'u') { play('move'); const c = at.i < 2 ? 'give' : 'take'; setAt({ col: L[c].length ? c : at.i < 2 ? 'mine' : 'their', i: 999 }); }
+      else if (k === 'ok' && !e.repeat) { const b = BTN[at.i]; if (b[3]) play('back'); else b[2](); } return;
+    }
+    const rows = L[at.col], i = Math.min(at.i, Math.max(0, rows.length - 1));
+    if (k === 'd') { play('move'); if (i + 1 < rows.length) setAt({ ...at, i: i + 1 }); else setAt({ col: 'btn', i: 1 }); } else if (k === 'u') { if (i > 0) { play('move'); setAt({ ...at, i: i - 1 }); } }
+    else if (k === 'l' || k === 'r') { let c = COLS.indexOf(at.col); do c += k === 'r' ? 1 : -1; while (COLS[c] && !L[COLS[c]].length); if (COLS[c]) { play('move'); setAt({ col: COLS[c], i: COLS[c] === 'give' || COLS[c] === 'take' ? 0 : Math.min(i, L[COLS[c]].length - 1) }); if (c === 0 || c === 3) setHalf(COLS[c]); } }
+    else if (k === 'ok' && !e.repeat && rows[i]) act(at.col, rows[i][0], rows[i][1]);
+  };
+  useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
+
+  // a finger looks first and moves with the second tap; a mouse has already looked
+  const cells = (col) => L[col].map(([r, n], i) => { const on = at.col === col && row === r; return <Row key={r.key} r={r} n={n} on={on} side={col} hot={col === 'mine' && r.key === `good:${like}`} onSee={() => { if (!many && !on) setAt({ col, i }); }} onPick={(e) => { const mouse = e.nativeEvent?.pointerType !== 'touch'; if (on || mouse) { setAt({ col, i }); act(col, r, n); } else { play('move'); setAt({ col, i }); } }} />; });
+  const shelfOf = (col) => { const out = [], all = cells(col); let sec = null; L[col].forEach(([r], i) => { if (r.sec !== sec) { sec = r.sec; const name = SECS.find((q) => q[0] === sec)?.[1]; if (name) out.push(<h4 key={sec}>{name}</h4>); } out.push(all[i]); }); return out; };
+  const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); }, days = nextDelivery(rpg, id), full = bagCount(rpg);
+  return (
+    <div className="bt" ref={box} data-testid="barter">
+      <div className="bt-who"><b>{person.name}</b><span>{person.role}</span></div>
+      <p className={`bt-said ${said.kind || ''}`} key={said.n} data-testid="bt-said">{said.text}</p>
+      <div className="bt-halves"><button className={half === 'mine' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('mine'); setAt({ col: 'mine', i: 0 }); })} data-testid="bt-half-mine">YOURS</button><button className={half === 'their' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('their'); setAt({ col: 'their', i: 0 }); })} data-testid="bt-half-their">THEIRS</button></div>
+      <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOURS</b><span className={full >= BAG ? 'full' : ''}>{full} of {BAG} in the bags</span></header><div>{shelfOf('mine')}</div></section>
+      <section className="bt-mid">
+        <div className="bt-table" key={done}>
+          <div><header><b>YOU GIVE</b><em data-testid="bt-give">{w.give}</em></header><div>{L.give.length ? cells('give') : <p>Nothing yet.</p>}</div></div>
+          <div><header><b>YOU GET</b><em data-testid="bt-take">{w.take}</em></header><div>{L.take.length ? cells('take') : <p>Nothing yet.</p>}</div></div>
+          <strong className={!any ? '' : gap > 0 ? 'bad' : 'good'} data-testid="bt-gap">{!any ? 'THE TABLE IS EMPTY' : w.fuel > (T.give.fuel || 0) ? `${w.fuel - (T.give.fuel || 0)} FUEL SHORT` : gap > 0 ? `${gap} SHORT` : gap < 0 ? `YOU GIVE ${-gap} TOO MUCH` : 'IT ADDS UP'}</strong>
+        </div>
+        <Detail r={row} theirs={foreign} rpg={rpg} town={town} id={id} ctx={ctx} />
+        <div className="bt-acts">{BTN.map(([k, label, fn, off], i) => <button key={k} className={`${k} ${off ? 'off' : ''} ${at.col === 'btn' && at.i === i ? 'on' : ''}`} onClick={press(() => { if (off) play('back'); else fn(); })} data-testid={`bt-${k}`}>{label}</button>)}</div>
+      </section>
+      <section className={`bt-shelf their ${half === 'their' ? 'show' : ''}`}><header><b>THEIRS</b><span>new goods in {days} {days === 1 ? 'ride' : 'rides'}</span></header><div>{shelfOf('their')}</div><footer>Pays more for {GOODS[like].name.toLowerCase()}.</footer></section>
+      {many && (
+        <div className="bt-many" data-testid="bt-many" onPointerDown={(e) => { if (e.target === e.currentTarget) setMany(null); }}>
+          <div><h3>HOW MUCH?</h3><p>{first(many.r.name.toLowerCase())}{many.r.kind === 'good' && many.r.price ? `, ${many.r.price} each` : ''}</p>
+            <div className="n"><button onClick={press(() => count(-1))} aria-label="One less">−</button><b data-testid="bt-n">{many.n}</b><button onClick={press(() => count(1))} aria-label="One more">+</button></div>
+            <input type="range" min="1" max={many.max} value={many.n} aria-label="How much" onChange={(e) => setMany({ ...many, n: +e.target.value })} />
+            <div className="ok"><button onClick={press(() => setMany({ ...many, n: many.max }))} data-testid="bt-all">ALL {many.max}</button><button className="go" onClick={press(sure)} data-testid="bt-sure">{many.col === 'mine' || many.col === 'their' ? 'PUT IT DOWN' : 'TAKE IT BACK'}</button></div></div>
+        </div>
+      )}
+      <footer className="bt-keys"><span><b>↑↓←→</b>Look</span><span><b>ENTER</b>Move it</span><span><b>E</b>Even it out</span><span><b>SPACE</b>Offer</span><span><b>T</b>Talk</span><span><b>ESC</b>Leave</span></footer>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { S as X, Skin, rng, cut, dent, thick, slab, bolted, wrapped, clampOn, jerry, bedroll, ammoBox, lampCan, loom, noise3, stud } from './scrap.js';
 import { grunge, maskMotion } from './materials.js';
+import { suitArmour, suitOf } from './suits.js';
 import { buildRider } from './rider.js';
 import { buildGun } from './guns.js';
 import { RAKE, machineMat, mix, palette, numberMat, decal, makeWheel, guard, forks, caliper, lump, drive, cable, oddPaint, HP, numPlate, podFilter } from './bikeParts.js';
@@ -268,7 +269,7 @@ export function createBikeMesh(colors, style = 'sport', number = 0, look = null)
   front.add(wf); rear.add(wr);
   const hang = (parent, o, p, things) => { o.position.copy(p); parent.add(o); const inner = new THREE.Group(); inner.position.copy(p).negate(); o.add(inner); for (const t of things) if (t) inner.add(t); return inner; };
   const mesh = (K) => (K.parts.length ? K.mesh(mat) : null);
-  chassis.add(mesh(R.K)); front.position.set(0, rig.rf, rig.wf); rear.position.set(0, rig.rr, rig.wr);
+  const body = mesh(R.K); chassis.add(body); front.position.set(0, rig.rf, rig.wf); rear.position.set(0, rig.rr, rig.wr);
   const si = hang(chassis, steer, rig.pivot, [mesh(R.S), R.steer]);
   if (!rig.slide.z) hang(chassis, lower, new THREE.Vector3(0, rig.rf, rig.wf), [front, mesh(R.L)]); else hang(si, lower, new THREE.Vector3(), [front, mesh(R.L)]);
   hang(chassis, arm, rig.armP, [rear, mesh(R.A)]);
@@ -277,7 +278,7 @@ export function createBikeMesh(colors, style = 'sport', number = 0, look = null)
   const old = (c, k, l) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, h.s * k, Math.min(0.46, h.l * l)); return mix(q.getHex(), 0x3a2c1e, 0.2); };
   const rider = buildRider({ ...colors, body: old(colors.body, 0.72, 0.5), accent: old(colors.accent, 0.65, 0.52), helmet: old(colors.helmet, 0.74, 0.52) }, M, style, look); chassis.add(rider.group); grp.add(chassis);
   maskMotion(grp);
-  const pm = { group: grp, chassis, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C?.rack, wide: C?.wide };
+  const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C?.rack, wide: C?.wide };
   poseBike(pm, 0, 0, 0);
   return pm;
 }
@@ -433,6 +434,7 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
       } else {
       K.add(tube(P, (t) => (0.031 - t * 0.011) * (0.78 + 0.3 * Math.abs(Math.sin(t * 26))) * (t > 0.97 ? 0.5 : 1), 64, 8), fin(hair, 0.85)); K.add(tube([P[4], P[4].map((v, i) => (v + P[5][i]) / 2)], 0.022, 4, 8), fin(0x5a2018, 0.8)); }
     }
+    const suit = suitOf(pm.rider.look), deep = suit?.deep || 0; if (suit) { suitArmour(K, suit, armourLvl); armourLvl = -armourLvl; } // the same tiers, in that suit's own stuff
     if (armourLvl >= 1) for (const s of [1, -1]) for (let i = 0; i < 3; i++) { // lapped pauldrons
       K.add(sheet((u, v) => { const a = -1.25 + u * 2.5, r = 0.088 + i * 0.007; return [Math.sin(v * 1.1 + 0.05 + i * 0.32) * r, Math.cos(v * 1.1 + 0.05 + i * 0.32) * r * Math.cos(a * 0.75), Math.sin(a) * r]; }, 10, 5).scale(s, 1, 1).rotateZ(-s * 0.2).translate(s * 0.165, 0.15 - i * 0.012, 0), i % 2 ? steelD : steel);
     }
@@ -440,7 +442,7 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
     if (armourLvl >= 3) { for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }
     // rank chevrons: the pack wears its plate count in amber you can COUNT at
     // 30 m. Bare back = nothing to chew through but flesh.
-    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, armourLvl >= 3 ? -0.185 : -0.163, 0, 0, s * 0.55), amber);
+    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, (Math.abs(armourLvl) >= 3 ? -0.185 : -0.163) - deep, 0, 0, s * 0.55), amber);
   }, pm.mat);
 
   // ---- engine hardware by level -----------------------------------------
@@ -461,7 +463,7 @@ export function markBounty(pm) {
   for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03, 0.15, 0, -0.35), i % 2 ? black : red);
   const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.chassis.add(g);
   if (pm.rider.back) { // red X — the part you stare at while chasing
-    const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19, 0, 0, r), red);
+    const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19 - (suitOf(pm.rider.look)?.deep || 0), 0, 0, r), red);
     const m = X.mesh(pm.mat); pm.rider.back.userData.bountyX = m; pm.rider.back.add(m);
   }
   if (pm.rider.head) { const W = new Mold(); for (const s of [1, -1]) W.add(sheet((u, v) => { const x = s * 0.05 + (u - 0.5) * 0.032, z = 0.1 - v * 0.22; return [x, 0.004 + 0.152 * Math.sqrt(Math.max(0, 1 - (x / 0.134) ** 2 - (z / 0.168) ** 2)), z]; }, 3, 14), red); pm.rider.head.add(W.mesh(pm.mat)); }

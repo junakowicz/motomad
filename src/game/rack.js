@@ -1,0 +1,95 @@
+// ---------------------------------------------------------------------------
+// The clothes rack: what to wear, who sells it, whose it is and who has it on.
+// And what it is good for (STATS): a door on your chest stops a bullet and does
+// not help in a corner. The twelve regulars wear theirs for the look of it:
+// they stay exactly as good as they were.
+//   ids: 'suit:hide', 'lid:bucket', 'cape' (suits.js, lids.js, wear.js)
+//   yours: rpg `wear`, a list of ids. On you: style { suit, lid, wear: { slot: [id, colour] } }
+//   on somebody who rides with you: crew entry `dress`, the same three, where
+//   undefined is their own and null is nothing
+// ---------------------------------------------------------------------------
+import { SUITS } from './suits.js';
+import { LIDS } from './lids.js';
+import { WEAR, SLOTS, fits } from './wear.js';
+
+export const SECTIONS = [['suit', 'SUIT'], ['helmet', 'HELMET'], ...SLOTS];
+const FREE = ['suit:race', 'lid:road', 'lid:cross'];
+export function item(id) {
+  const [a, b] = id.split(':'), d = b ? (a === 'suit' ? SUITS : LIDS)[b] : WEAR[a];
+  return d && { id, key: b || a, slot: a === 'suit' ? 'suit' : a === 'lid' ? 'helmet' : d.slot, name: d.name, price: d.price || 0, towns: d.towns || [], text: d.text, colours: d.colours || null };
+}
+export const ITEMS = [...Object.keys(SUITS).map((k) => `suit:${k}`), ...Object.keys(LIDS).map((k) => `lid:${k}`), ...Object.keys(WEAR)].map(item);
+export const inSlot = (slot) => ITEMS.filter((q) => q.slot === slot);
+export const stock = (town) => ITEMS.filter((q) => q.towns.includes(town)).sort((a, b) => SECTIONS.findIndex((s) => s[0] === a.slot) - SECTIONS.findIndex((s) => s[0] === b.slot) || b.price - a.price);
+export const owns = (s, id) => FREE.includes(id) || (Array.isArray(s.wear) && s.wear.includes(id));
+export const wearPrice = (q, town, s) => Math.round(q.price * (s.vouch?.[town] ? 0.75 : 1)); // the same deal a friend of the town gets on everything
+export function buyWear(s, id, town) { // -> new state, or null
+  const q = item(id), cost = q && wearPrice(q, town, s);
+  return !q || owns(s, id) || !q.towns.includes(town) || s.scrap < cost ? null : { ...s, scrap: s.scrap - cost, wear: [...(s.wear || []), id] };
+}
+
+// st: a style, or somebody's `dress`
+export const onNow = (st, slot) => (slot === 'suit' ? (st?.suit === undefined ? undefined : `suit:${st.suit || 'race'}`) : slot === 'helmet' ? (st?.lid ? `lid:${st.lid}` : undefined) : st?.wear?.[slot] === undefined ? undefined : st.wear[slot]?.[0] || null);
+export function putOn(st, id, colour) {
+  const q = item(id); if (!q) return st; if (q.slot === 'suit') return { ...st, suit: q.key === 'race' ? null : q.key }; if (q.slot === 'helmet') return { ...st, lid: q.key };
+  return { ...st, wear: { ...st?.wear, [q.slot]: [q.key, colour ?? q.colours?.[0] ?? null] } };
+}
+export function takeOff(st, slot, own = false) { // own: back to what they came in, for the crew
+  const n = { ...st }; if (slot === 'suit') { if (own) delete n.suit; else n.suit = null; } else if (slot === 'helmet') delete n.lid; else { n.wear = { ...n.wear }; if (own) delete n.wear[slot]; else n.wear[slot] = null; }
+  return n;
+}
+// a save may name something this version does not have
+export const known = (st) => (!st ? st : { ...st, suit: SUITS[st.suit] || st.suit === null ? st.suit : undefined, lid: LIDS[st.lid] ? st.lid : undefined, wear: st.wear && typeof st.wear === 'object' ? Object.fromEntries(Object.entries(st.wear).filter(([, v]) => !v || WEAR[v[0]])) : undefined });
+
+// somebody's own look with what you dressed them in over it
+export function dressed(look, d) {
+  d = known(d); if (!d) return look; const L = { ...look }; if (d.suit !== undefined) L.suit = d.suit; if (d.lid) L.lid = d.lid;
+  if (d.wear) L.wear = [...(look.wear || []).filter(([id]) => d.wear[WEAR[id]?.slot] === undefined), ...Object.values(d.wear).filter(Boolean)]; return L;
+}
+// ---- what it is good for ------------------------------------------------------------
+// The same names as town gear (gear.js) and perks. plate and life are added
+// (a pistol round is 25, plain armour is 90), everything else is a factor.
+// Your own leathers and the lid the bike came with are the zero of all of it.
+export const STATS = {
+  'suit:rags': { plate: 5, lean: 1.04 }, 'suit:jacket': { plate: 12 }, 'suit:robe': { plate: 5, dirt: 1.05, mend: 1.15 }, 'suit:hide': { plate: 20, lean: 0.98 }, 'suit:scrap': { plate: 32, lean: 0.95, accel: 0.98 },
+  'suit:hazard': { plate: 5, life: 20, rain: 1.08 }, 'suit:combat': { plate: 36, lean: 0.97 }, 'suit:power': { plate: 55, life: 10, lean: 0.93, accel: 0.96 },
+  'lid:cap': { plate: -6, focus: 1.12 }, 'lid:wrap': { plate: -6, mend: 1.12 }, 'lid:open': { plate: -3, focus: 1.1 }, 'lid:bucket': { plate: 14, focus: 0.94 }, 'lid:miner': { plate: 8, dirt: 1.02 }, 'lid:riot': { plate: 9, selfStun: 0.94 },
+  'lid:plate': { plate: 17, focus: 0.94 }, 'lid:combat': { plate: 14 }, 'lid:mask': { life: 12 }, 'lid:horn': { plate: 10, gunStun: 1.06 }, 'lid:power': { plate: 22, lean: 0.98 },
+  crest: { draft: 1.05 }, nails: { plate: 3 }, saw: { plate: 6 }, dreads: { focus: 1.05 }, tail: { lean: 1.02 }, feathers: { draft: 1.03 }, topknot: { focus: 1.04 }, antlers: { plate: 4, gunStun: 1.03 }, lamp: { focus: 1.04 }, aerials: { skyfire: 0.93 }, hood: { plate: 7 },
+  gas: { life: 6 }, weld: { plate: 6 }, grille: { plate: 4 },
+  tyre: { plate: 8 }, spikes: { plate: 6, gunStun: 1.03 }, pelt: { life: 10 }, ruff: { focus: 1.06 }, plank: { plate: 11, lean: 0.98 },
+  spanner: { breach: 1.08 }, bottles: { mend: 1.12 }, cape: { draft: 1.05 }, coat: { plate: 4, rain: 1.04 }, spine: { plate: 10 },
+  chain: { plate: 5 }, rope: { brake: 1.02 }, scarf: { mend: 1.06 }, tools: { recharge: 1.04 }, pots: { plate: 3 },
+};
+const SUM = ['plate', 'life'], DRY = 1 / 0.84; // rain takes a sixth of the grip, and nothing gives you more than that back
+export function addMods(a, b) { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = SUM.includes(k) ? (o[k] || 0) + v : (o[k] ?? 1) * v; if (o.rain > DRY) o.rain = DRY; return o; }
+export const worn = (st) => { st = known(st) || {}; return [st.suit && `suit:${st.suit}`, st.lid && `lid:${st.lid}`, ...Object.values(st.wear || {}).map((v) => v?.[0])].filter((id) => id && item(id)); };
+export const wearMods = (st) => worn(st).filter((id) => id.includes(':') || fits(st, id)).reduce((m, id) => addMods(m, STATS[id]), {}); // st: a style, or somebody's `dress`; no room for it, so it is not on you
+const pc = (v) => `${Math.round(Math.abs(v - 1) * 100)}%`, SAY = {
+  plate: (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)} armour`, life: (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)} life`,
+  lean: (v) => `${pc(v)} ${v > 1 ? 'quicker' : 'slower'} into corners`, accel: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} acceleration`, brake: (v) => `${pc(v)} stronger brakes`, focus: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} bullet time`,
+  mend: (v) => `armour mends ${pc(v)} faster`, recharge: (v) => `guns recharge ${pc(v)} faster`, rain: (v) => `${pc(v)} more grip in the rain`, dirt: (v) => `${pc(v)} more grip on dirt`, draft: (v) => `${pc(v)} more slipstream`,
+  skyfire: (v) => `${pc(v)} fewer rockets`, breach: (v) => `${pc(v)} more damage to machines`, selfStun: (v) => `stuns wear off ${pc(v)} sooner`, gunStun: (v) => `your hits stun ${pc(v)} longer`,
+}, LESS = ['skyfire', 'selfStun'];
+// -> [{ text, bad }], armour first
+export const statLines = (m) => Object.keys(SAY).filter((k) => m?.[k] != null && (SUM.includes(k) ? Math.round(m[k]) !== 0 : Math.round((m[k] - 1) * 100) !== 0)).map((k) => ({ text: SAY[k](m[k]), bad: SUM.includes(k) ? m[k] < 0 : LESS.includes(k) ? m[k] > 1 : m[k] < 1 }));
+
+// one in every town, always the dealer
+export const RACK = {
+  ember: 'Couriers leave things behind. Mostly themselves. The clothes are still good.',
+  brine: 'It washed ashore and I dried it. The salt keeps the moths off.',
+  pinehollow: 'Loggers trade in what they shed. So does everything else in this wood.',
+  lastlight: 'People leave things in the lamp room. One came back for his, once. We gave it to him.',
+  oracle: 'The monks keep what the old workers wore. Some of it was not made for people.',
+  highcliff: 'It is cold up here. Everything I sell is warm, or at least thick.',
+  gullport: 'All of it fell off a boat. I was standing next to the boat.',
+  verde: 'I patched the holes. Please do not ask what made them.',
+  neon: 'Down here everybody dresses up. Nobody goes anywhere.',
+  gorge: 'Old mine stores. If it stopped a rock, it will stop the wind.',
+  kampong: 'My cousins sew and my uncle drinks. This rack is my cousins.',
+  lowwater: 'Item forty: clothing, one crate, dry. That word cost me a week.',
+  mothercap: 'Everything here grew on somebody first. It has been aired.',
+  noon: 'Cover your skin. The sun here does not ask twice.',
+  gantry: 'Flight stores. Nobody flew, so nothing is worn.',
+  tomorrow: 'These are samples. Nobody ever told me to stop handing them out.',
+};

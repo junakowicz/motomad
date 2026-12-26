@@ -13,19 +13,22 @@
 //   sorry     { id: 1 }  walked out on you; coming back costs SORRY scrap
 //   goal      what the player pinned in the ledger (missions.js)
 // ---------------------------------------------------------------------------
+import { dressed, wearMods } from './rack.js';
 import { SETTLEMENTS, ROADS, levelFromXp } from './rpg.js'; // each way round: only ever used inside functions
 import { getBike } from './bikes.js';
 import { BIKE_GUNS, handGun } from './weapons.js';
 import { RIVALS } from './rivals.js';
 import { person } from './physique.js';
+import { TOP_RANK } from './siege.js';
 
 export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
 
 // ---- rank ------------------------------------------------------------------
 export const RANKS = [[1, 'NOBODY'], [2, 'DRIFTER'], [3, 'COURIER'], [5, 'ROAD HAND'], [6, 'OUTRIDER'], [8, 'ROAD CAPTAIN'], [10, 'WARDEN'], [13, 'NAME PEOPLE KNOW'], [16, 'LEGEND OF THE BELT']];
 export const FOUND_AT = 3, SLOTS = [3, 6, 10]; // the level that brings the letter, and one more rider at each of these
-export function rankOf(xp) {
+export function rankOf(xp, ended) { // ended: the whole map was yours once, and nobody takes that name away
   const level = levelFromXp(xp), i = RANKS.findLastIndex((r) => r[0] <= level), up = RANKS[i + 1];
+  if (ended) return { level, name: TOP_RANK, next: null };
   return { level, name: RANKS[i][1], next: up ? { level: up[0], name: up[1] } : null };
 }
 export const crewSlots = (s) => { const l = levelFromXp(s.xp); return SLOTS.filter((n) => n <= l).length; };
@@ -40,19 +43,19 @@ export const foundFaction = (s) => (canFound(s) ? { ...s, founded: 1 } : s);
 const S = (o) => ({ pace: 1.1, dirt: 0, wet: 0, brake: 0.7, exit: 0.9, tight: 0, line: 0.9, weave: 1, slip: 0.03, fade: 0, react: 0.1, tow: 0, block: 0, push: -0.4, hang: 0.9, form: 0.012, ...o });
 export const RECRUITS = {
   pip: { name: 'PIP', town: 'ember', tag: 'TOO YOUNG TO BE SCARED', stars: 2, bike: 'mx250', paint: [0x4e7a78, 0xe0c060], joins: { scrap: 50 }, style: S({ pace: 1.12, brake: 0.86, exit: 1, line: 0.8, weave: 1.5, slip: 0.1, react: 0, form: 0.02 }),
-    look: person({ who: 'm', build: { tall: 0.88, shoulder: 0.88, chest: [0.78, 0.8], waist: [0.74, 0.76], seat: [0.8, 0.84], arms: 0.68, legs: 0.72, neck: 0.8 }, rider: 0x4e7a78, lid: 'cross', scarf: 0xe0c060 }) },
+    look: person({ who: 'm', build: { tall: 0.88, shoulder: 0.88, chest: [0.78, 0.8], waist: [0.74, 0.76], seat: [0.8, 0.84], arms: 0.68, legs: 0.72, neck: 0.8 }, rider: 0x4e7a78, lid: 'cap', scarf: 0xe0c060, wear: [['feathers', 0x8d8a82]] }) },
   birch: { name: 'BIRCH', town: 'pinehollow', tag: 'SHOOTS AT THE SKY', stars: 3, bike: 'mx250', paint: [0x4a5138, 0xc8b890], joins: { trust: 1 }, style: S({ pace: 1.105, dirt: -0.035, brake: 0.66, line: 0.75, weave: 1.1 }),
-    look: person({ who: 'w', build: { tall: 1.06, shoulder: 0.94, arms: 0.92, legs: 1.04 }, rider: 0x5c5a44, lid: 'cross', braid: 0xc8b890, loose: true }) },
+    look: person({ who: 'w', build: { tall: 1.06, shoulder: 0.94, arms: 0.92, legs: 1.04 }, rider: 0x5c5a44, suit: 'hide', lid: 'cross', braid: 0xc8b890, loose: true, wear: [['antlers'], ['rope']] }) },
   magpie: { name: 'MAGPIE', town: 'gullport', tag: 'TAKES WHAT IS LOOSE', stars: 3, bike: 'rat', paint: [0x1e2026, 0xe4e0d6], joins: { scrap: 150 }, style: S({ pace: 1.085, brake: 0.78, tow: 1, line: 1, weave: 0.5, slip: 0.04 }),
-    look: person({ who: 'w', build: { tall: 0.94, waist: [0.58, 0.7], arms: 0.7 }, rider: 0x1e2026, lid: 'road', scarf: 0xe4e0d6, braid: 0x0e0d0c }) },
+    look: person({ who: 'w', build: { tall: 0.94, waist: [0.58, 0.7], arms: 0.7 }, rider: 0x1e2026, suit: 'jacket', lid: 'road', skin: 0x9a6a4a, scarf: 0xe4e0d6, braid: 0x0e0d0c, wear: [['feathers', 0x1a1816], ['chain']] }) },
   flicker: { name: 'FLICKER', town: 'neon', tag: 'HAS NOT SLEPT SINCE SPRING', stars: 4, bike: 'rat', paint: [0x18a0c0, 0xd84a9a], joins: { deed: ['wins', 3], or: 220 }, style: S({ pace: 1.066, dirt: 0.04, brake: 0.86, exit: 1, line: 1.05, weave: 1.2, slip: 0.08, react: 0, form: 0.025, hang: 1 }),
-    look: person({ who: 'm', build: { tall: 1.08, shoulder: 0.92, chest: [0.76, 0.76], waist: [0.7, 0.72], seat: [0.78, 0.8], arms: 0.64, legs: 0.68, neck: 0.8 }, rider: 0x23303a, lid: 'road', scarf: 0xd84a9a }) },
+    look: person({ who: 'm', build: { tall: 1.08, shoulder: 0.92, chest: [0.76, 0.76], waist: [0.7, 0.72], seat: [0.78, 0.8], arms: 0.64, legs: 0.68, neck: 0.8 }, rider: 0x23303a, lid: 'road', scarf: 0xd84a9a, wear: [['lamp'], ['aerials']] }) },
   oar: { name: 'AUNTIE OAR', town: 'kampong', tag: 'STEADY AS THE RIVER', stars: 3, bike: 'bob', paint: [0x7a6a3a, 0xa85a30], joins: { trust: 1 }, style: S({ pace: 1.1, dirt: -0.02, wet: -0.05, brake: 0.62, exit: 0.88, line: 0.95, weave: 0.3, slip: 0.005, form: 0.004, hang: 0.6 }),
-    look: person({ who: 'w', build: { tall: 0.9, hip: 1.3, waist: [0.9, 0.98], seat: [1.5, 1.4], arms: 1.1, legs: 1.2, belly: 0.01, bust: 0.07 }, rider: 0x4a5a4c, lid: 'road', scarf: 0xa85a30, braid: 0x9a958c }) },
+    look: person({ who: 'w', build: { tall: 0.9, hip: 1.3, waist: [0.9, 0.98], seat: [1.5, 1.4], arms: 1.1, legs: 1.2, belly: 0.01, bust: 0.07 }, rider: 0x4a5a4c, suit: 'robe', lid: 'wrap', scarf: 0xa85a30, wear: [['rope'], ['pots']] }) },
   sluice: { name: 'SLUICE', town: 'lowwater', tag: 'STRONG, SLOW, NEVER FALLS', stars: 3, bike: 'bob', paint: [0x2f5a6a, 0xc07a2a], joins: { deed: ['contracts', 5], or: 220 }, style: S({ pace: 1.1, dirt: -0.03, brake: 0.72, exit: 0.95, line: 0.8, weave: 0.6, slip: 0.01, block: 0.6, push: 0.2, hang: 0.75 }),
-    look: person({ who: 'm', build: { tall: 1.1, shoulder: 1.3, hip: 1.1, chest: [1.4, 1.34], waist: [1.24, 1.26], seat: [1.24, 1.2], arms: 1.6, legs: 1.36, neck: 1.4 }, rider: 0x2f3a44, lid: 'road' }) },
+    look: person({ who: 'm', build: { tall: 1.1, shoulder: 1.3, hip: 1.1, chest: [1.4, 1.34], waist: [1.24, 1.26], seat: [1.24, 1.2], arms: 1.6, legs: 1.36, neck: 1.4 }, rider: 0x2f3a44, suit: 'hazard', lid: 'miner', wear: [['tyre'], ['tools']] }) },
   ten: { name: 'COUNT TEN', town: 'gantry', tag: 'COUNTS OUT LOUD', stars: 4, bike: 'mx250', paint: [0xe4e0d6, 0xd9571a], joins: { scrap: 260 }, style: S({ pace: 1.062, brake: 0.8, exit: 1, line: 1.1, weave: 0.1, slip: 0.005, react: 0, form: 0.004, hang: 0.95 }),
-    look: person({ who: 'm', build: { tall: 1.02, chest: [0.94, 0.94], waist: [0.9, 0.92], arms: 0.92, legs: 0.96 }, rider: 0xc8c2b4, lid: 'road', hump: true }) },
+    look: person({ who: 'm', build: { tall: 1.02, chest: [0.94, 0.94], waist: [0.9, 0.92], arms: 0.92, legs: 0.96 }, rider: 0xc8c2b4, suit: 'combat', lid: 'road', wear: [['aerials'], ['grille']] }) },
   seven: { name: 'MODEL SEVEN', town: 'tomorrow', tag: 'STILL UNDER WARRANTY', stars: 5, bike: 'rat', paint: [0xd8dcdc, 0x7ff0d0], joins: { trust: 1 }, robot: true, style: S({ pace: 1.052, wet: 0.03, brake: 0.88, exit: 1, line: 1.12, weave: 0, slip: 0.01, react: 0, form: 0.002, hang: 1 }),
     look: person({ who: 'w', build: { tall: 1.04, waist: [0.6, 0.72], arms: 0.74, legs: 0.96, bust: 0.03 }, rider: 0xd8dcdc, lid: 'road', hump: false }) },
 };
@@ -88,13 +91,14 @@ export function lend(s, id, slot, item, ctx) { // item null = back to their own;
   if (item && !stock(s, slot, ctx).some((q) => q.id === item && q.with !== 'you')) return null;
   return { ...s, crew: s.crew.map((m) => (m.id === id ? { ...m, [slot]: item } : item && m[slot] === item ? { ...m, [slot]: null } : m)) };
 }
+export const dressRider = (s, id, dress) => edit(s, id, { dress });
 export const lentTo = (s, slot, id) => { const m = s.crew?.find((q) => q[slot] === id); return m && RECRUITS[m.id] ? RECRUITS[m.id].name : null; }; // whose hands it is in, for screens that only ask
 export const plateCost = (m) => PLATE[m.plate] ?? null;
 export function plateRider(s, id) { const m = s.crew.find((q) => q.id === id), c = m && plateCost(m); return c == null || s.scrap < c ? null : edit({ ...s, scrap: s.scrap - c }, id, { plate: m.plate + 1 }); }
 // what they really turn up on: something you took back for yourself is not there
 export function kitOf(s, m, ctx) {
   const has = (slot) => m[slot] && stock(s, slot, ctx).some((q) => q.id === m[slot] && q.with !== 'you') ? m[slot] : null, a = ctx.arsenal, bike = has('bike'), gun = has('gun'), mount = has('mount');
-  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate };
+  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: wearMods(m.dress).plate || 0 }; // of what you dress them in, only the armour counts for them
 }
 
 // ---- the grid ----------------------------------------------------------------------
@@ -105,7 +109,7 @@ export function kitOf(s, m, ctx) {
 // Crew take the places of regulars, so the road never gets busier than it was.
 export const ready = (s) => (s.crew || []).filter((m) => !m.rest && !m.hurt);
 export function lineup(s, contract, ctx) {
-  const crew = !s.founded || contract?.type === 'duel' ? [] : ready(s).map((m) => { const { name, tag, stars, style, look, paint, robot } = RECRUITS[m.id]; return { side: 'crew', id: m.id, name, tag, stars, style, look, paint, robot, kit: kitOf(s, m, ctx) }; });
+  const crew = !s.founded || contract?.type === 'duel' ? [] : ready(s).map((m) => { const { name, tag, stars, style, look, paint, robot } = RECRUITS[m.id]; return { side: 'crew', id: m.id, name, tag, stars, style, look: dressed(look, m.dress), paint, robot, kit: kitOf(s, m, ctx) }; });
   const foes = contract?.foes ? [...contract.foes] : RIVALS.map((_, i) => i);
   if (!contract?.foes) { // whoever stays at home today, never the one you are after
     let seed = (s.legsRidden * 2654435761 + 7) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -125,8 +129,8 @@ export function flagState(s, town) {
 }
 export const canPlant = (s) => !!s.founded && flagState(s, s.location).ready;
 export function plantFlag(s) { // you have to be standing there. A town that is ours vouches for you and shares its fuel
-  if (!canPlant(s)) return null; const xp = s.xp + 150, up = levelFromXp(xp) - levelFromXp(s.xp);
-  return { ...s, xp, pendingPerks: s.pendingPerks + up, flags: { ...s.flags, [s.location]: 1 }, vouch: { ...s.vouch, [s.location]: 1 } };
+  if (!canPlant(s)) return null; const again = !!s.fallen?.[s.location], fallen = { ...s.fallen }; delete fallen[s.location]; const xp = s.xp + (again ? 0 : 150), up = levelFromXp(xp) - levelFromXp(s.xp);
+  return { ...s, xp, fallen, pendingPerks: s.pendingPerks + up, flags: { ...s.flags, [s.location]: 1 }, vouch: { ...s.vouch, [s.location]: 1 } };
 }
 // Both ends of a road ours: no need to race it any more. Over any number of such
 // roads in one go. It pays nothing, costs nothing and is not a ride: jobs, hunts
@@ -164,8 +168,8 @@ export function afterLeg(s, { road, contract }, results, earned) {
 
 // ---- people who need company (escort jobs) --------------------------------------------
 export const GUESTS = [
-  { id: 'loam', name: 'BROTHER LOAM', tag: 'CARRIES THE SEEDS', stars: 1, bike: 'rat', paint: [0x6a5a3c, 0xd9a441], look: person({ who: 'm', build: { tall: 0.98, belly: 0.08, waist: [1.3, 1.36], seat: [1.14, 1.1] }, rider: 0x6a5a3c, lid: 'cross', scarf: 0xd9a441 }) },
-  { id: 'thimble', name: 'DR. THIMBLE', tag: 'HAS THE ONLY VACCINE', stars: 2, bike: 'mx250', paint: [0xd6d0c0, 0x9c3527], look: person({ who: 'w', build: { tall: 0.92 }, rider: 0xc0b8a4, lid: 'road', braid: 0x8a8478 }) },
-  { id: 'post', name: 'THE POSTMAN', tag: 'NEVER LOST A LETTER', stars: 2, bike: 'bob', paint: [0x2c3a50, 0xc0a050], look: person({ who: 'm', build: { tall: 1.06, chest: [0.9, 0.9] }, rider: 0x2c3a50, lid: 'road', scarf: 0xc0a050 }) },
-  { id: 'gutter', name: 'NAN GUTTER', tag: 'NINETY, AND IN A HURRY', stars: 1, bike: 'mx250', paint: [0x7a3426, 0xe0c060], look: person({ who: 'w', build: { tall: 0.86, waist: [0.8, 0.88] }, rider: 0x7a3426, lid: 'cross', braid: 0xc8c4bc }) },
+  { id: 'loam', name: 'BROTHER LOAM', tag: 'CARRIES THE SEEDS', stars: 1, bike: 'rat', paint: [0x6a5a3c, 0xd9a441], look: person({ who: 'm', build: { tall: 0.98, belly: 0.08, waist: [1.3, 1.36], seat: [1.14, 1.1] }, rider: 0x6a5a3c, suit: 'robe', lid: 'open', scarf: 0xd9a441, wear: [['rope']] }) },
+  { id: 'thimble', name: 'DR. THIMBLE', tag: 'HAS THE ONLY VACCINE', stars: 2, bike: 'mx250', paint: [0xd6d0c0, 0x9c3527], look: person({ who: 'w', build: { tall: 0.92 }, rider: 0xc0b8a4, suit: 'hazard', lid: 'riot', braid: 0x8a8478, wear: [['tools']] }) },
+  { id: 'post', name: 'THE POSTMAN', tag: 'NEVER LOST A LETTER', stars: 2, bike: 'bob', paint: [0x2c3a50, 0xc0a050], look: person({ who: 'm', build: { tall: 1.06, chest: [0.9, 0.9] }, rider: 0x2c3a50, suit: 'jacket', lid: 'cap', skin: 0x6a4630, scarf: 0xc0a050, wear: [['tools']] }) },
+  { id: 'gutter', name: 'NAN GUTTER', tag: 'NINETY, AND IN A HURRY', stars: 1, bike: 'mx250', paint: [0x7a3426, 0xe0c060], look: person({ who: 'w', build: { tall: 0.86, waist: [0.8, 0.88] }, rider: 0x7a3426, lid: 'open', braid: 0xc8c4bc, wear: [['pots']] }) },
 ].map((g) => ({ ...g, style: S({ pace: 1.16, brake: 0.6, exit: 0.8, weave: 0.6, slip: 0.02, push: -1, hang: 0.6 }), kit: { bike: g.bike, lent: false, gun: null, gunLvl: 0, mount: null, plate: 1 } }));

@@ -14,6 +14,7 @@ export const shared = { keepAlpha: { value: 0 }, // 1 outside the race: vehicles
   grime: { value: null },
   dust: { value: new THREE.Color(0x9a8464) },
   wet: { value: 0 },
+  decals: { value: null }, // every painted back and bike of a scene on one sheet (decals.js)
   // a hole torn in the ground (disasters.js): centre + road direction, half size + on, and its ragged outline
   holeA: { value: new THREE.Vector4(0, 0, 0, 1) }, holeB: { value: new THREE.Vector4(1, 1, 0, 0) }, holeT: { value: null },
 };
@@ -114,15 +115,27 @@ export const inside = (k) => THREE.ShaderChunk[k].replace(/varying /g, 'centroid
 
 // opts: amt staining, rust, dust, scale (tiles per metre), attr = per-vertex
 // (roughness, metalness, rust, emissive) from the prop kit
-export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false } = {}) {
+// Paint somebody put on by hand. aDec: place in the picture, how much of it this
+// corner catches, and whose picture (0 the back's, 1 the bike's, more: tile + 2)
+const DEC_V = 'attribute vec4 aDec; uniform vec2 uTile; centroid varying vec4 vDec;', DEC_F = 'uniform sampler2D tDec; centroid varying vec4 vDec; float gDec;';
+const DEC = /* glsl */ `
+  gDec=0.0; { vec2 q=vDec.xy, dx=dFdx(q)*0.94, dy=dFdy(q)*0.94;
+    if(vDec.z>0.02&&vDec.w>-0.5&&q.x>0.0&&q.x<1.0&&q.y>0.0&&q.y<1.0){
+      float T=floor(vDec.w+0.5), b=T>79.5?80.0:T>63.5?64.0:0.0, n=T>79.5?2.0:T>63.5?4.0:8.0; T-=b; float r=floor(T/n+0.001);
+      vec4 d=textureGrad(tDec,(vec2(T-r*n,r)+0.03+0.94*q)/n,dx/n,dy/n); d.rgb=min(d.rgb/pow(max(d.a,0.02),2.2),vec3(1.0));
+      gDec=d.a*smoothstep(0.25,0.6,vDec.z)*(1.0-0.45*smoothstep(0.5,0.85,gG.r));
+      diffuseColor.rgb=mix(diffuseColor.rgb,d.rgb*(0.8+0.3*gG.a),gDec); } }`;
+
+export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false } = {}) {
+  if (art) mat.userData.tile = { value: new THREE.Vector2(-1, -1) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime;
     sh.uniforms.uDust = shared.dust;
-    sh.uniforms.uWetK = shared.wet;
+    sh.uniforms.uWetK = shared.wet; if (art) { sh.uniforms.tDec = shared.decals; sh.uniforms.uTile = mat.userData.tile; }
     sh.uniforms.uGr = { value: new THREE.Vector4(amt, rust, dust, scale) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; centroid varying vec4 vSurf;' : ''}${worn ? 'attribute vec3 aWear; centroid varying vec3 vWear;' : ''}`)
+        varying vec3 vGW; varying vec3 vGN; ${attr ? 'attribute vec4 aSurf; centroid varying vec4 vSurf;' : ''}${worn ? 'attribute vec3 aWear; centroid varying vec3 vWear;' : ''}${art ? DEC_V : ''}`)
       .replace('#include <color_pars_vertex>', inside('color_pars_vertex'))
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         { vec4 gw=vec4(transformed,1.0); vec3 gn=objectNormal;
@@ -130,13 +143,14 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
           gw=instanceMatrix*gw; gn=mat3(instanceMatrix)*gn;
         #endif
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
-        ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} }`);
+        ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} ${art ? 'vDec=vec4(aDec.xyz/8192.0,aDec.w<0.5?uTile.x:aDec.w<1.5?uTile.y:aDec.w-2.0);' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}`)
       .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
-        ${worn ? WORN_COLOR : ''}
+        ${art ? DEC : ''}
+        ${worn ? WORN_COLOR : ''} ${worn && art ? 'gDec*=1.0-gBare;' : ''}
         { float rk=${attr ? 'vSurf.z' : 'uGr.y'};
           float st=gG.r*uGr.x, run=gG.b*uGr.x;
           diffuseColor.rgb*=1.0-0.42*st*smoothstep(0.1,0.7,gG.r)-0.30*run; diffuseColor.rgb*=0.82+0.36*gG.a;
@@ -148,10 +162,10 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
           ${worn ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.014,0.012,0.010),gOil); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(0.34+0.34*gG.a),wMud); gRustM=max(gRustM,wMud);' : ''}
           diffuseColor.rgb*=1.0-uWetK*0.35; }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        ${attr ? 'roughnessFactor=vSurf.x;' : ''}
+        ${attr ? 'roughnessFactor=vSurf.x;' : ''} ${art ? 'roughnessFactor=mix(roughnessFactor,0.7,gDec);' : ''}
         roughnessFactor=clamp(mix(roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12,0.95,gRustM),0.05,1.0); ${worn ? 'roughnessFactor=mix(roughnessFactor,0.42,max(gBare*(1.0-gRustM),gOil*0.8));' : ''} roughnessFactor=mix(roughnessFactor,roughnessFactor*0.45,uWetK);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        ${attr ? 'metalnessFactor=vSurf.y;' : ''}
+        ${attr ? 'metalnessFactor=vSurf.y;' : ''} ${art ? 'metalnessFactor*=1.0-0.96*gDec;' : ''}
         ${worn ? 'metalnessFactor=mix(metalnessFactor,0.85,gBare); metalnessFactor*=1.0-gOil*0.7;' : ''}
         metalnessFactor*=1.0-gRustM*0.9;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -160,7 +174,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${attr ? 'totalEmissiveRadiance+=vColor.rgb*vSurf.w;' : ''}
         ${lit ? `{ vec2 wc=vMapUv*vec2(${lit[0]}.0,${lit[1]}.0); vec2 id=floor(wc); vec3 q=fract(vec3(id.xyx+floor(vGW.xzx*0.02)*7.0)*0.1031); q+=dot(q,q.yzx+33.33); float hw=fract((q.x+q.y)*q.z); float gl=smoothstep(0.42,0.2,texture2D(roughnessMap,vRoughnessMapUv).g); float on=step(0.80,hw)*gl; vec3 lc=hw>0.95?vec3(0.35,0.75,1.0):hw>0.92?vec3(1.0,0.25,0.4):vec3(1.0,0.62,0.28); totalEmissiveRadiance+=lc*on*(0.25+1.5*fract(hw*57.0)); }` : ''}`);
   };
-  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}`;
+  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}`;
   mat.customProgramCacheKey = () => key;
   return mat;
 }

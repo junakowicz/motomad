@@ -3,6 +3,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Mold, fin, loft, tube, turn, sheet, rbox } from './mold.js';
 import { grunge } from './materials.js';
 import { figure } from './physique.js';
+import { bench, dress, Fly, flyBones, openLid, worn } from './wear.js';
+import { cutBody, tailor } from './fit.js';
+import { suitOf, workbench } from './suits.js';
+import { LIDS, lidOf } from './lids.js';
 
 // ---------------------------------------------------------------------------
 // The rider: a real body in cloth-draped leathers (tools/blender builds it),
@@ -59,17 +63,28 @@ function slim(g, bones, J) {
 }
 
 // ---- materials ---------------------------------------------------------------
-function suitMat(base, acc, dark) {
-  const m = grunge(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, normalMap: D.nrm }), { amt: 0.7, rust: 0, dust: 0.3, scale: 1.3, bump: 0.0008, local: 'bind' });
-  const prev = m.onBeforeCompile, U = { tMask: { value: D.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) } };
+// L (suits.js, `look`): what a suit is made of. stuff: roughness, metal, how deep its
+// seams are; mask: how much of the racing cut's stripes, panels and grey is left; patch: mended with what
+// there was; skin, legs, shirt: the colours aTint asks for
+const LEATHERS = { stuff: [0.46, 0, 1], mask: [1, 1, 1], patch: 0 };
+function suitMat(base, acc, dark, L = LEATHERS) {
+  const m = grunge(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, normalMap: D.nrm }), { amt: 0.7, rust: 0, dust: 0.3, scale: 1.3, bump: 0.0008, local: 'bind', art: true });
+  const prev = m.onBeforeCompile, U = { tMask: { value: D.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 } };
   m.onBeforeCompile = (sh) => {
     prev(sh); Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint.xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark;')
-      .replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv);
-        diffuseColor.rgb=mix(mix(mix(uBase,uDark,mk.g),uAcc,mk.r),vec3(0.42,0.39,0.33),mk.b*0.75); diffuseColor.rgb*=0.55+0.45*nt.b; triGrime();\n`)
-      .replace('roughnessFactor=clamp(', 'roughnessFactor=mix(0.46,0.8,mk.g); roughnessFactor=clamp(')
-      .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15; mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`)
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch; varying vec3 vTint;
+        vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
+        vec3 mended(vec2 p){ vec2 c=floor(p),f=p-c; float a=9.0,b=9.0,id=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=h2(c+g),r=g+o-f; float d=max(abs(r.x),abs(r.y))*0.6+0.4*length(r); if(d<a){ b=a; a=d; id=o.x*0.7+o.y*0.3; } else if(d<b) b=d; } return vec3(id,b-a,a); }`)
+      .replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv); nt.b=max(nt.b,0.34); // the shade in a fold was baked crouching: a leg that stretches must not show a hole
+        mk*=uMk; diffuseColor.rgb=mix(mix(mix(uBase,uDark,mk.g),uAcc,mk.r),vec3(0.42,0.39,0.33),mk.b*0.75);
+        float seam=0.0; diffuseColor.rgb=mix(diffuseColor.rgb,uShirt,vTint.z); diffuseColor.rgb=mix(diffuseColor.rgb,uLegs*(1.0-0.35*mk.g),vTint.y);
+        if(uPatch>0.01){ vec3 q=mended(vNormalMapUv*vec2(17.0,15.0)); float k=uPatch*(1.0-vTint.x); seam=(1.0-smoothstep(0.03,0.09,q.y))*k; diffuseColor.rgb*=1.0+k*(q.x-0.5)*0.85; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.18,0.98,0.78),k*step(0.62,q.x)); diffuseColor.rgb*=1.0-0.55*seam; }
+        diffuseColor.rgb=mix(diffuseColor.rgb,uSkin,smoothstep(0.35,0.65,vTint.x)); float bare=smoothstep(0.35,0.65,vTint.x); diffuseColor.rgb*=0.55+0.45*nt.b; triGrime();\n`)
+      .replace('roughnessFactor=clamp(', 'roughnessFactor=mix(mix(uStuff.x,max(uStuff.x,0.8),max(mk.g,max(vTint.y,vTint.z))),0.62,bare); roughnessFactor=mix(roughnessFactor,0.72,gDec); roughnessFactor=clamp(')
+      .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15*uStuff.z*(1.0-0.75*bare); mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`)
       .replace('#include <aomap_fragment>', '{ float ao=nt.b; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=0.45+0.55*ao; }');
   };
   m.customProgramCacheKey = () => 'suit'; m.userData.paint = U;
@@ -79,11 +94,11 @@ function suitMat(base, acc, dark) {
 let sheets = null;
 export function suitPaint(r) {
   const px = (im) => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 256, 256); return g.getImageData(0, 0, 256, 256).data; };
-  sheets ||= { m: px(D.mask.image), n: px(D.nrm.image) }; const { uBase, uAcc, uDark } = r.suit.material.userData.paint, uv = r.lods[0].attributes.uv, base = uBase.value, acc = uAcc.value, dark = uDark.value, grey = new THREE.Color().setRGB(0.42, 0.39, 0.33);
-  const f = (v, out) => { const x = Math.min(255, Math.max(0, Math.floor(uv.getX(v) * 256))), y = Math.min(255, Math.max(0, Math.floor((1 - uv.getY(v)) * 256))), o = (y * 256 + x) * 4; out.copy(base).lerp(dark, sheets.m[o + 1] / 255).lerp(acc, sheets.m[o] / 255).lerp(grey, (sheets.m[o + 2] / 255) * 0.75).multiplyScalar(0.55 + 0.45 * sheets.n[o + 2] / 255); };
-  f.rough = 0.6; return f;
+  sheets ||= { m: px(D.mask.image), n: px(D.nrm.image) }; const { uBase, uAcc, uDark, uSkin, uLegs, uShirt, uStuff, uMk } = r.suit.material.userData.paint, T = r.lods[0].attributes.aTint, K = uMk.value, uv = r.lods[0].attributes.uv, base = uBase.value, acc = uAcc.value, dark = uDark.value, grey = new THREE.Color().setRGB(0.42, 0.39, 0.33);
+  const f = (v, out) => { const x = Math.min(255, Math.max(0, Math.floor(uv.getX(v) * 256))), y = Math.min(255, Math.max(0, Math.floor((1 - uv.getY(v)) * 256))), o = (y * 256 + x) * 4; out.copy(base).lerp(dark, (K.y * sheets.m[o + 1]) / 255).lerp(acc, (K.x * sheets.m[o]) / 255).lerp(grey, ((K.z * sheets.m[o + 2]) / 255) * 0.75); if (T) out.lerp(uShirt.value, T.getZ(v)).lerp(uLegs.value, T.getY(v)).lerp(uSkin.value, T.getX(v) > 0.5 ? 1 : 0); out.multiplyScalar(0.55 + 0.45 * sheets.n[o + 2] / 255); };
+  f.rough = Math.max(0.6, uStuff.value.x); return f;
 }
-export const kitMat = () => grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012 });
+export const kitMat = () => grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, art: true });
 
 // ---- kit building --------------------------------------------------------------
 // a limb's own frame: origin at the joint, -y down the bone, +z to the front
@@ -200,28 +215,29 @@ const HOLD = V(0.255, 0.985, 0.41); // the bar inside the bind pose's fists
 export function buildRider(colors, M, style, look = null) {
   if (!D) throw new Error('loadRider() has not finished');
   const J = D.J, seat = SEAT[style] || SEAT.sport, group = new THREE.Group(), bones = {};
-  const fig = look?.build ? figure(D, look.build) : null, Jf = fig ? fig.J : J, lods = fig ? fig.lods : D.lods; // kit is sculpted on the standard body, then worn
+  const cut = suitOf(look), fig = look?.build ? figure(D, look.build) : null, Jf = fig ? fig.J : J, lods = cut ? cutBody(D, fig, look.suit, cut) : fig ? fig.lods : D.lods; // kit is sculpted on the standard body, then worn
   for (const b of D.bones) { const o = new THREE.Bone(); o.position.copy(Jf[b]); o.name = b; bones[b] = o; group.add(o); }
-  const inv = D.bones.map((b) => new THREE.Matrix4().makeTranslation(-Jf[b].x, -Jf[b].y, -Jf[b].z)), skel = new THREE.Skeleton(D.bones.map((b) => bones[b]), inv);
-  const sphere = new THREE.Sphere(V(0, 0.9, 0), 1.5), suitC = mix(colors.rider, 0x4a3f34, 0.35), acc = mix(colors.body, 0x3a3228, 0.34), dk = mix(colors.rider, 0x0a0a0b, look?.dark ?? 0.72);
-  const suit = new THREE.SkinnedMesh(lods[0], suitMat(suitC, acc, dk)); suit.castShadow = suit.receiveShadow = true; suit.bind(skel, new THREE.Matrix4());
+  const loose = Array.from({ length: flyBones(look) }, () => { const o = new THREE.Bone(); group.add(o); return o; }); // hair, capes, coat tails (wear.js)
+  const inv = D.bones.map((b) => new THREE.Matrix4().makeTranslation(-Jf[b].x, -Jf[b].y, -Jf[b].z)), skel = new THREE.Skeleton([...D.bones.map((b) => bones[b]), ...loose], [...inv, ...loose.map(() => new THREE.Matrix4())]);
+  const sphere = new THREE.Sphere(V(0, 0.9, 0), 1.5), Lk = cut ? { ...cut.look(colors), skin: look.skin ?? undefined } : LEATHERS, suitC = Lk.base ?? mix(colors.rider, 0x4a3f34, 0.35), acc = Lk.acc ?? mix(colors.body, 0x3a3228, 0.34), dk = Lk.dark ?? mix(colors.rider, 0x0a0a0b, look?.dark ?? 0.72);
+  const suit = new THREE.SkinnedMesh(lods[0], suitMat(suitC, acc, dk, Lk)); suit.castShadow = suit.receiveShadow = true; suit.bind(skel, new THREE.Matrix4());
 
-  const edge = {};
-  const strapF = fin(0x4a3420, 0.72), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05), dark = fin(dk, 0.62), boot = fin(0x17171a, 0.5, 0.05, 0.05), stripe = fin(mix(colors.body, 0x2a2420, 0.25), 0.45, 0, 0.15), scuff = fin(0x6e6a62, 0.5, 0.3, 0.25);
+  const edge = {}, limbs = {};
+  const strapF = fin(0x4a3420, 0.72), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05), dark = fin(dk, 0.62), boot = cut ? fin(cut.boot, cut.heavy ? 0.5 : 0.72, cut.heavy ? 0.6 : 0, 0.2) : fin(0x17171a, 0.5, 0.05, 0.05), stripe = cut ? fin(cut.trim, 0.7, 0, 0.15) : fin(mix(colors.body, 0x2a2420, 0.25), 0.45, 0, 0.15), scuff = fin(0x6e6a62, 0.5, 0.3, 0.25);
   const K = new Kit(), kit = kitMat();
-  K.on('head', new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), (H) => helmet(H, colors, look?.lid || style, M));
+  K.on('head', new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), (H) => { const id = lidOf(look, style); if (id === 'open') openLid(H, colors, M, look.scarf ?? undefined); else if (LIDS[id].build) LIDS[id].build(H, colors, M); else helmet(H, colors, id, M); });
   { const d = J.head.clone().sub(J.neck_01), F = M4(J.neck_01.clone(), d.clone().negate(), V(0, -0.5, 1)); K.on('neck_01', F, (T) => { T.add(loft([[-0.035, 0, 0.0, 0.088, 0.09, 1], [0.01, 0, 0, 0.076, 0.078, 1], [0.1, 0, 0.005, 0.062, 0.066, 1]], { axis: 'y', seg: 20, sub: 3 }), fin(0x111113, 0.9)); }); }
   // torso: spine protector over the hump, chest strap, belt
   const up = J.neck_01.clone().sub(J.spine_03).normalize(), FB = M4(J.spine_03.clone(), up.clone().negate(), V(0, -1, 0.6)); // y along the spine, z out of the chest
   const probe = (y, zs) => { const F1 = FB.clone().invert(), P = D.lods[0].attributes.position, q = V(); let z = 0; for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i).applyMatrix4(F1); if (Math.abs(q.x) < 0.045 && Math.abs(q.y - y) < 0.025 && Math.abs(q.z) < 0.3) z = zs > 0 ? Math.max(z, q.z) : Math.min(z, q.z); } return z; };
   const zb = [0.27, 0.2, 0.13, 0.06, -0.01, -0.08].map((y) => [y, probe(y, -1)]);
-  K.on('spine_03', FB, (T) => {
+  if (!cut) K.on('spine_03', FB, (T) => {
     zb.slice(1, 4).forEach(([y, z], i) => T.add(rbox(0.1 - i * 0.008, 0.058, 0.024, 0.01, 0, y, z - 0.004, (zb[Math.max(0, i)][1] - zb[i + 2][1]) / 0.14), plate));
-    if (look?.hump ?? style === 'sport') T.add(loft([[0.1, 0, zb[2][1] + 0.01, 0.03, 0.012, 0.9], [0.17, 0, zb[1][1] - 0.012, 0.066, 0.04, 0.85], [0.26, 0, zb[0][1] - 0.02, 0.078, 0.055, 0.85], [0.325, 0, zb[0][1] + 0.005, 0.05, 0.045, 0.9]], { axis: 'y', seg: 18, sub: 4 }), { ...stripe, c: (x) => (Math.abs(x) < 0.013 ? 0xc9c2b0 : stripe.c) });
+    if (!worn(look).length && (look?.hump ?? style === 'sport')) T.add(loft([[0.1, 0, zb[2][1] + 0.01, 0.03, 0.012, 0.9], [0.17, 0, zb[1][1] - 0.012, 0.066, 0.04, 0.85], [0.26, 0, zb[0][1] - 0.02, 0.078, 0.055, 0.85], [0.325, 0, zb[0][1] + 0.005, 0.05, 0.045, 0.9]], { axis: 'y', seg: 18, sub: 4 }), { ...stripe, c: (x) => (Math.abs(x) < 0.013 ? 0xc9c2b0 : stripe.c) });
   });
   const TB = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
-  K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), -0.02), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02', 'thigh_l', 'thigh_r'], 0.055, 0.006, strapF);
-  const bd = K.strap(J.spine_03.clone().addScaledVector(up, 0.1), up.clone().multiplyScalar(0.72).add(V(0.69, 0, 0)), TB, 0.036, 0.006, strapF);
+  if (!cut) K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), -0.02), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02', 'thigh_l', 'thigh_r'], 0.055, 0.006, strapF);
+  const bd = !cut && K.strap(J.spine_03.clone().addScaledVector(up, 0.1), up.clone().multiplyScalar(0.72).add(V(0.69, 0, 0)), TB, 0.036, 0.006, strapF);
   if (bd) for (let i = 0; i < bd.pts.length; i++) if (bd.out[i].dot(FB.getPosition ? V(0, -1, 0.6).normalize() : V(0, -1, 0)) > 0.35 && i % 2 === 0) { const p = bd.pts[i].clone().addScaledVector(bd.out[i], 0.016), z = bd.out[i], y = up; K.on('spine_03', new THREE.Matrix4().makeBasis(V().crossVectors(y, z).normalize(), y, z).setPosition(p), (T) => T.add(rbox(0.022, 0.05, 0.02, 0.006), i % 4 ? buckle : strapF)); }
 
   for (const [sd, s] of [['l', 1], ['r', -1]]) {
@@ -229,8 +245,8 @@ export function buildRider(colors, M, style, look = null) {
     const elbowOut = V(0.75 * s, -0.6, -0.1), kneeF = V(0.25 * s, 0.25, 1);
     // shoulder cup, elbow slider, forearm guard
     const FU = M4(j('upperarm'), dir('upperarm', 'lowerarm'), V(0.4 * s, 0.7, -0.2)).scale(V(0.85, 0.95, 0.82)), FL = M4(j('lowerarm'), dir('lowerarm', 'hand'), elbowOut).scale(V(0.86, 1, 0.84));
-    K.on(b('upperarm'), FU, (A) => { A.add(loft([[0.05, 0, 0.038, 0.034, 0.024, 0.9], [0.0, 0, 0.052, 0.056, 0.03, 0.85], [-0.07, 0, 0.05, 0.05, 0.024, 0.85], [-0.115, 0, 0.042, 0.03, 0.016, 0.9]], { axis: 'y', seg: 18, sub: 3 }), plate); A.add(loft([[0.01, 0, 0.066, 0.03, 0.022, 0.85], [-0.06, 0, 0.062, 0.028, 0.018, 0.85]], { axis: 'y', seg: 12, sub: 2 }), scuff); });
-    K.on(b('lowerarm'), FL, (A) => { A.add(loft([[0.045, 0, 0.022, 0.026, 0.018, 0.85], [0.0, 0, 0.034, 0.042, 0.026, 0.8], [-0.06, 0, 0.034, 0.038, 0.02, 0.8], [-0.15, 0, 0.026, 0.028, 0.014, 0.85]], { axis: 'y', seg: 16, sub: 3 }), plate); A.add(rbox(0.036, 0.05, 0.014, 0.006, 0, -0.004, 0.058), scuff); });
+    if (!cut) K.on(b('upperarm'), FU, (A) => { A.add(loft([[0.05, 0, 0.038, 0.034, 0.024, 0.9], [0.0, 0, 0.052, 0.056, 0.03, 0.85], [-0.07, 0, 0.05, 0.05, 0.024, 0.85], [-0.115, 0, 0.042, 0.03, 0.016, 0.9]], { axis: 'y', seg: 18, sub: 3 }), plate); A.add(loft([[0.01, 0, 0.066, 0.03, 0.022, 0.85], [-0.06, 0, 0.062, 0.028, 0.018, 0.85]], { axis: 'y', seg: 12, sub: 2 }), scuff); });
+    if (!cut) K.on(b('lowerarm'), FL, (A) => { A.add(loft([[0.045, 0, 0.022, 0.026, 0.018, 0.85], [0.0, 0, 0.034, 0.042, 0.026, 0.8], [-0.06, 0, 0.034, 0.038, 0.02, 0.8], [-0.15, 0, 0.026, 0.028, 0.014, 0.85]], { axis: 'y', seg: 16, sub: 3 }), plate); A.add(rbox(0.036, 0.05, 0.014, 0.006, 0, -0.004, 0.058), scuff); });
     // gauntlet: flared cuff, velcro, knuckle armour
     const LA = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'].filter((q) => q.endsWith(sd)), wd = dir('lowerarm', 'hand');
     K.strap(j('lowerarm').clone().addScaledVector(wd, 0.78), wd, LA, 0.075, 0.007, dark, 0.004); K.strap(j('lowerarm').clone().addScaledVector(wd, 0.9), wd, LA, 0.028, 0.012, stripe, 0.003);
@@ -238,9 +254,10 @@ export function buildRider(colors, M, style, look = null) {
     K.on(b('hand'), FH, (A) => { A.add(rbox(0.086, 0.034, 0.016, 0.007, 0, -0.004, 0.017), plate); for (let i = 0; i < 4; i++) A.add(rbox(0.017, 0.02, 0.012, 0.005, -0.031 + i * 0.0207, 0.022, 0.012, -0.5), scuff); });
     // knee: puck outside, shin guard down the front, then the boot
     const FT = M4(j('thigh'), dir('thigh', 'calf'), kneeF), cd = dir('calf', 'foot'), FC = M4(j('calf'), cd, kneeF), L = cd.length();
+    limbs[b('upperarm')] = M4(j('upperarm'), dir('upperarm', 'lowerarm'), V(0.4 * s, 0.7, -0.2)); limbs[b('thigh')] = FT;
     K.on(b('calf'), FC, (A) => {
-      A.add(loft([[0.05, 0, 0.038, 0.034, 0.018, 0.8], [0.0, 0, 0.056, 0.054, 0.028, 0.75], [-0.07, 0, 0.05, 0.05, 0.024, 0.75], [-0.13, 0, 0.038, 0.038, 0.018, 0.8]], { axis: 'y', seg: 18, sub: 3 }), plate);
-      A.add(rbox(0.024, 0.085, 0.062, 0.011, s * 0.072, -0.03, 0.022, 0, 0, s * 0.08), scuff); // knee slider, ground flat
+      if (!cut) A.add(loft([[0.05, 0, 0.038, 0.034, 0.018, 0.8], [0.0, 0, 0.056, 0.054, 0.028, 0.75], [-0.07, 0, 0.05, 0.05, 0.024, 0.75], [-0.13, 0, 0.038, 0.038, 0.018, 0.8]], { axis: 'y', seg: 18, sub: 3 }), plate);
+      if (!cut) A.add(rbox(0.024, 0.085, 0.062, 0.011, s * 0.072, -0.03, 0.022, 0, 0, s * 0.08), scuff); // knee slider, ground flat
       // boot shaft with a hinged ankle and buckles
       A.add(loft([[-L * 0.42, 0, -0.016, 0.066, 0.073, 0.92], [-L * 0.5, 0, -0.014, 0.066, 0.073, 0.92], [-L * 0.7, 0, -0.008, 0.055, 0.062, 0.92], [-L * 0.88, 0, 0, 0.047, 0.056, 0.95], [-L * 1.0, 0, 0.0, 0.044, 0.056, 0.95]], { axis: 'y', seg: 22, sub: 3 }), boot);
       A.add(loft([[-L * 0.4, 0, 0.042, 0.04, 0.022, 0.8], [-L * 0.62, 0, 0.044, 0.038, 0.02, 0.8], [-L * 0.84, 0, 0.044, 0.028, 0.016, 0.8]], { axis: 'y', seg: 14, sub: 2 }), stripe);
@@ -248,7 +265,7 @@ export function buildRider(colors, M, style, look = null) {
       A.add(turn([[0.02, 0], [0.02, 0.012], [0.001, 0.014]].map(([a, q]) => [a, q * s]), 14).translate(s * 0.042, -L * 0.98, 0), M.steel);
     });
     const FF = M4(j('foot'), V(0, -1, -0.12), J[`ball_${sd}`].clone().sub(j('foot')).setY(-0.0));
-    const toe = V().subVectors(J[`ball_${sd}`], j('foot')).normalize(), F2 = new THREE.Matrix4(), xx = V(1, 0, 0).addScaledVector(toe, -toe.x).normalize(); F2.makeBasis(xx, V().crossVectors(toe, xx), toe).setPosition(j('foot'));
+    const toe = V().subVectors(J[`ball_${sd}`], j('foot')).normalize(), F2 = new THREE.Matrix4(), xx = V(1, 0, 0).addScaledVector(toe, -toe.x).normalize(); F2.makeBasis(xx, V().crossVectors(toe, xx), toe).setPosition(j('foot')); limbs[b('foot')] = F2;
     edge[sd] = EDGE.map(([x, y, z]) => V(x * s, y, z).applyMatrix4(F2).sub(j('foot')));
     K.on(b('foot'), F2, (A) => {
       A.add(loft([[-0.072, 0, -0.03, 0.03, 0.034, 0.85], [-0.05, 0, -0.022, 0.039, 0.05, 0.85], [0.0, 0, -0.012, 0.041, 0.06, 0.88], [0.06, 0, -0.034, 0.042, 0.044, 0.85], [0.13, 0, -0.05, 0.048, 0.031, 0.8], [0.185, 0, -0.056, 0.044, 0.025, 0.8], [0.212, 0, -0.06, 0.03, 0.016, 0.85]], { seg: 20, sub: 3 }), boot);
@@ -259,7 +276,7 @@ export function buildRider(colors, M, style, look = null) {
     void FF;
     if (s === -1) { // holster on the gun side
       const TL = ['thigh_r', 'pelvis']; K.strap(j('thigh').clone().addScaledVector(dir('thigh', 'calf'), 0.42), dir('thigh', 'calf'), TL, 0.034, 0.005, strapF); K.strap(j('thigh').clone().addScaledVector(dir('thigh', 'calf'), 0.6), dir('thigh', 'calf'), TL, 0.028, 0.005, strapF);
-      K.on('thigh_r', FT, (A) => { A.add(rbox(0.03, 0.17, 0.082, 0.012, -0.108, -0.2, 0.0), strapF); A.add(rbox(0.012, 0.14, 0.06, 0.005, -0.126, -0.2, 0.0), fin(0x33240f, 0.7)); });
+      const out = cut ? 0.012 + (cut.deep || 0) * 0.4 : 0; K.on('thigh_r', FT, (A) => { A.add(rbox(0.03, 0.17, 0.082, 0.012, -0.108 - out, -0.2, 0.0), strapF); A.add(rbox(0.012, 0.14, 0.06, 0.005, -0.126 - out, -0.2, 0.0), fin(0x33240f, 0.7)); });
     } else K.strap(j('thigh').clone().addScaledVector(dir('thigh', 'calf'), 0.5), dir('thigh', 'calf'), ['thigh_l', 'pelvis'], 0.03, 0.005, strapF);
   }
   if (look?.scarf != null) { // rag round the neck, one end loose down the back
@@ -267,7 +284,12 @@ export function buildRider(colors, M, style, look = null) {
     K.on('neck_01', F, (T) => { for (let i = 0; i < 3; i++) T.add(loft([[-0.012 + i * 0.022, 0, 0, 0.09 - i * 0.006, 0.095 - i * 0.006, 1], [0.002 + i * 0.022, 0, 0.003, 0.104 - i * 0.007, 0.108 - i * 0.006, 1], [0.018 + i * 0.022, 0, 0, 0.088 - i * 0.006, 0.092 - i * 0.006, 1]], { axis: 'y', seg: 20, sub: 2 }).rotateZ((i - 1) * 0.09), rag); });
     K.trail([[-0.05, 1.352, 0.04], [-0.075, 1.36, -0.01], [-0.085, 1.325, -0.075], [-0.095, 1.262, -0.135]], (t) => 0.02 + t * 0.012, 0.4, rag);
   }
+  let fly = null;
+  const tools = { kit: K, D, J, section, colors, frames: { head: new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), back: FB, neck: M4(J.neck_01.clone(), J.neck_01.clone().sub(J.head), V(0, -0.5, 1)), hips: M4(J.pelvis.clone(), V(0, -0.86, -0.5), V(0, -0.5, 0.86)) } }, starts = [], hung = dress(look, tools);
+  if (cut) { const c = workbench(bench(tools), { kit: K, D, fit: tailor(D), limbs }); cut.build(c, colors); hung.push(...c.chains); }
+  K.list.reduce((n, g) => { starts.push(n); return n + g.attributes.position.count; }, 0);
   const kitMesh = K.mesh(kit, skel); if (fig) fig.wear(kitMesh.geometry); group.add(suit, kitMesh);
+  if (hung.length) { const off = V().setFromMatrixColumn(FB, 2).negate().normalize(), small = V(1, 0, 0).cross(J.spine_02.clone().sub(J.pelvis)).normalize(); if (small.dot(off) < 0) small.negate(); fly = new Fly(hung, loose, J, fig?.map, off, small); fly.bind(kitMesh.geometry, D.bones.length, starts); fly.L.forEach((l, i) => { skel.boneInverses[D.bones.length + i * 2].makeTranslation(-l.at.x, -l.at.y, -l.at.z); skel.boneInverses[D.bones.length + i * 2 + 1].makeTranslation(-l.mid.x, -l.mid.y, -l.mid.z); }); }
   for (const m of [suit, kitMesh]) m.boundingSphere = sphere;
 
   // the torso frame armour and chevrons bolt to: back plate surface at z = -0.118
@@ -283,10 +305,10 @@ export function buildRider(colors, M, style, look = null) {
   }
   const rider = {
     group, bones, skel, suit, kitMesh, back, head, gunMount, muzzle, gun: null, style, seat, bind, edge, J: Jf, lods, look, lod: 0, mats: [suit.material, kit],
-    gunUp: 0, aim: V(0, 0, 1), pts: null,
+    gunUp: 0, aim: V(0, 0, 1), pts: null, fly,
     dispose() { kitMesh.geometry.dispose(); kit.dispose(); suit.material.dispose(); skel.dispose(); },
   };
-  if (fig) settle(rider, seat, fig);
+  if (fig) settle(rider, seat, fig); else if (fly) poseRider(rider, {});
   return rider;
 }
 // same machine, other body: lean until the elbows are as bent as everyone else's
@@ -396,6 +418,7 @@ export function poseRider(r, S) {
     limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A, sh, wr, pole, _k, _e);
     const H = B[`hand_${sd}`]; H.position.copy(_e); H.quaternion.copy(qh); shareTwist(B[`lowerarm_${sd}`].quaternion, qh, tmp.subVectors(_e, _k).normalize(), 0.55);
   }
+  r.fly?.place(r);
 }
 const ZERO = { z: 0, p: 0, r: 0 }, HOLD_PISTOL = { reach: 0.5, drop: -0.02, in: 0.05, cant: 0 };
 
@@ -415,7 +438,7 @@ export class Ragdoll {
     r.group.position.set(0, 0, 0); r.group.quaternion.identity(); r.group.scale.set(1, 1, 1); this.acc = 0; this.front = V(0, 0, 1);
   }
 
-  step(dt, ground) { this.acc = Math.min(this.acc + dt, 0.06); while (this.acc >= 1 / 120) { this.acc -= 1 / 120; this.tick(1 / 120, ground); } this.pose(); }
+  step(dt, ground) { this.acc = Math.min(this.acc + dt, 0.06); while (this.acc >= 1 / 120) { this.acc -= 1 / 120; this.tick(1 / 120, ground); } this.r.fly?.step(this.r, dt, 5); this.pose(); }
 
   tick(h, ground) {
     const P = this.p, O = this.o;
@@ -446,6 +469,7 @@ export class Ragdoll {
         limb(this.r, `${u}_${sd}`, `${l}_${sd}`, this.r.bind[b + sd], A.clone(), E.clone(), _b.clone(), _k, _e); const H = B[`${e}_${sd}`]; H.position.copy(_e); H.quaternion.copy(B[`${l}_${sd}`].quaternion);
       }
     }
+    this.r.fly?.place(this.r);
   }
 }
 

@@ -12,7 +12,9 @@ import { PARTS, partJobs } from './parts.js';
 import { hotRoad } from './threat.js';
 import { wares } from './wares.js';
 import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
-import { atStake, bossPay } from './bosses.js';
+import { afterSiege, defence, defended } from './siege.js';
+import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
+import { heldBy } from './barter.js';
 
 const KEY = 'motomad-rpg';
 
@@ -364,7 +366,7 @@ export function contractsAt(loc, state) {
     // relic roll: seasoned riders heading to a unique's home settlement
     // may find the job pays in iron instead of scrap
     const relicId = RELIC_HOME[road.dest];
-    if (relicId && !loadArsenal().owned[relicId]
+    if (relicId && !loadArsenal().owned[relicId] && !heldBy(state, `gun:${relicId}`) // one of each: traded in is not lost
         && levelFromXp(state.xp) >= 3 && rnd() < 0.15) {
       relicify(out[out.length - 1], relicId, rnd);
     }
@@ -388,29 +390,33 @@ export function contractsAt(loc, state) {
     const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2);
     jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is the ${low(PARTS[id].name)}.` });
   }
+  const alarm = defence(state, loc); if (alarm) jobs.unshift(alarm); // a town of ours next door is being attacked
   for (const j of jobs) j.reward = Math.round((j.reward * WAGE) / 5) * 5;
   return jobs;
 }
 
 // a machine lies on its side in the arena of the town you are in -> { state, summary }
 export function applyBoss(state) {
-  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], s = { ...state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 } };
+  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], s = { ...state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
   const up = levelFromXp(s.xp) - levelFromXp(state.xp); s.pendingPerks += up; saveRpg(s); return { state: s, summary: { scrap, xp, first, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
 }
 
-// it won, or you left in the middle -> { state, summary: { road: { trackId, from } | null, tries } }
+// it won, or you left in the middle -> { state, summary: { road: { trackId, from } | null, tries, chances } }
+// chances: attempts left before a road goes, 0 when one just went, null when there is nothing to lose.
 // Which road goes is settled by the save, so trying again from an old page changes nothing.
 export function applyBossLoss(state) {
-  const town = state.location, tries = (state.tries?.[town] || 0) + 1, s = { ...state, tries: { ...state.tries, [town]: tries } }, legs = atStake(state, town) ? flagState(state, town).legs.filter((l) => l.won) : [];
+  const town = state.location, tries = (state.tries?.[town] || 0) + 1, chances = atStake(state, town) ? ATTEMPTS - attempt(state, town) : null;
+  const s = { ...state, tries: { ...state.tries, [town]: tries }, fails: { ...state.fails, [town]: chances ? ATTEMPTS - chances : 0 } }, legs = chances === 0 ? flagState(state, town).legs.filter((l) => l.won) : [];
   const road = legs[(state.legsRidden * 7 + tries * 3 + town.length) % (legs.length || 1)] || null;
   if (road) { s.won = { ...state.won }; delete s.won[legKey(road.trackId, town)]; }
-  saveRpg(s); return { state: s, summary: { road: road && { trackId: road.trackId, from: road.from }, tries } };
+  saveRpg(s); return { state: s, summary: { road: road && { trackId: road.trackId, from: road.from }, tries, chances } };
 }
 
 // did the finished leg satisfy the contract?
 export function contractDone(contract, results, earned) {
   const me = results.find((r) => r.isPlayer);
   if (!me) return false;
+  if (contract.defend) return defended(results); // one of yours will do, whatever became of you
   if (me.out && (contract.type === 'milkrun' || contract.type === 'delivery' || contract.relicId)) return false; // a place counts for those who get there
   if (contract.type === 'delivery') {
     if (contract.needHits && (earned?.hits || 0) < contract.needHits) return false;
@@ -434,9 +440,11 @@ const DEFAULTS = {
   scrap: 20, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
-  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, // the settlements' side of things
+  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, wear: [], // the settlements' side of things
+  bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
   founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
-  bosses: {}, tries: {}, // beaten in their arenas, and lost in a row: bosses.js
+  ended: 0, siege: null, fallen: {}, held: 0, // after the last page: siege.js
+  bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
 };
 
 export function loadRpg() {
@@ -503,6 +511,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   const after = levelFromXp(s.xp);
   if (after > before) s.pendingPerks += after - before;
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
+  news.siege = afterSiege(s, road, !!news.won);
 
   saveRpg(s);
   return {

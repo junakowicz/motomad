@@ -7,6 +7,7 @@ import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
 import { loadSettings, saveSettings, LEVELS, SKILL_LEVELS, RES_STOPS, DETAIL_STOPS } from '../game/settings.js';
+import { VIEWS, loadView, saveView } from '../game/cameras.js';
 import { autoLevel, forget, levelOf, useLevel } from '../game/detail.js';
 import { MenuScene, plateThumb } from './menuScene.js';
 import { grunge } from './grunge.js';
@@ -35,7 +36,7 @@ const HOME = [
 ];
 const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody else', test: 'new-player' };
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
-const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
+const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['CAMERA', 'view', 'C changes it while you ride', VIEWS.map((v) => v.id)], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
 const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when full, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['C', 'Change view'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
 
 const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km; the newer ones have commas
@@ -78,7 +79,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [launch, setLaunch] = useState(false);
-  const [settings, setSettings] = useState(loadSettings);
+  const [settings, setSettings] = useState(loadSettings), [cam, setCam] = useState(loadView);
   const [save, setSave] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
   const [format, setFormat] = useState(null), title = mode === 'championship', season = useMemo(() => (title && view === 'deploy' ? seasonOf(format) : null), [title, view, format]);
@@ -124,8 +125,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     if (season) setLeg((l) => (l + d + season.total) % season.total);
     else onTrack(TRACKS[(TRACKS.indexOf(track) + d + TRACKS.length) % TRACKS.length].id);
   };
-  const dials = { ...settings, cabinet };
-  const dial = (key, lv) => { if (key === 'cabinet') { if (lv !== cabinet) { play('launch'); onCabinet(lv); } return; } play('move'); const n = { ...settings, [key]: lv }; setSettings(n); saveSettings(n); if (key === 'res') scene.current?.resize(); if (key === 'detail') { if (lv === 'auto') forget(); useLevel(levelOf(n)); scene.current?.setDetail?.(); } };
+  const dials = { ...settings, cabinet, view: cam };
+  const dial = (key, lv) => { if (key === 'cabinet') { if (lv !== cabinet) { play('launch'); onCabinet(lv); } return; } play('move'); if (key === 'view') { saveView(lv); setCam(lv); return; } const n = { ...settings, [key]: lv }; setSettings(n); saveSettings(n); if (key === 'res') scene.current?.resize(); if (key === 'detail') { if (lv === 'auto') forget(); useLevel(levelOf(n)); scene.current?.setDetail?.(); } };
 
   // one listener for the life of the page, always seeing the latest state
   const keys = useRef(null);
@@ -227,8 +228,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <div className="mm-sheet">
               {DIALS.map(([label, key, note, stops], r) => (
                 <div key={key} className={`mm-dial ${stops.length === 2 ? 'half' : ''} ${row === r ? 'on' : ''}`} onPointerEnter={() => setRow(r)}>
-                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO found out: ${autoLevel().toUpperCase()}` : note}</small></div>
-                  <div className={`mm-notches ${stops.length === 5 ? 'wide' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : String(lv || 'off').toUpperCase()}</button>)}</div>
+                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO found out: ${autoLevel().toUpperCase()}` : key === 'view' && touch ? 'Where you watch the race from' : note}</small></div>
+                  <div className={`mm-notches ${stops.length === 5 ? 'wide' : key === 'view' ? 'wide views' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{key === 'view' ? VIEWS.find((v) => v.id === lv).name : lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : String(lv || 'off').toUpperCase()}</button>)}</div>
                 </div>
               ))}
               <p className="mm-note">For riders and hazards, 5 is normal and 10 is the hardest. OFF removes the hazard. Changes apply from the next race.</p>

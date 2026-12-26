@@ -11,7 +11,7 @@ export const RAKE = 0.425;
 
 export function machineMat() {
   return grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    { attr: true, local: true, amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true });
+    { attr: true, local: true, amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true, art: true });
 }
 
 export const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
@@ -21,7 +21,8 @@ export function faded(c, k = 0.8) { const q = new THREE.Color(c), h = {}; q.getH
 
 export function palette(colors) {
   return {
-    paint: fin(faded(colors.body), 0.62, 0.05, 0.3, 0, 1), accent: fin(faded(colors.accent, 0.5), 0.68, 0.05, 0.3, 0, 1),
+    // gilt: gold leaf, for the one who had the whole map
+    gilt: !!colors.gold, paint: colors.gold ? fin(0xd29a38, 0.22, 1, 0.03) : fin(faded(colors.body), 0.62, 0.05, 0.3, 0, 1), accent: colors.gold ? fin(0x9a6420, 0.34, 0.9, 0.08) : fin(faded(colors.accent, 0.5), 0.68, 0.05, 0.3, 0, 1),
     alloy: fin(0x6f7072, 0.55, 0.85, 0.34), chrome: fin(0x96958f, 0.32, 0.95, 0.34), steel: fin(0x4c4a48, 0.55, 0.8, 0.58),
     cast: fin(0x2f2f30, 0.62, 0.65, 0.4), gold: fin(0x6e6350, 0.45, 0.85, 0.36), dark: fin(0x1a1a1a, 0.72, 0.1, 0.2),
     carbon: fin(0x191918, 0.6, 0.2, 0.2), rubber: fin(0x161514, 0.92, 0, 0), seat: fin(0x241a12, 0.85, 0, 0),

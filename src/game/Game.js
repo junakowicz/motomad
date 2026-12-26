@@ -17,7 +17,8 @@ import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeap
 import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
-import { styledColors, playerLook } from './style.js';
+import { styledColors, playerLook, loadStyle } from './style.js';
+import { addMods, wearMods } from './rack.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
@@ -35,6 +36,7 @@ import { tuneBike, fitTownGear } from './gear.js';
 import { loadSettings, fitPixels, lowRes, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 import { dotScale } from './fx.js';
 import { RIVALS, coach } from './rivals.js';
+import { Livery } from './livery.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PHYS_DT = 1 / 120;
@@ -62,7 +64,7 @@ export class Game {
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
-    const pmod = rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
+    const pmod = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
     // one-off parts from the settlements ride along in the same bundle
     this.townGear = pmod.gear || [];
     this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });
@@ -163,6 +165,7 @@ export class Game {
     fitTownGear(pm, this.townGear);
     applyGearVisuals(pm, {
       ...this.gunLook(), armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun() });
+    this.livery = new Livery({ px: this.quality ? 1024 : 512 }).dress(pm, 'me', 2);
     this.playerRide = new RideBody(pm, { dirt: this.trackDef.surface === 'dirt' });
     this.casings = new Casings(this.scene);
     this.muzzleFx = new MuzzleFX(this.scene);
@@ -213,7 +216,7 @@ export class Game {
         rank: who.rank, // amber chevrons: count them, that's their plate
         ...(who.mount && { auto: who.mount }),
       });
-      if (who.friend) dressFriend(mesh, who);
+      if (who.friend) dressFriend(mesh, who, this.livery.flag(), !!this.trackDef.night); if (who.side === 'crew') this.livery.dress(mesh, who.id, 1); else this.livery.mark(mesh, who.name);
       if (this.huntOpts?.idx === i || (!who.friend && (contract?.type === 'purge' || contract?.type === 'duel'))) markBounty(mesh);
       this.aiMeshes.push(mesh);
       this.aiRides.push(new RideBody(mesh, { dirt: this.trackDef.surface === 'dirt', seed: who.number + 1, hang: style.hang }));
@@ -526,7 +529,7 @@ export class Game {
       } else if (c.type === 'vertibirds' || c.type === 'hunters' || c.type === 'drones' || c.type === 'kills') {
         this.hud.objective = { kind: c.type, need: c.n, have: 0, label: 'SHOOT THEM DOWN' };
       } else if (c.type === 'milkrun') {
-        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: `FINISH TOP ${c.pos}` };
+        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}` };
       } else if (c.type === 'delivery' && c.needHits) {
         // relic deliveries want the crate first AND blood on the road
         this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
@@ -938,7 +941,7 @@ export class Game {
     this.air.update(simDt, this.player.y);
     this.smoke.update(simDt, this.camera);
     this.view();
-    this.gdepth.render(this.scene, this.camera, !lvl.soft); // fresh ground depth for soft particles
+    this.livery.use(); this.gdepth.render(this.scene, this.camera, !lvl.soft); // fresh ground depth for soft particles
     this.scene.matrixWorldAutoUpdate = !lvl.soft; // after that pass nothing has moved
     this.fx.render(this.scene, this.camera, dt);
     this.scene.matrixWorldAutoUpdate = true;
@@ -2987,7 +2990,7 @@ export class Game {
     window.removeEventListener('keydown', this._gesture);
     window.removeEventListener('pointerdown', this._gesture);
     this.track.dispose();
-    for (const m of [this.playerPM, ...this.aiMeshes]) m.double.dispose();
+    for (const m of [this.playerPM, ...this.aiMeshes]) m.double.dispose(); this.livery.dispose();
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) {

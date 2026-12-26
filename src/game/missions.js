@@ -5,7 +5,7 @@
 //
 //   mission  { id, kind, item, name, what, does, who, town, price, left, steps, next }
 //     id     'bike:rat', 'gun:laser', 'arm:second', 'talk', 'letter', 'crew', 'flag:noon', 'boss:noon'
-//     kind   bike | gun (bolted on) | arm (in the hand) | talk | letter | crew | flag | boss
+//     kind   bike | gun (bolted on) | arm (in the hand) | talk | letter | crew | flag | boss | siege
 //     state  flags only: flagState of the town; lost: a road there has to be won back; pays: what an open arena pays
 //     left   steps still open; any: one of the steps is enough
 //   step     { text, note, state, town, effort, job, ride, key }
@@ -23,6 +23,7 @@ import { TOWNSFOLK } from './townTalk.js';
 import { TRACKS } from './tracks.js';
 import { RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, joinDeal, flagState, fastTowns } from './faction.js';
 import { arenaState, bossPay } from './bosses.js';
+import { GANGS, gangOf, ridesLeft } from './siege.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
 export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
@@ -121,9 +122,9 @@ export function lostRoad(s, town) {
   if (!s.tries?.[town] || s.bosses?.[town]) return null; const l = flagState(s, town).legs.find((q) => !q.won); return l ? { trackId: l.trackId, from: l.from, name: trackName(l.trackId) } : null;
 }
 export function flagMission(town, s) {
-  const f = flagState(s, town), T = cap(town), lost = lostRoad(s, town);
+  const f = flagState(s, town), T = cap(town), lost = lostRoad(s, town), took = !f.flag && GANGS[s.fallen?.[town]];
   const legs = f.legs.map((l) => { const name = trackName(l.trackId), F = cap(l.from), back = lost?.trackId === l.trackId; return step(s, { key: l.trackId, done: l.won, town: l.from, ride: { trackId: l.trackId, dest: town }, effort: 40, text: l.won ? `${name}, from ${F}: won.` : `Win ${name}${back ? ' back' : ''}, riding from ${F} to ${T}.`, note: l.won ? '' : 'You or one of yours has to be first.' }); });
-  return mission({ id: `flag:${town}`, kind: 'flag', name: lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!lost, what: 'Town', does: lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
+  return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
 }
 // the arena as a step. Nobody says who is in there before the doors are open
 function pit(town, s) {
@@ -134,6 +135,13 @@ export function bossMission(town, s) {
   const { boss } = arenaState(s, town);
   return mission({ id: `boss:${town}`, kind: 'boss', item: town, name: boss.name, what: 'Arena', does: `${boss.what}. ${boss.size} metres of it.`, pays: bossPay(s, town).scrap }, [pit(town, s)]);
 }
+// a gang is on its way to a town of ours: get next door, and ride in ahead of them
+function siegeMission(s) {
+  const g = gangOf(s); if (!g) return null; const { town, left } = s.siege, T = cap(town);
+  const near = roadsFrom(town).map((r) => [wayTo(s.location, r.dest, s.flags).km, r]).sort((a, b) => a[0] - b[0])[0][1], from = near.dest;
+  return mission({ id: 'siege', kind: 'siege', name: `DEFEND ${SETTLEMENTS[town].name}`, lost: true, what: 'Town', does: `${g.name} want it. ${g.say}` },
+    [step(s, { key: 'siege', town: from, ride: { trackId: near.trackId, dest: town }, effort: 5, text: `Come first from ${cap(from)} to ${T}.`, note: `${ridesLeft(left).replace(/^./, (c) => c.toUpperCase())}. Any road into ${T} will do, and so will one of your riders.` })]);
+}
 export function nextFlag(s) { // the town that is closest to being ours
   const free = Object.keys(SETTLEMENTS).filter((t) => !s.flags?.[t]); if (!free.length) return null;
   const cost = (t) => { const f = flagState(s, t); const { km } = wayTo(s.location, t, s.flags); return f.ready ? km - 1e3 : (f.need - f.won) * 20 + km * 0.6; };
@@ -143,7 +151,7 @@ export function nextFlag(s) { // the town that is closest to being ours
 // everything open, most useful first
 export function missions(s, own = owns()) {
   const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
-  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
+  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
   if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
   const talk = items.length ? null : talkMission(s, shop);

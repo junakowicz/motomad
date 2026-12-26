@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { arenaState, atStake, bossPay, REMATCH } from '../game/bosses.js';
+import { arenaState, atStake, attempt, ATTEMPTS, bossPay, REMATCH } from '../game/bosses.js';
 import { loadArsenal } from '../game/weapons.js';
 import { flagState } from '../game/faction.js';
 import { cap, lostRoad } from '../game/missions.js';
@@ -14,13 +14,14 @@ export function Ways({ f, words = false }) {
   return <span className={`ways ${words ? 'words' : ''}`} role="img" aria-label={`${f.won} of ${f.need} roads won, ${f.boss ? 'arena beaten' : f.roads ? 'arena open' : 'arena shut'}, ${f.flag ? 'our flag' : 'no flag yet'}`} data-testid="ways">{row.map(([d, state, text]) => <i key={d} className={state}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{text}</i>)}</span>;
 }
 // one line while it is shut, for people who have started winning roads
-export const STAKE = 'Lose, and one road is theirs again.';
+export const CHALLENGE = 'CHALLENGE THE BOSS';
+export const chances = (s, town) => { const left = ATTEMPTS - attempt(s, town) + 1; return left === 1 ? 'Last attempt. Lose, and one road is theirs again.' : left === ATTEMPTS ? `You have ${left} attempts.` : `${left} attempts left.`; };
 export const quiet = (s, town) => { const a = arenaState(s, town), lost = lostRoad(s, town); if (lost) return `${lost.name} is theirs again. Win it back, and the arena opens.`; return a.boss && a.state === 'shut' && (s.founded || flagState(s, town).won) ? `The arena opens when ${a.left === 1 ? 'one more road is' : `${a.left} more roads are`} ours.` : null; };
 
 // Who is waiting inside, before you say yes. Tells the hint and never the trick.
 export function Arena({ rpg: s0, town, onFight, onClose }) {
   const { boss, state } = arenaState(s0, town), pay = bossPay(s0, town), again = state === 'beaten', keys = useRef(null), born = useRef(performance.now());
-  const later = useMemo(() => Math.round(boss.pay * REMATCH / 10) * 10, [boss]), risk = atStake(s0, town);
+  const tryNo = attempt(s0, town), later = useMemo(() => Math.round(boss.pay * REMATCH / 10) * 10, [boss]), risk = atStake(s0, town);
   const poor = useMemo(() => { const a = loadArsenal(); return boss.life > 0 && !Object.values(a.mounts).some(Boolean) && !Object.keys(a.owned).some((id) => a.owned[id] && id !== 'pistol'); }, []); // nothing better than the pistol; a machine without a life is not shot at all
   keys.current = (e) => { if (e.repeat || performance.now() - born.current < 250) return; if (e.key === 'Enter') { e.preventDefault(); onFight(); } else if (e.key === 'Escape' || e.key === 'Backspace' || e.key.toLowerCase() === 'b') onClose(); };
   useEffect(() => { const f = (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; e.stopImmediatePropagation(); keys.current(e); }; window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
@@ -34,9 +35,9 @@ export function Arena({ rpg: s0, town, onFight, onClose }) {
         <div className="ar-size" aria-label={`${boss.size} metres long`}><i style={{ width: `${(100 * boss.size) / 74}%` }}><b>{boss.size} METRES</b></i><span><u style={{ width: `${(100 * 2.1) / 74}%` }} />you</span></div>
         <p className="hint">{boss.hint}</p>
         <p className="pay">{again ? `Beaten already. Another go pays ${pay.scrap} scrap and risks nothing.` : `Beat it${s0.founded && !s0.flags[town] ? `, and ${cap(town)} takes your flag` : ''}. It pays ${pay.scrap} scrap, and ${later} after that.`}</p>
-        {risk && <p className="risk" data-testid="stake">Lose, or leave in the middle, and one road is theirs again.</p>}
+        {risk && <p className="ar-tries" data-testid="stake"><span aria-hidden="true">{Array.from({ length: ATTEMPTS }, (_, i) => <i key={i} className={i + 1 < tryNo ? 'gone' : i + 1 === tryNo ? 'now' : ''} />)}</span><b>{tryNo === ATTEMPTS ? 'LAST ATTEMPT' : `ATTEMPT ${tryNo} OF ${ATTEMPTS}`}</b>{tryNo === ATTEMPTS ? 'Lose, or leave in the middle, and one road is theirs again.' : 'Lose all three, and one road is theirs again. Leaving in the middle counts as one.'}</p>}
         {risk && poor && <p className="risk" data-testid="poor">All you have is a pistol. In there that is not shooting, it is knocking.</p>}
-        <nav><button className="mm-start" onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'AGAIN' : 'GO IN'}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT TODAY</button></nav>
+        <nav><button className={`mm-start ${again ? '' : 'long'}`} onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'AGAIN' : CHALLENGE}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT TODAY</button></nav>
       </section>
     </div>
   );

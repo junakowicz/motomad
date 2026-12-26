@@ -1,24 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LoadTip } from './Tip.jsx';
 import { HubWorld } from '../game/hub.js';
-import { loadArsenal, gunModel, BIKE_GUNS, LOST, DAMAGE_TYPES, bikeGunIn, bikeGunPrice, buyBikeGun, fitBikeGun, fittedBikeGun, lostGunIn, lostGunPrice, buyLostGun, equipWeapon } from '../game/weapons.js';
-import { loadCareer, grantBike } from '../game/career.js';
+import { loadArsenal, gunModel, BIKE_GUNS, LOST, DAMAGE_TYPES, bikeGunIn, bikeGunPrice, buyBikeGun, fitBikeGun, fittedBikeGun, lostGunIn, lostGunPrice, buyLostGun, equipWeapon, saveArsenal } from '../game/weapons.js';
+import { loadCareer, grantBike, saveCareer } from '../game/career.js';
 import { bikeIn, bikeStats, getBike } from '../game/bikes.js';
 import { saveRpg } from '../game/rpg.js';
 import { GEAR, DEEDS, deedLeft, gearPrice, buyGear, bikePrice } from '../game/gear.js';
-import { folkOf } from '../game/townTalk.js';
+import { TOWNSFOLK, folkOf } from '../game/townTalk.js';
 import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/parts.js';
 import { wares } from '../game/wares.js';
 import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, TOWNS_ALL } from '../game/faction.js';
 import { goalOf, both, tester, DO } from '../game/missions.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import Ledger from './Ledger.jsx';
-import { Arena, GATE, STAKE, Ways, quiet } from './Arena.jsx';
+import { Arena, CHALLENGE, GATE, Ways, chances, quiet } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { face, shoot } from './faces.js';
 import { flagArt } from './cap.js';
 import HuntView from './HuntView.jsx';
+import Barter from './Barter.jsx';
 import { QUARRY, quarryOf, canHunt } from '../game/quarry.js';
+import { putOn } from '../game/rack.js';
+import { loadStyle, playerLook, saveStyle } from '../game/style.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import './menu.css';
@@ -37,7 +40,7 @@ function leaves(hub, id) {
 // What a person says next, worked out from who they are, what you have asked
 // this visit, and what your save says you have done.
 function scene(town, c, talk, s, mine, guns) {
-  const { at, asked, line } = talk, leave = { label: '[Leave]', end: true }, back = { label: 'Something else.', to: 'root' };
+  const { at, asked, line } = talk, leave = { label: '[Leave]', end: true }, back = { label: 'Something else.', to: 'root' }, swap = (key) => ({ label: 'Can we trade for it?', barter: key }); // the same thing, on the table
   if (at === 'found') { // nobody's: no haggling
     const got = !!s.parts[talk.part], w = wares(s, mine, guns.mounts, guns.owned).find((x) => x.id === PARTS[talk.part].for);
     if (!got) return { text: PARTS[talk.part].seen, part: talk.part, options: [{ label: 'Take it.', take: talk.part }, { label: 'Leave it.', end: true }] };
@@ -48,20 +51,20 @@ function scene(town, c, talk, s, mine, guns) {
     const g = GEAR[c.gear], left = deedLeft(c.gear, s), cost = gearPrice(c.gear, s), own = s.gear.includes(c.gear);
     if (own) return { text: c.sold, gear: c.gear, options: [back, leave] };
     if (left) return { text: c.held, gear: c.gear, options: [back, leave] };
-    return { text: c.pitch, gear: c.gear, options: [{ label: s.scrap >= cost ? `Bolt it on. ${cost} scrap.` : `Bolt it on. ${cost} scrap, and you have ${s.scrap}.`, buy: c.gear, locked: s.scrap < cost }, back, leave], g };
+    return { text: c.pitch, gear: c.gear, options: [{ label: s.scrap >= cost ? `Bolt it on. ${cost} scrap.` : `Bolt it on. ${cost} scrap, and you have ${s.scrap}.`, buy: c.gear, locked: s.scrap < cost }, swap(`gear:${c.gear}`), back, leave], g };
   }
   const b = c.ride && bikeIn(town), got = b && mine.includes(b.id);
   if (at === 'ride') {
     const cost = bikePrice(b, s), short = s.scrap < cost;
     if (got) return { text: c.ride.sold, bike: b, options: [back, leave] };
     if (missing(b.id, s).length) return { text: c.ride.need, bike: b, options: [{ ...back, label: 'I will see what I can find.' }, leave] };
-    return { text: c.ride.pitch, bike: b, options: [{ label: short ? `I will take it. ${cost} scrap, and you have ${s.scrap}.` : `I will take it. ${cost} scrap.`, ride: b, locked: short }, back, leave] };
+    return { text: c.ride.pitch, bike: b, options: [{ label: short ? `I will take it. ${cost} scrap, and you have ${s.scrap}.` : `I will take it. ${cost} scrap.`, ride: b, locked: short }, swap(`bike:${b.id}`), back, leave] };
   }
   const gid = c.gun && bikeGunIn(town), gun = gid && BIKE_GUNS[gid], lvl = gid ? guns.mounts[gid] || 0 : 0;
   if (at === 'gun') {
     if (!lvl && missing(gid, s).length) return { text: c.gun.need, gun: gid, options: [{ ...back, label: 'I will see what I can find.' }, leave] };
     const cost = bikeGunPrice(gid, lvl, s), short = s.scrap < cost, say = lvl ? 'Make it faster.' : 'Bolt it to my bike.', options = [back, leave];
-    if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, gun: gid, locked: short });
+    if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, gun: gid, locked: short }, swap(`${lvl ? 'up:' : ''}auto:${gid}`));
     if (lvl && guns.mount !== gid) options.unshift({ label: 'Put mine back on the bike.', fit: gid });
     return { text: !lvl ? c.gun.pitch : cost != null ? c.gun.better : c.gun.done, gun: gid, options };
   }
@@ -69,7 +72,7 @@ function scene(town, c, talk, s, mine, guns) {
   if (at === 'arm') {
     if (!own && missing(aid, s).length) return { text: c.arm.need, arm: aid, options: [{ ...back, label: 'I will see what I can find.' }, leave] };
     const cost = lostGunPrice(aid, own, s), short = s.scrap < cost, say = own ? 'Make it better.' : 'I will take it.', options = [back, leave];
-    if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, arm: aid, locked: short });
+    if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, arm: aid, locked: short }, swap(`${own ? 'up:' : ''}gun:${aid}`));
     if (own && guns.equipped !== aid) options.unshift({ label: 'I will carry it from here.', carry: aid });
     return { text: !own ? c.arm.pitch : cost != null ? c.arm.better : c.arm.done, arm: aid, options };
   }
@@ -87,7 +90,7 @@ function scene(town, c, talk, s, mine, guns) {
   if (at === 'part') {
     if (deal.own) return { text: c.part.gone, part: pid, options: [back, leave] };
     const { open, cost, fuel } = deal, options = [back, leave];
-    if (cost) options.unshift({ label: `${open ? 'Deal.' : 'I will pay instead.'} ${cost} scrap${s.scrap < cost ? `, and you have ${s.scrap}` : ''}.`, take: pid, locked: s.scrap < cost });
+    if (cost) options.unshift({ label: `${open ? 'Deal.' : 'I will pay instead.'} ${cost} scrap${s.scrap < cost ? `, and you have ${s.scrap}` : ''}.`, take: pid, locked: s.scrap < cost }, swap(`part:${pid}`));
     else if (fuel) options.unshift({ label: `Swap. ${fuel} fuel${s.fuel < fuel ? `, and you have ${s.fuel}` : ''}.`, take: pid, locked: s.fuel < fuel });
     else if (open) options.unshift({ label: 'I will take good care of it.', take: pid });
     else if (PARTS[pid].trust && !asked.includes('test')) options.unshift({ label: 'Would you put in a word for me?', to: 'test' });
@@ -95,12 +98,13 @@ function scene(town, c, talk, s, mine, guns) {
   }
   const options = c.ask.filter((_, i) => !asked.includes(i)).map(([label, say]) => ({ label, say, spend: c.ask.findIndex((q) => q[0] === label) }));
   if (c.test && !s.vouch[town] && !asked.includes('test')) options.push({ label: 'Would you put in a word for me?', to: 'test' });
-  if (c.gear) options.unshift({ label: s.gear.includes(c.gear) ? `About the ${GEAR[c.gear].name}.` : 'Got anything I will not find elsewhere?', to: 'gear' });
+  const kept = (key) => !!s.stalls?.[c.id]?.hold?.[key]; // traded in here: it is on the shelf, under BARTER, not for sale a second time
+  if (c.gear && !kept(`gear:${c.gear}`)) options.unshift({ label: s.gear.includes(c.gear) ? `About the ${GEAR[c.gear].name}.` : 'Got anything I will not find elsewhere?', to: 'gear' });
   if (pid && !deal.own) options.unshift({ label: c.part.ask, to: 'part' });
   if (c.join) options.unshift({ label: c.join.ask, to: 'join' });
-  if (aid) options.unshift({ label: own ? `About ${LOST[aid].name}.` : c.arm.ask, to: 'arm' });
-  if (gid) options.unshift({ label: lvl ? `About the ${gun.name}.` : c.gun.ask, to: 'gun' });
-  if (b) options.unshift({ label: got ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
+  if (aid && !kept(`gun:${aid}`)) options.unshift({ label: own ? `About ${LOST[aid].name}.` : c.arm.ask, to: 'arm' });
+  if (gid && !kept(`auto:${gid}`)) options.unshift({ label: lvl ? `About the ${gun.name}.` : c.gun.ask, to: 'gun' });
+  if (b && !kept(`bike:${b.id}`)) options.unshift({ label: got ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
   return { text: line, options: [...options, leave] };
 }
 
@@ -184,6 +188,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
   const hubRef = useRef(null);
   const [near, setNear] = useState(null), [bike, setBike] = useState(false), [loot, setLoot] = useState(null), [out, setOut] = useState(false);
   const [talk, setTalk] = useState(null); // { id, name, role, at, asked, line }
+  const [shop, setShop] = useState(null), [look, setLook] = useState([]); // { id, name, role, put, back } the counter you are standing at; what you hold up in front of the mirror
   const [ledger, setLedger] = useState(null), [ours, setOurs] = useState(false); // the open page of the ledger; the card after planting a flag
 
   useEffect(() => {
@@ -225,8 +230,10 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
     const hub = hubRef.current, n = hub?.state.near;
     if (!hub || hub.locked) return;
     if (!n) { if (hub.state.loot) { play('pick'); hub.locked = true; setPick(0); setTalk({ id: 'loot', name: 'LOOK AT THAT', role: 'nobody seems to want it', at: 'found', part: hub.state.loot, asked: [] }); } return; }
-    play('pick'); hub.locked = true; setPick(0);
-    const c = folkOf(townId, n.id); setTalk({ ...n, at: 'root', asked: [], line: rpg.met[n.id] ? c.again : c.hi });
+    play('pick'); hub.locked = true; speak(n);
+  };
+  const speak = (n) => {
+    setPick(0); const c = folkOf(townId, n.id); setTalk({ ...n, at: 'root', asked: [], line: rpg.met[n.id] ? c.again : c.hi });
     if (!rpg.met[n.id]) save({ ...rpg, met: { ...rpg.met, [n.id]: 1 } });
   };
   const ride = () => { if (out || !hubRef.current || hubRef.current.locked) return; play('launch'); hubRef.current.locked = true; setOut(true); setTimeout(onExit, 420); }; // on the bike and back to the map
@@ -252,6 +259,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
     setPick(0);
     if (opt.take) { const s = takePart(rpg, opt.take); if (!s) return; play('launch'); save(s); if (talk.at === 'found') hubRef.current.takeLoot(); return; }
     if (opt.buy) { const s = buyGear(rpg, opt.buy); if (!s) return; play('launch'); save(s); hubRef.current.gear(s.gear); return; }
+    if (opt.barter) { trade(talk, opt.barter === true ? null : opt.barter); return; }
     if (opt.hire) { const s = hireRider(rpg, opt.hire); if (!s) return; play('launch'); save(s); setTalk((t) => ({ ...t, at: 'hired' })); return; }
     if (opt.arm || opt.carry) { // in your hand, and on your back when you ride out
       let a; if (opt.carry) a = equipWeapon(opt.carry); else { const r = buyLostGun(opt.arm, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
@@ -270,38 +278,59 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
     else setTalk((t) => ({ ...t, at: opt.to }));
   };
 
+  // ---- barter: what is on your back while you look at it comes off again if you do not take it
+  const trade = (n, put = null) => {
+    const hub = hubRef.current; if (!hub || out || (hub.locked && !talk)) return; play('pick'); hub.locked = true; hub.lift = 0.3; hub.closer = true; hub.keys = {};
+    setShop({ id: n.id, name: n.name, role: n.role, put, back: talk }); if (!rpg.met[n.id]) save({ ...rpg, met: { ...rpg.met, [n.id]: 1 } }); // you have seen the shelf, so you know the prices
+  };
+  const unshop = (talks) => {
+    const hub = hubRef.current, n = shop; setShop(null); setLook([]); hub.lift = 0; hub.closer = false;
+    if (talks) { play('pick'); if (n.back) setTalk({ ...n.back, at: 'root' }); else speak(n); setPick(0); } else { play('back'); setTalk(null); hub.locked = false; }
+  };
+  const ctx = useMemo(() => ({ arsenal: guns, career: { bikes: mine }, style: loadStyle(), bikeId }), [guns, mine, bikeId, rpg]);
+  const traded = (r) => { // everything changes hands at once, and onto the bike while you watch
+    const hub = hubRef.current, a = r.arsenal, was = JSON.stringify(fittedBikeGun(guns)), geared = r.rpg.gear.join() !== rpg.gear.join(), b = r.got.filter((q) => q.kind === 'bike').at(-1);
+    saveArsenal(a); setGuns(a); if (r.career.bikes.join() !== mine.join()) { saveCareer({ ...loadCareer(), bikes: r.career.bikes }); setMine(r.career.bikes); } saveStyle(r.style); save(r.rpg);
+    if (JSON.stringify(fittedBikeGun(a)) !== was) hub.auto(fittedBikeGun(a)); if (geared) hub.gear(r.rpg.gear); if (b) { onBike?.(b.id); hub.ride(b.id); }
+    play(r.got.some((q) => !['good', 'scrap'].includes(q.kind)) ? 'launch' : 'pick');
+  };
+  const was = useRef(null);
+  useEffect(() => { const hub = hubRef.current; if (!hub?.player) return; const want = look.reduce((a, id) => putOn(a, id), loadStyle()), key = JSON.stringify([want.suit || null, want.lid || null, want.wear || {}]); if (was.current == null || was.current === key) { was.current = key; return; } was.current = key; hub.redress(playerLook(want)); }, [look.join(), shop, rpg]);
+
   const keys = useRef(null); // one listener, always the latest state
   keys.current = (e) => {
-    if (e.repeat || !hubRef.current || out || hunt || dark || ledger || pit) return;
+    if (e.repeat || !hubRef.current || out || hunt || dark || ledger || pit || shop) return;
     if (ours) { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); planted(); } return; }
     if (!talk && ready4 && e.key.toLowerCase() === 'f') { plant(); return; }
     if (!talk && (e.key.toLowerCase() === 'l' || e.key.toLowerCase() === 'p')) { play('pick'); openBook('missions'); return; }
+    if (e.key.toLowerCase() === 't' && (talk ? talk.at !== 'found' && talk.at !== 'hired' : near)) { trade(talk || near); return; }
     if (!talk && e.key.toLowerCase() === 'h') { begin(); return; }
     if (!talk && e.key.toLowerCase() === 'b') { gate(); return; }
     if (e.key === 'Escape') { if (talk) close(); else { play('back'); onExit(); } return; }
     if (!talk) { if (e.key.toLowerCase() === 'e' || (e.key === 'Enter' && !document.activeElement?.matches?.('button:focus-visible'))) { if (near || loot) open(); else if (bike) ride(); } return; }
-    const o = node.options, n = o.length;
+    const o = node.options, deals = !['found', 'hired'].includes(talk.at), n = o.length + (deals ? 1 : 0); // one step past the last answer: the BARTER plate
     if (o[+e.key - 1]) choose(o[+e.key - 1]);
     else if (e.key === 'ArrowDown' || e.key === 's') { play('move'); setPick((pick + 1) % n); }
     else if (e.key === 'ArrowUp' || e.key === 'w') { play('move'); setPick((pick + n - 1) % n); }
-    else if (e.key === 'Enter' && !document.activeElement?.matches?.('button:focus-visible')) { e.preventDefault(); choose(o[pick]); }
+    else if (e.key === 'Enter' && !document.activeElement?.matches?.('button:focus-visible')) { e.preventDefault(); if (o[pick]) choose(o[pick]); else if (deals) trade(talk); }
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
+  const busy = talk || shop;
   return (
-    <div className={`mm wl town ${ready ? 'ready' : ''} ${out || dark ? 'out' : ''} ${hunt ? 'hunting' : ''}`} style={kit.vars}>
+    <div className={`mm wl town ${ready ? 'ready' : ''} ${out || dark ? 'out' : ''} ${hunt ? 'hunting' : ''} ${shop ? 'trading' : ''}`} style={kit.vars}>
       <div className="wl-view" ref={mountRef} />
       <div className="wl-grade" /><div className="mm-grain" />
 
       <header className="wl-sign">
         <button className="mm-back" onClick={(e) => { e.currentTarget.blur(); play('back'); onExit(); }} data-testid="town-exit"><i>‹</i> MAP</button>
-        <h1 className="mm-title">{name}</h1><p>{subtitle}</p>{rpg.founded > 0 && !rpg.flags[townId] && !talk && !hunt && !ours && <Ways f={flagState(rpg, townId)} words />}{!talk && !hunt && !ours && hush && <p className="wl-shut" data-testid="arena-shut">{hush}</p>}
-        {!talk && !hunt && !ours && goal && (goal.pinned || goal.here) && !ready4 && !(first && goal.step.key === 'arena') && <button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; if (goal.here && goal.step.key === 'arena' && inside) { gate(); return; } play('pick'); openBook('missions'); }} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text}</span></button>}
+        <h1 className="mm-title">{name}</h1><p>{subtitle}</p>{rpg.founded > 0 && !rpg.flags[townId] && !busy && !hunt && !ours && <Ways f={flagState(rpg, townId)} words />}{!busy && !hunt && !ours && hush && <p className="wl-shut" data-testid="arena-shut">{hush}</p>}
+        {!busy && !hunt && !ours && goal && (goal.pinned || goal.here) && !ready4 && !(first && goal.step.key === 'arena') && <button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; if (goal.here && goal.step.key === 'arena' && inside) { gate(); return; } play('pick'); openBook('missions'); }} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text}</span></button>}
       </header>
 
       {hunt && <HuntView hunt={hunt} rpg={rpg} setRpg={setRpg} town={name} onDone={endHunt} />}
-      {ready4 && !talk && !hunt && !out && !ours && <button className="wl-plant" onClick={(e) => { e.currentTarget.blur(); plant(); }} data-testid="plant"><img src={flagArt()} alt="" draggable={false} /><span><b>PLANT THE FLAG</b>{arena.boss ? `${arena.boss.name} is beaten.` : 'Every road is won.'} <i>They are waiting.</i></span></button>}
-      {first && !talk && !hunt && !out && !ours && <button className="wl-plant pit" onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><span><b>ENTER THE ARENA</b>{arena.boss.name} is waiting. {STAKE}</span></button>}
+      {ready4 && !busy && !hunt && !out && !ours && <button className="wl-plant" onClick={(e) => { e.currentTarget.blur(); plant(); }} data-testid="plant"><img src={flagArt()} alt="" draggable={false} /><span><b>PLANT THE FLAG</b>{arena.boss ? `${arena.boss.name} is beaten.` : 'Every road is won.'} <i>They are waiting.</i></span></button>}
+      {first && !busy && !hunt && !out && !ours && <button className="wl-plant pit" onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><span><b>{CHALLENGE}</b>{arena.boss.name} is waiting. {chances(rpg, townId)}</span></button>}
       {ours && (
         <div className="hunt-card wl-ours" data-testid="ours">
           <img src={flagArt()} alt="" draggable={false} />
@@ -310,20 +339,22 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
           <button className="mm-start" onClick={(e) => { e.currentTarget.blur(); planted(); }} data-testid="ours-close"><span>GOOD</span></button>
         </div>
       )}
-      {!talk && !hunt && !out && !ours && (
+      {!busy && !hunt && !out && !ours && (
         <button className={`wl-hunt ${game ? '' : 'spent'}`} disabled={!game} onClick={(e) => { e.currentTarget.blur(); begin(); }} data-testid="hunt-open"><b>{game ? `HUNT ${QUARRY[prey].many}` : 'HUNTED OUT'}</b><span>{game ? `${QUARRY[prey].pay} scrap each` : 'back after your next ride'}</span></button>
       )}
-      {!talk && !hunt && !out && !ours && inside && !first && <button className={`wl-arena ${arena.state}`} onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><b>ARENA</b><small>{arena.state === 'open' ? `${arena.boss.name} is in there` : `${arena.boss.name} is beaten`}</small></button>}
+      {!busy && !hunt && !out && !ours && inside && !first && <button className={`wl-arena ${arena.state}`} onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><b>{arena.state === 'open' ? CHALLENGE : 'ARENA'}</b><small>{arena.state === 'open' ? `${arena.boss.name} is in there` : `${arena.boss.name} is beaten`}</small></button>}
 
-      {!talk && !hunt && !ours && near && <button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); open(); }} data-testid="talk"><b>TALK TO {near.name}</b><span>{near.role}</span></button>}
+      {!busy && !hunt && !ours && near && <div className="wl-near"><button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); open(); }} data-testid="talk"><b>TALK TO {near.name}</b><span>{near.role}</span></button><button className="wl-trade" onClick={(e) => { e.currentTarget.blur(); trade(near); }} data-testid="barter-open"><b>BARTER</b><span>see what they have</span></button></div>}
 
-      {!talk && !hunt && !ours && !near && loot && !out && <button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); open(); }} data-testid="loot"><b>LOOK AT THAT</b><span>something lying about</span></button>}
+      {!busy && !hunt && !ours && !near && loot && !out && <button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); open(); }} data-testid="loot"><b>LOOK AT THAT</b><span>something lying about</span></button>}
 
-      {!talk && !hunt && !ours && !near && !loot && bike && !out && <button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); ride(); }} data-testid="mount"><b>GET ON THE BIKE</b><span>back to the map</span></button>}
+      {!busy && !hunt && !ours && !near && !loot && bike && !out && <button className="wl-talk" onClick={(e) => { e.currentTarget.blur(); ride(); }} data-testid="mount"><b>GET ON THE BIKE</b><span>back to the map</span></button>}
 
-      {talk && node && (
+      {shop && <Barter key={shop.id} person={shop} town={townId} rpg={rpg} ctx={ctx} put={shop.put} onStrike={traded} onLook={setLook} onTalk={() => unshop(true)} onClose={() => unshop(false)} />}
+
+      {talk && !shop && node && (
         <div className="wl-dlg">
-          <div className="wl-who"><b>{talk.name}</b><span>{talk.role}</span></div>
+          <div className="wl-who"><b>{talk.name}</b><span>{talk.role}</span></div>{!['found', 'hired'].includes(talk.at) && <button className={`wl-tobarter ${pick >= node.options.length ? 'on' : ''}`} onPointerEnter={() => setPick(node.options.length)} onClick={(e) => { e.currentTarget.blur(); trade(talk); }} data-testid="talk-barter">BARTER</button>}
           <p className="wl-says">{node.text}</p>
           {node.part && <PartPlate id={node.part} rpg={rpg} mine={mine} guns={guns} />}
           {node.gear && <GearPlate id={node.gear} rpg={rpg} />}
@@ -340,8 +371,8 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
       {pit && <Arena rpg={rpg} town={townId} onFight={fight} onClose={() => { setPit(false); hubRef.current.locked = false; }} />}
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="TOWN" onTab={setLedger} onClose={shutBook} />}
       <div className="mm-black" /><LoadTip at="town" ready={ready} title={name} image={`town-${rpg.location}`} />
-      {!talk && !hunt && !ours && <button className="wl-book" onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; play('pick'); openBook('missions'); }} data-testid="ledger-open">LEDGER</button>}
-      {!talk && !hunt && !ours && <footer className="mm-keys wl-keys"><span className="mm-key"><b>WASD</b>or click to walk</span><span className="mm-key"><b>E</b>Talk, or get on your bike</span>{ready4 && <span className="mm-key"><b>F</b>Plant the flag</span>}<span className="mm-key"><b>H</b>Hunt</span>{inside && <span className="mm-key"><b>B</b>Arena</span>}<span className="mm-key"><b>L</b>Ledger</span><span className="mm-key"><b>ESC</b>Map</span></footer>}
+      {!busy && !hunt && !ours && <button className="wl-book" onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; play('pick'); openBook('missions'); }} data-testid="ledger-open">LEDGER</button>}
+      {!busy && !hunt && !ours && <footer className="mm-keys wl-keys"><span className="mm-key"><b>WASD</b>or click to walk</span><span className="mm-key"><b>E</b>Talk, or get on your bike</span><span className="mm-key"><b>T</b>Barter</span>{ready4 && <span className="mm-key"><b>F</b>Plant the flag</span>}<span className="mm-key"><b>H</b>Hunt</span>{inside && <span className="mm-key"><b>B</b>Arena</span>}<span className="mm-key"><b>L</b>Ledger</span><span className="mm-key"><b>ESC</b>Map</span></footer>}
     </div>
   );
 }

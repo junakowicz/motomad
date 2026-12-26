@@ -2,6 +2,7 @@
 // null slots fall back to the bike's stock colours.
 
 import { bodyLook } from './physique.js';
+import { known } from './rack.js';
 
 const KEY = 'motomad-style';
 
@@ -26,8 +27,11 @@ export function saveStyle(style) {
   } catch { /* private mode */ }
 }
 
+// what you get for owning the whole map: gold leaf, over whatever the paint was
+export const GOLD = { body: 0xd9a441, accent: 0x2f1b0c };
+
 // the player's own body, hair and scarf (null = the standard rider)
-export const playerLook = () => bodyLook(loadStyle());
+export const playerLook = (st = loadStyle()) => bodyLook(known(st));
 
 // stock colours + whatever the rider has re-sprayed
 export function styledColors(stockColors) {
@@ -36,5 +40,5 @@ export function styledColors(stockColors) {
   for (const k of ['body', 'accent', 'helmet', 'rider']) {
     if (st[k] != null) out[k] = st[k];
   }
-  return out;
+  return st.finish === 'gold' ? { ...out, ...GOLD, gold: true } : out;
 }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { gangOf, ridesLeft } from '../game/siege.js';
 import { isQuiet } from '../game/threat.js';
 import {
   SETTLEMENTS, ROADS, roadsFrom, fuelCost, contractsAt,
@@ -16,7 +17,7 @@ import Ledger from './Ledger.jsx';
 import { Letter, Ending, Envelope } from './Letter.jsx';
 import { flagArt } from './cap.js';
 import { GLYPH } from './glyphs.js';
-import { Arena, GATE, Ways } from './Arena.jsx';
+import { Arena, CHALLENGE, GATE, Ways } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { plateThumb, plateFull } from './menuScene.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
@@ -212,6 +213,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
                   {state && <title>{state.ready ? `${s.name} is ready for a flag` : state.roads ? `${s.name}: the arena is open` : `${s.name}: ${state.won} of ${state.need} roads won`}</title>}
                   {goal?.town === id && <path className="wl-scrawl" d={scrawl(s.name.length * 0.98 + 2.6, ours)} pathLength="100" data-testid="goal-mark" />}
                   {pits[id] && <g transform={`translate(${pits[id].x} ${pits[id].y})`} className={`wl-pit ${pits[id].state}`} data-testid={`pit-${id}`}><title>{pits[id].state === 'open' ? 'The arena is open' : 'The arena is beaten'}</title><path d="M-1.7 1.7V-.2a1.7 1.7 0 0 1 3.4 0V1.7z" />{pits[id].state === 'beaten' ? <path d="M-.8.3-.15 1 .9-.65" className="tick" /> : <path d="M-.7 1.7V-1.3M0 1.7V-1.7M.7 1.7V-1.3M-1.6.2H1.6" className="tick" />}</g>}
+                  {rpg.siege?.town === id && <g className="wl-siege" data-testid={`siege-${id}`}><title>{`${gangOf(rpg).name}: ${ridesLeft(rpg.siege.left)}`}</title><circle r="3.1" /><circle r="3.1" className="two" /><g transform="translate(-4.6 .2)"><circle r="1.75" className="seal" /><text y=".95">{rpg.siege.left}</text></g></g>}
                   <circle r="5" className="hit" /><circle r="1.9" className="ring" /><circle r=".95" className="dot" />
                   {ours && <image href={flagArt()} x="-.62" y="-7.2" width="6.2" height="7.44" />}
                   <text y={ours ? -7.5 : -3.7}>{s.name}</text>
@@ -253,9 +255,9 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
           {jobs.map((j, i) => (
             <React.Fragment key={i}>
               {(i === 0 || i === contracts.length || i === contracts.length + roads.length) && <h3>{j.c ? 'CONTRACTS' : j.road ? 'OPEN ROADS' : 'OURS ALL THE WAY'}</h3>}
-              <button className={`wl-row ${i === sel ? 'on' : ''} ${j.c?.relicId ? 'relic' : ''} ${j.c?.partId ? 'part' : ''} ${canRide(j.road) ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={j.c ? `contract-${i}` : `road-${j.to}`}>
-                {j.c && (j.c.partId ? <PartIcon id={j.c.partId} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={SIGN[j.c.type]} /></svg>)}
-                <b>{j.c ? j.c.title : SETTLEMENTS[j.to].name}{j.c?.partId && <small>pays with {the(j.c.partName)}</small>}{!j.c && (goal?.fast ? j.to === goal.fast : j.road && j.road.trackId === towards) && <i title="towards your next step">{goal.town === j.to ? 'NEXT STEP' : 'THIS WAY'}</i>}{!j.c && partsIn(j.to).length > 0 && <small>{partsIn(j.to).length > 1 ? `${partsIn(j.to).length} parts to find` : `for ${the(partsIn(j.to)[0].name)}`}</small>}</b>
+              <button className={`wl-row ${i === sel ? 'on' : ''} ${j.c?.relicId ? 'relic' : ''} ${j.c?.partId ? 'part' : ''} ${j.c?.defend ? 'defend' : ''} ${canRide(j.road) ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={j.c ? `contract-${i}` : `road-${j.to}`}>
+                {j.c && (j.c.partId ? <PartIcon id={j.c.partId} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={j.c.defend ? SIGN.escort : SIGN[j.c.type]} /></svg>)}
+                <b>{j.c ? j.c.title : SETTLEMENTS[j.to].name}{j.c?.partId && <small>pays with {the(j.c.partName)}</small>}{j.c?.defend && <small>{ridesLeft(rpg.siege.left)}</small>}{!j.c && (goal?.fast ? j.to === goal.fast : j.road && j.road.trackId === towards) && <i title="towards your next step">{goal.town === j.to ? 'NEXT STEP' : 'THIS WAY'}</i>}{!j.c && partsIn(j.to).length > 0 && <small>{partsIn(j.to).length > 1 ? `${partsIn(j.to).length} parts to find` : `for ${the(partsIn(j.to)[0].name)}`}</small>}</b>
                 <span>{!j.road ? 'FAST' : !canRide(j.road) ? `NEEDS ${fuelCost(j.road, rpg)} FUEL` : j.c ? (j.c.partId ? 'A PART' : j.c.relicId ? 'IRON' : `${j.c.reward} SCRAP`) : `${fuelCost(j.road, rpg)} FUEL`}</span>
               </button>
             </React.Fragment>
@@ -263,7 +265,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         </div>
         <section className="wl-brief" key={sel}>
           <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'OURS ALL THE WAY' : <>{road.reversed ? 'RETURN LEG, REVERSED' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div></div>
-          {rpg.founded > 0 && <Ways f={flagState(rpg, to)} />}
+          {rpg.founded > 0 && <Ways f={flagState(rpg, to)} />}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are coming here: {ridesLeft(rpg.siege.left)}. {road ? 'Come first on this road and they are gone.' : 'Fast travel does not stop them. Ride in from next door, and come first.'}</p>}
           <div className="wl-text">
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}<p>{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Nobody has to race here any more.'}</p><p>{dest.blurb}</p></>}
             {road && !rpg.flags[to] && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `Already won for ${cap(to)}. For ${cap(rpg.location)}, come first riding back.`) : `Come first, and this road is won for ${cap(to)}.`}</p>}
@@ -280,7 +282,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         <button className="wl-gate" onClick={press(town)} data-testid="enter-town" style={{ '--town': `url(${import.meta.env.BASE_URL}plates/town-${rpg.location}.webp)`, '--map': `url(${sheet}) ${spot(here[0] / MW, here[1] / MH, 3)}` }}>
           <span><b>ENTER {loc.name}</b><small>{why}</small></span><i aria-hidden="true" /><i aria-hidden="true" />
         </button>
-        {inside && <button className={`wl-arena ${arena.state}`} onClick={press(gate)} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><b>ARENA</b><small>{arena.state === 'open' ? 'it is open' : 'beaten'}</small></button>}
+        {inside && <button className={`wl-arena ${arena.state}`} onClick={press(gate)} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg>{arena.state === 'open' ? <b className="two">{CHALLENGE}</b> : <><b>ARENA</b><small>beaten</small></>}</button>}
         </div>
         <div className={`wl-off ${fast.includes(to) && road ? 'two' : ''}`}>
           {road && <button className="mm-start wl-ride" disabled={!ok} onClick={press(ride)} data-testid="ride-out"><span>{ok ? 'RIDE OUT' : 'NOT ENOUGH FUEL'}</span></button>}

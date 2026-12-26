@@ -13,20 +13,20 @@ const B = (o) => ({ tall: 1, torso: 1, arm: 1, leg: 1, shoulder: 1, hip: 1, ches
 const woman = (o) => B({ shoulder: 0.82, hip: 1.2, chest: [0.86, 0.9], waist: [0.61, 0.74], seat: [1.36, 1.28], arms: 0.76, legs: 1.06, neck: 0.76, head: 0.93, bust: 0.055, ...o });
 
 // one per regular in rivals.js, in the same order: a body and how they dress it
-//   lid road | cross, hump race fairing on the back, scarf / braid colours
+//   suit (suits.js) and lid (lids.js), hump race fairing on the back, scarf / braid colours
 export const LOOKS = [
-  { build: B({ tall: 1.03, shoulder: 1.14, chest: [1.14, 1.08], arms: 1.18, waist: [0.94, 0.96] }), rider: 0x1e1e22, lid: 'road', hump: true }, // BLAZE: athlete
-  { build: B({ tall: 1.09, shoulder: 1.32, hip: 1.14, chest: [1.5, 1.42], waist: [1.56, 1.55], seat: [1.34, 1.3], arms: 1.7, legs: 1.42, neck: 1.45, belly: 0.06 }), rider: 0x4a2f1c, lid: 'road' }, // TORQUE: a wall
-  { build: woman({ tall: 1.02, arms: 0.84 }), rider: 0x7d6a48, lid: 'cross', braid: 0x6b3a1e, loose: true }, // SLIDER: athletic woman
-  { build: woman({ tall: 0.89, legs: 1 }), rider: 0x5b2f36, lid: 'road', hump: false, braid: 0x15110e }, // APEX: small woman
-  { build: B({ tall: 0.97, shoulder: 0.92, chest: [0.8, 0.8], waist: [0.76, 0.78], seat: [0.82, 0.86], arms: 0.7, legs: 0.74, neck: 0.82 }), rider: 0x5a1f1c, lid: 'cross', scarf: 0x8a7340 }, // NITRO: wiry
-  { build: B({ tall: 1.16, shoulder: 0.96, chest: [0.76, 0.74], waist: [0.68, 0.72], seat: [0.78, 0.82], arms: 0.62, legs: 0.66, neck: 0.78 }), rider: 0x23211e, lid: 'road', scarf: 0x3a2c22 }, // VULTURE: long and thin
-  { build: B({ tall: 0.98, shoulder: 1.34, chest: [1.42, 1.28], waist: [1.04, 1.06], arms: 1.7, legs: 1.16, neck: 1.5 }), rider: 0x3e4430, lid: 'road' }, // RAPTOR: all shoulders
-  { build: woman({ tall: 1.11, waist: [0.58, 0.7], seat: [1.24, 1.2], arms: 0.72, legs: 0.94 }), rider: 0x35534c, lid: 'road', braid: 0xa88a55, loose: true }, // COBRA: tall, lean woman
-  { build: B({ tall: 0.94, shoulder: 1.02, chest: [1.12, 1.16], waist: [1.36, 1.46], seat: [1.16, 1.12], arms: 1.02, legs: 1.02, belly: 0.09 }), rider: 0x77684a, lid: 'cross', scarf: 0x8c7f62 }, // DUSTER: old belly
-  { build: B({ tall: 0.85, shoulder: 0.9, chest: [0.88, 0.9], waist: [0.86, 0.88], arms: 0.86, legs: 0.88, neck: 0.9 }), rider: 0x4c5054, lid: 'road', hump: true }, // HAIRPIN: jockey
-  { build: woman({ tall: 0.98, shoulder: 0.98, hip: 1.32, chest: [1.12, 1.14], waist: [0.98, 1.06], seat: [1.54, 1.42], arms: 1.08, legs: 1.36, neck: 0.95, belly: 0.015, bust: 0.075 }), rider: 0x5a3a4a, lid: 'road', braid: 0x54301c }, // CHICANE: big woman
-  { build: B({ tall: 0.92, shoulder: 1.18, hip: 1.22, chest: [1.5, 1.54], waist: [1.9, 1.9], seat: [1.62, 1.5], arms: 1.52, legs: 1.52, neck: 1.35, belly: 0.14 }), rider: 0x55402a, lid: 'cross' }, // WOBBLE: round
+  { build: B({ tall: 1.03, shoulder: 1.14, chest: [1.14, 1.08], arms: 1.18, waist: [0.94, 0.96] }), rider: 0x1e1e22, suit: 'jacket', lid: 'road', skin: 0x8a5f45, wear: [['crest', 0xb4481c], ['chain']] }, // BLAZE: athlete
+  { build: B({ tall: 1.09, shoulder: 1.32, hip: 1.14, chest: [1.5, 1.42], waist: [1.56, 1.55], seat: [1.34, 1.3], arms: 1.7, legs: 1.42, neck: 1.45, belly: 0.06 }), rider: 0x4a2f1c, suit: 'power', lid: 'power', wear: [['spanner'], ['tools']] }, // TORQUE: a wall
+  { build: woman({ tall: 1.02, arms: 0.84 }), rider: 0x7d6a48, lid: 'open', scarf: 0x7a4a2a, wear: [['dreads', 0x6b3a1e], ['tools']] }, // SLIDER: athletic woman
+  { build: woman({ tall: 0.89, legs: 1 }), rider: 0x5b2f36, suit: 'combat', lid: 'combat', wear: [['tail', 0xc2baa8]] }, // APEX: small woman
+  { build: B({ tall: 0.97, shoulder: 0.92, chest: [0.8, 0.8], waist: [0.76, 0.78], seat: [0.82, 0.86], arms: 0.7, legs: 0.74, neck: 0.82 }), rider: 0x5a1f1c, suit: 'hazard', lid: 'mask', wear: [['bottles', 0x2f5a78]] }, // NITRO: wiry
+  { build: B({ tall: 1.16, shoulder: 0.96, chest: [0.76, 0.74], waist: [0.68, 0.72], seat: [0.78, 0.82], arms: 0.62, legs: 0.66, neck: 0.78 }), rider: 0x23211e, suit: 'hide', lid: 'bucket', wear: [['ruff', 0x17171a], ['cape', 0x3a2f28]] }, // VULTURE: long and thin
+  { build: B({ tall: 0.98, shoulder: 1.34, chest: [1.42, 1.28], waist: [1.04, 1.06], arms: 1.7, legs: 1.16, neck: 1.5 }), rider: 0x3e4430, suit: 'rags', lid: 'horn', skin: 0x5a3a28, wear: [['spine'], ['spikes']] }, // RAPTOR: all shoulders
+  { build: woman({ tall: 1.11, waist: [0.58, 0.7], seat: [1.24, 1.2], arms: 0.72, legs: 0.94 }), rider: 0x35534c, lid: 'road', suit: 'hide', braid: 0xa88a55, wear: [['hood', 0x3e4a34], ['chain']] }, // COBRA: tall, lean woman
+  { build: B({ tall: 0.94, shoulder: 1.02, chest: [1.12, 1.16], waist: [1.36, 1.46], seat: [1.16, 1.12], arms: 1.02, legs: 1.02, belly: 0.09 }), rider: 0x77684a, suit: 'robe', lid: 'wrap', wear: [['rope']] }, // DUSTER: old belly
+  { build: B({ tall: 0.85, shoulder: 0.9, chest: [0.88, 0.9], waist: [0.86, 0.88], arms: 0.86, legs: 0.88, neck: 0.9 }), rider: 0x4c5054, lid: 'road', hump: true, wear: [['topknot', 0x15110e], ['rope']] }, // HAIRPIN: jockey
+  { build: woman({ tall: 0.98, shoulder: 0.98, hip: 1.32, chest: [1.12, 1.14], waist: [0.98, 1.06], seat: [1.54, 1.42], arms: 1.08, legs: 1.36, neck: 0.95, belly: 0.015, bust: 0.075 }), rider: 0x5a3a4a, suit: 'scrap', lid: 'miner', wear: [['plank']] }, // CHICANE: big woman
+  { build: B({ tall: 0.92, shoulder: 1.18, hip: 1.22, chest: [1.5, 1.54], waist: [1.9, 1.9], seat: [1.62, 1.5], arms: 1.52, legs: 1.52, neck: 1.35, belly: 0.14 }), rider: 0x55402a, suit: 'jacket', lid: 'cap', skin: 0xa87a5c, wear: [['scarf', 0x7a2f22], ['pots']] }, // WOBBLE: round
 ];
 
 // big bodies speak lower, small ones higher; no build is the standard man
@@ -52,14 +52,14 @@ const FRAME = {
   heavy: { shoulder: 1.12, hip: 1.14, chest: [1.3, 1.32], waist: [1.5, 1.55], seat: [1.36, 1.28], arms: 1.32, legs: 1.3, neck: 1.25, belly: 0.09 },
 };
 const own = new Map();
-export function bodyLook({ sex = 'm', frame = 'mid', height = 'mid', hair = null, scarf = null } = {}) {
-  const key = `${sex}|${frame}|${height}`, plain = key === 'm|mid|mid'; if (plain && hair == null && scarf == null) return null;
+export function bodyLook({ sex = 'm', frame = 'mid', height = 'mid', hair = null, scarf = null, wear = null, suit = null, lid = null, skin = null } = {}) {
+  const key = `${sex}|${frame}|${height}`, plain = key === 'm|mid|mid'; const on = Object.values(wear || {}).filter(Boolean); if (plain && hair == null && scarf == null && !on.length && !suit && !lid) return null;
   if (!plain && !own.has(key)) {
     const f = B(FRAME[frame] || {}), tall = { short: 0.9, tall: 1.1 }[height] || 1, w = woman({}), by = (a, b) => (Array.isArray(a) ? a.map((v, i) => v * b[i]) : a * b);
     const b = { ...f, tall }; if (sex === 'f') { for (const k of ['shoulder', 'hip', 'chest', 'waist', 'seat', 'arms', 'legs', 'neck', 'head']) b[k] = by(f[k], w[k]); b.tall *= 0.96; b.belly *= 0.6; b.bust = { skinny: 0.04, heavy: 0.075 }[frame] || 0.055; }
     own.set(key, b);
   }
-  return { build: plain ? null : own.get(key), braid: hair, scarf };
+  return { build: plain ? null : own.get(key), braid: hair, scarf, ...(suit && { suit, skin }), ...(lid && { lid }), ...(on.length && { wear: on }) };
 }
 
 const NEXT = { pelvis: 'spine_01', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01', neck_01: 'head', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };

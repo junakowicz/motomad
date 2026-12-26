@@ -93,4 +93,8 @@ export function arenaState(s, town) {
 }
 export const bossPay = (s, town) => { const b = BOSSES[town], k = s.bosses?.[town] ? REMATCH : 1; return { scrap: Math.round(b.pay * k / 10) * 10, xp: Math.round(b.xp * k) }; };
 export const atStake = (s, town) => !s.bosses?.[town]; // is there a road to lose
+// You may lose twice and nothing happens. The third time a road goes, and once
+// it is won back there are three attempts again. Leaving in the middle is one.
+export const ATTEMPTS = 3;
+export const attempt = (s, town) => Math.min(ATTEMPTS, (s.fails?.[town] || 0) + 1); // the one that comes next: 1, 2 or 3
 export const bossCount = (s) => Object.keys(s.bosses || {}).length;

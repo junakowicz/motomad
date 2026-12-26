@@ -18,8 +18,8 @@ import { createBlobShadow } from './bikeMesh.js';
 const CELLS = [0.016, 0.034, 0.07, 0.14]; // metres; what is thinner than a cell melts away
 
 // A soup of corners: p position, n normal, c colour, s surface, w wear, j joints,
-// k weights, g which piece a corner belongs to (pieces never grow together), i triangles
-function soup(n, ni) { return { n: 0, p: new Float32Array(n * 3), N: new Float32Array(n * 3), c: new Float32Array(n * 3), s: new Float32Array(n * 4), w: new Float32Array(n * 3), j: new Uint8Array(n * 4), k: new Uint8Array(n * 4), g: new Uint8Array(n), i: new Uint32Array(ni), m: 0 }; }
+// k weights, d painted pictures, g which piece a corner belongs to (pieces never grow together), i triangles
+function soup(n, ni) { return { n: 0, p: new Float32Array(n * 3), N: new Float32Array(n * 3), c: new Float32Array(n * 3), s: new Float32Array(n * 4), w: new Float32Array(n * 3), d: new Float32Array(n * 4), j: new Uint8Array(n * 4), k: new Uint8Array(n * 4), g: new Uint8Array(n), i: new Uint32Array(ni), m: 0 }; }
 
 export function thin(A, cell) {
   const { n, p, N, c, s, w, j, k, g, i: I } = A, inv = 1 / cell, of = new Uint32Array(n); let q = 0, bits = 1; while (bits < n * 2) bits *= 2; const full = bits - 1, slot = new Int32Array(bits).fill(-1), ka = new Int32Array(n), kb = new Int32Array(n);
@@ -54,26 +54,27 @@ export function thin(A, cell) {
   const face = new Int32Array(q * 6).fill(-1), to = new Int32Array(n).fill(-1), B = soup(Math.min(n, q * 6), m), cnt = new Float32Array(Math.min(n, q * 6)); let u = 0;
   for (let t = 0; t < m; t++) { const v = out[t]; let r = to[v];
     if (r < 0) { const x = N[v * 3], y = N[v * 3 + 1], z = N[v * 3 + 2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), f = of[v] * 6 + (ax > ay && ax > az ? (x > 0 ? 0 : 1) : ay > az ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5); r = face[f];
-      if (r < 0) { r = face[f] = u++; const e = of[v] * 4; B.p[r * 3] = M[e]; B.p[r * 3 + 1] = M[e + 1]; B.p[r * 3 + 2] = M[e + 2]; B.g[r] = g[v]; for (let h = 0; h < 4; h++) { B.j[r * 4 + h] = j[v * 4 + h]; B.k[r * 4 + h] = k[v * 4 + h]; } }
-      to[v] = r; const W = 1 + 14 * Math.min(1, s[v * 4 + 3]); /* a lamp outshines what it is screwed to */ cnt[r] += W; for (let h = 0; h < 3; h++) { B.N[r * 3 + h] += N[v * 3 + h]; B.c[r * 3 + h] += W * c[v * 3 + h]; B.w[r * 3 + h] += W * w[v * 3 + h]; } for (let h = 0; h < 4; h++) B.s[r * 4 + h] += W * s[v * 4 + h]; }
+      if (r < 0) { r = face[f] = u++; const e = of[v] * 4; B.p[r * 3] = M[e]; B.p[r * 3 + 1] = M[e + 1]; B.p[r * 3 + 2] = M[e + 2]; B.g[r] = g[v]; for (let h = 0; h < 4; h++) { B.j[r * 4 + h] = j[v * 4 + h]; B.k[r * 4 + h] = k[v * 4 + h]; } B.d[r * 4 + 3] = A.d[v * 4 + 3]; }
+      to[v] = r; const W = 1 + 14 * Math.min(1, s[v * 4 + 3]); /* a lamp outshines what it is screwed to */ cnt[r] += W; for (let h = 0; h < 3; h++) { B.N[r * 3 + h] += N[v * 3 + h]; B.c[r * 3 + h] += W * c[v * 3 + h]; B.w[r * 3 + h] += W * w[v * 3 + h]; B.d[r * 4 + h] += W * A.d[v * 4 + h]; } for (let h = 0; h < 4; h++) B.s[r * 4 + h] += W * s[v * 4 + h]; }
     B.i[t] = r; }
-  for (let r = 0; r < u; r++) { const t = 1 / cnt[r], l = 1 / (Math.hypot(B.N[r * 3], B.N[r * 3 + 1], B.N[r * 3 + 2]) || 1); for (let h = 0; h < 3; h++) { B.N[r * 3 + h] *= l; B.c[r * 3 + h] *= t; B.w[r * 3 + h] *= t; } for (let h = 0; h < 4; h++) B.s[r * 4 + h] *= t; }
+  for (let r = 0; r < u; r++) { const t = 1 / cnt[r], l = 1 / (Math.hypot(B.N[r * 3], B.N[r * 3 + 1], B.N[r * 3 + 2]) || 1); for (let h = 0; h < 3; h++) { B.N[r * 3 + h] *= l; B.c[r * 3 + h] *= t; B.w[r * 3 + h] *= t; B.d[r * 4 + h] *= t; } for (let h = 0; h < 4; h++) B.s[r * 4 + h] *= t; }
   B.n = u; B.m = m; return B;
 }
 
-function pack(A) {
+function pack(A, art) {
   const g = new THREE.BufferGeometry(), n = A.n, nn = new Int8Array(n * 4), cc = new Uint16Array(n * 4), ss = new Float32Array(n * 4), ww = new Uint8Array(n * 4);
   for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) { nn[v * 4 + h] = Math.round(A.N[v * 3 + h] * 127); cc[v * 4 + h] = Math.min(65535, Math.round(A.c[v * 3 + h] * 65535)); ww[v * 4 + h] = Math.round(Math.min(1, A.w[v * 3 + h]) * 255); } }
   ss.set(A.s.subarray(0, n * 4));
   g.setAttribute('position', new THREE.BufferAttribute(A.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(cc, 4, true)); g.setAttribute('aSurf', new THREE.BufferAttribute(ss, 4)); g.setAttribute('aWear', new THREE.BufferAttribute(ww, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(A.j.slice(0, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(A.k.slice(0, n * 4), 4, true));
+  if (art) { const dd = new Int16Array(n * 4); for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) dd[v * 4 + h] = Math.max(-32767, Math.min(32767, Math.round(A.d[v * 4 + h] * 8192))); dd[v * 4 + 3] = A.d[v * 4 + 3]; } g.setAttribute('aDec', new THREE.BufferAttribute(dd, 4)); }
   g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(A.i.subarray(0, A.m)) : A.i.slice(0, A.m), 1)); return g;
 }
 
 // all doubles share one skin: machine, leathers and kit in the paint they really wear
 let mat = null;
 export function doubleMat() {
-  if (mat) return mat; mat = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true });
+  if (mat) return mat; mat = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true, art: true });
   maskMotion({ traverse: (f) => f({ material: mat }) }); mat.userData.kept = true; return mat;
 }
 
@@ -89,17 +90,18 @@ export class Double {
     this.own = own; this.tags = tags; this.real = [r.suit, r.kitMesh, ...own]; const keys = own.map((o) => Object.keys(o.parent.userData).find((k) => o.parent.userData[k] === o)); this.hosts = own.map((o, i) => keys[i] && [o.parent, keys[i]]);
     let n = 0, m = 0; const count = (g) => { n += g.attributes.position.count; m += g.index ? g.index.count : g.attributes.position.count; };
     for (const o of [r.suit, r.kitMesh, ...own, ...tags]) count(o === r.suit ? r.lods[0] : o.geometry);
-    const A = soup(n, m), pour = (g, piece, joint, paint) => { const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.aSurf, W = g.attributes.aWear, J = g.attributes.skinIndex, K = g.attributes.skinWeight, v0 = A.n;
+    let art = false; const A = soup(n, m), pour = (g, piece, joint, paint, skin) => { const E = g.attributes.aDec, T = skin?.userData.tile?.value; const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.aSurf, W = g.attributes.aWear, J = g.attributes.skinIndex, K = g.attributes.skinWeight, v0 = A.n;
       for (let v = 0; v < P.count; v++) { const a = v0 + v; A.p[a * 3] = P.getX(v); A.p[a * 3 + 1] = P.getY(v); A.p[a * 3 + 2] = P.getZ(v); A.N[a * 3] = N.getX(v); A.N[a * 3 + 1] = N.getY(v); A.N[a * 3 + 2] = N.getZ(v); A.g[a] = piece;
         if (paint) paint(v, a); else { A.c[a * 3] = C.getX(v); A.c[a * 3 + 1] = C.getY(v); A.c[a * 3 + 2] = C.getZ(v); A.s[a * 4] = S.getX(v); A.s[a * 4 + 1] = S.getY(v); A.s[a * 4 + 2] = S.getZ(v); A.s[a * 4 + 3] = S.getW(v); }
+        if (E && T) { const q = E.array[v * 4 + 3], t = q >= 2 ? q - 2 : q ? T.y : T.x; if (t >= 0) { art = true; for (let h = 0; h < 3; h++) A.d[a * 4 + h] = E.array[v * 4 + h] / 8192; A.d[a * 4 + 3] = t + 2; } }
         if (W) { A.w[a * 3] = W.getX(v); A.w[a * 3 + 1] = W.getY(v); A.w[a * 3 + 2] = W.getZ(v); }
         if (J) for (let h = 0; h < 4; h++) { A.j[a * 4 + h] = J.array[v * 4 + h]; A.k[a * 4 + h] = K.array[v * 4 + h]; } else { A.j[a * 4] = joint; A.k[a * 4] = 255; } }
       if (g.index) for (let t = 0; t < g.index.count; t++) A.i[A.m++] = v0 + g.index.array[t]; else for (let t = 0; t < P.count; t++) A.i[A.m++] = v0 + t; A.n += P.count; };
-    const suit = suitPaint(r); pour(r.lods[0], 0, 0, (v, a) => { suit(v, rgb); A.c[a * 3] = rgb.r; A.c[a * 3 + 1] = rgb.g; A.c[a * 3 + 2] = rgb.b; A.s[a * 4] = suit.rough; }); pour(r.kitMesh.geometry, 1);
-    this.first = joints.length; own.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + i, joints.length - 1); });
+    const suit = suitPaint(r); pour(r.lods[0], 0, 0, (v, a) => { suit(v, rgb); A.c[a * 3] = rgb.r; A.c[a * 3 + 1] = rgb.g; A.c[a * 3 + 2] = rgb.b; A.s[a * 4] = suit.rough; }, r.suit.material); pour(r.kitMesh.geometry, 1, 0, null, r.kitMesh.material);
+    this.first = joints.length; own.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + i, joints.length - 1, null, o.material); });
     // a number plate is a grey rectangle by the time its number cannot be read
     tags.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + own.length + i, joints.length - 1, (v, a) => { A.c[a * 3] = A.c[a * 3 + 1] = A.c[a * 3 + 2] = 0.3; A.s[a * 4] = 0.7; }); });
-    this.lods = []; let B = A; for (const c of CELLS) { B = thin(B, c); this.lods.push(pack(B)); }
+    this.lods = []; let B = A; for (const c of CELLS) { B = thin(B, c); this.lods.push(pack(B, art)); }
     const skel = (this.skel = new THREE.Skeleton(joints, inv)), nb = r.skel.bones.length, armed = joints.map((o) => under(o, r.gunMount)); this.joints = joints;
     skel.update = () => {}; // `sync` does it, and only when there is a new pose
     this.bones = () => { const out = skel.boneMatrices; _i.copy(pm.group.matrixWorld).invert(); for (let i = 0; i < joints.length; i++) { if (!joints[i] || (armed[i] && !r.gunMount.visible)) out.set(ZERO, i * 16); else { _m.multiplyMatrices(_i, joints[i].matrixWorld); if (i < nb) _m.multiply(inv[i]); _m.toArray(out, i * 16); } } if (skel.boneTexture !== null) skel.boneTexture.needsUpdate = true; };

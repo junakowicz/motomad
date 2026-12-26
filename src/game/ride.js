@@ -149,7 +149,7 @@ export class RideBody {
     if (dn > 0.01) { S.x += 0.035 * dn; S.y -= 0.03 * dn; S.cr += -0.03 * dn; S.cp -= 0.1 * dn; }
     S.outL = clamp(this.outL.x, 0, 1); S.outR = clamp(this.outR.x, 0, 1); S.down = dn; S.roll = i.lean; S.floor = -pm.chassis.position.y; S.shrug = 0.03 * this.tuck.x; S.hunch = -0.05 * this.tuck.x;
     S.twist = (i.throttle || 0) * 0.32; S.kick.z = this.kz.x; S.kick.p = this.kp.x; S.kick.r = this.kr.x;
-    poseRider(r, S); if (g) cycleGun(g, dt);
+    r.fly?.step(r, dt, V, i.lean, this.lr); poseRider(r, S); if (g) cycleGun(g, dt);
     this.staticTilt = 0.05 * dn;
   }
 }

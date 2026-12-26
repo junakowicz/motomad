@@ -15,6 +15,7 @@ import { RideBody } from '../game/ride.js';
 import { getBike } from '../game/bikes.js';
 import { ownedBikes } from '../game/career.js';
 import { CUSTOMS } from '../game/customs.js';
+import { Livery } from '../game/livery.js';
 import { styledColors, playerLook } from '../game/style.js';
 import { gunModel, fittedBikeGun } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
@@ -259,11 +260,11 @@ export class MenuScene {
 
   // ---- the bike ----------------------------------------------------------------
   setBike(bikeId, { career, arsenal, style }) {
-    if (this.pm) { this.bikes.remove(this.pm.group); const mats = new Set(); this.pm.group.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.isSprite) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); }
+    if (this.pm) { this.bikes.remove(this.pm.group); const mats = new Set(); this.pm.group.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); if (o.material && !o.isSprite) mats.add(o.material); }); mats.forEach((m) => m.dispose?.()); }
     const b = getBike(bikeId), mine = ownedBikes(career).includes(b), same = this.bikeId === b.id; this.reveal = !mine ? 0 : same && this.reveal < 1 ? 0.01 : 1; this.locked = !mine; this.bikeId = b.id;
     const st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
     applyGearVisuals(pm, { weaponId: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
-    pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    (this.livery ||= new Livery()).dress(pm, 'me', 2); pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.room = CUSTOMS[st]?.room || ROOM[st] || 1; this.lamps = (CUSTOMS[st]?.lamps || LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;
     for (let i = 0; i < 40; i++) this._pose(0.1); // settled before anyone sees it
@@ -336,7 +337,7 @@ export class MenuScene {
     // wreckage frame, pinned to the still camera so it slides against everything
     const fh = 2 * tMax * 1.05, fw = fh * asp; this.frames.forEach((m, i) => { const s = Math.min(fw * 0.62, fh * 1.7); m.scale.setScalar(s); m.quaternion.copy(base.quaternion); m.position.copy(base.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(base.quaternion), 1.05).addScaledVector(rx, fw / 2 - s * 0.36).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(base.quaternion), i ? -fh / 2 + s * 0.13 : fh / 2 - s * 0.1); m.rotateZ(Math.sin(this.t * 0.5 + i) * 0.006); m.visible = !tall; });
     if (!this.locked && this.reveal < 1) this.reveal = Math.min(1, this.reveal + dt / 1.1); this._mirrorSize();
-    const r = this.renderer; r.clear(); r.render(this.back, cam); if (this.wetMat.uniforms.uK.value) this._reflect(cam); r.clearDepth(); if (this.reveal < 1) this._hidden(cam); else r.render(this.scene, cam); r.render(this.front, cam);
+    const r = this.renderer; this.livery?.use(); r.clear(); r.render(this.back, cam); if (this.wetMat.uniforms.uK.value) this._reflect(cam); r.clearDepth(); if (this.reveal < 1) this._hidden(cam); else r.render(this.scene, cam); r.render(this.front, cam);
     this.onFrame?.(dx, dy);
   }
 
@@ -345,7 +346,7 @@ export class MenuScene {
     window.removeEventListener('pointermove', this._move); window.removeEventListener('deviceorientation', this._tilt);
     for (const p of this.cache.values()) this._drop(p); this.cache.clear();
     for (const s of [this.back, this.scene, this.front]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); m.dispose?.(); } });
-    this.mirror.dispose(); this.wetMat.dispose(); this.blocks.dispose(); this.bakery.dispose(); this.pmrem.dispose(); shared.grime.value = null;
+    this.mirror.dispose(); this.wetMat.dispose(); this.blocks.dispose(); this.bakery.dispose(); this.pmrem.dispose(); this.livery?.dispose(); shared.grime.value = null;
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

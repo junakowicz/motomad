@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GANGS, ridesLeft } from '../game/siege.js';
 import { formatTime } from '../game/Game.js';
 import { riderName } from '../game/profile.js';
 import { riderOf, machineOf } from '../game/wildcards.js';
@@ -84,11 +85,16 @@ function saving() {
 
 // what the ride changed for the crew and for the town, one plain line each
 function News({ sum, dest }) {
-  const n = sum.news, town = cap(dest), art = useMemo(() => capArt('#d9a441', '#3a2413'), []), up = useMemo(() => { if (!sum.levelUp) return null; const x = loadRpg().xp, a = rankOf(x - sum.xp), b = rankOf(x); return { ...b, fresh: a.name !== b.name }; }, [sum]);
+  const n = sum.news, town = cap(dest), art = useMemo(() => capArt('#d9a441', '#3a2413'), []), up = useMemo(() => { if (!sum.levelUp) return null; const x = loadRpg().xp, top = loadRpg().ended, a = rankOf(x - sum.xp, top), b = rankOf(x, top); return { ...b, fresh: a.name !== b.name }; }, [sum]);
   const crew = n?.crew || [], lines = [], gone = new Set(n?.quit), founded = useMemo(() => !!loadRpg().founded, []);
+  const sg = n?.siege, gang = sg && GANGS[sg.gang].name, held = sg?.what === 'held';
+  if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.won === 'you' ? 'You' : cap(n.won)} got there first. ${gang} went home.`]);
+  if (sg?.what === 'fell') lines.push(['big bad', `${SETTLEMENTS[sg.town].name} HAS FALLEN`, `${gang} pulled the flag down and kept one road. Win it back, then plant again.`]);
+  if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE COMING`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
+  if (sg?.what === 'waits') lines.push(['bad', `${cap(sg.town)} is still waiting for you.`, `${ridesLeft(sg.left).replace(/^./, (c) => c.toUpperCase())} before ${gang} take it.`]);
   if (n?.plant) lines.push(['big', 'THE TOWN IS READY FOR A FLAG', `${town} has seen enough. ${sum.back ? 'Ride there' : 'Go in'} and plant it.`]);
   else if (n?.won && n.arena) lines.push(['big', 'EVERY ROAD IS OURS. THE ARENA IS OPEN.', `${BOSSES[idOf(dest)]?.name || 'Something'} is waiting in ${town}.`]);
-  else if (n?.won) lines.push(['', n.won === 'you' ? `You won the road into ${town}.` : `${cap(n.won)} won it, and that counts as yours.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
+  else if (n?.won && !held) lines.push(['', n.won === 'you' ? `You won the road into ${town}.` : `${cap(n.won)} won it, and that counts as yours.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
   if (n?.won && sum.from && !sum.both) lines.push(['', `It counts for ${town} only.`, `To win it for ${cap(sum.from)} too, come first riding back.`]);
   if (n?.arena && !n.won && !sum.back) lines.push(['', `The arena in ${town} is still open.`, '']);
   if (sum.partWon) lines.push(['', `${sum.partWon} is in your bag.`, '']);

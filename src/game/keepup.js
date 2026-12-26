@@ -50,7 +50,7 @@ const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catc
 export class Field {
   constructor(up, mods, kind = null) {
     this.kind = kind; this.you = yours(up, mods); this.has = load();
-    if (!this.has) save((this.has = { ...this.you })); // somebody who has been riding for a while: so have they
+    if (!this.has) save((this.has = Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])))); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
     this.drive = Object.fromEntries(DRIVE.map((k) => [k, 1 + RIDE * (at(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));

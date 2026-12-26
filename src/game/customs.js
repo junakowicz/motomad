@@ -300,7 +300,7 @@ function buildSaint(R, grp, mat, M, number) {
 
 // ---- streamliner: a boat somebody taught to lean ------------------------------------
 function buildRegent(R, grp, mat, M, number) {
-  const { K, S, L, A: W } = R, G = CUSTOMS.regent.rig, r = rng(number), P = { ...M.paint, c: mix(M.paint.c, 0xd2cdbb, 0.38), p: 0.55, rust: 0.1, m: 0.35, r: 0.42 }, gold = fin(0x8a6c34, 0.4, 0.85, 0.25), alu = fin(0x9a9a96, 0.34, 0.92, 0.18), cop = fin(0x9a5a34, 0.36, 0.92, 0.22), tan = fin(0x8a5a2e, 0.62);
+  const { K, S, L, A: W } = R, G = CUSTOMS.regent.rig, r = rng(number), P = M.gilt ? M.paint : { ...M.paint, c: mix(M.paint.c, 0xd2cdbb, 0.38), p: 0.55, rust: 0.1, m: 0.35, r: 0.42 }, gold = fin(0x8a6c34, 0.4, 0.85, 0.25), alu = fin(0x9a9a96, 0.34, 0.92, 0.18), cop = fin(0x9a5a34, 0.36, 0.92, 0.22), tan = fin(0x8a5a2e, 0.62);
   // lower hull runs forward either side of the front wheel
   const hull = dent(loft([[-0.5, 0, 0.33, 0.1, 0.09, 0.62], [-0.42, 0, 0.345, 0.15, 0.142, 0.52], [-0.1, 0, 0.36, 0.18, 0.165, 0.46], [0.3, 0, 0.36, 0.186, 0.17, 0.46], [0.6, 0, 0.36, 0.182, 0.165, 0.48]], { seg: 44, sub: 6 }), number, 0.0025, 8, [[0.18, 0.4, -0.3, 0.06, 0.012], [-0.18, 0.36, 0.44, 0.06, 0.013]]), hs = new Skin([hull]); K.add(hull, P);
   for (const s of [1, -1]) {
@@ -337,7 +337,7 @@ function buildRegent(R, grp, mat, M, number) {
 // ---- the electric one: no engine note, no apology --------------------------------------
 const GLOW = fin(0x8fd8ff, 0.3, 0, 0, 2.2);
 function buildVolt(R, grp, mat, M, number) {
-  const { K, S, A: W } = R, G = CUSTOMS.volt.rig, P = M.paint, blk = { ...P, r: 0.5, m: 0.2, rust: 0.02, p: 0 }, alu = fin(0xa4a7a8, 0.27, 0.95, 0.07), steel = fin(0x8b8f91, 0.36, 0.92, 0.12), deep = fin(0x0c0d0e, 0.8, 0.1, 0);
+  const { K, S, A: W } = R, G = CUSTOMS.volt.rig, P = M.paint, blk = M.gilt ? P : { ...P, r: 0.5, m: 0.2, rust: 0.02, p: 0 }, alu = fin(0xa4a7a8, 0.27, 0.95, 0.07), steel = fin(0x8b8f91, 0.36, 0.92, 0.12), deep = fin(0x0c0d0e, 0.8, 0.1, 0);
   // the frame is one ribbed band a side: front hub, over the top, back hub
   const C = new THREE.CatmullRomCurve3([[G.wf, G.rf], [0.86, 0.52], [0.68, 0.77], [0.46, 0.905], [0.2, 0.85], [-0.12, 0.735], [-0.46, 0.63], [-0.74, 0.51], [G.wr, G.rr]].map(([z, y]) => V(0, y, z)), false, 'centripetal'), wide = [0.17, 0.165, 0.125, 0.092, 0.095, 0.085, 0.09, 0.135, 0.17], xs = [0.142, 0.142, 0.128, 0.108, 0.104, 0.118, 0.142, 0.158, 0.162];
   const at = (a, u) => { const f = u * 8, i = Math.min(7, Math.floor(f)); return a[i] + (a[i + 1] - a[i]) * sm(f - i); }, p = V(0, 0, 0), t = V(0, 0, 0);
@@ -430,7 +430,7 @@ function seam(T, sk, s, pts) {
   if (out.length > 2) T.add(tube(out, 0.0022, out.length * 2, 4), fin(0x240606, 0.8));
 }
 function buildFever(R, grp, mat, M, number) {
-  const { K, S, A: W } = R, G = CUSTOMS.fever.rig, r = rng(number), red = { ...M.paint, c: mix(M.paint.c, 0xf52a12, 0.84), p: 0.34, rust: 0.08, m: 0.12, r: 0.4 }, deep = { ...red, c: mix(M.paint.c, 0x6e0d0c, 0.7) }, alu = fin(0x9a9c9e, 0.34, 0.94, 0.14), dk = fin(0x17181a, 0.55, 0.45, 0.1), con = fin(0x1d2126, 0.42, 0.35, 0.04), line = fin(0x240606, 0.8), side = {}, back = {};
+  const { K, S, A: W } = R, G = CUSTOMS.fever.rig, r = rng(number), red = M.gilt ? M.paint : { ...M.paint, c: mix(M.paint.c, 0xf52a12, 0.84), p: 0.34, rust: 0.08, m: 0.12, r: 0.4 }, deep = { ...red, c: mix(M.paint.c, M.gilt ? 0x4a2c0c : 0x6e0d0c, 0.7) }, alu = fin(0x9a9c9e, 0.34, 0.94, 0.14), dk = fin(0x17181a, 0.55, 0.45, 0.1), con = fin(0x1d2126, 0.42, 0.35, 0.04), line = fin(0x240606, 0.8), side = {}, back = {};
   const ring = (T, s, x, y, z, q, w = 0.006, f = line) => T.add(turn([[q - w, x - 0.004], [q - w * 0.6, x + 0.002], [q + w * 0.6, x + 0.002], [q + w, x - 0.004]].map(([a, b]) => [a, s * b]), 30).translate(0, y, z), f);
   const cap = (T, s, x, y, z, q, f, h = 0.012) => T.add(turn([[0.001, x + h * 0.7], [q * 0.8, x + h], [q * 0.96, x + h * 0.6], [q, x - 0.006]].map(([a, b]) => [a, s * b]), 26).translate(0, y, z), f);
   // cowl: a flat-topped box, narrower only at its very ends

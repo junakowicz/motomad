@@ -4,6 +4,7 @@ import { MW, MH, at, ROUTES } from './wastelandMap.js';
 import { SETTLEMENTS } from '../game/rpg.js';
 import { flagArt } from './cap.js';
 import { letter, jarArt } from './paper.js';
+import { TOP_RANK } from '../game/siege.js';
 import { play } from './uiSound.js';
 import './ledger.css';
 
@@ -49,7 +50,7 @@ export function Ending({ sheet, onClose }) {
       <div className="end-map"><img src={sheet || undefined} alt="" draggable={false} /><i />
         <svg viewBox={`0 0 ${MW} ${MH}`} aria-hidden="true">{Object.entries(ROUTES).map(([id, r], i) => <path key={id} d={r.d} pathLength="100" style={{ '--i': i }} />)}{Object.keys(SETTLEMENTS).map((id, i) => { const [x, y] = at(id); return <g key={id} transform={`translate(${x} ${y})`}><g style={{ '--i': i }}><circle r="1.6" /><image href={flagArt()} x="-.8" y="-9.4" width="8.1" height="9.72" /></g></g>; })}</svg>
       </div>
-      <article className="end-text"><small>THE ASH BELT, ALL OF IT</small><h2>IT GREW</h2>{LAST.map((t) => <p key={t}>{t}</p>)}<button className="mm-start" onClick={press(onClose)} data-testid="ending-close"><span>KEEP RIDING</span></button></article>
+      <article className="end-text"><small>THE ASH BELT, ALL OF IT</small><h2>IT GREW</h2>{LAST.map((t) => <p key={t}>{t}</p>)}<p className="end-gift" data-testid="end-gift"><b>They call you {TOP_RANK} now.</b> There is gold paint for your bike in the garage, under PAINT. And somebody will want all this back, so keep an eye on the map.</p><button className="mm-start" onClick={press(onClose)} data-testid="ending-close"><span>KEEP RIDING</span></button></article>
     </div>
   );
 }

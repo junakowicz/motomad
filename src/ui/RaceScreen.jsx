@@ -31,7 +31,7 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew }) {
   );
 }
 
-const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, in ochre cloth.</p>;
+const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, under your banner.</p>;
 
 export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, onFinished, leg = null, onExit }) {
   const mountRef = useRef(null);

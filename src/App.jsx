@@ -183,7 +183,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
       contract={rpgLeg?.contract
         ? {
           type: rpgLeg.contract.type, n: rpgLeg.contract.n,
-          pos: rpgLeg.contract.pos, needHits: rpgLeg.contract.needHits,
+          pos: rpgLeg.contract.pos, defend: !!rpgLeg.contract.defend, needHits: rpgLeg.contract.needHits,
         }
         : null}
       grid={rpgLeg?.grid || season?.grid || null}

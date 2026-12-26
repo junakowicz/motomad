@@ -91,6 +91,21 @@ whole scene draws in a few hundred calls.
 - **Taillight streaks** — every bike drags an additive red light trail
   (long and bright at night, subtle by day, flaring under braking). In
   bullet time the streaks hang in the air.
+- **Clothes** — nine suits, thirteen helmets and 29 things to wear over
+  them, sold for scrap by one dealer in every town (`rack.js`, `suits.js`,
+  `lids.js`, `wear.js`). Every piece does something: metal stops bullets and
+  slows you into corners, goggles give more bullet time than a visor (`STATS`
+  in `rack.js`). GARAGE, RIDER, CLOTHES is where you and your riders change.
+  The twelve regulars always wear the same, and only for the look of it.
+- **Barter** — everybody in a town has an inventory and a purse (`barter.js`,
+  `goods.js`). BARTER, or T, puts both on the table: goods, clothes, guns, gear
+  and machines against each other, with scrap to even it out. Plain goods come
+  in stacks, are cheap where they are made and dear where they are missing;
+  relics and machines are one of a kind, and stay with whoever you gave them to
+  until you want them back.
+- **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
+  and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
+  it on a banner over the tail, so you know whom not to shoot.
 - **Career** — every race pays PTS (position purse + 15/rider hit +
   5/machine hit + 40/tanker + 30/launcher + 120/gunship), banked to
   localStorage. Spend them in the

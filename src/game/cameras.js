@@ -26,12 +26,14 @@ export const VIEWS = [
   { id: 'high', name: 'HIGH', d: [14, 5], h: [15, 5], ahead: 9, up: 0, fov: [48, 10], roll: 0.03 },
   { id: 'top', name: 'TOP DOWN', fov: [50, 0] },
 ];
+// the one you ride with, from the settings page or from C: both keep it in the same place
+export const loadView = () => { let id = null; try { id = localStorage.getItem(KEY); } catch { /* chase, then */ } return (VIEWS.find((v) => v.id === id) || VIEWS[0]).id; };
+export const saveView = (id) => { try { localStorage.setItem(KEY, id); } catch { /* only for this ride */ } };
 const NEAR = 0.1, ROOF = 4.9; // under a roof, everything higher than this over the road is cut away
 
 export class Eye {
   constructor(game) {
-    this.g = game; let id = null; try { id = localStorage.getItem(KEY); } catch { /* chase, then */ }
-    this.v = VIEWS.find((v) => v.id === id) || VIEWS[0];
+    this.g = game; const id = loadView(); this.v = VIEWS.find((v) => v.id === id);
     this.hold = false; // somebody else is showing something (the entry of a boss): chase until they are done
     this.above = false; this.spot = { x: 0.5, y: 0.5 }; // seen from above: aim is taken on the ground, from where the rider is on the screen
     this.ear = new THREE.Vector3(); this.fwd = new THREE.Vector3(0, 0, 1); this.focus = new THREE.Vector3();
@@ -68,7 +70,7 @@ export class Eye {
   cut() { this.fresh = true; }
 
   next(dir = 1) {
-    this.v = VIEWS[(VIEWS.indexOf(this.v) + dir + VIEWS.length) % VIEWS.length]; try { localStorage.setItem(KEY, this.v.id); } catch { /* only for this ride */ }
+    this.v = VIEWS[(VIEWS.indexOf(this.v) + dir + VIEWS.length) % VIEWS.length]; saveView(this.v.id);
     this.g.snapCamera(); return this.v;
   }
 
