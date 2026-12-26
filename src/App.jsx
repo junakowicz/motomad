@@ -108,7 +108,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
   }
 
   if (screen === 'garage') {
-    return <Garage bikeId={bikeId} onBack={() => setScreen('menu')} />;
+    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => setScreen('world')} onBack={() => setScreen('menu')} />;
   }
 
   if (screen === 'hub') {

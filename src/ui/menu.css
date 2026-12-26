@@ -99,22 +99,16 @@
 .mm-stat { display: flex; align-items: center; gap: calc(var(--u) * 2); margin: calc(var(--u) * 1.25) 0; } .mm-stat > span { width: calc(var(--u) * 9); font-size: calc(var(--u) * 2.4); color: #cfbd9c; letter-spacing: .04em; }
 .mm-stat > div { flex: 1; display: flex; gap: calc(var(--u) * .5); } .mm-stat i { flex: 1; height: calc(var(--u) * 2.3); background: rgba(0,0,0,.55); box-shadow: inset 0 1px 2px #000; transform: skewX(-14deg); }
 .mm-stat i.on { background: linear-gradient(180deg, #f7bd55, #b5610f); box-shadow: 0 0 calc(var(--u) * .9) rgba(240,150,40,.35); transition: background .2s calc(var(--i) * 18ms); }
-.mm-solo { margin: calc(var(--u) * 2.2) 0 0 calc(var(--u) * -1); width: calc(var(--u) * 62) !important; }
-/* every machine, worst to best, in one strip */
-.mm-picks { left: calc(var(--u) * 4); right: calc(var(--u) * 4); bottom: calc(var(--u) * 7.4); display: flex; gap: calc(var(--u) * .6); padding: calc(var(--u) * 1.4) calc(var(--u) * 1); overflow-x: auto; scrollbar-width: none; pointer-events: auto; animation: mm-rise .5s .08s backwards; } .mm-picks::-webkit-scrollbar { display: none; }
 .mm .mm-pick { position: relative; flex: 1 0 calc(var(--u) * 13.3); padding: calc(var(--u) * 1.5) calc(var(--u) * .6) calc(var(--u) * 1.2) calc(var(--u) * 1.4); background: var(--plate-dark) 0 0 / 100% 100% no-repeat; text-align: left; white-space: nowrap; color: #d8c6a4; box-shadow: none; transition: transform .2s; }
 .mm-pick b { display: block; font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 1.8); line-height: 1.1; } .mm-pick small { display: block; margin-top: calc(var(--u) * .35); font-size: calc(var(--u) * 1.75); color: var(--amber); }
 .mm-pick::after { content: ''; position: absolute; right: calc(var(--u) * 1.3); bottom: calc(var(--u) * 1.4); width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); background: var(--c); transform: rotate(45deg); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
-.mm-pick.locked b { color: #94866d; } .mm-pick.locked small { color: #b39a6c; } .mm-pick:hover b { color: #fff; }
+.mm-pick:hover b { color: #fff; }
 .mm-pick.on { background-image: var(--plate) !important; transform: translateY(calc(var(--u) * -.8)); } .mm-pick.on b, .mm-pick.on small { color: var(--ink) !important; }
 .mm .wl-need { display: block; width: auto; margin: calc(var(--u) * .7) 0 0; padding: 0; list-style: none; }
 .mm .wl-need li { display: flex; align-items: center; gap: calc(var(--u) * 1); margin: 0; padding: calc(var(--u) * .35) 0; font-size: calc(var(--u) * 2.4); line-height: 1.1; color: var(--bone); background: none; box-shadow: none; white-space: normal; } .mm .wl-need li + li { border-top: 1px solid rgba(234,223,200,.1); }
 .mm .wl-need svg { flex: none; width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); fill: none; stroke: #a8977a; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; } .mm .wl-need b { display: inline; font-family: var(--cond); font-size: 1em; color: inherit; white-space: nowrap; }
 .mm .wl-need small { flex: 1; width: auto; margin: 0; text-align: right; font-size: .92em; line-height: 1.1; color: #cdbb97; } .mm .wl-need small u { display: inline; width: auto; height: auto; background: none; text-decoration: none; color: var(--amber); } .mm .wl-need small u::before { content: ', '; }
 .mm .wl-need .got { color: #a5d27a; } .mm .wl-need .got svg { stroke: #a5d27a; } .mm .wl-need .got small { color: #a5d27a; }
-.mm .mm-rare.hunt { margin-top: calc(var(--u) * 1); padding: calc(var(--u) * .9) calc(var(--u) * 2) calc(var(--u) * .7); } .mm-rare.hunt + .mm-solo { margin-top: calc(var(--u) * .9); }
-.mm-lent { margin-top: calc(var(--u) * 1); padding-left: calc(var(--u) * 1.4); border-left: calc(var(--u) * .5) solid var(--amber); font-size: calc(var(--u) * 2.5); color: var(--bone); }
-.mm-rare { margin-top: calc(var(--u) * 2.2); width: calc(var(--u) * 58); padding: calc(var(--u) * 1.4) calc(var(--u) * 2); background: rgba(10,7,4,.62); border-left: calc(var(--u) * .5) solid var(--amber); } .mm-rare b { font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 3.4); color: var(--amber); } .mm-rare p { margin: calc(var(--u) * .4) 0 0; font-size: calc(var(--u) * 2.5); line-height: 1.25; color: var(--bone); }
 .mm-ride button:disabled { opacity: .25; cursor: default; }
 
 .mm-options { width: calc(var(--u) * 92); } .mm-options .mm-title { font-size: calc(var(--u) * 7); }
@@ -150,8 +144,7 @@
   .mm { --u: min(1.14vh, .56vw); }
   .mm-logo { top: calc(var(--u) * 2.5); width: calc(var(--u) * 46); } .mm-list { top: calc(var(--u) * 17); } .mm .mm-item { height: calc(var(--u) * 7.3); width: calc(var(--u) * 84); } .mm-line { font-size: calc(var(--u) * 2.7); }
   .mm-brief { top: calc(var(--u) * 13); } .mm-brief .mm-tag { position: absolute; left: calc(var(--u) * 22); top: 0; } .mm-map { height: calc(var(--u) * 9); } .mm-title { font-size: calc(var(--u) * 8); } .mm-rule { display: none; } .mm-dock { bottom: calc(var(--u) * 2); } .mm-sheet dl { margin-top: 0; }
-  .mm-keys { display: none; } .mm-now, .mm-picks { bottom: calc(var(--u) * 4); } .mm .mm-pick { flex-basis: calc(var(--u) * 25); } .mm-pick b { font-size: calc(var(--u) * 3); } .mm-pick small { font-size: calc(var(--u) * 2.7); } .mm-now span, .mm-sheet dt, .mm-ride small { font-size: calc(var(--u) * 2.5); } .mm .mm-options { top: calc(var(--u) * 13); } .mm-note, .mm-dial small { font-size: calc(var(--u) * 2.6); }
-  .view-machine .mm-logo { display: none; } .view-machine .mm-brief { top: calc(var(--u) * 1.5); } .view-machine .mm-solo { margin-top: calc(var(--u) * .8); }
+  .mm-keys { display: none; } .mm-now { bottom: calc(var(--u) * 4); } .mm .mm-pick { flex-basis: calc(var(--u) * 25); } .mm-pick b { font-size: calc(var(--u) * 3); } .mm-pick small { font-size: calc(var(--u) * 2.7); } .mm-now span, .mm-sheet dt, .mm-ride small { font-size: calc(var(--u) * 2.5); } .mm .mm-options { top: calc(var(--u) * 13); } .mm-note, .mm-dial small { font-size: calc(var(--u) * 2.6); }
 }
 /* upright: bike above, board below */
 @media (max-aspect-ratio: 9/10) {
@@ -159,8 +152,8 @@
   .mm-shade { background: linear-gradient(0deg, rgba(8,5,3,.92) 0%, rgba(8,5,3,.6) 38%, transparent 62%), linear-gradient(180deg, rgba(8,5,3,.6), transparent 22%); }
   .mm-pts { top: auto; right: calc(var(--u) * 3); bottom: calc(var(--u) * 2); } .mm-list { top: auto; bottom: calc(var(--u) * 13); } .mm:not(.view-home) .mm-pts { display: none; } .mm-now { display: none; } .mm-keys { display: none; }
   .mm-brief { top: auto; bottom: calc(var(--u) * 46); } .mm-map { height: calc(var(--u) * 11); } .mm-dock { flex-direction: column; align-items: stretch; bottom: calc(var(--u) * 3); } .mm-launch { width: 100%; }
-  .mm .mm-pick { flex-basis: calc(var(--u) * 24); } .mm-pick b { font-size: calc(var(--u) * 2.9); } .mm-pick small { font-size: calc(var(--u) * 2.6); } .mm-picks { bottom: calc(var(--u) * 3); }
-  .view-machine .mm-brief, .view-options .mm-brief { bottom: calc(var(--u) * 20); } .mm-options, .mm-options .mm-sheet { width: calc(var(--u) * 80); } .mm-dial { flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1); } .mm-controls { grid-template-columns: 1fr 1fr; }
+  .mm .mm-pick { flex-basis: calc(var(--u) * 24); } .mm-pick b { font-size: calc(var(--u) * 2.9); } .mm-pick small { font-size: calc(var(--u) * 2.6); }
+  .view-options .mm-brief { bottom: calc(var(--u) * 20); } .mm-options, .mm-options .mm-sheet { width: calc(var(--u) * 80); } .mm-dial { flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 1); } .mm-controls { grid-template-columns: 1fr 1fr; }
 }
 /* thumbs: a back plate and arrows you can actually hit */
 @media (max-height: 520px) and (orientation: landscape), (max-aspect-ratio: 9/10) {
@@ -187,3 +180,7 @@ a.mm-maker:hover, a.mm-maker:focus-visible { opacity: 1; } a.mm-maker:hover i, a
 
 /* a slow machine: no moving grain over everything, no shadow drawn anew round a sheet that moves */
 [data-lite] .mm-grain { display: none; } [data-lite] .mm-sheet, [data-lite] .wl-sheet { filter: none; }
+/* which version this is: beside the maker's mark, top right on an upright phone */
+.mm-version { position: absolute; left: calc(var(--u) * 41); bottom: calc(var(--u) * 3.3); display: flex; flex-direction: column; gap: .15em; font-size: max(10px, calc(var(--u) * 1.6)); line-height: 1.15; letter-spacing: .04em; white-space: nowrap; color: #b9a98c; text-shadow: 0 1px 4px #000, 0 0 2px #000; opacity: .85; pointer-events: none; }
+.mm-version b { font-weight: 400; color: var(--amber); }
+@media (max-aspect-ratio: 9/10) { .mm-version { left: auto; bottom: auto; top: calc(var(--u) * 3); right: calc(var(--u) * 3); text-align: right; } }

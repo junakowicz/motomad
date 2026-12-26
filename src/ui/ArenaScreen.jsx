@@ -6,7 +6,7 @@ import { applyBoss, applyBossLoss, perkMods, saveRpg, SETTLEMENTS } from '../gam
 import { crewOf } from '../game/faction.js';
 import { cap } from '../game/missions.js';
 import { TRACKS } from '../game/tracks.js';
-import { Num, Bar } from './HUD.jsx';
+import { Num, Ready, Bar } from './HUD.jsx';
 import { Choices } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
@@ -77,7 +77,7 @@ function Hud({ game, stake }) {
   const [h, set] = useState(null);
   // the sight in every frame, the numbers thirty times a second, as on the road (HUD.jsx)
   useEffect(() => { let raf, last = 0, was = ''; const f = (now) => { const g = game.current; if (g) { const q = g.hud, sign = `${q.gunOut}|${q.message}|${q.arena.phase}|${q.arena.note}|${q.hitT > 0}`; if (q.gunOut) { const o = document.querySelector('.a-hud .h-aim'); if (o) { o.style.left = `${q.mouseX}px`; o.style.top = `${q.mouseY}px`; } } if (sign !== was || now - last > 31) { was = sign; last = now; set({ ...q, arena: { ...q.arena, edge: { ...q.arena.edge } } }); } } raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [game]);
-  const shown = useRef(1), dull = useRef(0); if (!h) return null; const a = h.arena, F = game.current?.fight, revs = Math.round((h.rpm || 0) * REVS), full = (h.btMeter ?? 1) >= 1, at = { left: h.mouseX, top: h.mouseY }, e = a.edge;
+  const shown = useRef(1), dull = useRef(0); if (!h) return null; const a = h.arena, F = game.current?.fight, revs = Math.round((h.rpm || 0) * REVS), at = { left: h.mouseX, top: h.mouseY }, e = a.edge;
   shown.current += (a.life - shown.current) * (a.life < shown.current ? 0.0975 : 1); dull.current = a.blunt > 0 ? 1 : Math.max(0, dull.current - 0.14); const plain = F && F.tries >= 2 && F.file.nudge;
   return (
     <div className={`hud a-hud ${a.phase}`} style={grunge().vars} data-testid="arena-hud">
@@ -109,10 +109,7 @@ function Hud({ game, stake }) {
         </div>
       )}
       {a.phase !== 'enter' && (
-        <div className="h-gun">
-          {h.gunOut && <b>{h.weaponName}</b>}
-          <div className={`h-bt ${h.bt ? 'run' : full ? 'full' : 'wait'} ${h.btNo ? 'no' : ''}`}><span><Num>{h.bt ? 'BULLET TIME' : full ? 'BULLET TIME READY' : `BULLET TIME IN ${h.btWait} s`}</Num></span><i><u style={{ transform: `scaleX(${h.btMeter ?? 1})` }} /></i></div>
-        </div>
+        <Ready hud={h} />
       )}
       {h.message && HURT.test(h.message) && a.phase === 'fight' && <div className="h-msg hurt" key={h.message}><span>{h.message.replace(/!$/, '')}</span></div>}
     </div>

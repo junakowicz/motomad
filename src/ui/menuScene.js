@@ -18,6 +18,7 @@ import { CUSTOMS } from '../game/customs.js';
 import { styledColors, playerLook } from '../game/style.js';
 import { gunModel, fittedBikeGun } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
+import { Blocks } from './blocks.js';
 import { room, useLevel, levelOf } from '../game/detail.js';
 
 const BASE = `${import.meta.env.BASE_URL}plates/`;
@@ -33,7 +34,6 @@ const bitmap = (url, flip) => fetch(url).then((r) => { if (!r.ok) throw new Erro
 const VIEWS = {
   home: { sx: 0.36, dist: 3.75, yaw: -0.72, fov: 40, blur: 0.9, tilt: 0 },
   deploy: { sx: 0.46, dist: 5.9, yaw: -0.95, fov: 43, blur: 0.15, tilt: 0.035 },
-  machine: { sx: 0.27, dist: 3.7, yaw: -1.15, fov: 38, blur: 2.4, tilt: -0.045 },
   season: { sx: 2.1, dist: 5.9, yaw: -0.95, fov: 43, blur: 2.4, tilt: 0.035 }, // two plates cover the page: the machine waits outside
   options: { sx: 0.62, dist: 3.5, yaw: -0.5, fov: 38, blur: 3.2, tilt: 0 },
 };
@@ -65,7 +65,7 @@ export class MenuScene {
     shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
     this.cache = new Map(); this.view = 'home'; this.v = { ...VIEWS.home };
     this.mouse = new THREE.Vector2(); this.m = new THREE.Vector2(); this.spinV = 0; this.spin = 0; this.t = 0; this.flash = 0; this.push = 0; this.launching = false;
-    this._lights(); this._ground(); this._air(); this._frameLayer(); this._wet(); this._blocks();
+    this._lights(); this._ground(); this._air(); this._frameLayer(); this._wet(); this.blocks = new Blocks();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(mount); this.resize();
     this._move = (e) => { this.mouse.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); };
     this._tilt = (e) => { if (e.gamma == null) return; const land = innerWidth > innerHeight; this.mouse.set(THREE.MathUtils.clamp((land ? e.beta : e.gamma) / 25, -1, 1), 0); };
@@ -172,23 +172,9 @@ export class MenuScene {
       }` });
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.wetMat); q.frustumCulled = false; this.pool = new THREE.Scene(); this.pool.add(q);
   }
-  // a machine that is not yours yet: the bike and its shadow drawn a few dozen
-  // rows high, so you get its size and its colours and have to guess the rest.
-  // Paid for, it sharpens step by step (this.reveal runs 0..1).
-  _blocks() {
-    this.pix = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.pixMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tM: { value: this.pix.texture } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `varying vec2 vUv; uniform sampler2D tM; void main(){ vec4 s=texture2D(tM,vUv); if(s.a<.004) discard; gl_FragColor=vec4(s.rgb/s.a,s.a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        gl_FragColor.rgb*=s.a; }` });
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.pixMat); q.frustumCulled = false; this.wall = new THREE.Scene(); this.wall.add(q);
-  }
-  _hidden(cam) {
-    const r = this.renderer, h = Math.round((cam.aspect < 0.9 ? 60 : 44) * 2 ** Math.floor(this.reveal * 5)), w = Math.max(4, Math.round(h * cam.aspect)); if (this.pix.height !== h || this.pix.width !== w) this.pix.setSize(w, h);
-    r.setClearAlpha(0); r.setRenderTarget(this.pix); r.clear(); r.render(this.scene, cam); r.setRenderTarget(null); r.setClearAlpha(1); r.render(this.wall, cam);
-  }
+  // Not yours: the bike and its shadow in blocks. Paid for, it sharpens step by
+  // step (this.reveal runs 0..1).
+  _hidden(cam) { this.blocks.draw(this.renderer, this.scene, cam, (cam.aspect < 0.9 ? 60 : 44) * 2 ** Math.floor(this.reveal * 5)); }
   _reflect(cam) {
     const r = this.renderer, hide = [this.catcher, this.ao, ...this.lamps.flatMap((l) => [l.s])]; for (const o of hide) o.visible = false;
     this.bikes.scale.y = -1; r.shadowMap.autoUpdate = false; r.setClearAlpha(0); r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, cam); r.setRenderTarget(null); r.setClearAlpha(1); r.shadowMap.autoUpdate = true;
@@ -289,7 +275,7 @@ export class MenuScene {
     this.ride.update(dt, { speed: this.launching ? 9 : moving * 4, lean: 0, yaw: 0, steer: 0, top: 65, onRoad: true, throttle: this.launching ? 1 : 0, look, want: 0 });
   }
 
-  setView(name) { if (VIEWS[name]) { this.view = name; if (name !== 'machine') { this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin)); } } }
+  setView(name) { if (VIEWS[name]) { this.view = name; this.spin = Math.atan2(Math.sin(this.spin), Math.cos(this.spin)); } }
   drag(dx) { this.spinV = THREE.MathUtils.clamp(dx * 0.12, -2.4, 2.4); this.spin += dx * 0.009; this.dragT = 1.6; }
   launch() { this.launching = true; this.flash = 1; }
 
@@ -323,7 +309,7 @@ export class MenuScene {
     const base = P.cam, fx = new THREE.Vector3(0, 0, -1).applyQuaternion(base.quaternion).setY(0).normalize(), rx = new THREE.Vector3(1, 0, 0).applyQuaternion(base.quaternion);
     const sx = tall ? v.sx * 0.12 : v.sx * Math.min(1, 0.55 + asp * 0.28), dist = v.dist * this.room * (tall ? 1.8 : asp < 1.3 ? 1.14 : 1);
     this.pad.position.copy(base.position).setY(0).addScaledVector(fx, dist).addScaledVector(rx, sx * dist * tMax * asp);
-    if ((this.dragT = (this.dragT || 0) - dt) < 0 && this.view !== 'machine') this.spin = damp(this.spin, 0, 2.5, dt);
+    if ((this.dragT = (this.dragT || 0) - dt) < 0) this.spin = damp(this.spin, 0, 2.5, dt);
     this.spin += this.spinV * dt * (this.dragT < 1.55 ? 1 : 0); this.spinV *= Math.exp(-dt * 2.6);
     this._yaw = v.yaw + this.spin; const yaw = Math.PI + this._yaw, g = this.pm.group;
     const [wf, wr] = this.pm.wheels, { rf, rr } = this.pm.rig; let gone = this.launching ? (this.push - pushed) * 1.1 : 0; // metres rolled this frame
@@ -359,7 +345,7 @@ export class MenuScene {
     window.removeEventListener('pointermove', this._move); window.removeEventListener('deviceorientation', this._tilt);
     for (const p of this.cache.values()) this._drop(p); this.cache.clear();
     for (const s of [this.back, this.scene, this.front]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); m.dispose?.(); } });
-    this.mirror.dispose(); this.wetMat.dispose(); this.pix.dispose(); this.pixMat.dispose(); this.bakery.dispose(); this.pmrem.dispose(); shared.grime.value = null;
+    this.mirror.dispose(); this.wetMat.dispose(); this.blocks.dispose(); this.bakery.dispose(); this.pmrem.dispose(); shared.grime.value = null;
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

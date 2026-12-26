@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { BIKES, getBike, bikeStats } from '../game/bikes.js';
+import { getBike } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
 import { loadCareer, ownedBikes } from '../game/career.js';
-import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
-import { wares } from '../game/wares.js';
-import { lentTo } from '../game/faction.js';
-import { PartRows, cap } from './Parts.jsx';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
@@ -20,6 +16,7 @@ import { FORMATS, seasonOf } from '../game/season.js';
 import { Formats, whereAt } from './Season.jsx';
 import { nth } from './Results.jsx';
 import './menu.css';
+import Version from './Version.jsx';
 
 const MODES = {
   race: { name: 'RACE', line: 'One stage. Twelve armed riders. First across.' },
@@ -32,14 +29,12 @@ const HOME = [
   { id: 'championship', name: 'CHAMPIONSHIP', line: 'A whole season, saved after every race', test: 'menu-championship' },
   { id: 'knockout', name: 'KNOCKOUT', line: 'One race. Last place is cut every fifteen seconds', test: 'menu-knockout' },
   { id: 'package', name: 'PACKAGE RUN', line: 'Carry it. Lose it. Take it back', test: 'menu-package' },
-  { id: 'machine', name: 'MACHINE', line: 'Choose what you ride', test: 'menu-machine' },
-  { id: 'garage', name: 'GARAGE', line: 'Upgrades, weapons and paint', test: 'open-garage' },
+  { id: 'garage', name: 'GARAGE', line: 'Machines, upgrades, guns and paint', test: 'open-garage' },
   { id: 'rider', name: 'RIDER', line: 'Your name, body and colours', test: 'open-rider' },
   { id: 'options', name: 'SETTINGS', line: 'Hazards, picture and controls', test: 'open-settings' },
 ];
 const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody else', test: 'new-player' };
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
-const STATS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
 const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
 const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when full, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['C', 'Change view'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
 
@@ -69,12 +64,10 @@ function RouteMap({ def }) {
 const MAKER = `url(${import.meta.env.BASE_URL}bitomer.png)`;
 const Maker = ({ link }) => { const logo = <i style={{ WebkitMaskImage: MAKER, maskImage: MAKER }} />; return link ? <a className="mm-maker" href="https://bitomer.com" target="_blank" rel="noopener" aria-label="Bitomer, opens bitomer.com" data-testid="bitomer">{logo}</a> : <span className="mm-maker" role="img" aria-label="Bitomer">{logo}</span>; };
 
-// under the name of a machine you do not own
-const tagOf = (w) => (!w.known ? 'OUT THERE' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : `${w.price} SCRAP`);
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, onBike, onTrack, onStart, onSeason, onKnockout, onPackage, onGarage, onRider, onWorld }) {
-  const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), picks = useRef(null), drag = useRef(null);
+  const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), drag = useRef(null);
   const [view, setView] = useState(service ? 'options' : 'home');
   const home = cabinet ? CAB_HOME : HOME, [sure, setSure] = useState(false);
   const [mode, setMode] = useState('race');
@@ -91,11 +84,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const [format, setFormat] = useState(null), title = mode === 'championship', season = useMemo(() => (title && view === 'deploy' ? seasonOf(format) : null), [title, view, format]);
   const shown = season ? season.tracks[leg] : trackId, what = season ? { name: FORMATS[format].name, line: FORMATS[format].rule } : MODES[mode];
   const track = TRACKS.find((t) => t.id === shown) || TRACKS[0];
-  // the machine page shows every machine there is; everywhere else, the one you ride
-  const [peek, setPeek] = useState(bikeId), rpg = useMemo(loadRpg, []), shop = useMemo(() => wares(rpg).filter((w) => w.kind === 'bike'), [rpg]), mine = useMemo(() => ownedBikes(save.career), [save]);
-  const bike = getBike(view === 'machine' ? peek : bikeId), own = mine.includes(bike), sale = shop.find((w) => w.id === bike.id), lent = own ? lentTo(rpg, 'bike', bike.id) : null;
-  useEffect(() => { setPeek(bikeId); }, [bikeId, view]);
-  const look = (id) => { play('move'); setPeek(id); if (mine.some((b) => b.id === id)) onBike(id); };
+  const mine = useMemo(() => ownedBikes(save.career), [save]), bike = getBike(bikeId);
   const swap = (d) => { play('move'); if (mine.length > 1) onBike(mine[(mine.indexOf(getBike(bikeId)) + d + mine.length) % mine.length].id); };
 
   useEffect(() => {
@@ -111,7 +100,6 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     return () => { s?.dispose(); scene.current = null; if (window.__menu === s) window.__menu = null; };
   }, [touch]);
   useEffect(() => { scene.current?.setBike(bike.id, save); }, [bike.id, save]);
-  useEffect(() => { picks.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [bike.id, view]);
   useEffect(() => { scene.current?.setTrack(shown); }, [shown]);
   useEffect(() => { scene.current?.setView(view); }, [view]);
   useEffect(() => { reel.current?.querySelector('.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [shown, view]);
@@ -122,7 +110,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     if (id === 'new') { if (!sure) { play('pick'); setSure(true); } else { play('launch'); onNewPlayer(); } return; }
     const door = { world: onWorld, garage: onGarage, rider: onRider }[id];
     if (door) { play('pick'); setLaunch('door'); setTimeout(door, 260); }
-    else if (id === 'machine' || id === 'options') go(id);
+    else if (id === 'options') go(id);
     else { setMode(id); setFormat(null); go(id === 'championship' ? 'season' : 'deploy'); }
   };
   const start = () => {
@@ -132,7 +120,6 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     setTimeout({ race: onStart, knockout: onKnockout, package: onPackage, championship: () => onSeason(format) }[mode], 950);
   };
   const step = (d) => {
-    if (view === 'machine') { look(BIKES[(BIKES.indexOf(bike) + d + BIKES.length) % BIKES.length].id); return; }
     play('move');
     if (season) setLeg((l) => (l + d + season.total) % season.total);
     else onTrack(TRACKS[(TRACKS.indexOf(track) + d + TRACKS.length) % TRACKS.length].id);
@@ -156,7 +143,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
       else if (k === 'l' || k === 'r') { const [, key, , stops] = DIALS[row], i = stops.indexOf(dials[key]) + (k === 'r' ? 1 : -1); if (i in stops) dial(key, stops[i]); }
       else go('home');
     } else if (k === 'l' || k === 'r') step(k === 'r' ? 1 : -1);
-    else if (k === 'ok') { if (view === 'deploy') start(); else if (view === 'machine' && !own) choose('world'); else go('home'); }
+    else if (k === 'ok') { if (view === 'deploy') start(); else go('home'); }
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
@@ -193,6 +180,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
         )}
 
         {view === 'home' && <Maker link={!cabinet} />}
+        {view === 'home' && <Version />}
 
         {view === 'season' && <Formats first={format} onGo={(k) => { setFormat(k); setLeg(seasonOf(k).race); go('deploy'); }} onBack={() => go('home')} />}
 
@@ -232,38 +220,6 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
           </div>
         )}
 
-        {view === 'machine' && (
-          <section className="mm-brief" key="machine">
-            {back}
-            <h2 className="mm-title" key={bike.id}>{bike.name}</h2>
-            {!(sale?.known && sale.left > 0) && <p className="mm-sub">{bike.tagline}</p>}
-            {lent && <p className="mm-lent" data-testid="lent-bike">You lent this one to {cap(lent)}. While you ride it, {cap(lent)} rides their own.</p>}
-            <div className="mm-sheet mm-stats">
-              {STATS.map(([label, k]) => (
-                <div key={k} className="mm-stat"><span>{label}</span><div>{Array.from({ length: 12 }, (_, i) => <i key={i} className={i < Math.round(bikeStats(bike)[k] * 12) ? 'on' : ''} style={{ '--i': i }} />)}</div></div>
-              ))}
-            </div>
-            {own ? <button className="mm-item on mm-solo" onClick={press(() => choose('garage'))}><span className="mm-name">GARAGE</span><span className="mm-line">Upgrades, weapons and paint</span></button>
-              : (
-                <>
-                  <div className={`mm-rare ${sale.known && sale.left > 0 ? 'hunt' : ''}`} data-testid="rare-bike">
-                    <b>{sale.known ? `${SETTLEMENTS[sale.town].name}, ${sale.price} SCRAP` : 'SOLD IN ONE TOWN ONLY'}</b>
-                    <p>{!sale.known ? `${bike.rider} rides one. ${bike.clue}` : !sale.parts.length ? `${cap(sale.who.name)} has it ready made.` : sale.left ? `${cap(sale.who.name)} will build it when you bring:` : `You have every part. ${cap(sale.who.name)} is waiting.`}</p>
-                    {sale.known && sale.left > 0 && <PartRows item={bike.id} rpg={rpg} />}
-                  </div>
-                  <button className="mm-item on mm-solo" onClick={press(() => choose('world'))} data-testid="go-look"><span className="mm-name">WASTELAND</span><span className="mm-line">{sale.known && !sale.left ? 'Go and get it' : 'Go and look for it'}</span></button>
-                </>
-              )}
-          </section>
-        )}
-        {view === 'machine' && (
-          <div className="mm-picks" key="picks" ref={picks}>
-            {BIKES.map((b) => (
-              <button key={b.id} className={`mm-pick ${b === bike ? 'on' : ''} ${mine.includes(b) ? '' : 'locked'}`} onClick={press(() => look(b.id))} data-testid={`bike-${b.id}`} style={{ '--c': `#${b.colors.body.toString(16).padStart(6, '0')}` }}><b>{b.name}</b><small>{mine.includes(b) ? (b.id === bikeId ? 'RIDING' : lentTo(rpg, 'bike', b.id) ? `WITH ${lentTo(rpg, 'bike', b.id)}` : 'YOURS') : tagOf(shop.find((w) => w.id === b.id))}</small></button>
-            ))}
-          </div>
-        )}
-
         {view === 'options' && (
           <section className="mm-brief mm-options" key="options">
             {back}
@@ -291,7 +247,6 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
             {view === 'season' && <><Key k="←→">Format</Key><Key k="↑↓">Continue or reset</Key><Key k="ENTER">Choose</Key><Key k="ESC">Back</Key></>}
             {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
-            {view === 'machine' && <><Key k="←→">Machine</Key>{!own && <Key k="ENTER">Go and look</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></>}
             {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
           </footer>
         )}

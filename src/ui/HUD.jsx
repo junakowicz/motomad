@@ -26,6 +26,20 @@ export const Bar = ({ name, v, max, kind, low, color }) => {
   const f = Math.max(0, Math.min(1, (v ?? 0) / (max || 1)));
   return <div className={`h-bar ${kind} ${f < low ? 'low' : ''}`} style={color && { '--c': color }}><span>{name}</span><i><b style={{ transform: `scaleX(${f})` }} /></i></div>;
 };
+// Two small gauges side by side, each lit when it can be used: the gun in your
+// hand and bullet time. Fixed places for the words, so nothing jumps about.
+export const Ready = ({ hud, keys }) => {
+  const gun = hud.gunFrac ?? 1, bt = hud.btMeter ?? 1, full = bt >= 1, name = (hud.weaponName || '').replace(/ MK\d$/, '');
+  return (
+    <div className="h-gun">
+      <div className="h-two">
+        <div className={`h-bt h-shot ${gun >= 1 ? 'full' : 'wait'}`} data-testid="gun-ready"><span className={name.length > 15 ? 'long' : ''}>{name}</span><em>{gun >= 1 ? 'READY' : 'WAIT'}</em><i><u style={{ transform: `scaleX(${gun})` }} /></i></div>
+        <div className={`h-bt ${hud.bt ? 'run' : full ? 'full' : 'wait'} ${hud.btNo ? 'no' : ''}`} data-testid="bt-ready"><span>BULLET TIME</span><em>{hud.bt ? 'ON' : full ? 'READY' : <Num>{`${hud.btWait} s`}</Num>}</em><i><u style={{ transform: `scaleX(${bt})` }} /></i></div>
+      </div>
+      {keys && hud.gunOut && <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>}
+    </div>
+  );
+};
 const REVS = 22;
 const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIDERS', kills: 'TAKE OUT RIDERS' };
@@ -88,7 +102,6 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
   }
   const own = hud.targetInfo && hud.targetInfo.side !== 'foe', marks = hud.job?.marks || [], mark = !own && hud.targetInfo && (hud.targetInfo.name === hud.hunt?.name || marks.length > 0), at = { left: hud.mouseX, top: hud.mouseY };
   const prey = hud.gunshipInfo ? [hud.gunshipInfo.name || 'GUNSHIP', hud.gunshipInfo] : hud.launcherInfo ? ['LAUNCHER', hud.launcherInfo] : null;
-  const btFull = (hud.btMeter ?? 1) >= 1;
   const pkgAt = hud.package && hud.mini.pkg && gameRef.current ? gameRef.current.miniTransform(hud.mini.pkg) : null;
   const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
 
@@ -161,14 +174,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
           {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}
         </>
       )}
-      <div className="h-gun">
-        {hud.gunOut && <b>{hud.weaponName}</b>}
-        <div className={`h-bt ${hud.bt ? 'run' : btFull ? 'full' : 'wait'} ${hud.btNo ? 'no' : ''}`}>
-          <span><Num>{hud.bt ? 'BULLET TIME' : btFull ? 'BULLET TIME READY' : `BULLET TIME IN ${hud.btWait} s`}</Num></span>
-          <i><u style={{ transform: `scaleX(${hud.btMeter ?? 1})` }} /></i>
-        </div>
-        {hud.gunOut && <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>}
-      </div>
+      <Ready hud={hud} keys />
       {hud.bt && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}<i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i></div>}
 
       {hud.note && hud.mode === 'race' && <div className="h-note" key={hud.note.text}><span>{hud.note.text}</span></div>}

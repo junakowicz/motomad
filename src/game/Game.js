@@ -820,6 +820,7 @@ export class Game {
       const cdFrac = this.gunCd > 0 ? 1 - Math.max(0, this.shootCd) / this.gunCd : 1;
       this.hud.shotFrac = Math.min(ammoFrac, cdFrac);
       this.hud.chargeGated = ammoFrac < 1 && ammoFrac <= cdFrac;
+      this.hud.gunFrac = this.gunCd >= 0.6 ? this.hud.shotFrac : ammoFrac; // for the bar: the blink between two quick shots is not worth telling
     }
     this.hud.armor = this.armor;
     this.hud.armorMax = this.armorMax;
