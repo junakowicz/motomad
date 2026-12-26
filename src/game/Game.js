@@ -19,6 +19,7 @@ import { Field, RivalGuns } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
+import { TALLY, ahead, count, loadTally, roman, tallyMods } from './tally.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
@@ -64,7 +65,8 @@ export class Game {
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
-    const pmod = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
+    const bought = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
+    const pmod = addMods(bought, tallyMods()); // and what you have shot down so far
     // one-off parts from the settlements ride along in the same bundle
     this.townGear = pmod.gear || [];
     this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });
@@ -102,7 +104,7 @@ export class Game {
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
     this.grid = grid || (arena ? [] : regulars()); this.cast = this.grid.map(castOf);
-    this.field = arena ? null : new Field(up, pmod, contract?.type); // what they have bought since you started (keepup.js)
+    this.field = arena ? null : new Field(up, bought, contract?.type); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => this.field.dress(c, c.friend ? 0 : n++)); }
     this.starts = startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -539,7 +541,7 @@ export class Game {
     this.fall = null; // over a cliff (playerFell)
     this.statKills = 0; this.statCrewKills = 0; // the second: by your crew. It fills a contract and pays no points
     this.statIntercepts = 0;
-    this.statDrones = 0;
+    this.statDrones = 0; this.perksWon = [];
     this.statBirds = 0;
     this.statHunters = 0;
     if (this.drones) { this.drones.relief = c?.type === 'drones'; this.drones.reset(); }
@@ -1244,6 +1246,7 @@ export class Game {
       hunters: this.statHunters,
       friendly: this.crew?.friendly || {}, // what you did to your own: id -> { hits, wrecked }
       balance: bank.points,
+      tally: loadTally(), perks: this.perksWon,
     };
   }
 
@@ -1702,7 +1705,7 @@ export class Game {
         this.audio.hitRider(end);
         if (this.birds.hitGunner(best, w.dmg, dir)) {
           this.statGunners++;
-          this.flash(`+${PAY.gunners} DOOR GUNNER DOWN!`);
+          this.cash('DOOR GUNNER DOWN', 'gunners', this.statGunners);
           this.audio.beep(760, 0.12);
         }
       } else if (bestZone === 'mini') {
@@ -1759,7 +1762,7 @@ export class Game {
     const p = d.mesh.position;
     this.airBurst({ x: p.x, y: p.y, z: p.z });
     this.statDrones++;
-    this.flash('DRONE DOWN');
+    this.cash('DRONE DOWN', 'drones', this.statDrones);
   }
 
   // point defence: the rocket dies in the air — a flak burst, not a
@@ -2149,7 +2152,7 @@ export class Game {
     this.shake = Math.max(this.shake, 0.5);
     this.statLaunchers++;
     this.hud.launcherInfo = null;
-    this.flash(`+${PAY.launchers} LAUNCHER DESTROYED!`);
+    this.cash('LAUNCHER DESTROYED', 'launchers', this.statLaunchers);
   }
 
   // 12th hit lands: send it into the death plunge (blast comes on impact)
@@ -2193,7 +2196,7 @@ export class Game {
     if (v.downedByPlayer) {
       this.statGunships++;
       if (v.bird) this.statBirds++; else if (v.hunter) this.statHunters++;
-      this.flash(`+${PAY.gunships} ${v.bird || v.hunter ? v.name : 'GUNSHIP'} DESTROYED!`);
+      this.cash(`${v.bird || v.hunter ? v.name : 'GUNSHIP'} DESTROYED`, 'gunships', this.statGunships);
     }
   }
 
@@ -2229,8 +2232,7 @@ export class Game {
       else if (d < 14 * reach) { ai.stun(1.5); this.audio.say('hurt', ai.voice, 0.15); ai.speed *= 0.5; }
     }
     if (byPlayer) {
-      if (v.kind.armour) this.statArmour++; else this.statTankers++;
-      this.flash(`+${v.kind.armour ? PAY.armour : PAY.tankers} ${v.name}!`);
+      if (v.kind.armour) this.cash(`${v.name} DESTROYED`, 'armour', ++this.statArmour); else this.cash(`${v.name} DESTROYED`, 'tankers', ++this.statTankers);
     }
   }
 
@@ -2909,8 +2911,25 @@ export class Game {
   }
 
   flash(msg) {
-    this.hud.message = msg;
+    this.hud.message = msg; this.hud.small = ''; this.hud.round = false;
     this.hud.messageT = 2.2;
+  }
+
+  // what went down, the points for it, how many of its kind that makes in this
+  // race, and under it how many there have ever been. Round numbers pay (tally.js)
+  cash(what, k, n) {
+    if (this.hud.finished) return; const T = TALLY[k], c = count(k), next = ahead(k, c.n);
+    this.flash(`${what} · +${PAY[k]}\u00a0PTS · ${n}\u00a0${n === 1 ? T.one : T.many}`);
+    this.hud.small = `${c.n} IN ALL · ${c.perk ? `PERK: ${c.perk.name} ${roman(c.perk.lvl)}, ${c.perk.text.toUpperCase()}` : c.boost ? 'BOOST: ARMOUR, GUN AND BULLET TIME FULL' : `${next.perk ? 'PERK' : 'BOOST'} AT ${next.at}`}`;
+    this.hud.round = c.boost; if (!c.boost) return;
+    if (c.perk) { this.perksWon = [...this.perksWon.filter((p) => p.k !== k), c.perk]; this.gain(T.mod(c.perk.lvl - 1), T.mod(c.perk.lvl)); }
+    if (!this.playerDowned) { this.armor = this.armorMax; this.ammo = this.ammoMax; this.btMeter = 1; }
+    this.hud.messageT = c.perk ? 4.5 : 3.5; this.audio.beep(980, 0.3);
+  }
+  // a perk goes up in the middle of a race, and counts from there
+  gain(was, is) {
+    if (is.plate) this.armorMax += is.plate - was.plate; if (is.breach) this.breachMul *= is.breach / was.breach; if (is.focus) this.focusMul *= is.focus / was.focus;
+    if (is.skyfire) this.missileMul *= is.skyfire / was.skyfire; if (is.recharge) this.ammoRegen *= is.recharge / was.recharge; if (is.gunStun) this.gunStun *= is.gunStun / was.gunStun;
   }
 
   // What the engine is turning. On the grid the clutch is in, so it spins up

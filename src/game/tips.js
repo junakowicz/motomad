@@ -42,6 +42,7 @@ export const TIPS = [
   { id: 'burn', at: ['road', 'wild'], title: 'IT ALL BURNS', text: 'Drums beside the road and fuel trucks on it blow up when you hit them. Everybody near has a bad time. That can be you.' },
   { id: 'events', at: ['road', 'wild'], title: 'THINGS FALL DOWN', text: 'When something big is about to block the road, a line tells you which side stays open. Believe it.' },
   { id: 'rounds', at: ['road', 'wild'], title: 'NOT ALL ROUNDS ARE THE SAME', text: 'Acid eats armour. Ice slows people down. Fire goes on burning, and a shock shakes them for longer.' },
+  { id: 'tally', at: ['road', 'wild'], title: 'ROUND NUMBERS', text: 'Every truck, launcher and aircraft you destroy is counted for good. Round numbers fill your armour, gun and bullet time, and some bring a perk you keep.' },
   { id: 'swap', at: ['road', 'wild'], title: 'CHANGE GUNS', text: '{swap} changes the gun in your hand, also in the middle of a race.' },
   { id: 'view', at: ['road', 'wild'], title: 'SIX WAYS TO LOOK AT IT', text: '{view} changes the view: from close behind, from far back, through your visor, along the road, from high up, or straight down from above.' },
   { id: 'habits', at: ['road', 'wild'], title: 'THEY ALL HAVE HABITS', text: 'Twelve riders, twelve ways to ride. Some brake too late, some block the road, some get tired near the end. Learn the names.' },

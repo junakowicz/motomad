@@ -11,6 +11,7 @@ import { BOSSES } from '../game/bosses.js';
 import { cap, missions } from '../game/missions.js';
 import { capArt } from './cap.js';
 import { PAY } from '../game/career.js';
+import { TALLY, perkAhead, roman } from '../game/tally.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import './menu.css';
@@ -144,8 +145,9 @@ export function Results({ hud, place, season, leg, onRestart, onExit }) {
           <div className="rr-sheet rr-pay">
             <table><tbody>
               <tr style={{ '--i': 0 }}><td>Finishing purse</td><td /><td>{e.purse}</td></tr>
-              {EARN.filter(([, k]) => e[k] > 0).map(([label, k, rate], i) => <tr key={k} style={{ '--i': i + 1 }}><td>{label}</td><td>{e[k]} × {rate}</td><td>{e[k] * rate}</td></tr>)}
+              {EARN.filter(([, k]) => e[k] > 0).map(([label, k, rate], i) => <tr key={k} style={{ '--i': i + 1 }}><td>{label}{TALLY[k] && <small>{e.tally[k]} in all{perkAhead(k, e.tally[k]) > 0 && `, perk at ${perkAhead(k, e.tally[k])}`}</small>}</td><td>{e[k]} × {rate}</td><td>{e[k] * rate}</td></tr>)}
             </tbody></table>
+            {e.perks.map((p) => <p className="rr-won" key={p.k} data-testid="perk-won"><b>{p.name} {roman(p.lvl)}</b> {p.text}, from now on</p>)}
             <div className="rr-total"><b>+{e.total}</b><span>PTS<small>{e.balance.toLocaleString('en-US')} in the bank</small></span></div>
           </div>
         )}

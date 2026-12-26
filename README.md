@@ -110,11 +110,14 @@ whole scene draws in a few hundred calls.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
-- **Career** — every race pays PTS (position purse + 15/rider hit +
-  5/machine hit + 40/tanker + 30/launcher + 120/gunship), banked to
-  localStorage. Spend them in the
+- **Career** — every race pays PTS (a purse for your place, and something for
+  what you hit and destroy: `PAY` in `career.js`), banked to localStorage. Spend them in the
   GARAGE on six upgrade lines: engine, tyres, brakes, armour, pistol,
   focus (three levels each).
+- **Round numbers** — trucks, armour, aircraft, launchers, drones and door
+  gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
+  the hard ones) fills armour, gun and bullet time; the first, fifth and tenth
+  of those bring a small perk that stays. The count is in the ledger, under BAG.
 - **Machines and bike guns** are never sold for PTS. Each one has a single
   seller in a wasteland town. Four bikes are ready made and cost scrap; the
   other seven, and all five automatic guns, first need one to three parts

@@ -5,7 +5,7 @@ import { forgetProfile } from './profile.js';
 import { forgetPaint } from './decals.js';
 
 const KEY = 'motomad-cabinet', OWNER = 'motomad-owner';
-const PLAYER = ['motomad-rider', 'motomad-style', 'motomad-career', 'motomad-arsenal', 'motomad-rpg', 'motomad-tips', 'motomad-season', 'motomad-view', 'motomad-field', 'motomad-paint']; // settings belong to the machine, not the player
+const PLAYER = ['motomad-rider', 'motomad-style', 'motomad-career', 'motomad-arsenal', 'motomad-rpg', 'motomad-tips', 'motomad-season', 'motomad-view', 'motomad-field', 'motomad-paint', 'motomad-tally']; // settings belong to the machine, not the player
 
 export const IDLE_S = 60, WARN_S = 15; // hands off this long, then a countdown
 export const HELD_S = 180; // a key held down is a rider on the throttle, or something leaning on the panel

@@ -56,7 +56,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
     const tick = (now) => {
       const g = gameRef.current;
       if (g) {
-        const h = g.hud, sign = `${h.mode}|${h.message}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.btNo}`;
+        const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.btNo}`;
         if (h.gunOut && root.current) for (const o of root.current.querySelectorAll('.h-aim, .h-chip')) { o.style.left = `${h.mouseX}px`; o.style.top = `${h.mouseY}px`; }
         if (sign !== was || now - last > (lvl.rank < 2 ? 48 : 31)) {
           was = sign; last = now;
@@ -181,7 +181,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}
       {hud.mode === 'race' && hud.time < 1 && <div className="h-big go">GO</div>}
       {hud.message && hud.mode !== 'finished' && !(hud.mode === 'race' && hud.time < 1) && (
-        <div className={`h-msg ${HURT.test(hud.message) ? 'hurt' : hud.message[0] === '+' ? 'cash' : ''}`} key={hud.message}><span>{plain(hud.message)}</span></div>
+        <div className={`h-msg ${HURT.test(hud.message) ? 'hurt' : / \+\d+\sPTS/.test(hud.message) ? 'cash' : ''}`} key={hud.message + (hud.small || '')}><span>{plain(hud.message)}</span>{hud.small && / \+\d+\sPTS/.test(hud.message) && <small className={hud.round ? 'round' : ''} data-testid="tally">{hud.small}</small>}</div>
       )}
     </div>
   );

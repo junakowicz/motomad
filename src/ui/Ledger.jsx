@@ -9,6 +9,7 @@ import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from '../game/weapons.
 import { PARTS, partDeal } from '../game/parts.js';
 import { BAG, bagCount, bagged, leftWith, market } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
+import { TALLY, loadTally, perkAhead, perkLevel, perkText, roman } from '../game/tally.js';
 import { wares } from '../game/wares.js';
 import { TRACKS } from '../game/tracks.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
@@ -104,7 +105,7 @@ function Missions({ rpg, save, nav, narrow }) {
 
 // ---- BAG ------------------------------------------------------------------------
 function Bag({ rpg, nav, ctx }) {
-  const box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
+  const tally = useMemo(loadTally, []), box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
   nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
   const mineHere = (w) => +(w.known && w.town === rpg.location);
   const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own).sort(([, a], [, b]) => mineHere(b) - mineHere(a)); // built in: gone from the bag
@@ -124,6 +125,7 @@ function Bag({ rpg, nav, ctx }) {
       <section><h4>GUNS FOR THE HAND</h4><ul className="lg-things">{things('gun', hand, (id) => WEAPONS[id].name, (id) => a.owned[id], gunKind)}</ul></section>
       <section><h4>THINGS WITH A STORY</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => (LOST[id] ? a.owned[id] : 0), gunKind)}</ul> : <p className="lg-none">None yet. Seasoned riders are paid in them, and a few people in the south build them.</p>}</section>
       <section><h4>GUNS FOR THE BIKE</h4>{rack.length ? <ul className="lg-things">{things('mount', rack, (id) => BIKE_GUNS[id].name, (id) => a.mounts[id], (id) => `a:${id}`)}</ul> : <p className="lg-none">None yet.</p>}</section>
+      <section className="all" data-testid="bag-tally"><h4>WHAT YOU HAVE SHOT DOWN</h4><ul className="lg-parts three plain">{Object.entries(TALLY).map(([k, t]) => { const n = tally[k], l = perkLevel(k, n), next = perkAhead(k, n); return <li key={k}><b>{t.label.toUpperCase()} {n}</b><small>{l > 0 && `${t.perk} ${roman(l)}: ${perkText(k, l)}. `}{next ? `${l ? 'More' : `${t.perk}, ${perkText(k, 1)},`} at ${next}.` : 'It does not get better than that.'}</small></li>; })}</ul></section>
       {rpg.perks.length + rpg.gear.length > 0 && <section className="all"><h4>WHAT YOU HAVE LEARNED, AND BOLTED ON</h4><ul className="lg-parts three">{rpg.perks.filter((id) => PERKS[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg><b>{PERKS[id].name}</b><small>{PERKS[id].desc}</small></li>)}{rpg.gear.filter((id) => GEAR[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GEAR[id].glyph} /></svg><b>{GEAR[id].name}</b><small>{GEAR[id].does}</small></li>)}</ul></section>}
     </div>
   );
