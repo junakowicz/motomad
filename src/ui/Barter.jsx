@@ -5,7 +5,7 @@ import { GEAR } from '../game/gear.js';
 import { PARTS, missing } from '../game/parts.js';
 import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, WEAPONS } from '../game/weapons.js';
 import { bikeStats, getBike } from '../game/bikes.js';
-import { SECTIONS, STATS, item, statLines } from '../game/rack.js';
+import { SECTIONS, compare, item, worn } from '../game/rack.js';
 import { wares } from '../game/wares.js';
 import { both } from '../game/missions.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
@@ -31,33 +31,47 @@ const priceOf = (r, side) => (r.lock ? r.lock : r.kind === 'scrap' || r.kind ===
 const nameOf = (r) => `${r.name}${r.lvl > 1 || r.key.startsWith('up:') ? ` MK${r.lvl}` : ''}`;
 const SLOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function Row({ r, n, on, side, hot, onPick, onSee }) {
+function Row({ r, n, on, side, hot, worn: isOn, onPick, onSee }) {
   return (
     <button className={`bt-row ${on ? 'on' : ''} ${r.lock ? 'lock' : ''} ${r.held ? 'held' : ''} ${hot ? 'hot' : ''}`} data-testid={`bt-${side}-${r.key}`} data-on={on || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSee(); }} onClick={(e) => { if (e.detail) e.currentTarget.blur(); onPick(e); }}>
-      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{n > 1 && <u>×{n}</u>}<em>{(side === 'give' || side === 'take') && r.price > 1 && n > 1 ? r.price * n : priceOf(r, side === 'mine')}</em>
+      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{n > 1 && <u>×{n}</u>}{isOn && <u className="worn">ON YOU</u>}<em>{(side === 'give' || side === 'take') && r.price > 1 && n > 1 ? r.price * n : priceOf(r, side === 'mine')}</em>
     </button>
+  );
+}
+
+// something to wear, against what you have on in its place: what it is now, what it would be
+const INSTEAD = { suit: 'your own leathers', helmet: 'the helmet the bike came with' }, named = (l) => both(l.map((q) => q.name));
+function Versus({ q, st, on, trying, why }) {
+  const c = compare(st, q.id, on), there = c.cur ? <b>{c.cur.name}</b> : INSTEAD[q.slot];
+  return (
+    <>
+      <p>{on ? (c.tight ? '' : 'You have it on. Without it:') : <>{trying ? 'You are trying it on' : 'If you put it on'}{there ? <> instead of {there}:</> : '. You have nothing there now:'}</>}</p>
+      {c.rows.length > 0 && <ul className="bt-vs" data-testid="bt-vs">{c.rows.map((r) => <li key={r.k} className={r.good === null || (c.tight && r.is !== '0') ? 'same' : r.good ? 'good' : 'bad'}><small>{r.name}</small><span>{r.was}</span><i>▸</i><b>{r.is}</b></li>)}</ul>}
+      {c.tight ? <p className="warn">{on ? 'You have it on, but there' : 'There'} is no room for it with the {c.tight} you have on, so it does nothing.</p> : c.lost.length > 0 && !on ? <p className="warn">No room for {named(c.lost)} with it on.</p> : c.back.length > 0 && <p>There is room for {named(c.back)} again.</p>}
+      {c.rows.length < 5 && !c.tight && !(c.lost.length && !on) && <p className="small">{[why, q.text].filter(Boolean).join(' ')}</p>}
+    </>
   );
 }
 
 const BARS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
 function Detail({ r, theirs: other, rpg, town, id, ctx }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is.</p></div>;
-  let text = '', small = null, extra = null; const tags = [];
+  let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
   if (r.kind === 'scrap') text = other ? 'What they have on them. When it is gone, you take the rest in things.' : 'Everybody takes it. That is all there is to say for it.';
   else if (r.kind === 'fuel') text = 'Straight out of your tank. Leave enough to get home.';
   else if (r.kind === 'good') {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
     small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
-  } else if (r.kind === 'wear') { const q = item(r.id); text = q.text; for (const l of statLines(STATS[r.id])) tags.push(l); small = other ? 'You have it on, so look at yourself.' : null; extra = <h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5>; }
+  } else if (r.kind === 'wear') { const q = item(r.id); extra = <><h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5><Versus q={q} st={ctx.style} on={!other && worn(ctx.style).includes(r.id)} trying={other && !r.lock} why={r.lock ? '' : r.why} /></>; }
   else if (r.kind === 'gear') { text = `${GEAR[r.id].does}.`; small = 'It counts on wasteland roads and in the arenas.'; }
   else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
   else if (r.kind === 'bike') { const st = bikeStats(getBike(r.id)), need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; extra = need ? <PartRows item={r.id} rpg={rpg} /> : <ul className="bt-bars">{BARS.map(([l, k]) => <li key={k}><small>{l}</small><s><u style={{ transform: `scaleX(${st[k]})` }} /></s></li>)}</ul>; }
   else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else { tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${g.cd[r.lvl - 2]} s` }); } }
   else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = u ? u.blurb : g ? `${g.does}.` : WEAPONS[r.id].blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u) tags.push({ text: 'a relic, there is only one' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (g) tags.push({ text: `fires every ${g.levels[r.lvl - 1].cd} s` }); }
   return (
-    <div className={`bt-what ${r.lock ? 'lock' : ''}`} data-testid="bt-what">
-      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}<p>{text}</p>{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}
-      {(r.why || small) && <p className="small">{[r.why, small].filter(Boolean).join(' ')}</p>}
+    <div className={`bt-what ${r.lock ? 'lock' : ''} ${r.kind === 'wear' ? 'vs' : ''}`} data-testid="bt-what">
+      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}{text && <p>{text}</p>}{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}
+      {(why || small) && <p className="small">{[why, small].filter(Boolean).join(' ')}</p>}
     </div>
   );
 }
@@ -66,7 +80,7 @@ const COLS = ['mine', 'give', 'take', 'their'];
 export default function Barter({ person, town, rpg, ctx, put = null, onStrike, onLook, onTalk, onClose }) {
   const id = person.id, mine = useMemo(() => yours(rpg, town, id, ctx), [rpg, town, id, ctx]), their = useMemo(() => theirs(rpg, town, id, ctx), [rpg, town, id, ctx]);
   const [T, setT] = useState({ give: {}, take: {} }), [at, setAt] = useState(() => ({ col: 'their', i: their[0]?.kind === 'scrap' && their.length > 1 ? 1 : 0 })), [many, setMany] = useState(null), [said, setSaid] = useState(() => ({ text: line('hello', id), n: 0 })), [half, setHalf] = useState('their'), [done, setDone] = useState(0);
-  const box = useRef(null), like = likes(town, id), say = (kind, extra = '') => setSaid((q) => ({ text: line(kind, `${id}${q.n}`) + extra, n: q.n + 1, kind }));
+  const box = useRef(null), like = likes(town, id), dress = worn(ctx.style), say = (kind, extra = '') => setSaid((q) => ({ text: line(kind, `${id}${q.n}`) + extra, n: q.n + 1, kind }));
 
   // what is where, right now
   const left = (rows, t) => rows.map((r) => [r, r.n - (t[r.key] || 0)]).filter(([, n]) => n > 0), laid = (rows, t) => rows.filter((r) => t[r.key]).map((r) => [r, t[r.key]]);
@@ -117,7 +131,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
 
   // a finger looks first and moves with the second tap; a mouse has already looked
-  const cells = (col) => L[col].map(([r, n], i) => { const on = at.col === col && row === r; return <Row key={r.key} r={r} n={n} on={on} side={col} hot={col === 'mine' && r.key === `good:${like}`} onSee={() => { if (!many && !on) setAt({ col, i }); }} onPick={(e) => { const mouse = e.nativeEvent?.pointerType !== 'touch'; if (on || mouse) { setAt({ col, i }); act(col, r, n); } else { play('move'); setAt({ col, i }); } }} />; });
+  const cells = (col) => L[col].map(([r, n], i) => { const on = at.col === col && row === r; return <Row key={r.key} r={r} n={n} on={on} side={col} hot={col === 'mine' && r.key === `good:${like}`} worn={(col === 'mine' || col === 'give') && r.kind === 'wear' && dress.includes(r.id)} onSee={() => { if (!many && !on) setAt({ col, i }); }} onPick={(e) => { const mouse = e.nativeEvent?.pointerType !== 'touch'; if (on || mouse) { setAt({ col, i }); act(col, r, n); } else { play('move'); setAt({ col, i }); } }} />; });
   const shelfOf = (col) => { const out = [], all = cells(col); let sec = null; L[col].forEach(([r], i) => { if (r.sec !== sec) { sec = r.sec; const name = SECS.find((q) => q[0] === sec)?.[1]; if (name) out.push(<h4 key={sec}>{name}</h4>); } out.push(all[i]); }); return out; };
   const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); }, days = nextDelivery(rpg, id), full = bagCount(rpg);
   return (

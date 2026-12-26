@@ -29,6 +29,7 @@ import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, lostGunIn, 
 import { PARTS, missing, partDeal, partWith } from './parts.js';
 import { item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
 import { lentTo, RECRUITS } from './faction.js';
+import { toHit } from './quarry.js';
 
 export const BAG = 24; // pieces of plain goods that fit on a motorcycle
 const RESALE = 0.4, BACK = 0.6; // of the list price: what they give for your things, and what they want to part with them again
@@ -106,7 +107,7 @@ export function theirs(s, town, id, ctx) {
     if (d.cost) add(`part:${pid}`, { price: d.cost, why: d.left ? `Or ${d.left} more ${DEEDS[p.deed[0]]}, and it costs you nothing.` : '' });
     else if (d.fuel) add(`part:${pid}`, { price: 0, fuel: d.fuel, why: `Not for scrap. It is a swap: ${d.fuel} fuel out of your tank.` });
     else if (d.open) add(`part:${pid}`, { price: 0, gift: true, why: 'You earned it. Just take it.' });
-    else add(`part:${pid}`, { price: 0, lock: p.trust ? 'FOR FRIENDS ONLY' : 'EARN IT', why: p.trust ? 'Only for friends of the town. Somebody here has a question for you first.' : `First ${d.left} more ${DEEDS[p.deed[0]]}.` });
+    else add(`part:${pid}`, { price: 0, lock: p.trust ? 'FOR FRIENDS ONLY' : 'EARN IT', why: p.trust ? `Only for friends of the town. Go hunting here and ${toHit(town)}, and you are one.` : `First ${d.left} more ${DEEDS[p.deed[0]]}.` });
   }
   const b = c?.ride && bikeIn(town); if (b && !held(`bike:${b.id}`) && !owned(`bike:${b.id}`, s, ctx)) add(`bike:${b.id}`, { price: bikePrice(b, s), ...needs(b.id) });
   const g = c?.gun && bikeGunIn(town), gl = g ? ctx.arsenal.mounts[g] || 0 : 0; if (g && !held(`auto:${g}`) && gl < 3) add(gl ? `up:auto:${g}` : `auto:${g}`, { price: bikeGunPrice(g, gl, s), ...(gl ? {} : needs(g)) }, gl + 1);

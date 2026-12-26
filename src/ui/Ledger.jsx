@@ -6,7 +6,7 @@ import { getBike } from '../game/bikes.js';
 import { loadCareer } from '../game/career.js';
 import { loadProfile } from '../game/profile.js';
 import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from '../game/weapons.js';
-import { PARTS } from '../game/parts.js';
+import { PARTS, partDeal } from '../game/parts.js';
 import { BAG, bagCount, bagged, leftWith, market } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
 import { wares } from '../game/wares.js';
@@ -43,14 +43,29 @@ const Icon = ({ kind }) => (kind === 'flag' ? <img src={flagArt()} alt="" dragga
 const Caps = ({ n, of = 3, label }) => <span className="lg-caps" aria-label={label}>{Array.from({ length: of }, (_, i) => <img key={i} src={capArt()} alt="" className={i < n ? '' : 'off'} />)}</span>;
 const roll = (i, d, n) => Math.min(n - 1, Math.max(0, i + d));
 
+// the cheapest step of a mission that can be done in this very town, now: no
+// use sending somebody to a seller without the parts, or to a gate that is shut
+const LAST = ['buy', 'arena', 'plant'];
+const hereStep = (m, s) => m.steps.filter((q) => {
+  if (q.state === 'done' || q.town !== s.location) return false; if (q.state !== 'next' && LAST.includes(q.key)) return false;
+  const d = PARTS[q.key] && partDeal(q.key, s); return !(d && d.left && !d.cost);
+}).sort((a, b) => a.effort - b.effort)[0] || null;
+const far = (m, s) => (m.next?.town ? wayTo(s.location, m.next.town, s.flags).km : 1e4);
+const hereFirst = (l, is) => [...l.filter(is), ...l.filter((x) => !is(x))];
+
 // ---- MISSIONS ------------------------------------------------------------------
 function Missions({ rpg, save, nav, narrow }) {
-  const own = useMemo(owns, [rpg]), list = useMemo(() => missions(rpg, own), [rpg, own]), hear = useMemo(() => rumours(rpg, own), [rpg, own]), goal = goalOf(rpg, own, list);
-  const [at, setAt] = useState(() => goal?.mission.id), i = Math.max(0, list.findIndex((m) => m.id === at)), m = list[i], box = useRef(null);
+  const own = useMemo(owns, [rpg]), all = useMemo(() => missions(rpg, own), [rpg, own]), hear = useMemo(() => rumours(rpg, own), [rpg, own]), goal = goalOf(rpg, own, all);
+  const { local, ours, big, goods, list } = useMemo(() => { // what can be done right here comes first, the rest by how far it is
+    const local = all.filter((q) => hereStep(q, rpg)).sort((a, b) => hereStep(a, rpg).effort - hereStep(b, rpg).effort), rest = all.filter((q) => !local.includes(q)), near = (l) => l.sort((a, b) => far(a, rpg) - far(b, rpg));
+    const ours = rest.filter((q) => ['siege', 'letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = near(rest.filter((q) => q.kind === 'boss')), goods = near(rest.filter((q) => !ours.includes(q) && q.kind !== 'boss'));
+    return { local, ours, big, goods, list: [...local, ...ours, ...big, ...goods] };
+  }, [all, rpg]);
+  const [at, setAt] = useState(() => (goal?.pinned ? goal.mission.id : (local[0] || goal?.mission)?.id)), i = Math.max(0, list.findIndex((m) => m.id === at)), m = list[i], box = useRef(null);
   const toggle = () => { if (!m) return; play('pick'); save(pin(rpg, m.id)); };
   nav.current = (k) => { if (k === 'u' || k === 'd') { const n = roll(i, k === 'u' ? -1 : 1, list.length); if (n !== i) { play('move'); setAt(list[n].id); } return true; } if (k === 'ok') { toggle(); return true; } return false; };
   useEffect(() => { box.current?.querySelector('.on')?.scrollIntoView({ block: narrow ? 'start' : 'nearest' }); }, [at, narrow]); // on a narrow page its steps unfold underneath
-  const pinned = m && rpg.goal === m.id, step = m?.next, way = step?.town ? wayTo(rpg.location, step.town, rpg.flags) : null;
+  const pinned = m && rpg.goal === m.id, at1 = m && hereStep(m, rpg), step = at1 || m?.next, way = step?.town ? wayTo(rpg.location, step.town, rpg.flags) : null;
   const sheet = m && (
     <section className="lg-note" key={m.id} data-testid="mission">
       <header>
@@ -59,7 +74,7 @@ function Missions({ rpg, save, nav, narrow }) {
       </header>
       <div className="lg-mid">
         {m.who && <p className="lg-from">{m.what} from {m.who} in {cap(m.town)}, {m.price} scrap.</p>}
-        <ol className={m.any ? 'any' : ''}>{m.steps.map((q, n) => <li key={q.key || n} className={q.state}><b>{q.text}</b>{q.note && q.state !== 'done' && <span>{q.note}</span>}</li>)}</ol>
+        <ol className={m.any ? 'any' : ''}>{m.steps.map((q, n) => <li key={q.key || n} className={`${q.state} ${q === at1 ? 'here' : ''}`}><b>{q.text}{q === at1 && <em>HERE</em>}</b>{q.note && q.state !== 'done' && <span>{q.note}</span>}</li>)}</ol>
         {way && <p className="lg-way">{way.first ? `${way.free ? `Fast travel to ${cap(way.roads[way.free - 1].dest)}` : 'The way there'}${way.roads[way.free] ? `${way.free ? ', then ' : ': '}${way.roads.length - way.free > 1 ? `${way.roads.length - way.free} roads, first ` : ''}${trackName(way.roads[way.free].trackId)} to ${cap(way.roads[way.free].dest)}` : ''}.` : step.ride ? `You are there. The road is ${trackName(step.ride.trackId)}.` : 'You are there.'}</p>}
       </div>
       <button className={`lg-act ${pinned ? '' : 'hot'}`} onClick={press(toggle)} data-testid="pin">{pinned ? 'TAKE THE PIN OUT' : 'PIN IT TO THE MAP'}</button>
@@ -68,16 +83,16 @@ function Missions({ rpg, save, nav, narrow }) {
   const group = (title, rows) => rows.length > 0 && <React.Fragment key={title}><h4>{title}</h4>{rows.map((q) => (
     <React.Fragment key={q.id}>
       <button className={`lg-row ${q === m ? 'on' : ''} ${rpg.goal === q.id ? 'pinned' : ''}`} onClick={press(() => { if (q !== m) { play('move'); setAt(q.id); } })} data-testid={`mission-${q.id}`}>
-        <i><Icon kind={q.kind} /></i><b>{q.name}<small>{q.next?.text}</small></b>
+        <i><Icon kind={q.kind} /></i><b>{q.name}<small>{(hereStep(q, rpg) || q.next)?.text}</small></b>
         {rpg.goal === q.id ? <em className="pin">PINNED</em> : q.kind === 'flag' ? <Ways f={q.state} /> : q.pays ? <em><small>pays </small>{q.pays}</em> : q.price ? <em>{q.price}<small> scrap</small></em> : null}
       </button>
       {narrow && q === m && sheet}
     </React.Fragment>
   ))}</React.Fragment>;
-  const ours = list.filter((q) => ['siege', 'letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = list.filter((q) => q.kind === 'boss'), goods = list.filter((q) => !ours.includes(q) && !big.includes(q));
   return (
     <div className="lg-two">
       <div className="lg-list" ref={box}>
+        {group(`HERE IN ${SETTLEMENTS[rpg.location].name}`, local)}{!local.length && list.length > 0 && <><h4>HERE IN {SETTLEMENTS[rpg.location].name}</h4><p className="lg-none">Nothing on your list can be done here right now.</p></>}
         {group('ON THE ROAD', ours)}{group(big.length > 1 ? 'ARENAS THAT ARE OPEN' : 'AN ARENA IS OPEN', big)}{group('PEOPLE HAVE ASKED FOR THINGS', goods)}
         {hear.length > 0 && <div className="lg-hear"><h4>HEARD, NOT SEEN</h4>{hear.slice(0, 3).map((q) => <p key={q.id}>{q.text}</p>)}{hear.length > 3 && <p className="more">And {hear.length - 3} more things that people only talk about.</p>}</div>}
         {!list.length && <p className="lg-none">Everything is done, and everything is yours. Ride for the sake of it.</p>}
@@ -91,8 +106,9 @@ function Missions({ rpg, save, nav, narrow }) {
 function Bag({ rpg, nav, ctx }) {
   const box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
   nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
-  const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own); // built in: gone from the bag
-  const goods = bagged(rpg), left = leftWith(rpg);
+  const mineHere = (w) => +(w.known && w.town === rpg.location);
+  const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own).sort(([, a], [, b]) => mineHere(b) - mineHere(a)); // built in: gone from the bag
+  const goods = hereFirst(bagged(rpg), ([id]) => market(id, rpg).dear.includes(rpg.location)), left = hereFirst(leftWith(rpg), (q) => q.town === rpg.location);
   const who = (slot, id) => { const q = stock(rpg, slot, ctx).find((x) => x.id === id); return q?.with === 'you' ? 'you' : q?.with ? cap(RECRUITS[q.with].name) : null; };
   const things = (slot, ids, name, mk, kind) => ids.map((id) => { const w = who(slot, id); return <li key={id} className={w ? 'used' : ''}>{kind && <img src={gunPic(kind(id), Math.max(1, mk(id)), 0.9)} alt="" draggable={false} />}<b>{name(id)}</b><small>{mk(id) ? `MK${mk(id)}` : ''}{w && <u>{w === 'you' ? 'in use' : `with ${w}`}</u>}</small></li>; });
   const hand = Object.keys(a.owned).filter((id) => a.owned[id] && WEAPONS[id]), iron = Object.keys(a.owned).filter((id) => a.owned[id] && (UNIQUES[id] || LOST[id])), rack = Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);

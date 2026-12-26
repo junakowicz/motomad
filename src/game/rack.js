@@ -74,6 +74,22 @@ const pc = (v) => `${Math.round(Math.abs(v - 1) * 100)}%`, SAY = {
 // -> [{ text, bad }], armour first
 export const statLines = (m) => Object.keys(SAY).filter((k) => m?.[k] != null && (SUM.includes(k) ? Math.round(m[k]) !== 0 : Math.round((m[k] - 1) * 100) !== 0)).map((k) => ({ text: SAY[k](m[k]), bad: SUM.includes(k) ? m[k] < 0 : LESS.includes(k) ? m[k] > 1 : m[k] < 1 }));
 
+// How a thing compares with what is on in its place: what you gain and lose by changing.
+// drop: the other way round, what is gone when you take it off.
+// -> { cur: what is there now, or null, lost: [others there is no room for with it on], back: [others that count again],
+//      tight: 'helmet' or 'suit', whatever leaves no room for it, so it does nothing
+//      rows: [{ k, name, was, is, good }] } was and is ready to print; good: true, false, or null for no change
+const NAMES = { plate: 'armour', life: 'life', lean: 'leaning in', accel: 'acceleration', brake: 'brakes', focus: 'bullet time', mend: 'armour mending', recharge: 'gun recharge', rain: 'rain grip', dirt: 'dirt grip', draft: 'slipstream', skyfire: 'rockets at you', breach: 'machine damage', selfStun: 'time stunned', gunStun: 'stuns you give' };
+const counts = (st) => worn(st).filter((id) => id.includes(':') || fits(st, id)), sumOf = (ids) => ids.reduce((m, id) => addMods(m, STATS[id]), {});
+const show = (k, v) => { const n = SUM.includes(k) ? Math.round(v || 0) : Math.round(((v ?? 1) - 1) * 100); return [n, n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}${SUM.includes(k) ? '' : '%'}` : '0']; };
+export function compare(st, id, drop = false) {
+  st = known(st) || {}; const q = item(id), at = onNow(st, q.slot), had = counts(st), has = counts(drop ? takeOff(st, q.slot, true) : putOn(st, id));
+  const tight = (drop ? had : has).includes(id) ? null : ['lid', 'face'].includes(q.slot) ? 'helmet' : 'suit', off = had.filter((x) => !has.includes(x)), on = has.filter((x) => !had.includes(x));
+  const a = sumOf(off), b = sumOf(tight && !drop ? [id] : on); // no room for it: at least say what it would do
+  const rows = Object.keys(NAMES).filter((k) => a[k] != null || b[k] != null).map((k) => { const [m, was] = show(k, a[k]), [n, is] = show(k, b[k]); return { k, name: NAMES[k], was, is, good: m === n ? null : LESS.includes(k) ? n < m : n > m }; }).filter((r) => r.was !== '0' || r.is !== '0');
+  return { cur: at && at !== 'suit:race' ? item(at) : null, lost: off.filter((x) => x !== at && x !== id).map(item), back: on.filter((x) => x !== id).map(item), tight, rows };
+}
+
 // one in every town, always the dealer
 export const RACK = {
   ember: 'Couriers leave things behind. Mostly themselves. The clothes are still good.',

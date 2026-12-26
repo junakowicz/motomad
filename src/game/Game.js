@@ -537,7 +537,7 @@ export class Game {
     }
     this.playerDowned = false;
     this.fall = null; // over a cliff (playerFell)
-    this.statKills = 0;
+    this.statKills = 0; this.statCrewKills = 0; // the second: by your crew. It fills a contract and pays no points
     this.statIntercepts = 0;
     this.statDrones = 0;
     this.statBirds = 0;
@@ -584,7 +584,7 @@ export class Game {
     // knockout: last place eliminated every 15 s (first cut 20 s after GO)
     this.elimT = 20;
     this.elimOrder = [];
-    for (const ai of this.ais || []) { ai.eliminated = ai.fell = false; ai.fall = null; ai.mineT = -99; }
+    for (const ai of this.ais || []) { ai.eliminated = ai.fell = false; ai.fall = null; ai.mineT = ai.crewT = -99; }
     for (const m of this.aiMeshes || []) { m.group.visible = true; m.rider.group.position.set(0, 0, 0); m.rider.group.rotation.set(0, 0, 0); }
     this.hud.knockout = this.mode === 'knockout'
       ? { nextIn: 20, remaining: this.ais.length + 1 }
@@ -844,7 +844,7 @@ export class Game {
         else if (o.kind === 'vertibirds') o.have = this.statBirds;
         else if (o.kind === 'hunters') o.have = this.statHunters;
         else if (o.kind === 'drones') o.have = this.statDrones;
-        else if (o.kind === 'kills') o.have = this.statKills;
+        else if (o.kind === 'kills') o.have = this.statKills + this.statCrewKills;
         else if (o.kind === 'hits') o.have = this.statHits;
         else if (o.kind === 'milkrun') o.have = this.hud.position;
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
@@ -1237,6 +1237,7 @@ export class Game {
       launchers: this.statLaunchers,
       barrels: this.statBarrels,
       kills: this.statKills,
+      crewKills: this.statCrewKills,
       intercepts: this.statIntercepts,
       drones: this.statDrones,
       vertibirds: this.statBirds,
@@ -1361,10 +1362,12 @@ export class Game {
   // takes them out of the stage for good. Elemental types trade raw damage
   // for one clean mechanic each; everything non-player-fired stays kinetic.
   // `ours`: false when a rocket, a grenade, an aircraft or another rider did it.
-  aiHit(ai, dmg, stunDur, type = 'kinetic', ours = true) {
+  // `by`: the rider who did it, if it was one of yours
+  aiHit(ai, dmg, stunDur, type = 'kinetic', ours = true, by = null) {
     if (type === 'shock') { dmg *= 0.7; stunDur *= 1.5; }
     else if (type === 'cryo') dmg *= 0.85;
     if (ours) ai.mineT = this.raceT; // our doing, whatever comes of it
+    if (by?.side === 'crew') { ai.crewT = this.raceT; ai.crewBy = by.name; }
     if (ours && this.crew) { const k = this.crew.yours(ai); dmg *= k; stunDur *= k; } else if (this.crew && ai === this.crew.guest) dmg *= this.crew.stray(); // whatever comes down the road was meant for you
     const r = ai.takeHit(dmg, stunDur, type);
     if (!ai.eliminated && r !== 'dead') this.audio.say('hurt', ai.voice); // plate takes the bullet, not the punch
@@ -1429,8 +1432,9 @@ export class Game {
     this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7);
     this.audio.explosion(p, this.boomScale);
     if (ai.friend) { this.crew.out(ai); return; }
-    this.flash(`${ai.name || 'RIDER'} IS OUT!`);
-    if (this.raceT - (ai.mineT ?? -99) < 4) this.statKills++; // ours, or finished off right after we hit them
+    const mine = this.raceT - (ai.mineT ?? -99) < 4, crew = !mine && this.raceT - (ai.crewT ?? -99) < 4; // ours, or finished off right after we hit them
+    this.flash(crew ? `${ai.crewBy} TOOK ${ai.name} OUT!` : `${ai.name || 'RIDER'} IS OUT!`);
+    if (mine) this.statKills++; else if (crew) this.statCrewKills++;
     this.markGone(ai);
   }
 
@@ -1476,7 +1480,7 @@ export class Game {
     ai.eliminated = true; ai.outAt = this.raceT; ai.stunTimer = 0; ai.aiming = ai.airborne = false;
     this.audio.say('die', ai.voice);
     if (ai.friend) { this.crew.out(ai, 'fell'); return; }
-    if (mine) this.statKills++;
+    if (mine) this.statKills++; else if (this.raceT - (ai.crewT ?? -99) < 4) this.statCrewKills++;
     if (mine || Math.hypot(p.x - this.player.x, p.z - this.player.z) < 160) this.flash(`${ai.name || 'RIDER'} WENT OVER THE EDGE!`);
     this.markGone(ai);
   }
@@ -2349,7 +2353,7 @@ export class Game {
         this.audio.thud();
       } else {
         const k = this.crew ? this.crew.punch(this.ais[i], c.target.ref) : 1; this.crew?.shotBy(this.ais[i], c.target.ref);
-        if (this.aiHit(c.target.ref, 25 * k * c.target.ref.tough /* they all shoot harder, so they last as long against each other as ever */, 1.2, 'kinetic', this.ais[i].turnT > 0) !== 'armor') { // whoever turned them gets the credit
+        if (this.aiHit(c.target.ref, 25 * k * c.target.ref.tough /* they all shoot harder, so they last as long against each other as ever */, 1.2, 'kinetic', this.ais[i].turnT > 0, this.ais[i]) !== 'armor') { // whoever turned them gets the credit
           c.target.ref.speed *= 0.8;
           if (c.target.ref.cast.robot) this.audio.hitBike(end); else this.audio.hitRider(end, true);
         } else {

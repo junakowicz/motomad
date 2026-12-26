@@ -335,7 +335,7 @@ export function contractsAt(loc, state) {
       out.push({
         type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
         title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} FEWER TO ${destName}`,
-        desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.',
+        desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.' + (state.founded ? ' Whoever your crew takes out counts as well.' : ''),
         goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the leg`,
       });
     } else if (type === 'launchers') {
@@ -427,7 +427,8 @@ export function contractDone(contract, results, earned) {
     if (contract.relicId && me.pos > 3) return false; // relic jobs want style
     return !!(t && t.out); // gone before the line — however it happened
   }
-  if (['gunships', 'launchers', 'vertibirds', 'hunters', 'drones', 'kills'].includes(contract.type)) return (earned?.[contract.type] || 0) >= contract.n;
+  if (contract.type === 'kills') return (earned?.kills || 0) + (earned?.crewKills || 0) >= contract.n; // your crew's count as well
+  if (['gunships', 'launchers', 'vertibirds', 'hunters', 'drones'].includes(contract.type)) return (earned?.[contract.type] || 0) >= contract.n;
   if (contract.type === 'milkrun') return me.pos <= contract.pos;
   if (contract.type === 'duel') return me.pos === 1 && !me.out;
   if (contract.type === 'purge') return !me.out && results.filter((r) => r.side === 'foe').every((r) => r.out);

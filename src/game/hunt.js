@@ -21,7 +21,7 @@ export class Hunt {
     const w = (this.w = getEquippedWeapon()); this.cd = Math.min(0.6, w.cd); this.clip = CLIP[w.base] || 8;
     this.state = { phase: 'ready', left: this.q.n, hits: 0, out: 0, ammo: this.clip, clip: this.clip, reload: false, bitten: 0, hot: false, gun: w.name };
     this.aim = new THREE.Vector2(0, -0.1); this.mouse = false; this.trigger = false; this.cool = 0; this.wait = 0.5; this.kick = 0; this.sway = new THREE.Vector2(); this.t = 0; this.spent = 0; this.ray = new THREE.Raycaster(); this.hurt = 0;
-    this.spot(); this.lanes(); this.suns = hub.scene.children.filter((o) => o.isDirectionalLight).map((l) => [l, l.intensity]); if (!hub.def.night) for (const [l, i] of this.suns) l.intensity = i * 0.68; // the ground glares at eye level
+    this.suns = hub.scene.children.filter((o) => o.isDirectionalLight).map((l) => [l, l.intensity]); if (!hub.def.night) for (const [l, i] of this.suns) l.intensity = i * 0.68; // the ground glares at eye level
     const C = hub.camera; this.old = { fov: C.fov, near: C.near }; C.fov = FOV; C.near = 0.06; this.lens();
     this.hold = new THREE.Group(); this.gun = buildGun(w.base, hub.pm.mat, w.lvl); this.gun.group.rotation.y = Math.PI; this.gun.group.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); this.hold.add(this.gun.group); C.add(this.hold); hub.scene.add(C);
     this.flash = new THREE.Sprite(this.puffMat(0xffc060, true)); this.flash.visible = false; this.hold.add(this.flash); this.flash.position.set(this.gun.muzzle[0], this.gun.muzzle[1], -this.gun.muzzle[2] - 0.05);
@@ -29,6 +29,7 @@ export class Hunt {
     this.dustMat = this.puffMat(0xb09a78); this.featherMat = this.puffMat(0xd8d2c4);
     this.hid = [hub.player.g, hub.bikePin, hub.lootPin, ...hub.folk.map((f) => f.group), ...hub.npcs.map((n) => n.pin)]; // nobody stands about in the line of fire
     this.walls = hub.scene.children.flatMap((o) => { const l = []; o.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && !m.isSkinnedMesh && m.geometry.index !== undefined && m !== hub.sky.dome && !this.within(m, hub.player.g) && !hub.folk.some((f) => this.within(m, f.group)) && !this.within(m, C)) l.push(m); }); return l; });
+    this.stand();
   }
   within(o, g) { for (let p = o; p; p = p.parent) if (p === g) return true; return false; }
   lens() { const C = this.hub.camera; C.fov = C.aspect < 1 ? 74 : FOV; C.updateProjectionMatrix(); }
@@ -41,6 +42,18 @@ export class Hunt {
   // ---- where to stand ------------------------------------------------------------
   free(x, z, pad = 0.3) { const H = this.hub; return H.walkable(x, z) && !H.colliders.some((c) => { const dx = x - c.x, dz = z - c.z; return c.r ? dx * dx + dz * dz < (c.r + pad) ** 2 : Math.abs(dx * c.c - dz * c.s) < c.w + pad && Math.abs(dx * c.s + dz * c.c) < c.d + pad; }); }
   clear(ax, az, bx, bz, pad) { const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.45); for (let i = 0; i <= n; i++) if (!this.free(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, pad)) return false; return true; }
+  sees(x, y, z) { const o = this._eye.set(this.x, this.y, this.z), d = this._dir.set(x - o.x, y - o.y, z - o.z), far = d.length() - 0.6; this.ray.set(o, d.normalize()); this.ray.near = 0; this.ray.far = far; const hit = this.ray.intersectObjects(this.walls, false).length; this.ray.far = Infinity; return !hit; }
+  stand() { // flat ground says nothing about a net or a sign at eye level: look first, and try another yard if something is in the way
+    this._eye = new THREE.Vector3(); this._dir = new THREE.Vector3(); let best = null;
+    const up = this.kind === 'duck', sky = (i) => { const a = this.yaw + (i / 13 - 0.5) * 1.6 * this.half; return this.sees(this.x + Math.sin(a) * 12, this.y + 2, this.z + Math.cos(a) * 12); }; // ducks: it is the air that has to be free
+    for (let i = 0; i < 3; i++) { // every look goes through a whole town of triangles, so eight of them, and a few more only when one was blocked
+      this.spot(); this.lanes(); const shut = new Set(); let n = 0;
+      for (const p of this.paths) { if (n >= (shut.size ? 14 : 8)) break; const [, m] = p, free = up ? sky((n * 5) % 14) : this.sees(m[0], this.hub.floor(m[0], m[1]) + Math.max(0.3, this.B.y), m[1]); n++; if (!free) shut.add(p); }
+      const k = 1 - shut.size / n, open = this.paths.filter((p) => up || !shut.has(p));
+      if (!best || k > best.k) best = { k, x: this.x, y: this.y, z: this.z, yaw: this.yaw, half: this.half, paths: open.length >= 5 ? open : this.paths }; if (k > 0.7) break;
+    }
+    this.view = best.k; for (const q of ['x', 'y', 'z', 'yaw', 'half', 'paths']) this[q] = best[q];
+  }
   spot() { // the yard with the most open ground in view, looking at the town's good side
     let best = null, bs = -1e9; const S = this.hub.player, green = []; for (const im of this.hub.flora.meshes) { const m = im.instanceMatrix.array; for (let i = 0; i < m.length; i += 16) if (Math.abs(m[i + 12]) < 24 && Math.abs(m[i + 14]) < 24) green.push([m[i + 12], m[i + 14]]); }
     for (let i = 0; i < 70; i++) {
@@ -77,7 +90,7 @@ export class Hunt {
       const s = R() < 0.5 ? 1 : -1, d = 9 + R() * 8, at = (k, dd, y) => new THREE.Vector3(this.x + Math.sin(this.yaw + k) * dd, y, this.z + Math.cos(this.yaw + k) * dd), base = this.y - EYE;
       if (R() < 0.45) { const [m] = [this.paths[Math.floor(R() * this.paths.length)][1]]; a.a = new THREE.Vector3(m[0], base + 0.2, m[1]); a.b = at(s * (this.half + 0.35), d + 5, base + 7 + R() * 3); a.up = true; } // flushed off the ground
       else { a.a = at(s * (this.half + 0.25), d, base + 2.6 + R() * 3); a.b = at(-s * (this.half + 0.3), d + R() * 5 - 2, base + 3.4 + R() * 3.6); }
-      a.pos = a.a.clone(); a.dir = a.b.clone().sub(a.a); a.len = a.dir.length(); a.dir.normalize(); a.hp = 1; a.speed = 5.6 + R() * 2.4 + this.spent * 0.12;
+      a.pos = a.a.clone(); a.dir = a.b.clone().sub(a.a); a.len = a.dir.length(); a.dir.normalize(); a.hp = 1; a.speed = this.B.v + R() * 1.4 + this.spent * 0.05;
       if (a.up) this.puff(a.pos, 5, this.featherMat, 0.25);
     } else {
       const p = this.paths[Math.floor(R() * this.paths.length)]; a.path = R() < 0.5 ? p : [...p].reverse(); a.pos = new THREE.Vector3(a.path[0][0], 0, a.path[0][1]); a.leg = 1; a.speed = this.B.v * (1 + R() * 0.22) + this.spent * 0.08; a.hp = this.B.hp; a.h = Math.atan2(a.path[1][0] - a.pos.x, a.path[1][1] - a.pos.z);

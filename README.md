@@ -103,6 +103,10 @@ whole scene draws in a few hundred calls.
   in stacks, are cheap where they are made and dear where they are missing;
   relics and machines are one of a kind, and stay with whoever you gave them to
   until you want them back.
+- **Hunting and trust** — every town has vermin (`quarry.js`, `hunt.js`). The
+  first hunt after a ride pays scrap. Hit more than half of the animals, once,
+  and the town trusts you: lower prices, and parts and riders that are only for
+  friends. For the trust you can go out as often as you like.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.

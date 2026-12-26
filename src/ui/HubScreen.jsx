@@ -10,7 +10,7 @@ import { TOWNSFOLK, folkOf } from '../game/townTalk.js';
 import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/parts.js';
 import { wares } from '../game/wares.js';
 import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, TOWNS_ALL } from '../game/faction.js';
-import { goalOf, both, tester, DO } from '../game/missions.js';
+import { goalOf, both, DO } from '../game/missions.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import Ledger from './Ledger.jsx';
 import { Arena, CHALLENGE, GATE, Ways, chances, quiet } from './Arena.jsx';
@@ -19,7 +19,7 @@ import { face, shoot } from './faces.js';
 import { flagArt } from './cap.js';
 import HuntView from './HuntView.jsx';
 import Barter from './Barter.jsx';
-import { QUARRY, quarryOf, canHunt } from '../game/quarry.js';
+import { QUARRY, quarryOf, canHunt, paysHunt, trusts, needOf, toHit } from '../game/quarry.js';
 import { putOn } from '../game/rack.js';
 import { loadStyle, playerLook, saveStyle } from '../game/style.js';
 import { grunge } from './grunge.js';
@@ -46,7 +46,8 @@ function scene(town, c, talk, s, mine, guns) {
     if (!got) return { text: PARTS[talk.part].seen, part: talk.part, options: [{ label: 'Take it.', take: talk.part }, { label: 'Leave it.', end: true }] };
     return { text: w.known ? `${w.who.name} in ${cap(w.town)} asked for this.` : 'It goes in the bag. Somebody out here will want it.', part: talk.part, options: [{ label: 'Good.', end: true }] };
   }
-  if (at === 'test') return { text: c.test.q, options: c.test.a.map(([label, say, ok]) => ({ label, say, vouch: !!ok, spend: 'test' })) };
+  const prey = quarryOf(town), word = { label: 'Would you put in a word for me?', to: 'test' };
+  if (at === 'test') return { text: c.test.ask, prey, options: [{ label: 'I will take care of it.', hunt: true }, { ...back, label: 'Another time.' }, leave] };
   if (at === 'gear') {
     const g = GEAR[c.gear], left = deedLeft(c.gear, s), cost = gearPrice(c.gear, s), own = s.gear.includes(c.gear);
     if (own) return { text: c.sold, gear: c.gear, options: [back, leave] };
@@ -83,6 +84,7 @@ function scene(town, c, talk, s, mine, guns) {
     const options = [no, leave], short = s.scrap < d.cost, say = d.sorry ? 'I am sorry. Take this.' : d.left ? 'I will pay instead.' : 'Come with me.';
     if (d.cost) options.unshift({ label: `${say} ${d.cost} scrap${short ? `, and you have ${s.scrap}` : ''}.`, hire: c.id, locked: short });
     else if (d.open) options.unshift({ label: 'Come with me.', hire: c.id });
+    else if (d.trust) options.unshift({ label: `Then I will earn it. Where are the ${QUARRY[prey].many.toLowerCase()}?`, hunt: true });
     return { text: d.sorry ? w.sorry : d.left || !d.open ? w.held : w.pitch, rider: c.id, options };
   }
   if (at === 'hired') return { text: c.join.gone, rider: c.id, options: [{ label: 'You can use some of my things.', end: true, ledger: 'crew' }, { label: 'See you on the road.', end: true }] };
@@ -93,11 +95,11 @@ function scene(town, c, talk, s, mine, guns) {
     if (cost) options.unshift({ label: `${open ? 'Deal.' : 'I will pay instead.'} ${cost} scrap${s.scrap < cost ? `, and you have ${s.scrap}` : ''}.`, take: pid, locked: s.scrap < cost }, swap(`part:${pid}`));
     else if (fuel) options.unshift({ label: `Swap. ${fuel} fuel${s.fuel < fuel ? `, and you have ${s.fuel}` : ''}.`, take: pid, locked: s.fuel < fuel });
     else if (open) options.unshift({ label: 'I will take good care of it.', take: pid });
-    else if (PARTS[pid].trust && !asked.includes('test')) options.unshift({ label: 'Would you put in a word for me?', to: 'test' });
+    else if (PARTS[pid].trust && c.test) options.unshift(word);
     return { text: open ? c.part.pitch : c.part.held, part: pid, options };
   }
   const options = c.ask.filter((_, i) => !asked.includes(i)).map(([label, say]) => ({ label, say, spend: c.ask.findIndex((q) => q[0] === label) }));
-  if (c.test && !s.vouch[town] && !asked.includes('test')) options.push({ label: 'Would you put in a word for me?', to: 'test' });
+  if (c.test && !trusts(s, town)) options.push(word);
   const kept = (key) => !!s.stalls?.[c.id]?.hold?.[key]; // traded in here: it is on the shelf, under BARTER, not for sale a second time
   if (c.gear && !kept(`gear:${c.gear}`)) options.unshift({ label: s.gear.includes(c.gear) ? `About the ${GEAR[c.gear].name}.` : 'Got anything I will not find elsewhere?', to: 'gear' });
   if (pid && !deal.own) options.unshift({ label: c.part.ask, to: 'part' });
@@ -157,11 +159,23 @@ function ArmPlate({ id, rpg, guns }) {
   );
 }
 
+// what they want hunted, how many of them it takes, and what it is good for
+function PreyPlate({ kind, town }) {
+  const q = QUARRY[kind];
+  return (
+    <div className="wl-gear wl-prey" data-testid="prey-plate">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6V20M32 44V58M6 32H20M44 32H58M50 32a18 18 0 1 1-36 0 18 18 0 1 1 36 0M34 32a2 2 0 1 1-4 0 2 2 0 1 1 4 0" /></svg>
+      <div><b>HUNT {q.many}</b><span>Hit more than half and {cap(town)} trusts you: a friend’s price from everybody, and the things they only give to friends.</span></div>
+      <em>{needOf(kind)}<small> of {q.n}</small></em>
+    </div>
+  );
+}
+
 // who it is, how good they are, and what they want before they come along
 function RiderPlate({ id, rpg }) {
-  const r = RECRUITS[id], d = joinDeal(id, rpg), [, redraw] = useState(0), q = tester(r.town);
+  const r = RECRUITS[id], d = joinDeal(id, rpg), [, redraw] = useState(0);
   useEffect(() => { const t = setTimeout(() => { if (shoot([id])) redraw((n) => n + 1); }, 30); return () => clearTimeout(t); }, [id]);
-  const wants = d.inCrew ? 'They ride with you now.' : !d.room ? (d.needsLevel ? `You have no room. There is more at level ${d.needsLevel}.` : 'You have no room. Three is all of it.') : d.sorry ? 'They walked out on you once.' : d.trust && !d.open ? `Wants the town to trust you first: answer ${q ? `${cap(q.name)}’s` : 'the'} question.` : d.left ? `Wants to see you ${DO[d.deed[0]](d.deed[1])}. ${d.deed[1] - d.left} so far.` : 'Ready to come along.';
+  const wants = d.inCrew ? 'They ride with you now.' : !d.room ? (d.needsLevel ? `You have no room. There is more at level ${d.needsLevel}.` : 'You have no room. Three is all of it.') : d.sorry ? 'They walked out on you once.' : d.trust && !d.open ? `Wants the town to trust you first: go hunting here and ${toHit(r.town)}.` : d.left ? `Wants to see you ${DO[d.deed[0]](d.deed[1])}. ${d.deed[1] - d.left} so far.` : 'Ready to come along.';
   return (
     <div className={`wl-gear wl-rider ${d.inCrew ? 'own' : ''}`} data-testid="rider-plate">
       <i>{face(id) && <img src={face(id)} alt="" draggable={false} />}</i>
@@ -215,11 +229,19 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
   }, [townId]);
 
   const [hunt, setHunt] = useState(null), [dark, setDark] = useState(false), startRef = useRef(null);
-  const prey = quarryOf(townId), game = canHunt(rpg);
+  const prey = quarryOf(townId), game = canHunt(rpg, townId), [round, setRound] = useState(0), [from, setFrom] = useState(null); // from: who sent you, and what you were talking about
   const cut = (fn) => { setDark(true); setTimeout(() => { fn(); setTimeout(() => setDark(false), 120); }, 260); }; // a blink between the two views
   const begin = () => { const hub = hubRef.current; if (!hub || hub.locked || out || !game) return; play('pick'); hub.locked = true; cut(() => { if (hub.disposed) return; setHunt(hub.startHunt(prey)); }); };
   startRef.current = () => { const hub = hubRef.current; setHunt(hub.startHunt(prey)); };
-  const endHunt = () => cut(() => { hubRef.current?.stopHunt(); setHunt(null); });
+  const stalk = () => { // straight from the dialogue
+    const hub = hubRef.current; if (!hub || out || dark || !game) return; play('pick'); setFrom({ ...talk, at: talk.at === 'test' ? talk.via || 'root' : talk.at });
+    cut(() => { if (hub.disposed) return; setTalk(null); setHunt(hub.startHunt(prey)); });
+  };
+  const again = () => cut(() => { const hub = hubRef.current; if (!hub || hub.disposed) return; const h = hub.startHunt(prey); h.begin(); setRound((n) => n + 1); setHunt(h); });
+  const endHunt = () => cut(() => { // back to where you were, and to whoever you were talking to
+    const hub = hubRef.current; hub?.stopHunt(); setHunt(null); if (!from || !hub) return;
+    hub.locked = true; setPick(0); setTalk({ ...from, line: folkOf(townId, from.id)?.again }); setFrom(null);
+  });
   const [ready, setReady] = useState(false), openRef = useRef(null), leaveRef = useRef(null);
   const kit = useMemo(grunge, []);
   const [pick, setPick] = useState(0), [mine, setMine] = useState(() => loadCareer().bikes), [guns, setGuns] = useState(loadArsenal);
@@ -256,6 +278,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
     if (!opt) return;
     if (opt.locked) { play('back'); return; }
     if (opt.end) { close(opt.ledger); return; }
+    if (opt.hunt) { stalk(); return; }
     setPick(0);
     if (opt.take) { const s = takePart(rpg, opt.take); if (!s) return; play('launch'); save(s); if (talk.at === 'found') hubRef.current.takeLoot(); return; }
     if (opt.buy) { const s = buyGear(rpg, opt.buy); if (!s) return; play('launch'); save(s); hubRef.current.gear(s.gear); return; }
@@ -273,9 +296,9 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
       const cost = bikePrice(opt.ride, rpg); if (rpg.scrap < cost || mine.includes(opt.ride.id) || missing(opt.ride.id, rpg).length) return;
       play('launch'); setMine(grantBike(opt.ride.id).bikes); save({ ...rpg, scrap: rpg.scrap - cost }); onBike?.(opt.ride.id); hubRef.current.ride(opt.ride.id); return;
     }
-    if (opt.vouch) { play('pick'); save({ ...rpg, vouch: { ...rpg.vouch, [townId]: 1 } }); } else play('move');
+    play('move');
     if (opt.say) setTalk((t) => ({ ...t, at: 'root', asked: [...t.asked, opt.spend], line: opt.say }));
-    else setTalk((t) => ({ ...t, at: opt.to }));
+    else setTalk((t) => ({ ...t, at: opt.to, via: t.at }));
   };
 
   // ---- barter: what is on your back while you look at it comes off again if you do not take it
@@ -328,7 +351,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
         {!busy && !hunt && !ours && goal && (goal.pinned || goal.here) && !ready4 && !(first && goal.step.key === 'arena') && <button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; if (goal.here && goal.step.key === 'arena' && inside) { gate(); return; } play('pick'); openBook('missions'); }} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text}</span></button>}
       </header>
 
-      {hunt && <HuntView hunt={hunt} rpg={rpg} setRpg={setRpg} town={name} onDone={endHunt} />}
+      {hunt && <HuntView key={round} hunt={hunt} rpg={rpg} setRpg={setRpg} town={name} townId={townId} onAgain={again} onDone={endHunt} />}
       {ready4 && !busy && !hunt && !out && !ours && <button className="wl-plant" onClick={(e) => { e.currentTarget.blur(); plant(); }} data-testid="plant"><img src={flagArt()} alt="" draggable={false} /><span><b>PLANT THE FLAG</b>{arena.boss ? `${arena.boss.name} is beaten.` : 'Every road is won.'} <i>They are waiting.</i></span></button>}
       {first && !busy && !hunt && !out && !ours && <button className="wl-plant pit" onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><span><b>{CHALLENGE}</b>{arena.boss.name} is waiting. {chances(rpg, townId)}</span></button>}
       {ours && (
@@ -340,7 +363,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
         </div>
       )}
       {!busy && !hunt && !out && !ours && (
-        <button className={`wl-hunt ${game ? '' : 'spent'}`} disabled={!game} onClick={(e) => { e.currentTarget.blur(); begin(); }} data-testid="hunt-open"><b>{game ? `HUNT ${QUARRY[prey].many}` : 'HUNTED OUT'}</b><span>{game ? `${QUARRY[prey].pay} scrap each` : 'back after your next ride'}</span></button>
+        <button className={`wl-hunt ${game ? '' : 'spent'}`} disabled={!game} onClick={(e) => { e.currentTarget.blur(); begin(); }} data-testid="hunt-open"><b>{game ? `HUNT ${QUARRY[prey].many}` : 'HUNTED OUT'}</b><span>{!game ? 'back after your next ride' : trusts(rpg, townId) ? `${QUARRY[prey].pay} scrap each` : paysHunt(rpg) ? `${QUARRY[prey].pay} scrap each, and their trust` : 'for their trust'}</span></button>
       )}
       {!busy && !hunt && !out && !ours && inside && !first && <button className={`wl-arena ${arena.state}`} onClick={(e) => { e.currentTarget.blur(); gate(); }} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg><b>{arena.state === 'open' ? CHALLENGE : 'ARENA'}</b><small>{arena.state === 'open' ? `${arena.boss.name} is in there` : `${arena.boss.name} is beaten`}</small></button>}
 
@@ -357,6 +380,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
           <div className="wl-who"><b>{talk.name}</b><span>{talk.role}</span></div>{!['found', 'hired'].includes(talk.at) && <button className={`wl-tobarter ${pick >= node.options.length ? 'on' : ''}`} onPointerEnter={() => setPick(node.options.length)} onClick={(e) => { e.currentTarget.blur(); trade(talk); }} data-testid="talk-barter">BARTER</button>}
           <p className="wl-says">{node.text}</p>
           {node.part && <PartPlate id={node.part} rpg={rpg} mine={mine} guns={guns} />}
+          {node.prey && <PreyPlate kind={node.prey} town={townId} />}
           {node.gear && <GearPlate id={node.gear} rpg={rpg} />}
           {node.arm && <ArmPlate id={node.arm} rpg={rpg} guns={guns} />}
           {node.rider && <RiderPlate id={node.rider} rpg={rpg} />}

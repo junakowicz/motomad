@@ -106,6 +106,9 @@ function spire(K, r) { // y 0 is where it stands on the roof
   K.lathe('kit', [[5.1, -0.2], [5.0, 0.5], [3.4, 1.2], [3.2, 4.2], [3.6, 4.4], [2.6, 5.0], [1.2, 9.2], [0.3, 13.6]], 12, { col: hex(0x3f474b), surf: S.rust }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; K.at(Math.sin(a) * 3.15, 1.5, Math.cos(a) * 3.15, a, () => { K.box('kit', 1.5, 2.3, 0.3, { col: hex(0x101418), surf: S.glass }); for (let q = 0; q < 5; q++) K.box('kit', 1.5, 0.1, 0.42, { y: 0.2 + q * 0.45, rx: 0.5, ...RUST }); }); } K.at(0, 7.4, 0, 0.3, () => L.ring(K, r, { rad: 4.6, t: 0.3, rays: 20, c: L.AMBER, gap: 0.12, seg: 36, k: 3 })); K.beam([0, 13, 0], [0, 17, 0], 0.16, RUST); K.beam([-0.9, 15.6, 0], [0.9, 15.6, 0], 0.14, RUST); for (let i = 0; i < 3; i++) K.box('kit', 0.05, 0.9 - i * 0.2, 0.05, { x: -0.7 + i * 0.6, y: 15.6, ...STEEL });
 }
 
+// seconds, by how far the fight has got: how long a mouth stays open, and how long the others wait while you are in front of it
+const OPEN = [21, 19.8, 18.6], WAIT = [13.2, 11.4, 9.6];
+
 class Congregation extends Boss {
   build() {
     { const R = this.floor.reach + 9; this.g.scene.traverse((m) => { if (!m.isMesh || m.isInstancedMesh || !m.castShadow) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 9) if (Math.hypot(p.getX(i) + m.position.x, p.getZ(i) + m.position.z) < R) return; m.castShadow = false; }); } // nobody in here sees the shadows of what stands far outside
@@ -133,7 +136,7 @@ class Congregation extends Boss {
   won() { for (const f of this.faces) f.weak.open = false; this.beam.visible = this.spot.visible = false; this.snore = this.pull = null; }
   mouth(f, out) { return out.set(this.x + Math.sin(f.w) * MOUTH, FY - 4 + this.rise, this.z + Math.cos(f.w) * MOUTH); }
   look(f) { const P = this.g.player; return wrap(Math.atan2(P.x - this.x, P.z - this.z) - f.w); }
-  manners() { const P = this.g.player; if (this.parked > 5.5 || Math.hypot(P.x - this.x, P.z - this.z) > 44) return false; for (const f of this.faces) if (f.st === 'open' && this.t - f.t1 < [4.4, 3.8, 3.2][this.level] * (1 - this.fight.bored) && Math.abs(this.look(f)) < SEC) return true; return false; } // they let each other finish: while one still has its mouth open at you the others wait. Not for people who park
+  manners() { const P = this.g.player; if (this.parked > 12 || Math.hypot(P.x - this.x, P.z - this.z) > 44) return false; for (const f of this.faces) if (f.st === 'open' && this.t - f.t1 < WAIT[this.level] * (1 - this.fight.bored) && Math.abs(this.look(f)) < SEC) return true; return false; } // they let each other finish: while one still has its mouth open at you the others wait. Not for people who park
   alive_() { let n = 0; for (const f of this.faces) if (!f.dead) n++; return n; }
 
   // ---- who speaks ---------------------------------------------------------------------------------------------------------------------
@@ -143,7 +146,7 @@ class Congregation extends Boss {
   }
   *speak(f) { // breath, the sentence, and a while with its mouth open
     const F = this.fight, E = f.E, T = E.T * [1, 0.94, 0.9][this.level]; f.st = 'wind'; f.told = F.tell(E.what, T); f.t0 = this.t; f.T = T; this.sound.at(E.say, this.mouth(f, _a), 1.1, E.say === 'groan' ? 1.2 : 1.7 / T); yield* this[E.id](f, T); if (f.dead) return; f.st = 'open'; f.t1 = this.t; f.weak.open = true; this.sound.at('lock', this.mouth(f, _a), 0.8, 0.8); if (!this._o) { this._o = true; F.line('It has said what it wanted to say. Its mouth is still open.', 3); }
-    const t0 = this.t, O = [7, 6.6, 6.2][this.level], P = this.g.player; let far = Math.hypot(P.x - this.x, P.z - this.z) > 32 ? 0.7 : 0, last = t0; yield () => { far = !P.crashed && Math.hypot(P.x - this.x, P.z - this.z) > 32 ? far + this.t - last : 0; last = this.t; return f.dead || this.t - t0 > O || far > (Math.hypot(P.x - this.x, P.z - this.z) > 45 ? 0.6 : 1.1); }; /* it does not keep it open for people at the back */ if (f.dead) return; f.weak.open = false; f.st = 'idle'; f.cd = [3.4, 2.6, 1.0][this.level] * (1 - 0.6 * F.bored); this.sound.at('lock', this.mouth(f, _a), 1, 0.7);
+    const t0 = this.t, O = OPEN[this.level], P = this.g.player; let far = 0, last = t0; yield () => { far = !P.crashed && Math.hypot(P.x - this.x, P.z - this.z) > 45 ? far + this.t - last : 0; last = this.t; return f.dead || this.t - t0 > O || far > 3; }; /* it does not keep it open for people at the back */ if (f.dead) return; f.weak.open = false; f.st = 'idle'; f.cd = [3.4, 2.6, 1.0][this.level] * (1 - 0.6 * F.bored); this.sound.at('lock', this.mouth(f, _a), 1, 0.7);
   }
   *judge(f, T) { // guilty. The floor passes it on
     const F = this.fight, m = F.hits.marks.ring_(this.x, this.z, 44, T, { dir: f.w, arc: SEC, inner: 12, col: [1, 0.4, 0.12] }); let k = 0; const t0 = this.t; yield () => { m.dir = f.w; const u = (this.t - t0) / T; if (u > 0.3 + k * 0.25 && k < 2) { k++; this.sound.at('step', this.mouth(f, _a), 0.7, 1.1); F.quake(this.x, this.z, 0.25); } return u >= 1 || f.dead; }; m.off = true; if (f.dead) return; const x = this.x + Math.sin(f.w) * 12, z = this.z + Math.cos(f.w) * 12; F.slam(x, z, 1.1); this.sound.at('blast', this.mouth(f, _a), 1.1, 0.9); this.sP.v += 0.12; f.lean.v += 3; F.hits.wave('the verdict', this.x, this.z, { v: 29, r0: 12, r1: 45, dmg: 30, throwUp: 3.6, dir: f.w, arc: SEC }); yield 0.7;

@@ -256,8 +256,9 @@ export class CrewRide {
 // ---- a bike gun you lent ---------------------------------------------------------
 // The same machine as yours (autogun.js), given a small world of its own: they
 // are the player in it, and only the others are there. It waits twice as long
-// as yours and hits for two thirds, and it takes no credit.
-const lentGun = (G, crew, a) => mountedGun(G, a, crew.foes, (o, dmg, stun, type) => { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false); crew.shotBy(a, o); return r; });
+// as yours and hits for two thirds, and what it
+// brings down counts for a contract, not for your points.
+const lentGun = (G, crew, a) => mountedGun(G, a, crew.foes, (o, dmg, stun, type) => { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false, a); crew.shotBy(a, o); return r; });
 // the same for anybody: who it may look at, and what a hit does to them
 export function mountedGun(G, a, targets, hit) {
   const pm = G.aiMeshes[a.slot], none = { list: [], events: [] }, at = new THREE.Vector3(); let out = null;

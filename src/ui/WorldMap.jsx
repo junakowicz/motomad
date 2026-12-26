@@ -24,7 +24,7 @@ import { TOWNSFOLK } from '../game/townTalk.js';
 import { grunge } from './grunge.js';
 import { play, toggleMute } from './uiSound.js';
 import { MW, MH, CABLE, at, ROUTES, routePath, wayPath, roadMarks, mapSheet } from './wastelandMap.js';
-import { QUARRY, quarryOf, canHunt } from '../game/quarry.js';
+import { QUARRY, quarryOf, canHunt, paysHunt, trusts } from '../game/quarry.js';
 import './menu.css';
 import './wasteland.css';
 
@@ -245,7 +245,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
         <div className="wl-serv">
           <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${each} scrap` : 'free, it is our town'}</span></button>
-          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{game ? `${prey.pay} scrap each` : 'back after your next ride'}</span></button>
+          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'back after your next ride' : trusts(rpg) ? `${prey.pay} scrap each` : paysHunt(rpg) ? `${prey.pay} scrap each, and trust` : 'for their trust'}</span></button>
           <button className="list" onClick={press(() => { play('pick'); setLedger('missions'); })} data-testid="ledger-open"><b>LEDGER</b><span>{hunt.length ? `${hunt.length} ${hunt.length > 1 ? 'parts' : 'part'} to find` : shop.some((w) => built(w) && !w.own) ? 'ready to build' : 'bag, crew, faction'}</span></button>
         </div>
       </div>

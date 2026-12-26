@@ -83,10 +83,10 @@ const SIZE = { coyote: 1.12, lizard: 1.5, duck: 1.55, rat: 1.75, scorpion: 1.55,
 export const BODY = {
   coyote: { y: 0.55, r: 0.42, v: 5.2, gait: 1.9, stop: 0.55, hp: 1, mean: 3, roll: 1.5, lift: 0.1, cry: 'yelp' },
   lizard: { y: 0.2, r: 0.42, v: 4.1, gait: 0.8, stop: 0.9, hp: 1, mean: 0, roll: 2.9, lift: 0.24, cry: 'yelp' },
-  rat: { y: 0.14, r: 0.33, v: 4.6, gait: 0.55, stop: 0.35, hp: 1, mean: 0, roll: 2.9, lift: 0.14, cry: 'squeak' },
+  rat: { y: 0.14, r: 0.38, v: 4, gait: 0.55, stop: 0.55, hp: 1, mean: 0, roll: 2.9, lift: 0.14, cry: 'squeak' },
   scorpion: { y: 0.32, r: 0.48, v: 2.9, gait: 0.6, stop: 0.6, hp: 2, mean: 2, roll: 2.9, lift: 0.36, cry: 'crack' },
   eel: { y: 0.15, r: 0.46, v: 3.6, gait: 1.1, stop: 0.4, hp: 1, mean: 3, roll: 1.4, lift: 0, hop: 1.1, cry: 'crack' },
-  duck: { y: 0, r: 0.42, hp: 1, cry: 'quack' },
+  duck: { y: 0, r: 0.52, v: 4, hp: 1, cry: 'quack' },
 };
 
 // one mould, many animals
