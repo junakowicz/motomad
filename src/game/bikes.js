@@ -46,6 +46,7 @@ export function surfaceMods(def, b) {
 // What the whole field rides against you, whatever their machines look like:
 // halfway between your own (without your upgrades) and the one a step below it.
 // Moving up is felt at once, and nobody else on the grid gets more than you.
+// What you bolt on afterwards they follow later, and only half way: keepup.js.
 export function packSpec(b, def) {
   const lo = BIKES[Math.max(0, BIKES.indexOf(BIKES.find((x) => x.id === b.id)) - 1)], o = { ...b };
   for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = (b[k] + Math.min(b[k], lo[k])) / 2;

@@ -63,7 +63,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
   const jobs = [];
   if (hud.mode === 'race') {
     const p = hud.package, o = hud.objective, h = hud.hunt, k = hud.knockout, f = hud.job;
-    if (p) jobs.push(p.carrier === null ? ['PACKAGE AHEAD', `${p.distM} m`, 1] : p.carrier === 'YOU' ? ['YOU HAVE THE PACKAGE', 'DELIVER IT'] : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
+    if (p) jobs.push(p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1] : p.carrier === 'YOU' ? ['YOU HAVE THE PACKAGE', 'DELIVER IT'] : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
     if (o) {
       const won = o.done && !(o.kind === 'hits' && hud.position !== 1);
       jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]
@@ -169,7 +169,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
         </div>
         {hud.gunOut && <span className="keys">SHIFT or wheel press slows time, wheel or 1 to 5 swaps gun</span>}
       </div>
-      {hud.bt && <div className="h-rear">REAR VIEW<i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i></div>}
+      {hud.bt && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}<i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i></div>}
 
       {hud.note && hud.mode === 'race' && <div className="h-note" key={hud.note.text}><span>{hud.note.text}</span></div>}
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}

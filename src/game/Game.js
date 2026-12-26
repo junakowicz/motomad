@@ -15,6 +15,7 @@ import { getBike, packSpec } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
+import { Field, RivalGuns } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook } from './style.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
@@ -22,6 +23,7 @@ import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
 import { TyreFX } from './skid.js';
 import { SetPieces } from './setpieces.js';
+import { Eye } from './cameras.js';
 import { fork, bump, slideOff, fallOff } from './portal.js';
 import { threatOf } from './threat.js';
 import { vergeY } from './terrain.js';
@@ -38,7 +40,6 @@ import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './cre
 const PHYS_DT = 1 / 120;
 export const AI_NAMES = RIVALS.map((r) => r.name);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const _fwd = new THREE.Vector3();
 const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
@@ -98,7 +99,10 @@ export class Game {
     if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
-    this.grid = grid || (arena ? [] : regulars()); this.cast = this.grid.map(castOf); this.starts = startGrid(this.grid, contract?.type); this.leg = !!grid;
+    this.grid = grid || (arena ? [] : regulars()); this.cast = this.grid.map(castOf);
+    this.field = arena ? null : new Field(up, pmod, contract?.type); // what they have bought since you started (keepup.js)
+    { let n = 0; if (this.field) this.cast = this.cast.map((c) => this.field.dress(c, c.friend ? 0 : n++)); }
+    this.starts = startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
     this.huntOpts = hunt && { ...hunt, idx: this.cast.findIndex((c) => c.side === 'foe' && (c.i === hunt.idx || c.name === hunt.name)) };
     this.contractOpts = contract; // counter/position objectives for the HUD
@@ -123,6 +127,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(
       64, container.clientWidth / container.clientHeight, 0.1,
       sight(this.trackDef.fogDist) * 1.04);
+    this.eye = new Eye(this); // which of the views is on (cameras.js)
 
     this.track = arena ? arena.floor : new Track(this.trackDef);
     this.track.build(this.scene, this.renderer, { quality: this.quality, sparse: handheld });
@@ -181,7 +186,7 @@ export class Game {
     this.aiMatLists = [];
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
-    let packBike = packSpec(getBike(bikeId), this.trackDef);
+    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.field) packBike = this.field.bike(packBike);
     const skillFor = arena ? null : this.calibrateSkills(packBike);
     if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 };
     // what they turn up on: every regular has a machine of their own, and
@@ -199,10 +204,10 @@ export class Game {
 
       this.aiColors.push(who.dot);
       const mesh = createBikeMesh(who.colors, who.bike.style, who.number + 2, who.look);
-      ai.armorMax = who.armorMax; // foes: 70 at the tail, 160 for the leaders
+      ai.armorMax = who.armorMax; ai.tough = who.friend ? 1 : this.field?.tough ?? 1; // foes: 70 at the tail, 160 for the leaders, more once you carry more
       ai.armor = ai.armorMax;
       applyGearVisuals(mesh, {
-        ...(who.friend && who.gun ? this.gunLook.call({ weapon: gunOf(who) }) : { weaponId: who.gun || 'pistol' }),
+        ...(who.friend && who.gun ? this.gunLook.call({ weapon: gunOf(who) }) : { weaponId: who.gun || 'pistol', weaponLvl: who.gunLvl || 1 }),
         armourLvl: who.tier,
         engineLvl: who.engine,
         rank: who.rank, // amber chevrons: count them, that's their plate
@@ -292,7 +297,8 @@ export class Game {
     }
 
     // CAPTURE THE PACKAGE: a glowing crate 500 m up the road. First touch
-    // grabs it; any stun/crash drops it; deliver it to the finish to win.
+    // grabs it; a stunned carrier can be robbed of it; a wrecked one loses it
+    // on the road; deliver it to the finish to win.
     if (this.mode === 'package') {
       const grp = new THREE.Group();
       const crate = new THREE.Mesh(
@@ -391,6 +397,7 @@ export class Game {
     window.addEventListener('pointerdown', this._gesture);
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
+      if ((e.key === 'c' || e.key === 'C') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) this.nextView();
       // 1-5 swap between owned guns mid-ride (Tyrian style). Each key cycles
       // its frame: relics first (some frames carry two), factory gun last.
       const wi = parseInt(e.key, 10);
@@ -441,6 +448,7 @@ export class Game {
     if (this.playerPM.autoGun) this.autoGun = new AutoGun(this, this.playerPM.autoGun, pmod); // the one that aims itself
     this.lost = new LostGuns(this); // and the five nobody makes any more
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
+    if (this.field?.mount > 0) this.rivalGuns = new RivalGuns(this, this.field.punch);
     this.initRace(); this.fx.warm(this.scene, this.camera);
 
     this._acc = 0;
@@ -489,7 +497,7 @@ export class Game {
     this._lastGear = 1;
     this.revs = 0; this._revCut = 0;
     this.gunOut = false;
-    this.playerRide?.reset(); this.autoGun?.reset(); this.lost.reset();
+    this.playerRide?.reset(); this.autoGun?.reset(); this.rivalGuns?.reset(); this.lost.reset();
     this.shootCd = 0;
     this.hud.hitT = 0;
     this.shake = 0;
@@ -888,7 +896,7 @@ export class Game {
       }
     }
     this.updateTankers(simDt, racing);
-    this.autoGun?.update(simDt, racing); this.lost.update(simDt, racing);
+    this.autoGun?.update(simDt, racing); this.rivalGuns?.update(simDt, racing); this.lost.update(simDt, racing);
     this.crew?.update(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
@@ -908,8 +916,7 @@ export class Game {
         this.rainFlashPending = false;
         this.flash('RAIN — SLICK ROAD');
       }
-      const cx = this.camera.position.x, cy = this.camera.position.y,
-        cz = this.camera.position.z;
+      const { x: cx, y: cy, z: cz } = this.eye.focus;
       const wind = 3.5;
       for (let i = 0; i < 650; i++) {
         let dy = this.rainDrops[i * 3 + 1] - 26 * dt;
@@ -939,7 +946,7 @@ export class Game {
   // what of the world is worth sending, from where the camera ended up
   view() {
     lens.set(this.camera, this.renderer.domElement.height); for (const m of this.aiMeshes) m.double.sync(); this.playerPM.double.dark = lvl.rank > 2 ? 1 : 2; this.playerPM.double.awake = true; this.playerPM.double.sync(!!this.ragdoll);
-    this.world.view?.(this.camera);
+    this.world.view?.(this.camera, this.eye.focus);
   }
 
   // every explosion on the ground goes through here: the burning volume and its
@@ -984,22 +991,53 @@ export class Game {
     }
   }
 
+  // Whoever carried it is wrecked or went over the edge. It is torn loose and
+  // comes down on the road ahead, in the lane that is open, for anybody to take.
+  loosePackage(pkg) {
+    const a = this.ais[pkg.holder], t = this.track, s = Math.min(a.s + clamp(pkg.v * 1.5, 12, 75), t.finishS - 12);
+    const room = Math.min(t.halfWidth, t.interpAt(s).wallD || t.halfWidth) - 2;
+    pkg.fly = { t: 0, s: a.s, lat: a.lateral, up: a.pose().y + 1.55 - t.heightAt(a.s) };
+    pkg.holder = null; pkg.s = s;
+    pkg.lateral = this.pieces.lane(s) ?? clamp(a.lateral * 0.5, -room, room);
+    this.flash(`${a.name} LOST THE PACKAGE — GRAB IT!`);
+    this.audio.beep(760, 0.2);
+  }
+
   // capture-the-package: free crate waits (and bobs); first touch grabs it;
-  // a stun or crash makes the carrier drop it on the spot; carrying it
-  // across the finish wins the race outright
+  // a stunned or crashed carrier can be robbed, a wrecked one loses it;
+  // carrying it across the finish wins the race outright
   updatePackage(dt, racing) {
     const pkg = this.pkg;
     if (!pkg || this.hud.finished) return;
     this.pkgClock = (this.pkgClock || 0) + dt;
+    if (pkg.holder !== null && pkg.holder !== 'player') {
+      const a = this.ais[pkg.holder];
+      if (a.eliminated) this.loosePackage(pkg);
+      else pkg.v = Math.max(a.speed, (pkg.v || 0) - 12 * dt); // their pace before the blast stopped them
+    }
     const carrierPose = () => pkg.holder === 'player'
       ? { x: this.player.x, y: this.player.y, z: this.player.z, s: this.player.info.s }
       : (() => { const a = this.ais[pkg.holder]; const p = a.pose(); return { x: p.x, y: p.y, z: p.z, s: a.s }; })();
 
     if (pkg.holder === null) {
       // idle crate: bob, spin, beam pulsing
-      const sm = this.track.interpAt(pkg.s);
-      const x = sm.x + sm.nx * pkg.lateral, z = sm.z + sm.nz * pkg.lateral;
-      this.pkgMesh.position.set(x, sm.y + 1.0 + Math.sin(this.pkgClock * 2.2) * 0.25, z);
+      const open = this.pieces.lane(pkg.s); // something big came down here: out from under it
+      if (open !== null) pkg.lateral += clamp(open - pkg.lateral, -6 * dt, 6 * dt);
+      let s = pkg.s, lat = pkg.lateral, up = 1.0 + Math.sin(this.pkgClock * 2.2) * 0.25;
+      const f = pkg.fly;
+      if (f) { // thrown: an arc, a knock on the road, one bounce
+        f.t += dt; const k = Math.min(1, f.t / 1.1), b = (f.t - 1.1) / 0.5;
+        s = f.s + (s - f.s) * k; lat = f.lat + (lat - f.lat) * k;
+        up = k < 1 ? f.up + (0.4 - f.up) * k + 9.6 * k * (1 - k) : 0.4 + (up - 0.4) * Math.min(1, b) + 0.8 * Math.max(0, Math.sin(Math.PI * Math.min(1, b)));
+        if (k === 1 && !f.down) {
+          f.down = true; const q = this.track.interpAt(s), at = { x: q.x + q.nx * lat, y: q.y + 0.2, z: q.z + q.nz * lat };
+          this.sparks.burst(at, 18, 6); this.audio.hit('bike', 0.5 * clamp(1 - Math.hypot(at.x - this.player.x, at.z - this.player.z) / 150, 0, 1));
+        }
+        this.pkgMesh.rotation.y += dt * (k < 1 ? 9 : 3); if (b >= 1) pkg.fly = null;
+      }
+      const sm = this.track.interpAt(s);
+      const x = sm.x + sm.nx * lat, z = sm.z + sm.nz * lat;
+      this.pkgMesh.position.set(x, sm.y + up, z);
       this.pkgMesh.rotation.y += dt * 1.2;
       this.pkgBeam.material.opacity = 0.12 + 0.07 * Math.sin(this.pkgClock * 3);
       if (!racing) return;
@@ -1007,7 +1045,7 @@ export class Game {
       const P = this.player;
       if (!P.crashed && P.stunTimer <= 0 &&
           Math.hypot(P.x - x, P.z - z) < 2.6) {
-        pkg.holder = 'player';
+        pkg.holder = 'player'; pkg.fly = null;
         this.flash('PACKAGE SECURED — DELIVER IT!');
         this.audio.beep(980, 0.2);
       } else {
@@ -1016,7 +1054,7 @@ export class Game {
           if (a.eliminated || a.stunTimer > 0 || a.friend) continue; // yours leave the crate to you
           const pp = a.pose();
           if (Math.hypot(pp.x - x, pp.z - z) < 2.6) {
-            pkg.holder = i;
+            pkg.holder = i; pkg.v = 0; pkg.fly = null;
             this.flash(`${this.ais[i].name} HAS THE PACKAGE!`);
             this.audio.beep(620, 0.15);
             break;
@@ -1050,7 +1088,7 @@ export class Game {
           }
         }
         if (thief !== null) {
-          pkg.holder = thief;
+          pkg.holder = thief; pkg.v = 0;
           if (thief === 'player') {
             this.flash('PACKAGE SNATCHED — DELIVER IT!');
             this.audio.beep(980, 0.2);
@@ -1074,7 +1112,7 @@ export class Game {
     const refS = pkg.holder === null ? pkg.s : carrierPose().s;
     this.hud.package = {
       carrier,
-      distM: Math.max(0, Math.round(refS - this.player.info.s)),
+      distM: Math.round(refS - this.player.info.s), // below zero: it lies behind you
     };
   }
 
@@ -1179,6 +1217,7 @@ export class Game {
   }
 
   awardEarnings(pos) {
+    this.field?.raceDone();
     const n = { hits: this.statHits, bikeHits: this.statBikeHits, tankers: this.statTankers, armour: this.statArmour, gunners: this.statGunners, gunships: this.statGunships, launchers: this.statLaunchers, barrels: this.statBarrels, kills: this.statKills, intercepts: this.statIntercepts, drones: this.statDrones };
     const earned = Object.keys(PAY).reduce((a, k) => a + PAY[k] * n[k], racePayout(pos));
     const bank = addPoints(earned);
@@ -1276,7 +1315,7 @@ export class Game {
       0.5);
     v.unproject(this.camera);
     const dir = v.sub(this.camera.position).normalize();
-    return { origin: this.camera.position, dir };
+    return this.eye.above ? this.eye.aim(this.camera.position, dir) : { origin: this.camera.position, dir };
   }
 
   // every weapon hit on the player lands here: armour soaks it into a
@@ -1363,6 +1402,13 @@ export class Game {
     this.audio.beep(760, 0.05);
   }
 
+  // the next way of looking at the ride
+  nextView() {
+    if (this.paused || this.hud.finished) return;
+    this.hud.message = `${this.eye.next().name} VIEW`; this.hud.messageT = 1.2;
+    this.audio.beep(880, 0.04);
+  }
+
   // wheel: through every owned gun in key order, relics before their factory gun
   wheelGun(dir) {
     if (this.paused || this.hud.finished) return false;
@@ -1434,7 +1480,7 @@ export class Game {
   stepFall(f, dt) {
     f.step(dt, this.below());
     if (!f.hit) return;
-    const { sea, k } = f.hit, near = clamp(1 - Math.hypot(f.x - this.camera.position.x, f.y - this.camera.position.y, f.z - this.camera.position.z) / 150, 0, 1); f.hit = null;
+    const { sea, k } = f.hit, near = clamp(1 - Math.hypot(f.x - this.eye.ear.x, f.y - this.eye.ear.y, f.z - this.eye.ear.z) / 150, 0, 1); f.hit = null;
     if (sea) this.splash(f.x, f.z, 0.6 + 0.6 * k, near);
     else if (near > 0) { this.audio.hit(k > 0.35 ? 'fall' : 'bike', near * (0.3 + 0.7 * k)); this.sparks.burst(f, Math.round(26 * k), 7); this.dust.burst({ x: f.x, y: f.y + 0.3, z: f.z }, 20 * k, 6); }
   }
@@ -1496,7 +1542,7 @@ export class Game {
       const t = to.dot(dir);
       if (t < 3 || t > maxT) return null;
       const closest = Math.sqrt(Math.max(0, to.lengthSq() - t * t));
-      return closest < r ? t : null;
+      return closest < r * (this.fat || 1) ? t : null;
     };
     for (const ai of this.ais) {
       if (ai.eliminated) continue; // no shooting parked riders
@@ -2219,7 +2265,7 @@ export class Game {
       if (!c.target && c.cd <= 0) {
         let best = null, bestDp = 60;
         // package mode: the carrier is the priority target for everyone —
-        // one stun makes the package drop
+        // one stun and it can be snatched
         if (this.mode === 'package' && this.pkg && this.pkg.holder !== null &&
             this.pkg.holder !== i) {
           const carr = this.pkg.holder === 'player'
@@ -2291,7 +2337,7 @@ export class Game {
         this.sparks.burst(end, 12, 6);
         if (c.target.isPlayer) this.audio.hitBike(end);
       } else if (c.target.isPlayer) {
-        this.damagePlayer(14, 1.15 * this.armourScale * this.selfStunMul);
+        this.damagePlayer(14 * (this.field?.punch ?? 1), 1.15 * this.armourScale * this.selfStunMul);
         this.playerImmunT = this.immunTime; // no chain-stuns
         this.sparks.burst(end, 16, 6);
         this.shake = Math.max(this.shake, 0.55);
@@ -2299,7 +2345,7 @@ export class Game {
         this.audio.thud();
       } else {
         const k = this.crew ? this.crew.punch(this.ais[i], c.target.ref) : 1; this.crew?.shotBy(this.ais[i], c.target.ref);
-        if (this.aiHit(c.target.ref, 25 * k, 1.2, 'kinetic', this.ais[i].turnT > 0) !== 'armor') { // whoever turned them gets the credit
+        if (this.aiHit(c.target.ref, 25 * k * c.target.ref.tough /* they all shoot harder, so they last as long against each other as ever */, 1.2, 'kinetic', this.ais[i].turnT > 0) !== 'armor') { // whoever turned them gets the credit
           c.target.ref.speed *= 0.8;
           if (c.target.ref.cast.robot) this.audio.hitBike(end); else this.audio.hitRider(end, true);
         } else {
@@ -2314,7 +2360,7 @@ export class Game {
     const ai = this.ais[i];
     ai.aiming = false;
     c.target = null;
-    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1);
+    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1) * (!ai.friend && ai.cast.mount ? 1.6 : 1); // the other gun does part of it
     c.hideT = 0.35;
   }
 
@@ -2499,7 +2545,7 @@ export class Game {
     this._tunnelDim += (inTunnel - this._tunnelDim) * Math.min(1, dt * 5);
     this.track.setLightDim(this._tunnelDim);
 
-    this.updateCamera(dt);
+    this.updateCamera(dt); this.eye.settle(!this.btActive || this.eye.now.id === 'top');
   }
 
   // first touch of a barrier is a blow, staying on it a scrape
@@ -2672,17 +2718,21 @@ export class Game {
 
   snapCamera() {
     const P = this.player;
+    const v = this.eye.now, far = v.id === 'chase' || !v.d, d = far ? 8 : v.d[0];
     this.camera.position.set(
-      P.x - Math.sin(P.heading) * 8, P.y + 3.4, P.z - Math.cos(P.heading) * 8);
+      P.x - Math.sin(P.heading) * d, P.y + (far ? 3.4 : v.h[0]), P.z - Math.cos(P.heading) * d);
     this.camera.lookAt(P.x, P.y + 1.2, P.z);
-    this.fx.cut();
+    this.fx.cut(); this.eye.cut(); this.camYaw = undefined;
   }
 
   updateCamera(dt) {
-    const P = this.player;
+    const P = this.player, E = this.eye, top = E.now.id === 'top' && !this.fall, was = this._bolted; this._bolted = false;
+    // you do not see your own helmet from inside it
+    const head = this.playerRider.bones.head; this._headK ??= head.scale.x; head.scale.setScalar(E.now.id === 'eyes' && !this.btActive && !this.ragdoll ? 0.001 : this._headK);
+    if (this.camera.near !== 0.1 && (E.now.d || (!top && (this.btActive || this.ragdoll)))) { this.camera.near = 0.1; this.camera.updateProjectionMatrix(); } // only the bolted views cut anything away
 
     // bullet time: camera whips round to the front, facing back down the road
-    if (this.btActive) {
+    if (this.btActive && !top) {
       const tx = P.x + Math.sin(P.heading) * 6.0;
       const tz = P.z + Math.cos(P.heading) * 6.0;
       const ty = P.y + 2.3;
@@ -2706,7 +2756,7 @@ export class Game {
       this._crashLook = (this._crashLook ?? new THREE.Vector3(p.x, p.y, p.z)).lerp(p, 1 - Math.exp(-dt * 12)); this.camera.lookAt(this._crashLook);
       return;
     }
-    if (this.ragdoll) { // stay with the rider, drop low, let the bike slide on
+    if (this.ragdoll && !top) { // stay with the rider, drop low, let the bike slide on
       const p = this.ragdoll.p.pelvis, w = this.wreck, k = 1 - Math.exp(-dt * 5), ca = w.dir, c = this.camera.position;
       c.x += Math.sin(ca) * w.v * dt * 0.9; c.z += Math.cos(ca) * w.v * dt * 0.9;
       c.x += (p.x - Math.sin(ca) * 5.4 - c.x) * k; c.z += (p.z - Math.cos(ca) * 5.4 - c.z) * k; c.y += (p.y + 1.7 - c.y) * k;
@@ -2714,12 +2764,14 @@ export class Game {
       return;
     }
     this._crashLook = null;
+    if (E.frame(dt)) { if (!was) this.fx.cut(); this._bolted = true; return; }
+    const V = E.rig(dt); E.fresh = false;
 
     // low and close, pulling back and widening with speed — this is where
     // most of the sensation of speed comes from
     const frac = clamp(Math.abs(P.speed) / this.player.spec.topSpeed, 0, 1);
-    const dist = 4.7 + 0.5 * frac;
-    const height = 1.85 + 0.2 * frac;
+    const dist = V.d[0] + V.d[1] * frac;
+    const height = V.h[0] + V.h[1] * frac;
     // carry the camera along with the bike first, then ease the remainder:
     // plain easing trails v/k metres behind, which at 200 km/h left the rider
     // a speck in the distance. A little of that lag is kept on purpose.
@@ -2741,10 +2793,10 @@ export class Game {
     this.camera.position.z += (tz - this.camera.position.z) * k;
     this.camera.position.y += (ty - this.camera.position.y) * (1 - Math.exp(-dt * 4));
     this.camera.lookAt(
-      P.x + Math.sin(cy) * 9,
-      P.y + 1.0 + P.vy * 0.05,
-      P.z + Math.cos(cy) * 9);
-    this.camRoll = (this.camRoll || 0) + (P.visLean * 0.13 - (this.camRoll || 0)) * (1 - Math.exp(-dt * 7));
+      P.x + Math.sin(cy) * V.ahead,
+      P.y + V.up + P.vy * 0.05,
+      P.z + Math.cos(cy) * V.ahead);
+    this.camRoll = (this.camRoll || 0) + (P.visLean * V.roll - (this.camRoll || 0)) * (1 - Math.exp(-dt * 7));
     this.camera.rotation.z += this.camRoll; // subtle roll with the bike
     this.camKick = (this.camKick || 0) * Math.exp(-dt * 11); this.camera.rotation.x += this.camKick; // each shot lifts the picture
     if (this.shake > 0) {
@@ -2767,7 +2819,7 @@ export class Game {
     const accel = (P.speed - this._prevSpd) / Math.max(dt, 0.001);
     this._prevSpd = P.speed;
     this._accelSm = (this._accelSm ?? 0) + (accel - (this._accelSm ?? 0)) * Math.min(1, dt * 2.5);
-    const fov = 60 + 26 * frac + clamp(this._accelSm * 0.5, -3, 6);
+    const fov = V.fov[0] + V.fov[1] * frac + clamp(this._accelSm * 0.5, -3, 6);
     if (Math.abs(fov - this.camera.fov) > 0.2) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -2833,7 +2885,7 @@ export class Game {
       if (h.launcherInfo.t <= 0) h.launcherInfo = null;
     }
     h.stunT = this.player.stunTimer;
-    h.bt = this.btActive;
+    h.bt = this.btActive; h.btTop = this.eye.now.id === 'top'; // from above nothing turns round
     h.btMeter = this.btMeter;
     h.btNo = this._btNo > 0; // pressed before it was ready
     h.btWait = Math.ceil((1 - this.btMeter) * 9 / this.focusMul);
@@ -2888,8 +2940,7 @@ export class Game {
     this.audio.setWind(Math.min(1, Math.abs(P.speed) / 78), this.player.draft || 0);
 
     // spatial: listener rides the camera; every AI bike is a positional drone
-    this.camera.getWorldDirection(_fwd);
-    this.audio.updateListener(this.camera.position, _fwd);
+    this.audio.updateListener(this.eye.ear, this.eye.fwd);
     this.audio.ensureAIEngines(this.ais.length);
     for (let i = 0; i < this.ais.length; i++) {
       const p = this.ais[i].pose();
@@ -2899,7 +2950,7 @@ export class Game {
         clamp(this.ais[i].speed / this.ais[i].vmax, 0, 1),
         d < 180, this.ais[i].machine);
     }
-    this.audio.setTyres(this.skids, this.camera.position);
+    this.audio.setTyres(this.skids, this.eye.ear);
     // metal on the road after a fall, or on a barrier we are leaning along
     const w = this.wreck, down = P.crashed && w ? clamp(Math.abs(w.roll) / 1.2, 0, 1) * clamp(w.v / 26, 0, 1) : 0;
     const rub = !P.crashed && this._wallT > 0 ? 0.6 * clamp((Math.abs(P.speed) - 2) / 28, 0, 1) : 0;

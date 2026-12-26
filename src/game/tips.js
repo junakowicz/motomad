@@ -16,10 +16,11 @@
 import { arenaState, atStake } from './bosses.js'; // only used inside functions
 import { fastTowns, flagState, crewSlots } from './faction.js';
 import { isQuiet } from './threat.js';
+import { WEAK_SPOTS } from './bossTips.js';
 
 const KEY = 'motomad-tips';
-const KEYS = { draw: 'The right mouse button', focus: 'SHIFT, or the wheel pressed down,', rear: 'SPACE', swap: 'The mouse wheel, or the number keys,', reset: 'R', ledger: 'L' };
-const GLASS = { focus: 'Holding the FOCUS button', swap: 'The GUN button', ledger: 'The LEDGER button' };
+const KEYS = { draw: 'The right mouse button', focus: 'SHIFT, or the wheel pressed down,', rear: 'SPACE', swap: 'The mouse wheel, or the number keys,', reset: 'R', view: 'C', ledger: 'L' };
+const GLASS = { focus: 'Holding the FOCUS button', swap: 'The GUN button', view: 'The VIEW button', ledger: 'The LEDGER button' };
 const founded = (c) => !!c.rpg?.founded, crew = (c) => !!c.rpg?.crew?.length, keys = (c) => !c.touch, town = (c) => c.rpg?.location;
 const EDGES = ['seacliffs', 'ascent'];
 
@@ -42,6 +43,7 @@ export const TIPS = [
   { id: 'events', at: ['road', 'wild'], title: 'THINGS FALL DOWN', text: 'When something big is about to block the road, a line tells you which side stays open. Believe it.' },
   { id: 'rounds', at: ['road', 'wild'], title: 'NOT ALL ROUNDS ARE THE SAME', text: 'Acid eats armour. Ice slows people down. Fire goes on burning, and a shock shakes them for longer.' },
   { id: 'swap', at: ['road', 'wild'], title: 'CHANGE GUNS', text: '{swap} changes the gun in your hand, also in the middle of a race.' },
+  { id: 'view', at: ['road', 'wild'], title: 'SIX WAYS TO LOOK AT IT', text: '{view} changes the view: from close behind, from far back, through your visor, along the road, from high up, or straight down from above.' },
   { id: 'habits', at: ['road', 'wild'], title: 'THEY ALL HAVE HABITS', text: 'Twelve riders, twelve ways to ride. Some brake too late, some block the road, some get tired near the end. Learn the names.' },
   { id: 'theirbikes', at: ['road', 'wild'], title: 'YOU COULD RIDE THAT', text: 'Every rival has a different bike. If you like what just went past you, somebody in some town sells one.' },
   { id: 'surface', at: ['road', 'wild'], title: 'ROAD AND DIRT', text: 'A road bike slides about on dirt. A dirt bike gives a little away on the road. Choose the bike for the ride, not the other way round.' },
@@ -51,11 +53,12 @@ export const TIPS = [
   { id: 'revs', at: ['road', 'wild'], title: 'BEFORE THE START', text: 'You can rev the engine while you wait for GO. It does not help at all. Everybody does it.' },
   { id: 'reset', at: ['road', 'wild'], when: keys, title: 'STUCK?', text: '{reset} puts you back on the road at once.' },
   { id: 'points', at: ['road'], title: 'POINTS BUY SPEED', text: 'Every race pays points, win or lose. The garage turns them into engine, tyres, brakes, armour and guns.' },
+  { id: 'theyshop', at: ['road', 'wild'], title: 'THEY GO SHOPPING TOO', text: 'What you buy is all yours on the next ride. After that the others start to catch up: better engines, more armour, stronger guns. They never quite get as much as you.' },
   { id: 'lowres', at: ['road'], title: 'OLD SCREEN, SMOOTH RIDE', text: 'If the game stutters, choose a lower resolution in the settings. It looks older and it runs much better.' },
   { id: 'knockout', at: ['road'], when: (c) => c.mode === 'knockout', now: true, title: 'DO NOT BE LAST', text: 'Every fifteen seconds the last rider is out. You do not have to be first until the end. You only have to be not last.' },
   { id: 'season-full', at: ['road'], when: (c) => c.season === 'full', now: true, title: 'A LONG SEASON', text: 'The first ten home get points, from 15 down to 1. A wrecked rider gets nothing. Your season is saved after every race, so you can stop any time and go on later.' },
   { id: 'season-last', at: ['road'], when: (c) => c.season === 'last', now: true, title: 'ONE GOES HOME', text: 'After every race the last rider is out for good. If somebody gets wrecked, the first one wrecked goes instead, and everybody else is patched up. It is saved after every race, also when it is you.' },
-  { id: 'package', at: ['road', 'wild'], when: (c) => c.mode === 'package', now: true, title: 'WHO HAS THE CRATE?', text: 'Whoever brings the crate over the line wins, from any place. Shake up the rider who carries it, stay close, and it is yours.' },
+  { id: 'package', at: ['road', 'wild'], when: (c) => c.mode === 'package', now: true, title: 'WHO HAS THE CRATE?', text: 'Whoever brings the crate over the line wins, from any place. Shake up the rider who carries it, stay close, and it is yours. Wreck them, and it lands on the road.' },
 
   // ---- the wasteland, first steps
   { id: 'map', at: ['wild', 'town'], title: 'FROM TOWN TO TOWN', text: 'Every ride on the map is a real race, and it costs fuel. Finish, and you are in the next town. Get wrecked, and you wake up where you started.' },
@@ -89,6 +92,7 @@ export const TIPS = [
   { id: 'jobkinds', at: ['wild', 'town'], when: (c) => founded(c) && crewSlots(c.rpg) > 0, title: 'SMALL FIELDS', text: 'Some jobs have only a few riders in them: clear the road, settle it with one person, or bring somebody through alive. Your own never count as targets.' },
 
   // ---- the arenas
+  ...Object.entries(WEAK_SPOTS).map(([id, [title, text]]) => ({ id: `weak-${id}`, at: ['arena'], when: (c) => town(c) === id, now: true, weak: true, title, text })),
   { id: 'arenaopen', at: ['town'], when: (c) => !!c.rpg && arenaState(c.rpg, town(c)).state === 'open', now: true, title: 'THE ARENA IS OPEN', text: 'Every road into this town is won. Now something very big would like to talk to you. Bring a good gun and good armour.' },
   { id: 'arenaalmost', at: ['town'], when: (c) => founded(c) && flagState(c.rpg, town(c)).need - flagState(c.rpg, town(c)).won === 1, title: 'ONE ROAD LEFT', text: 'Win one more road into this town and its arena opens.' },
   { id: 'round', at: ['arena'], title: 'GO ROUND IT', text: 'Nothing this big turns like a motorbike. Stay beside it or behind it. Never stay in front.' },
@@ -113,7 +117,9 @@ export function pickTip(at, c = {}) { // -> { id, title, text, fresh }, or null
   const fresh = fit.filter((t) => !r[t.id]), old = fit.filter((t) => !last.slice(0, fit.length >> 1).includes(t.id));
   // out on the map the riding and the wasteland take turns, or a new rider would hear about fuel after twenty rides
   const turn = at === 'wild' && fresh.find((t) => t.at.includes('road') === (Object.keys(r).length % 2 === 1));
-  const t = fresh.find((q) => q.now) || turn || fresh[0] || (old.length ? old : fit)[Math.floor(Math.random() * (old.length || fit.length))];
+  // lost to it: where it is soft, once more. Every second time something else, while there is something new
+  const tries = c.rpg?.tries?.[town(c)] || 0, soft = tries > 0 && (tries % 2 === 1 || !fresh.length) && fit.find((q) => q.weak);
+  const t = soft || fresh.find((q) => q.now) || turn || fresh[0] || (old.length ? old : fit)[Math.floor(Math.random() * (old.length || fit.length))];
   last = [t.id, ...last].slice(0, 8); const names = c.touch ? GLASS : KEYS;
   return { id: t.id, title: t.title, text: ((c.touch && t.glass) || t.text).replace(/\{(\w+)\}/g, (_, k) => names[k] || k), fresh: !r[t.id] };
 }

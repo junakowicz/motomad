@@ -269,7 +269,9 @@ export class CrewRide {
 // The same machine as yours (autogun.js), given a small world of its own: they
 // are the player in it, and only the others are there. It waits twice as long
 // as yours and hits for two thirds, and it takes no credit.
-function lentGun(G, crew, a) {
+const lentGun = (G, crew, a) => mountedGun(G, a, crew.foes, (o, dmg, stun, type) => { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false); crew.shotBy(a, o); return r; });
+// the same for anybody: who it may look at, and what a hit does to them
+export function mountedGun(G, a, targets, hit) {
   const pm = G.aiMeshes[a.slot], none = { list: [], events: [] }, at = new THREE.Vector3(); let out = null;
   // what is in the air is real for them as well: a mirror beside you looks after both of you
   const rockets = { list: [], scene: G.launchers.scene, get rockets() { return G.launchers.rockets; } }, shots = { list: [], get shots() { return G.birds.shots; }, kill: (o) => G.birds.kill(o) }, nades = { list: [], get nades() { return G.drones.nades; } };
@@ -278,9 +280,9 @@ function lentGun(G, crew, a) {
     master: { get() { if (!out) { out = G.audio.makePanner(0, 0, 0); out.connect(G.audio.master); } return out; } }, autos: { value: null, writable: true },
     bikeGun: { value(id, hit, near) { if (!G.audio.ready || !G.audio.ctx) return; at.copy(pm.group.position); G.audio.setPannerPos((void this.master, out), at.x, at.y + 1, at.z, true); G.audio.bikeGun.call(this, id, hit, near); } } });
   const world = Object.create(G, Object.fromEntries(Object.entries({
-    player: me, playerMesh: pm.group, playerPM: pm, playerRide: G.aiRides[a.slot], hud: {}, ais: crew.foes, foes: crew.foes, audio, statHits: 0, statBikeHits: 0, breachMul: 1,
+    player: me, playerMesh: pm.group, playerPM: pm, playerRide: G.aiRides[a.slot], hud: {}, ais: targets, foes: targets, audio, statHits: 0, statBikeHits: 0, breachMul: 1,
     tankers: none, gunships: none, birds: shots, hunters: none, launchers: rockets, drones: nades, barrels: [], playerDowned: false,
-    aiHit: (o, dmg, stun, type) => { const r = G.aiHit(o, dmg * 0.65, stun, type, false); crew.shotBy(a, o); return r; }, damagePlayer: () => {}, flash: () => {},
+    aiHit: hit, damagePlayer: () => {}, flash: () => {},
   }).map(([k, value]) => [k, { value, writable: true }])));
   let gun; try { gun = new AutoGun(world, { id: a.cast.mount.id, lvl: a.cast.mount.lvl }); } catch (e) { console.warn(`${a.name}: the ${a.cast.mount.id} stays quiet`, e); return null; }
   gun.cd *= 2; if (gun._mark) gun._mark = () => {}; // the corners round a target are for your eyes only

@@ -36,12 +36,12 @@ export class GroundDepth {
     this.screen.set(width * pr, height * pr); this.empty = false;
   }
 
-  // near, far and fade distance for a particle shader; far follows the camera
+  // near, far and fade distance for a particle shader; both follow the camera
   range(camera, dist) { const v = new THREE.Vector3(camera.near, camera.far, dist); this.soft.push(v); return v; }
 
   render(scene, camera, skip = false) {
     const r = this.renderer;
-    for (const v of this.soft) v.y = camera.far;
+    for (const v of this.soft) { v.x = camera.near; v.y = camera.far; }
     if (skip) { if (!this.empty) { this.empty = true; r.setRenderTarget(this.rt); r.clear(true, true, false); r.setRenderTarget(null); } return; } // no ground in it: dust fades nowhere, and costs nothing
     this.empty = false;
     const prevOverride = scene.overrideMaterial;

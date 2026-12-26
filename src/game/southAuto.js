@@ -74,7 +74,7 @@ class Bees {
     if (b.t <= 0.02 || b.fresh) b.n = 0; b.p.lerpVectors(from, to, e); b.p.x += Math.cos(h) * x; b.p.z -= Math.sin(h) * x; b.p.y += y;
   }
   sting(b, p) {
-    const A = this.A, G = A.G, t = b.target, first = !this.said, near = clamp(1.1 - p.distanceTo(G.camera.position) / 80, 0.2, 1); this.said = true;
+    const A = this.A, G = A.G, t = b.target, first = !this.said, near = clamp(1.1 - p.distanceTo(G.eye.ear) / 80, 0.2, 1); this.said = true;
     if (t.kind === 'rider') { const flesh = A._rider(t.o, A.w.dmg, A.w.stun, p, { flesh: 0.965, plate: 0.991, quiet: !first, count: first || !this.paid }); if (first) this.paid = false; if (flesh) this.paid = true; } else G.hitMachine(t.kind, t.o, A.w.machine, p, false);
     G.audio.bikeGun('bees', true, near * 0.8); A._throw(p, _d.set(0, 0.4, 0), 5, 5, 1); if (Math.random() < 0.22) { A._throw(p, _d.set(0, 1, 0), 9, 4, 0.8); this.gone(b); } b.from = null; // most of them come back
   }
@@ -117,7 +117,7 @@ class Mirror {
     if (kind === 'mini') { G.birds.kill(o); G.boomFx.spawn(p, 0.25, true); G.sparks.burst(p, 14, 8); G.audio.explosion(p, 0.28, 'air'); return; }
     if (kind === 'nade') { const i = G.drones.nades.indexOf(o); if (i >= 0) { G.drones.nades.splice(i, 1); G.scene.remove(o.mesh); G.boomFx.spawn(p, 0.35, true); G.sparks.burst(p, 22, 9); G.audio.explosion(p, 0.4, 'air'); G.statIntercepts++; } return; }
     A.splash(p, 0.7); if (kind !== 'rider') { G.hitMachine(kind, o, kind === 'drone' ? A.w.machine : A.w.machine * 0.4, p, false); return; }
-    A._rider(o, A.w.dmg, A.w.stun, p, { flesh: 0.95, plate: 0.985 }); G.audio.bikeGun('mirror', true, clamp(1.1 - p.distanceTo(G.camera.position) / 80, 0.2, 1));
+    A._rider(o, A.w.dmg, A.w.stun, p, { flesh: 0.95, plate: 0.985 }); G.audio.bikeGun('mirror', true, clamp(1.1 - p.distanceTo(G.eye.ear) / 80, 0.2, 1));
     const c = G.combat[G.ais.indexOf(o)]; if (c) { if (c.target) { c.target = null; o.aiming = false; c.hideT = 0.3; } c.cd = Math.max(c.cd, 1.8); } if (!(o.slipT > 0)) { o.slipT = 0.45; o.slipSide = Math.sign(o.lateral) || 1; } // cannot see: loses the aim, and rides wide for a moment
   }
 }
@@ -154,7 +154,7 @@ class Thread {
     { const L = this.pts[2]; if (!H.held || H.off || !rider) A.ribbons[2].mesh.visible = false; else { const e = this.end, r = 0.46; for (let j = 0; j < L.length; j++) { const g = j / (L.length - 1), a = g * TAU * 1.6 + H.seed, p = L[j]; p[0] = e.x + Math.cos(a) * r * (0.55 + 0.45 * Math.sin(g * 3)); p[1] = e.y + 0.05 + (g - 0.35) * 0.75 + Math.sin(a * 2) * 0.05; p[2] = e.z + Math.sin(a) * r * 0.7 + 0.35 * Math.cos(h) * g; p[3] = 0.022 * (1 - g * 0.6) * (1 + 0.045 * Math.hypot(e.x - cam.x, e.z - cam.z)); p[4] = live * Math.min(1, H.t * 5 - g * 1.2); p[5] = g * 3; } for (const p of L) p[4] = Math.max(0, p[4]); A.ribbons[2].draw(L, cam, 0); } } // round their waist
   }
   take(H, p) {
-    const A = this.A, G = A.G, t = H.target; G.audio.bikeGun('thread', true, clamp(1.15 - p.distanceTo(G.camera.position) / 80, 0.25, 1)); A._throw(p, _d.set(0, 0.6, 0), 8, 2.5, 1);
+    const A = this.A, G = A.G, t = H.target; G.audio.bikeGun('thread', true, clamp(1.15 - p.distanceTo(G.eye.ear) / 80, 0.25, 1)); A._throw(p, _d.set(0, 0.6, 0), 8, 2.5, 1);
     if (t.kind !== 'rider') { G.hitMachine(t.kind, t.o, A.w.machine, p, false); return; } A._rider(t.o, A.w.dmg, A.w.stun, p, { flesh: 0.97, plate: 0.985 });
   }
 }

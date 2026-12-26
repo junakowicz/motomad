@@ -344,10 +344,10 @@ export class World {
   }
 
   // once a frame, with the camera where it will really be: how much of what is out there to send
-  view(camera) {
+  view(camera, focus = camera.position) { // focus: what the plants are thinned out around
     const F = this.scene.fog, want = sight(this.t.def.fogDist) * this.haze; if (F.far !== want) F.far = this.farU.value = Math.abs(F.far - want) < 0.5 ? want : F.far + (want - F.far) * 0.04; // the haze closes in, it does not jump
     const far = (F.far / this.haze) * 1.04; if (Math.abs(camera.far - far) > 0.01) { camera.far = far; camera.updateProjectionMatrix(); }
-    this.kit.heap.view(camera, lvl.kit); this.land.view(camera, lvl.land, lvl.soft); this.flora.update(camera.position);
+    this.kit.heap.view(camera, lvl.kit); this.land.view(camera, lvl.land, lvl.soft); this.flora.update(focus);
   }
 
   // called round the shadow pass (lod.js)

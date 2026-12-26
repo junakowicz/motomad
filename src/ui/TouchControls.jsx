@@ -4,7 +4,7 @@ import { grunge } from './grunge.js';
 // Twin-stick touch layer. Left stick rides (x steer, up throttle, down
 // brake). The right stick IS the mouse: touching it draws the gun, its
 // deflection aims, pushing past 40% throw fires, releasing holsters.
-// FOCUS holds bullet time, GUN cycles frames, II pauses.
+// FOCUS holds bullet time, GUN cycles frames, VIEW the cameras, II pauses.
 
 export const isTouchDevice = () =>
   ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ||
@@ -75,8 +75,10 @@ export default function TouchControls({ gameRef }) {
         const g = gameRef.current;
         if (!g) return;
         // deflection maps to the same screen-space cursor the mouse would set
-        g.input.mouse.x = window.innerWidth / 2 + nx * window.innerWidth * 0.33;
-        g.input.mouse.y = window.innerHeight / 2 + ny * window.innerHeight * 0.33;
+        // (seen from above, it is a place on the ground: measured from the rider)
+        const c = g.eye.spot, r = g.eye.above ? Math.min(window.innerWidth, window.innerHeight) * 0.45 : 0;
+        g.input.mouse.x = window.innerWidth * c.x + nx * (r || window.innerWidth * 0.33);
+        g.input.mouse.y = window.innerHeight * c.y + ny * (r || window.innerHeight * 0.33);
         const firing = Math.hypot(nx, ny) > 0.4;
         g.input.fireHeld = firing;
         rightKnob.current.classList.toggle('firing', firing);
@@ -109,6 +111,7 @@ export default function TouchControls({ gameRef }) {
   };
   // the next thing you own, relics and lost guns included: the same walk as the mouse wheel
   const swap = (e) => { e.preventDefault(); gameRef.current?.wheelGun(1); };
+  const view = (e) => { e.preventDefault(); gameRef.current?.nextView(); };
   const pause = (e) => {
     e.preventDefault();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -117,6 +120,7 @@ export default function TouchControls({ gameRef }) {
   return (
     <div className="touch-layer" style={grunge().vars}>
       <button className="tbtn tswap" onPointerDown={swap}>GUN</button>
+      <button className="tbtn tview" onPointerDown={view}>VIEW</button>
       <button className="tbtn tfocus" onPointerDown={focusDown}
         onPointerUp={focusUp} onPointerLeave={focusUp}>FOCUS</button>
       <button className="tbtn tpause" onPointerDown={pause}>II</button>

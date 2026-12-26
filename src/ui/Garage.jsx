@@ -65,11 +65,18 @@ export class Workshop {
   }
   setBike(bikeId, career, arsenal, style) {
     this.drop(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()));
-    applyGearVisuals(pm, { weaponId: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
-    pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    const id = arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol';
+    this.gear = { weaponId: gunModel(id), weaponLvl: arsenal.owned[id] || 1, armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) };
+    this.dress();
     this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
     for (let i = 0; i < 90; i++) this.ride.update(1 / 60, STILL);
     pm.group.rotation.y = this.spin;
+  }
+  // the gun picked on the board, bought or not: { weaponId, weaponLvl } or { auto }, null for what is really carried
+  tryOn(gear) { this.trial = gear; if (this.pm) this.dress(); }
+  dress() {
+    applyGearVisuals(this.pm, { ...this.gear, ...this.trial });
+    this.pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   }
   face(a) { this.want = a; } // swing round to show one side; a drag takes over
   drag(dx) { this.want = null; this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
@@ -149,6 +156,10 @@ export default function Garage({ onBack, bikeId = 'mx250' }) {
   useEffect(() => { if (!shop.current) return; shop.current.gun = tab === 'relics' || (tab === 'guns' && !onBike); shop.current.face(onBike ? -0.95 : null); }, [tab, onBike]);
   const picks = tab === 'paint' || tab === 'rider';
   const row = rows[Math.max(0, sel)] || rows[0], view = tier ?? Math.min(row.max || 1, Math.max(1, row.lvl || 1));
+
+  // whatever is picked is on the bike or in the hand, at the level picked; a relic nobody has seen stays a secret
+  const [slot, tried] = tab === 'guns' ? [row.sec === 'bike' ? 'auto' : 'gun', row.id] : tab === 'relics' && row.one ? ['gun', row.id] : [null, null];
+  useEffect(() => { shop.current?.tryOn(slot === 'auto' ? { auto: { id: tried, lvl: view } } : slot === 'gun' ? { weaponId: gunModel(tried), weaponLvl: tab === 'relics' ? 3 : view } : null); }, [tab, slot, tried, view]);
 
   const goTab = (d) => { play('pick'); setTab(TABS[(TABS.findIndex((t) => t[0] === tab) + d + TABS.length) % TABS.length][0]); setSel((s) => (s < 0 ? -1 : 0)); setTier(null); };
   const pick = (i) => { if (i === sel) return; play('move'); setSel(i); setTier(null); };

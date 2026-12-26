@@ -26,6 +26,7 @@ npm run dev      # http://localhost:5173
 | ← → / A D | Lean |
 | Space | Rear brake — powerslide when combined with steering |
 | R | Reset to track |
+| C | Change view: chase, far, rider, road level, high, top down |
 | M | Mute |
 | Esc | Pause |
 | Right click | Draw / holster the pistol |
@@ -160,6 +161,10 @@ whole scene draws in a few hundred calls.
   (resolved to fractions of the stage); the builder generates the shells, portals, ceiling lights,
   parapets, girders, piers and water, and the barrier corridor physically
   narrows through them.
+- The field keeps up with what you own (`src/game/keepup.js`): over the few rides
+  after a purchase the others get half of your engine, tyre and brake upgrades,
+  heavier plate and harder guns, and the two best a gun on the bike once you have
+  one. Same machine for all of them, never better than yours
 - 12 AI opponents with corner-speed lookahead, paced off a simulated ideal
   run: at race start the game runs the AI model at full commitment to find
   the theoretical best stage time, then assigns each grid slot a target

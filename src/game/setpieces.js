@@ -210,6 +210,12 @@ export class SetPieces {
     return null;
   }
 
+  // the lane that is left at s, or null where nothing lies in the way
+  lane(s) {
+    const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && Number.isFinite(q.gap) && !DISASTERS[q.kind]?.shut && s > q.near - 14 && s < q.far + 14);
+    return p ? p.gap : null;
+  }
+
   // ---- running them -----------------------------------------------------------
   update(dt, racing) {
     if (dt <= 0) return; const g = this.g, P = g.player; this.fires.t += dt; this.fires.mat.uniforms.uT.value = this.fires.t;

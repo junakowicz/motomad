@@ -1,0 +1,104 @@
+import { applyUpgrades } from './career.js';
+import { tuneBike } from './gear.js';
+import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from './weapons.js';
+import { mountedGun } from './crewRide.js';
+
+// ---------------------------------------------------------------------------
+// The others go shopping too. Whatever you own beyond the basics, the riders
+// against you have a part of it: a better engine, heavier plate, guns that hit
+// harder, and on the two best of them a gun on the bike, once you have one.
+//
+//   - The machine is the same for all of them, and it is never more than yours.
+//     Nothing here looks at where anybody is in the race.
+//   - They are a few rides behind. What you buy is all yours on the first ride
+//     after it; then the field closes in, and stops short of you.
+//   - With nothing bought, everything here is 1 and the race is the first one.
+//   - What helps only on dirt or in the rain stays your own secret.
+//   - Whoever has to be brought through safely (escort) owns nothing, so the ones
+//     after them wear what they always wore.
+//
+// `Field` is made once per race. What the field has got to so far is kept in
+// the browser, as ratios to a rider who owns nothing.
+// ---------------------------------------------------------------------------
+const KEY = 'motomad-field';
+const PACE = 0.45; // of what is missing, after every race you finish
+const RIDE = 0.5, HIDE = 0.4, PUNCH = 0.7; // how much of your lead they make up in the end
+const TOUGH = 1.5; // and never more plate and life than this many times the plain rider
+const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], ALL = [...DRIVE, 'fire', 'body', 'mount'];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// what one full charge does to a rider, against the pistol you began with (1).
+// Not every pellet lands; a slug that bursts hits twice.
+const bite = (w) => (6 * w.dmg * (w.pellets > 1 ? w.pellets * 0.7 : 1) * (w.boom ? 1.6 : 1)) / w.cost;
+const stats = (id, lvl) => UNIQUES[id]?.stats || (WEAPONS[id] || LOST[id])?.levels[Math.min(lvl, 3) - 1];
+
+export function yours(up, mods = {}, a = loadArsenal()) {
+  const one = Object.fromEntries(DRIVE.map((k) => [k, 1])), bike = tuneBike(applyUpgrades(one, up), mods, { rain: false, dirt: false });
+  // the best you own, not the one in your hand: you can change it at any moment
+  const gun = Math.max(1, ...Object.entries(a.owned).filter(([, l]) => l).map(([id, l]) => { const w = stats(id, l); return w ? bite(w) : 0; }));
+  const mount = Math.max(0, ...Object.entries(a.mounts || {}).filter(([id]) => BIKE_GUNS[id]).map(([, l]) => Math.min(3, l)));
+  return {
+    ...Object.fromEntries(DRIVE.map((k) => [k, bike[k]])),
+    fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
+    body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount,
+  };
+}
+
+const load = () => { try { const f = JSON.parse(localStorage.getItem(KEY)); return f && ALL.every((k) => f[k] >= 1) ? f : null; } catch { return null; } };
+const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catch { /* they start over next time */ } };
+
+export class Field {
+  constructor(up, mods, kind = null) {
+    this.kind = kind; this.you = yours(up, mods); this.has = load();
+    if (!this.has) save((this.has = { ...this.you })); // somebody who has been riding for a while: so have they
+    const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
+    this.drive = Object.fromEntries(DRIVE.map((k) => [k, 1 + RIDE * (at(k) - 1)]));
+    this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
+    this.punch = 1 + PUNCH * (at('body') - 1);
+    this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
+    const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
+    this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / 0.06), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
+  }
+
+  bike(b) { const o = { ...b }; for (const k of DRIVE) o[k] = b[k] * this.drive[k]; return o; }
+
+  // one of theirs, dressed for this race
+  dress(who, n) {
+    if (who.friend) return who;
+    const L = this.look, best = n < 2 && this.mount > 0;
+    return { ...who, armorMax: Math.round(((who.armorMax + 100) * this.tough - 100) / 5) * 5, tier: Math.min(3, who.tier + L.plate), engine: Math.min(3, who.engine + L.engine), gunLvl: L.gun,
+      mount: best ? { id: ['laser', 'ice', 'shock', 'acid', 'plasma'][who.number % 5], lvl: this.mount } : null };
+  }
+
+  // a race is over, and there are shops everywhere
+  raceDone() { const f = this.has; for (const k of ALL) { const d = this.you[k] - f[k]; if (d > 0) f[k] = d < 0.02 ? this.you[k] : f[k] + d * PACE; } save(f); }
+}
+
+// ---- the guns on their bikes -------------------------------------------------
+// The machine you know from your own bike (autogun.js), looking for the closest
+// rider ahead of THEM. It counts as being shot: once it has hit you, nobody
+// touches you for as long as after a bullet, so there are not more hits in a
+// race than before, only other ones. It reads the road like yours does: whoever
+// is in front of you cannot use it on you.
+export class RivalGuns {
+  constructor(G, punch) {
+    const kind = G.crew?.kind, you = this.you = target(G), all = (a) => (kind ? G.ais.filter((o) => o.friend) : G.ais.filter((o) => o !== a)); // hired together, they leave each other alone
+    this.guns = G.foes.filter((a) => a.cast.mount && G.aiMeshes[a.slot].autoGun).map((a) => mountedGun(G, a, [you, ...all(a)], (o, dmg, stun, type) => {
+      if (o !== you) { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false); G.crew?.shotBy(a, o); return r; }
+      you.hitT = G.raceT; const held = G.damagePlayer(Math.min(20, dmg) * punch, stun * G.armourScale * G.selfStunMul); G.playerImmunT = G.immunTime; G.shake = Math.max(G.shake, 0.4); G.flash('SHOT!'); return held ? 'armor' : 'hit';
+    })).filter(Boolean);
+    this.G = G;
+  }
+  reset() { this.you.hitT = -99; for (const g of this.guns) g.reset(); }
+  update(dt, racing) { const G = this.G; for (const g of this.guns) g.run(dt, racing && G.raceT > 7 && G.aggroMul > 0); } // the first bends belong to the bikes
+}
+
+// you, as somebody a gun can look at
+function target(G) {
+  const P = G.player, fair = () => !P.crashed && P.stunTimer <= 0 && G.playerImmunT <= 0;
+  return { hitT: -99, hitReactT: 0, burnT: 0, slowT: 0, spareT: 0, stunTimer: 0,
+    get s() { return P.info.s; }, get y() { return P.y; }, get lateral() { return P.info.lateral; }, get finishTime() { return G.hud.finished ? 0 : null; },
+    get speed() { return P.speed; }, set speed(v) { P.speed = Math.max(v, P.speed * 0.93); }, // felt, not stopped
+    get eliminated() { return G.playerDowned || !!G.fall || (!fair() && G.raceT - this.hitT > 0.6); }, // a beam stays on what it has just hit
+    pose: () => ({ x: P.x, y: P.y, z: P.z, heading: P.heading }) };
+}

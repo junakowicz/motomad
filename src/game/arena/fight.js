@@ -171,7 +171,8 @@ export class Fight {
 
   // ---- where to look ----------------------------------------------------------------------------------------------
   view(dt) { // the chase camera leans a little towards it, and never ends up in it or in the wall
-    const G = this.g, c = G.camera, P = G.player, H = _h.copy(this.boss.heart()), dx = H.x - c.position.x, dz = H.z - c.position.z, d = Math.hypot(dx, dz), a = wrap(Math.atan2(dx, dz) - (G.camYaw ?? P.heading)), fall = this.phase === 'fall' || this.phase === 'won', show = this.phase === 'enter' || fall;
+    const G = this.g, c = G.camera, P = G.player, H = _h.copy(this.boss.heart()), dx = H.x - c.position.x, dz = H.z - c.position.z, d = Math.hypot(dx, dz), a = wrap(Math.atan2(dx, dz) - (G.camYaw ?? P.heading)), fall = this.phase === 'fall' || this.phase === 'won', show = this.phase === 'enter' || fall; G.eye.show(show && !G.ragdoll);
+    if (!G.eye.now.d) return; // eyes, road and top look where they look
     if (!G.ragdoll && !G.btActive) {
       const near = clamp(1.4 - d / 130, 0.35, 1), want = show ? clamp(a, fall ? -2.7 : -0.7, fall ? 2.7 : 0.7) * (fall ? 0.96 : 0.9) : (Math.abs(P.speed) < 1.5 ? 0.5 : 1) * 0.21 * Math.sin(a) * near, up = Math.max(0, Math.atan2(H.y - c.position.y, Math.max(d, 8))), tw = Math.abs(a) < 1.5 ? Math.min(up * (show ? 0.62 : 0.3), show ? 0.34 : 0.13) * Math.cos(a) : 0, k = 1 - Math.exp(-dt * (fall ? 1.6 : 2.2));
       this.lean += (want - this.lean) * k; this.tilt += (tw - this.tilt) * k; c.rotateOnWorldAxis(Y, this.lean); c.rotateX(this.tilt);
