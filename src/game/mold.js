@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { classOf } from './finish.js';
 
 // ---------------------------------------------------------------------------
@@ -101,8 +100,17 @@ export function sheet(f, nu = 10, nv = 8) {
 }
 
 export function rbox(w, h, d, b = 0.012, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-  const g = new RoundedBoxGeometry(w, h, d, 1, Math.min(b, w * 0.45, h * 0.45, d * 0.45));
-  return place(g, x, y, z, rx, ry, rz);
+  const r = Math.min(w / 2, h / 2, d / 2, Math.min(b, w * 0.45, h * 0.45, d * 0.45)), { S, N } = (corners ||= boxCorners()), n = S.length, P = new Float32Array(n), M = new Float32Array(n), half = [w / 2 - r, h / 2 - r, d / 2 - r];
+  for (let i = 0; i < n; i++) { P[i] = half[i % 3] * S[i] + N[i] * r; M[i] = N[i]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(M, 3)); return place(g, x, y, z, rx, ry, rz);
+}
+// Three's RoundedBoxGeometry with one bevel, number for number, but worked out once:
+// a grid of bikes has two thousand of these, and most of the time went into pictures nobody puts on them.
+let corners = null;
+function boxCorners() {
+  const p = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3).toNonIndexed().attributes.position.array, S = new Float64Array(p.length), N = new Float64Array(p.length), v = new THREE.Vector3(), k = 0.5 / 3;
+  for (let i = 0; i < p.length; i += 3) { for (let j = 0; j < 3; j++) S[i + j] = Math.sign(p[i + j]); v.set(p[i] - S[i] * k, p[i + 1] - S[i + 1] * k, p[i + 2] - S[i + 2] * k).normalize().toArray(N, i); }
+  return { S, N };
 }
 const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3();
 export function place(g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {

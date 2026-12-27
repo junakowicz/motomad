@@ -162,6 +162,10 @@ export class Game {
     // permanent charred scorch marks left on the ground by every blast
     this.stamps = new GroundStamps(this.scene);
 
+    // Every lamp is up by now, so what the world is painted with can go to the graphics
+    // card already: it gets that ready while the riders are still being built.
+    if (!arena) this.fx.warm(this.scene, this.camera);
+
     // player
     this.player = new BikePhysics(this.bikeDef, this.track);
     const pm = createBikeMesh(styledColors(this.bikeDef.colors), this.bikeDef.style, 7, playerLook());
@@ -465,7 +469,7 @@ export class Game {
 
     this._acc = 0;
     this._last = performance.now();
-    this.renderer.setAnimationLoop(() => this.frame());
+    if (this.net) this.settle(); else this.renderer.setAnimationLoop(() => this.frame());
   }
 
   // Offline stage simulation: run the rider model alone over the stage at a
@@ -637,6 +641,23 @@ export class Game {
     }
     this.crew?.reset();
     this.snapCamera();
+  }
+
+  // A race with others starts for everybody at once, so nobody may say they are there
+  // while their graphics card is still busy: its first look at a stage can take longer
+  // than the countdown. Wait for it without holding up the page, draw a few whole
+  // frames (in a window behind others too), and only then be there.
+  async settle() {
+    const R = this.renderer, gl = R.getContext(), t0 = performance.now(), nap = (ms) => new Promise((r) => setTimeout(r, ms)), late = () => performance.now() - t0 > 60000;
+    while (!this.net.dead && !late() && R.info.programs.some((p) => !p.isReady())) await nap(30);
+    this.settling = true;
+    for (let i = 0; i < 4 && !this.net.dead; i++) {
+      this.frame(); if (document.hidden) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); continue; } // back there a nap takes a whole second, and nobody minds if the page stands still
+      const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      do await nap(8); while (f && !this.net.dead && !late() && gl.clientWaitSync(f, 0, 0) === gl.TIMEOUT_EXPIRED); if (f) gl.deleteSync(f);
+    }
+    this.settling = false; if (this.net.dead) return;
+    this._last = performance.now(); R.setAnimationLoop(() => this.frame()); this.net.ready();
   }
 
   restart() {
@@ -925,7 +946,7 @@ export class Game {
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
-    this.net?.speak(); if (this.net && document.hidden) return; // nobody is looking, but the race goes on
+    this.net?.speak(); if (this.net && document.hidden && !this.settling) return; // nobody is looking, but the race goes on
     const seenS = this.net?.at ?? this.player.info.s, wsm = this.track.sampleAt(seenS);
     this.world.headlight(this.player.x, this.player.y, this.player.z, this.player.heading);
     this.world.update(this.camera.position, wsm, simDt, seenS);

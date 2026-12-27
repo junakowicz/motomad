@@ -53,6 +53,7 @@ export function Paused({ place, onResume, onRestart, onExit, exitName, season, n
         {net && <p className="mm-sub">{net.early ? `The race starts as soon as everybody is there.${net.wait?.length ? ` Still loading: ${net.wait.join(', ')}.` : ''}` : net.home ? 'You are home. The others are still riding.' : 'With others there is no pause. Your bike is still on the road.'}</p>}
         <Choices onEsc={net ? onResume : undefined} items={net ? [
           { name: net.early ? 'WAIT' : 'RESUME', go: onResume, test: 'resume' },
+          ...(net.early && net.boss && net.wait?.length ? [{ name: 'START WITHOUT THEM', line: `${net.wait.join(', ')} can still join while you ride`, go: net.onGo, test: 'start-now' }] : []),
           { name: 'LEAVE THE RACE', line: net.boss ? 'You are the boss: this ends it for everybody' : net.early ? 'They ride without you' : net.home ? 'Your place counts, but the pay comes with the results' : 'You count as wrecked', go: onExit, test: 'quit' },
         ] : [
           { name: 'RESUME', go: onResume, test: 'resume' },

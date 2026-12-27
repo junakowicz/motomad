@@ -105,11 +105,15 @@ export class Terrain {
     this._q = { d: 0, i: 0, base: 0, side: 1 };
   }
 
-  // nearest road sample, signed side, and a smooth regional elevation
-  query(x, z) {
+  // nearest road sample, signed side, and a smooth regional elevation.
+  // near: what near() worked out for the square this point is in, if there is one
+  query(x, z, near = null) {
     let best = Infinity, bi = 0, sw = 0, sy = 0;
     const { cx, cz, cy, nC } = this;
-    for (let k = 0; k < nC; k++) {
+    if (near) {
+      for (const k of near.k) { const dx = x - cx[k], dz = z - cz[k], d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = k; } }
+      sw = 1; sy = near.base(x, z);
+    } else for (let k = 0; k < nC; k++) {
       const dx = x - cx[k], dz = z - cz[k], d2 = dx * dx + dz * dz;
       if (d2 < best) { best = d2; bi = k; }
       const w = 1 / ((d2 + 2500) * (d2 + 2500));
@@ -136,6 +140,30 @@ export class Terrain {
   }
 
   height(x, z) { return this.heightQ(x, z, this.query(x, z)); }
+
+  // A tile asks for more than a thousand points close together. The road samples any of
+  // them can be nearest to are few, and the regional elevation bends so slowly that a
+  // point every 12 m and a smooth curve between them says the same, to 2 cm at the very worst.
+  // The points lie on one grid for the whole land, so tiles still meet exactly.
+  near(x0, z0, size, st) {
+    const { cx, cz, cy, nC } = this, a = x0 - st, b = z0 - st, c = x0 + size + st, d = z0 + size + st, lo = new Float64Array(nC); let least = Infinity;
+    for (let k = 0; k < nC; k++) {
+      const x = cx[k], z = cz[k], nx = Math.max(a - x, 0, x - c), nz = Math.max(b - z, 0, z - d), fx = Math.max(Math.abs(x - a), Math.abs(x - c)), fz = Math.max(Math.abs(z - b), Math.abs(z - d));
+      lo[k] = nx * nx + nz * nz; const f = fx * fx + fz * fz; if (f < least) least = f;
+    }
+    const k = []; for (let i = 0; i < nC; i++) if (lo[i] <= least) k.push(i);
+    const G = 12, n = size / G + 5, B = new Float64Array(n * n), ox = x0 - 2 * G, oz = z0 - 2 * G;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = ox + i * G, z = oz + j * G; let sw = 0, sy = 0;
+      for (let q = 0; q < nC; q++) { const dx = x - cx[q], dz = z - cz[q], e = dx * dx + dz * dz + 2500, w = 1 / (e * e); sw += w; sy += w * cy[q]; }
+      B[j * n + i] = sy / sw;
+    }
+    const cub = (p, q, r, s, t) => q + 0.5 * t * (r - p + t * (2 * p - 5 * q + 4 * r - s + t * (3 * (q - r) + s - p)));
+    return { k, base: (x, z) => {
+      const u = (x - ox) / G, v = (z - oz) / G, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = (j - 1) * n + i - 1;
+      return cub(cub(B[o], B[o + 1], B[o + 2], B[o + 3], s), cub(B[o + n], B[o + n + 1], B[o + n + 2], B[o + n + 3], s), cub(B[o + 2 * n], B[o + 2 * n + 1], B[o + 2 * n + 2], B[o + 2 * n + 3], s), cub(B[o + 3 * n], B[o + 3 * n + 1], B[o + 3 * n + 2], B[o + 3 * n + 3], s), t);
+    } };
+  }
 
   // 0 bare rock .. 1 snowfield
   snowAt(x, z, h) { const S = this.t.def.snow; return S ? sstep(S[0], S[1], h + (fbm(x / 60, z / 60 + 4, 3) - 0.5) * 60) : 0; }
@@ -269,9 +297,10 @@ export class Terrain {
     const H = new Float32Array(n * n), out = new Float32Array(7);
     const cols = new Float32Array((div + 1) * (div + 1) * 3), mix = new Float32Array((div + 1) * (div + 1) * 4);
     const dist = new Float32Array((div + 1) * (div + 1)), tun = new Uint8Array((div + 1) * (div + 1));
+    const near = st < 12 ? this.near(x0, z0, size, st) : null;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = x0 + (i - 1) * st, z = z0 + (j - 1) * st;
-      const q = this.query(x, z), h = this.heightQ(x, z, q);
+      const q = this.query(x, z, near), h = this.heightQ(x, z, q);
       H[j * n + i] = h;
       if (i >= 1 && j >= 1 && i <= div + 1 && j <= div + 1) {
         const k = (j - 1) * (div + 1) + i - 1;

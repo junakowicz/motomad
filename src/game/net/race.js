@@ -27,9 +27,11 @@ import { formatTime } from '../Game.js';
 // A rider's place in setup.grid is their number (nid) in every message.
 // ---------------------------------------------------------------------------
 const HZ = 20, AIR = 10;    // times a second: riders, aircraft
-const WAIT = 45;            // s the host waits for the slowest computer
+const WAIT = 120;           // s the host waits for the slowest computer, as long as it is on the line. The boss may stop waiting sooner
+const AWAY = 8;             // s it waits for somebody whose line is gone: they may be back
+const LEAD = 3.6;           // s from the last one being there to the green light: 3, 2, 1, and a moment for the word to get round
 const LATE = 120;           // s everybody else has once the first person is home
-const LOST = 10, NEVER = 60; // s without a word before somebody counts as gone; and if they never said one
+const LOST = 10; // s without a word before somebody counts as gone. Who is still loading gets as long as the host would wait
 const PVP = 0.6;            // of a gun's bite, when one person shoots another: it is a race
 const CATCH = 3;            // s of race that are made up for after a pause; more than that is let go
 const DOTS = ['#e6b450', '#4fa3cc', '#d0673f', '#93b85a'];
@@ -54,7 +56,9 @@ export class NetRace {
   }
   get boss() { return this.link.isBoss; }
   who(nid) { return this.people.find((p) => p.nid === nid) || null; }
-  missing() { return this.people.filter((p) => !p.here).map((p) => p.name); }
+  missing() { return this.who(this.me).here ? this.people.filter((p) => !p.here && !p.done).map((p) => p.name) : []; } // while we are loading ourselves nobody else is to blame
+  // the same, without those who have not been on the line for a while
+  awaited() { const t = this.link.now(); return this.people.filter((p) => { if (p.here || p.done) return false; if (this.link.rider(p.seat)) p.off = null; else p.off ??= t; return p.off === null || t - p.off < AWAY; }); }
   ai(nid) { return this.G.ais[this.slot[nid]]; }
 
   // ---- before the start: who is on the grid ------------------------------------
@@ -78,11 +82,13 @@ export class NetRace {
     return new RemoteRider(G.track, this, { human: who.human || 0, startS: at.s, startLat: at.lat, vmax: probe.vmax, decel: probe.decel, armorMax: who.armorMax, hpMax: who.hpMax || 100, style });
   }
 
-  // the world is built: say so, and keep saying it until everybody is there
+  // The world is built. That is not yet being there: the graphics card has not
+  // seen any of it, and its first look can take longer than the countdown.
+  // From here on we listen; ready() is what says "here".
   begin() {
     const G = this.G, L = this.link, on = (t, fn) => this.offs.push(L.on(t, (m) => { if (m.n === undefined || m.n === this.n) fn(m); }));
-    this.t0 = L.now(); this.who(this.me).here = true; G.hud.net = this.hud;
-    on('here', (m) => { const p = this.who(m.k); if (!p) return; p.here = true; p.seat = m.from; const a = this.ai(m.k); if (a) a.human = m.from; if (this.boss && this.goMsg) this.say('go', this.goMsg, m.from); });
+    this.t0 = L.now(); G.hud.net = this.hud;
+    on('here', (m) => { const p = this.who(m.k); if (!p) return; p.here = true; p.seat = m.from; const a = this.ai(m.k); if (a) a.human = m.from; if (this.boss && this.goMsg) this.say('go', this.goMsg, m.from); else this.count(); });
     on('go', (m) => this.start(m)); on('st', (m) => this.hear(m)); on('do', (m) => this.done(m)); on('fire', (m) => this.fire(m)); on('gun', (m) => this.gun(m));
     on('down', (m) => this.down(m)); on('home', (m) => this.homeOf(m)); on('bye', (m) => this.left(m.k)); on('res', (m) => this.result(m.rows));
     on('mh', (m) => this.chip(m)); on('mk', (m) => this.wreck(m)); on('gn', (m) => { const v = G.birds.list[0]; if (v.mode !== 'wait' && !v.dead) G.birds.hitGunner(v, num(m.d, 0, 50), vec(m.v)); });
@@ -91,7 +97,7 @@ export class NetRace {
     on('nd', (m) => G.drones.drop(this.since(m), vec(m.v))); on('bb', (m) => { const b = G.barrels[m.i]; if (b) G.explodeBarrel(b, false, m.k); }); on('tk', (m) => this.truck(m));
     on('sp', (m) => this.piece(m)); on('air', (m) => this.air(m));
     this.offs.push(L.on('race', (m) => { if (!m.setup && m.lost) this.gone(); }), L.on('state', (s) => { if (s === 'lost') this.gone(); }), L.on('you', () => { if (!this.boss) this.hello(); }));
-    this.beat = setInterval(() => this.hello(), 1000); this.hello();
+    this.beat = setInterval(() => this.hello(), 1000); this.hud.loading = this.missing();
     // a tab nobody is looking at gets no frames, but the others are still racing it
     this.pulse = setInterval(() => { if (document.hidden) G.frame(); }, 200);
     const T = G.tankers; T.onSend = (v) => { if (this.go !== null) this.say('tk', { i: T.list.indexOf(v), v: this.crate(v) }); };
@@ -106,9 +112,15 @@ export class NetRace {
   since(m) { return vec(m.p).addScaledVector(vec(m.v), num(this.G.raceT - m.at, 0, 0.4)); }
   hello() {
     this.hud.loading = this.go === null ? this.missing() : []; if (this.go !== null) { clearInterval(this.beat); return; }
-    this.say('here', { k: this.me });
-    if (this.boss && (!this.missing().length || this.link.now() - this.t0 > WAIT)) {
-      const G = this.G; this.goMsg = { at: this.link.now() + 4, pieces: G.pieces.list.map((p) => [p.kind, r2(p.s), p.side]), trucks: G.tankers.list.map((v) => this.crate(v)) }; this.say('go', this.goMsg); this.start(this.goMsg);
+    if (this.who(this.me).here) this.say('here', { k: this.me }); this.count();
+  }
+  // everything has been drawn once: from now on this computer keeps up. Say so, and keep saying it until the race starts
+  ready() { const p = this.who(this.me); if (p.here || this.dead) return; p.here = true; this.hello(); }
+  // the host: is that everybody? Or, now: whoever is not here yet comes in while the race is on
+  count(now = false) {
+    this.hud.loading = this.go === null ? this.missing() : [];
+    if (this.boss && this.go === null && this.who(this.me).here && (now || !this.awaited().length || this.link.now() - this.t0 > WAIT)) {
+      const G = this.G; this.goMsg = { at: this.link.now() + LEAD, pieces: G.pieces.list.map((p) => [p.kind, r2(p.s), p.side]), trucks: G.tankers.list.map((v) => this.crate(v)) }; this.say('go', this.goMsg); this.start(this.goMsg);
     }
   }
   start(m) {
@@ -211,7 +223,7 @@ export class NetRace {
   // the host: is that everybody?
   judge() {
     const G = this.G; if (!this.boss || this.final || this.go === null) return;
-    for (const p of this.people) if (p.nid !== this.me && !p.gone && (p.seen === null ? G.raceT > NEVER : G.raceT - p.seen > LOST)) { p.gone = true; this.left(p.nid); }
+    for (const p of this.people) if (p.nid !== this.me && !p.gone && (p.seen === null ? G.raceT > (this.link.rider(p.seat) ? WAIT : LOST) : G.raceT - p.seen > LOST)) { p.gone = true; this.left(p.nid); }
     const t = this.first(); if (!this.people.every((p) => p.done) && !(t !== null && G.raceT > t + LATE)) return;
     const rows = this.rows().map((r, i) => ({ pos: i + 1, name: r.name, side: 'foe', id: r.id, i: r.i, human: r.human, nid: r.nid, out: r.out, at: r.out ? r.at : null, time: r.out ? 'OUT' : r.time !== null ? formatTime(r.time) : '—' })); this.say('res', { rows }); this.result(rows);
   }

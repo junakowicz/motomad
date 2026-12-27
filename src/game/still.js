@@ -41,3 +41,17 @@ G.computeVertexNormals = function () {
   for (let i = 0; i < n.length; i += 3) { const k = 1 / (Math.sqrt(n[i] * n[i] + n[i + 1] * n[i + 1] + n[i + 2] * n[i + 2]) || 1); n[i] *= k; n[i + 1] *= k; n[i + 2] *= k; }
   N.needsUpdate = true;
 };
+
+// Moving a shape: the same sums as three.js, straight on the numbers. A race moves
+// some ten thousand small shapes into place while it loads.
+const A = BufferAttribute.prototype, move = A.applyMatrix4, turn = A.applyNormalMatrix, bare = (a) => a.array instanceof Float32Array && a.itemSize === 3 && !a.normalized;
+A.applyMatrix4 = function (m) {
+  if (!bare(this)) return move.call(this, m); const p = this.array, e = m.elements;
+  for (let i = 0, l = this.count * 3; i < l; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]); p[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; p[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; p[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w; }
+  return this;
+};
+A.applyNormalMatrix = function (m) {
+  if (!bare(this)) return turn.call(this, m); const p = this.array, e = m.elements;
+  for (let i = 0, l = this.count * 3; i < l; i += 3) { const a = p[i], b = p[i + 1], c = p[i + 2], x = e[0] * a + e[3] * b + e[6] * c, y = e[1] * a + e[4] * b + e[7] * c, z = e[2] * a + e[5] * b + e[8] * c, k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); p[i] = x * k; p[i + 1] = y * k; p[i + 2] = z * k; }
+  return this;
+};
