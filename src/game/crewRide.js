@@ -65,7 +65,7 @@ export function startGrid(grid, type) {
 // the tail with the team's colours on it, over everybody's head, and a small
 // lamp at the tip for the dark. Ochre cloth round both arms goes with it (band
 // in wear.js). flag: the tile with the logo on, from Livery, or -1.
-const WHIP = { top: 2.16, x: 0.17, w: 0.5, t: 0.43 }; // how high the tip is, beside the seat, and the cloth
+const WHIP = { top: 2.1, x: 0.17, w: 0.35, t: 0.3 }; // how high the tip is, beside the seat, and the cloth
 export function dressFriend(pm, cast, flag = -1, night = false, cloth2 = null) { // cloth2: somebody else's colours
   const K = new Mold(), t = pm.tailOffset, { top, x: aside, w, t: tall } = WHIP, h = top - t.y, cloth = fin(cloth2 ?? (night ? 0x8a5a1c : 0xc4862f), 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
   K.add(tube([bend(0), bend(h * 0.35), bend(h * 0.7), bend(h)], 0.0085, 8, 5), fin(0x2a2622, 0.6, 0.4, 0.3)); K.add(turn([[0.02, 0], [0.026, 0.03], [0.014, 0.06]], 8).rotateZ(Math.PI / 2), fin(0x4a4642, 0.5, 0.7, 0.4));

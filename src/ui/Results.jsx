@@ -11,7 +11,7 @@ import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
 import { RECRUITS, GUESTS, rankOf } from '../game/faction.js';
 import { BOSSES } from '../game/bosses.js';
 import { cap, missions } from '../game/missions.js';
-import { capArt } from './cap.js';
+import { bannerArt, capArt } from './cap.js';
 import { PAY } from '../game/career.js';
 import { TALLY, perkAhead, roman } from '../game/tally.js';
 import { grunge } from './grunge.js';
@@ -80,7 +80,7 @@ export function Board({ rows }) {
       {rows.map((r, i) => (
         <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.pal ? 'pal' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
           <td>{r.n ?? i + 1}</td>
-          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
+          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.gang && <u className="rr-gang" data-testid="gang">{POWERS[r.gang] && <img src={bannerArt(r.gang)} alt="" />}{GANGS[r.gang].name}</u>}{r.rival && <small>{star(r.rival.stars)} {!r.gang && r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}
@@ -88,6 +88,8 @@ export function Board({ rows }) {
   );
 }
 const idOf = (name) => Object.keys(SETTLEMENTS).find((id) => SETTLEMENTS[id].name === name);
+// whose riders they are: the three have their own, the smaller gangs only ride when they come for a town
+const gangOfRow = (r, sum) => (r.side !== 'foe' ? null : riderOf(r.name)?.power || (sum?.defend && sum.news?.siege?.gang) || null);
 const friendOf = (r) => (r.side === 'crew' ? RECRUITS[r.id] : r.side === 'guest' ? GUESTS.find((g) => g.id === r.id) : null);
 
 // what all this scrap is for: the thing you pinned, or the cheapest one that only needs paying
@@ -178,7 +180,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
       </div>
       <div className="rr-right">
         <div className="rr-sheet">
-          <Board rows={rows.map((r) => ({ name: r.name, as: net && r.name, pal: pals.has(r.name), me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer && !net ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r, !net)) || r.time, side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' || pals.has(r.name) ? null : riderOf(r.name)) }))} />
+          <Board rows={rows.map((r) => ({ name: r.name, as: net && r.name, pal: pals.has(r.name), me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer && !net ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r, !net)) || r.time, gang: gangOfRow(r, sum), side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' || pals.has(r.name) ? null : riderOf(r.name)) }))} />
           {hud.lapTimes.length > 1 && <p className="rr-laps">{hud.lapTimes.map((t, i) => <span key={i} className={hud.bestLap === t ? 'best' : ''}>LAP {i + 1} {formatTime(t)}</span>)}</p>}
         </div>
         {sum && <News sum={sum} dest={leg.dest} />}

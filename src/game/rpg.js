@@ -577,7 +577,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   return {
     state: s,
     summary: {
-      pos, scrap, xp, contractOk, relicWon, partWon, trustWon, told, news,
+      pos, scrap, xp, contractOk, defend: !!contract?.defend, relicWon, partWon, trustWon, told, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
       from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
       back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there
