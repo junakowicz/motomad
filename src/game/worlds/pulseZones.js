@@ -76,7 +76,7 @@ lay.cord = (W, a, b) => {
 const KEPT = [['MONDAYS', 'FRIDAYS'], ['TUESDAYS', 'THURSDAYS'], ['WEDNESDAYS', 'WEDNESDAYS'], ['WHAT YOU SAID', 'WHAT YOU MEANT'], ['NAMES A TO K', 'NAMES L TO Z'], ['FACES', 'FACES, SIDE VIEW'], ['WEATHER', 'MORE WEATHER'], ['LOST KEYS', 'FOUND KEYS'], ['BIRTHDAYS', 'RECEIPTS'], ['PASSWORDS', 'GUESSES'], ['SMALL TALK', 'HOLD MUSIC'], ['EXCUSES', 'REASONS'], ['SMELLS', 'TELEPHONE NUMBERS']];
 // one side of the street: [width, height, metres back from the street, gap after it]
 const ROW = [[17, 44, 0, 4], [14, 30, 0.6, 3], [20, 58, 0, 6], [13, 26, 1.4, 2.6], [16, 38, 0.2, 5], [22, 34, 0, 3], [14, 62, 0.8, 7], [18, 40, 0, 3], [12, 24, 1.8, 4], [17, 52, 0, 5], [21, 31, 0.4, 3], [15, 46, 1, 8]];
-lay.stacks = (W, a, b) => {
+lay.warmstacks = (W, a, b) => {
   const K = W.K, r = W.r, wd0 = W.wd, m = W.m; W.eyes(a, b); W.wd = 10.3; W.narrow(a + 1, b - 6, W.wd); const bent = (S0) => Math.abs(W.f(S0).curv), inCut = (S0, w) => S0 + w / 2 > m.fallA - 12 && S0 - w / 2 < m.fallB + 12;
   const HUES = [HUE.tea, HUE.bone, mixc(HUE.tea, HUE.moss, 0.4), HUE.grey, mixc(HUE.bone, HUE.amber, 0.35), mixc(HUE.slate, HUE.bone, 0.4)]; let nth = 0; const tall = [];
   for (const side of [1, -1]) { let S0 = a + (side > 0 ? 6 : 13), i = side > 0 ? 0 : 5; while (S0 < b - 12) { const [w, h, back, gap] = ROW[i++ % ROW.length], c = S0 + w / 2, dd = back + 0.5 + bent(c) * w * w * 0.16 + (side * W.f(c).curv > 0.004 ? 0.6 : 0);
@@ -122,7 +122,7 @@ function fallen(W, a, b) {
 // ---- 4. the plain (pulsePlain.js) -----------------------------------------------------------
 lay.plain = (W, a, b) => plain(W, a, b, { board, meet, cord, cordAt, ganglion });
 lay.junction = junction; lay.bridge = bridge; lay.park = park; lay.avenue = avenue;
-const kinds = ['cord', 'stacks', 'junction', 'plain', 'bridge', 'park', 'avenue'], draw = {};
+const kinds = ['cord', 'warmstacks', 'junction', 'plain', 'bridge', 'park', 'avenue'], draw = {};
 for (const k of kinds) draw[k] = function () { if (!this.wire) { const W = this.wire = new Wire(this); W.plant(lay, kinds); } };
 export const PULSE_ZONES = { kinds, whole: kinds, fence: Object.fromEntries(kinds.map((k) => [k, ['none']])), draw };
 void hex; void FLOW; void WARN; void RUN; void COUNT; void COOL; void words; void cabinet;

@@ -4,7 +4,8 @@ import { formatTime } from '../game/Game.js';
 import { riderName } from '../game/profile.js';
 import { riderOf, machineOf } from '../game/wildcards.js';
 import { ME, settle } from '../game/season.js';
-import { GoesHome, fateOf } from './Season.jsx';
+import { verdict } from '../game/net/shared.js';
+import { GoesHome, fateOf, rowsOf } from './Season.jsx';
 import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
 import { RECRUITS, GUESTS, rankOf } from '../game/faction.js';
 import { BOSSES } from '../game/bosses.js';
@@ -42,13 +43,18 @@ export function Choices({ items, onEsc }) {
   );
 }
 
-export function Paused({ place, onResume, onRestart, onExit, exitName, season }) {
+// net: the others ride on, so nothing stops and nothing starts again
+export function Paused({ place, onResume, onRestart, onExit, exitName, season, net = null }) {
   return (
-    <div className="mm rr rr-pause" style={grunge().vars}>
+    <div className="mm rr rr-pause" style={grunge().vars} data-testid="paused">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
-        <h2 className="mm-title">PAUSED</h2>
-        <Choices items={[
+        <h2 className="mm-title">{!net ? 'PAUSED' : net.early ? 'NOT YET' : 'STILL RACING'}</h2>
+        {net && <p className="mm-sub">{net.early ? `The race starts as soon as everybody is there.${net.wait?.length ? ` Still loading: ${net.wait.join(', ')}.` : ''}` : net.home ? 'You are home. The others are still riding.' : 'With others there is no pause. Your bike is still on the road.'}</p>}
+        <Choices onEsc={net ? onResume : undefined} items={net ? [
+          { name: net.early ? 'WAIT' : 'RESUME', go: onResume, test: 'resume' },
+          { name: 'LEAVE THE RACE', line: net.boss ? 'You are the boss: this ends it for everybody' : net.early ? 'They ride without you' : net.home ? 'Your place counts, but the pay comes with the results' : 'You count as wrecked', go: onExit, test: 'quit' },
+        ] : [
           { name: 'RESUME', go: onResume, test: 'resume' },
           { name: 'RESTART', line: 'Back to the start line', go: onRestart, test: 'restart' },
           { name: exitName, line: season ? 'The season is saved. This race starts again' : 'This run will not count', go: onExit, test: 'quit' },
@@ -58,6 +64,11 @@ export function Paused({ place, onResume, onRestart, onExit, exitName, season })
   );
 }
 
+// a race with others that ended before anybody could win it
+export function Broken({ place, title, children, onExit }) {
+  return <div className="mm rr rr-pause" style={grunge().vars} data-testid="net-over"><div className="rr-left"><div className="mm-tag">{place}</div><h2 className="mm-title">{title}</h2><p className="mm-sub">{children}</p><Choices items={[{ name: 'BACK TO THE LOBBY', go: onExit, test: 'net-back' }]} /></div></div>;
+}
+
 export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
 const star = (n) => <em aria-label={`${n} of 5 stars`}>{'★'.repeat(n)}</em>;
 
@@ -65,9 +76,9 @@ export function Board({ rows }) {
   return (
     <table className="rr-board"><tbody>
       {rows.map((r, i) => (
-        <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
+        <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.pal ? 'pal' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
           <td>{r.n ?? i + 1}</td>
-          <td><s>{r.me ? riderName() : r.name}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
+          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.rival && <small>{star(r.rival.stars)} {r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}
@@ -119,10 +130,12 @@ const EARN = [ // what each pays is in career.js
   ['Aircraft', 'gunships'], ['Launchers', 'launchers'], ['Barrels', 'barrels'], ['Riders downed', 'kills'], ['Rockets shot down', 'intercepts'], ['Drones downed', 'drones'],
 ].map(([label, k]) => [label, k, PAY[k]]);
 
-export function Results({ hud, place, season, leg, onRestart, onExit }) {
-  const [v] = useState(() => (season ? settle(season, hud.results) : null)); // counts from here on, whatever happens to the page
+// net: a race with others, { season, setup, seat, onNext } as it was at the start; the boss writes the season down (Lan.jsx)
+export function Results({ hud, place, season, leg, net = null, onRestart, onExit }) {
+  const [v] = useState(() => (season ? settle(season, hud.results) : net ? verdict(net.season, net.setup, hud.results, net.seat) : null)); // counts from here on, whatever happens to the page
+  const pals = new Set((net?.setup.grid || []).filter((g) => g.human).map((g) => g.name));
   const rows = v ? v.rows : hud.results, me = rows.find((r) => r.isPlayer) || { pos: rows.length }, e = hud.earned, sum = leg?.summary;
-  const items = season ? [
+  const items = net ? [{ name: !v ? 'TO THE LOBBY' : v.over ? 'FINAL STANDINGS' : 'THE TABLE', line: v && !v.over ? `Next: ${v.next}` : null, go: net.onNext, test: 'net-next' }] : season ? [
     v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
     { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
   ].filter(Boolean) : leg ? [{ name: 'BACK TO THE MAP', go: onExit, test: 'results-exit' }]
@@ -132,7 +145,7 @@ export function Results({ hud, place, season, leg, onRestart, onExit }) {
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
         <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
-        {v?.home && <GoesHome v={v} />}
+        {v?.home && <GoesHome v={v} mine={net ? v.me : undefined} />}
         {v?.kind === 'full' && <p className="mm-sub" data-testid="season-points">{v.got ? `${v.got} point${v.got > 1 ? 's' : ''} for you` : 'No points'}, {v.pts} in all. That is {nth(v.place).toLowerCase()} in the championship.</p>}
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
@@ -155,14 +168,14 @@ export function Results({ hud, place, season, leg, onRestart, onExit }) {
       </div>
       <div className="rr-right">
         <div className="rr-sheet">
-          <Board rows={rows.map((r) => ({ name: r.name, me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r)) || r.time, side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' ? null : riderOf(r.name)) }))} />
+          <Board rows={rows.map((r) => ({ name: r.name, as: net && r.name, pal: pals.has(r.name), me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer && !net ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r, !net)) || r.time, side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' || pals.has(r.name) ? null : riderOf(r.name)) }))} />
           {hud.lapTimes.length > 1 && <p className="rr-laps">{hud.lapTimes.map((t, i) => <span key={i} className={hud.bestLap === t ? 'best' : ''}>LAP {i + 1} {formatTime(t)}</span>)}</p>}
         </div>
         {sum && <News sum={sum} dest={leg.dest} />}
         {v?.kind === 'full' && (
           <div className="rr-sheet">
             <h3>CHAMPIONSHIP AFTER {v.race} OF {v.total}</h3>
-            <Board rows={v.table.filter((r, i) => i < (v.place > 5 ? 4 : 5) || r.name === ME).map((r) => ({ n: r.place, name: r.name, me: r.name === ME, value: r.pts }))} />
+            <Board rows={net ? rowsOf(v, v.me, 5) : v.table.filter((r, i) => i < (v.place > 5 ? 4 : 5) || r.name === ME).map((r) => ({ n: r.place, name: r.name, me: r.name === ME, value: r.pts }))} />
           </div>
         )}
       </div>

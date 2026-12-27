@@ -164,17 +164,25 @@ export class SetPieces {
     return !D || D.fits(this, s, side);
   }
   near(p, d) { return Math.abs(p.s - this.g.player.info.s) < d; }
+  // whose coming it is timed for: you, or with several people whoever set it off
+  who(p) { return this.g.net?.like(p.by) || this.g.player; }
 
   reset() {
+    this.wipe();
+    // the grid counts as well: no place in the first stretch, and room to race between them
+    const kinds = freshFirst(this.pool), q = Math.random(), want = q < 0.25 ? 2 : q < 0.72 ? 3 : 4;
+    const slots = [[0.1, 0.27], [0.33, 0.49], [0.55, 0.71], [0.77, 0.93]].sort(() => Math.random() - 0.5);
+    for (const [a, b] of slots) { if (this.list.length >= want) break; for (let i = 0; i < kinds.length; i++) if (this.add(kinds[i], this.site(kinds[i], a, b))) { kinds.splice(i, 1); break; } }
+  }
+  // the very same ones another computer has picked: [[kind, s, side], ...]
+  lay(list) { this.wipe(); for (const [kind, s, side] of list) if (this.parts[kind]) this.add(kind, { s, side }); }
+
+  wipe() {
     for (const k in this.parts) for (const o of this.parts[k]) o.visible = false;
     for (const v of this.g.tankers?.list || []) if (v.lane !== undefined) v.lateral = v.lane;
     for (const [m, i, e] of this.mown) { m.instanceMatrix.array.set(e, i); m.instanceMatrix.needsUpdate = true; }
     for (const k in this.groups) { this.groups[k].visible = false; DISASTERS[k].reset?.(this); } for (const p of this.list) p.voice?.stop?.();
     this.mown = []; this.list = []; this.fires.clear(); this.fires.mat.uniforms.uK.value = 1; this.g.boomFx.pyre = null;
-    // the grid counts as well: no place in the first stretch, and room to race between them
-    const kinds = freshFirst(this.pool), q = Math.random(), want = q < 0.25 ? 2 : q < 0.72 ? 3 : 4;
-    const slots = [[0.1, 0.27], [0.33, 0.49], [0.55, 0.71], [0.77, 0.93]].sort(() => Math.random() - 0.5);
-    for (const [a, b] of slots) { if (this.list.length >= want) break; for (let i = 0; i < kinds.length; i++) if (this.add(kinds[i], this.site(kinds[i], a, b))) { kinds.splice(i, 1); break; } }
   }
 
   add(kind, at) {
@@ -222,10 +230,10 @@ export class SetPieces {
     for (const p of this.list) {
       const D = DISASTERS[p.kind], off = p.s - P.info.s; if (D) this.groups[p.kind].visible = off < 1100 && off > -400;
       if (p.state === 'wait') {
-        const ds = off; if (ds < -5) { p.state = 'gone'; continue; } if (D?.idle && ds < 1100) D.idle(this, p, dt);
+        const ds = off, N = g.net; if (ds < -5 && !N) { p.state = 'gone'; continue; } if (D?.idle && ds < 1100) D.idle(this, p, dt);
         // half a road is no place for a truck as well: send on, while still out of sight, any that would be there
-        if (!p.cleared && ds < 700) { p.cleared = true; for (const v of g.tankers.list) if (!v.dead && v.s > P.info.s + 280 && v.s < p.far + 260) g.tankers.respawn(v, p.far); }
-        if (racing && g.raceT > 0 && ds < p.lead * Math.max(P.speed, 17)) this.start(p);
+        if (!p.cleared && (N ? N.boss && N.next(p.s) : ds) < 700) { p.cleared = true; for (const v of g.tankers.list) if (!v.dead && (N ? N.unseen(v.s) : v.s > P.info.s + 280) && v.s < p.far + 260) g.tankers.respawn(v, p.far); }
+        if (racing && g.raceT > 0 && ds < p.lead * Math.max(P.speed, 17) && (!N || (N.riding() && ds > 0))) { if (N) N.setOff(p); this.start(p); }
         continue;
       }
       if (p.state === 'gone') continue;

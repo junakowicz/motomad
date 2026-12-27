@@ -29,7 +29,7 @@ export function StartScreen({ onStart }) {
 }
 
 // Counts the seconds since anyone touched anything. Any input answers the warning.
-export function IdleWatch({ onIdle }) {
+export function IdleWatch({ onIdle, limit: most = IDLE_S }) {
   const [left, setLeft] = useState(null), warn = useRef(false), done = useRef(onIdle); done.current = onIdle; warn.current = left != null;
   useEffect(() => {
     let last = performance.now(), mx = null, my = null, fired = false; const keys = new Set(), touches = new Set();
@@ -42,11 +42,11 @@ export function IdleWatch({ onIdle }) {
     const on = [['keydown', down], ['keyup', up], ['pointerdown', pdown], ['pointerup', pup], ['pointercancel', pup], ['pointermove', move], ['wheel', wake], ['blur', blur]];
     on.forEach(([n, f]) => window.addEventListener(n, f, true));
     const t = setInterval(() => {
-      const limit = (import.meta.env.DEV && window.__idleS) || IDLE_S, rest = (keys.size || touches.size ? Math.max(limit, HELD_S) : limit) + WARN_S - (performance.now() - last) / 1000;
+      const limit = (import.meta.env.DEV && window.__idleS) || most, rest = (keys.size || touches.size ? Math.max(limit, HELD_S) : limit) + WARN_S - (performance.now() - last) / 1000;
       if (rest <= 0) { if (!fired) { fired = true; done.current(); } } else setLeft(rest <= WARN_S ? Math.ceil(rest) : null);
     }, 250);
     return () => { clearInterval(t); on.forEach(([n, f]) => window.removeEventListener(n, f, true)); };
-  }, []);
+  }, [most]);
   if (left == null) return null;
   return <div className="mm cab-idle" role="alert" data-testid="idle-warning"><p>STILL THERE? <b>{left}</b></p></div>;
 }

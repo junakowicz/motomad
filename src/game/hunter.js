@@ -85,9 +85,10 @@ export class HunterSquad {
 
   update(dt, g, racing) {
     if (dt <= 0) return;
-    const P = g.player, L = this.track.length, pv = P.crashed ? 0 : P.speed, ps = P.info.s;
+    const P = g.guide(this.list[0]), L = this.track.length, pv = P.crashed ? 0 : P.speed, ps = P.info.s; // whoever it has come for
     for (const t of this.tracers) if (t.visible && (t.life -= dt) <= 0) t.visible = false;
     for (const v of this.list) {
+      if (this.follow && !v.dead && !v.falling && !this.follow(v, dt)) { this._dark(v); continue; }
       if (v.mode === 'wait') {
         if (!racing || (v.wait -= dt) > 0 || ps > L - 500 || this._roof(ps, ps + 220)) continue;
         // rises into view far up the road and lets the pack come to it
@@ -96,7 +97,7 @@ export class HunterSquad {
       v.rotors.forEach((r, i) => { r.rotation.y += (v.dead && !v.falling ? 0 : v.falling && i === v.broke ? 6 : 52) * (i === 0 || i === 3 ? 1 : -1) * dt; });
       if (v.falling) { this._fall(v, dt); continue; }
       if (v.dead) { if ((v.deadT -= dt) <= 0) this._park(v); continue; }
-      v.t += dt; v.phase += dt;
+      v.t += dt; v.phase += dt; if (this.follow) { this._shoot(v, dt, g, true); continue; }
       if (v.mode === 'on' && (v.t > STAY && v.act === 'idle' || g.hud.finished || ps > L - 260 || this._roof(v.s - 15, v.s + Math.max(70, v.speed * 2)))) { v.mode = 'out'; v.t = 0; v.act = 'idle'; this._dark(v); }
       if (v.mode === 'out' && v.t > 4) { this._park(v); continue; } // keeps its damage
 
@@ -109,7 +110,7 @@ export class HunterSquad {
       const sm = this.track.interpAt(v.s), alt = out ? 5 + v.t * 16 : 4.3 + Math.sin(v.phase * 1.9) * 0.3;
       v.worldY += (Math.max(sm.y, out ? -1e9 : P.y - 1) + alt - v.worldY) * ease(dt, 2.6);
       const p = v.mesh.position; p.set(sm.x + sm.nx * v.lateral, v.worldY, sm.z + sm.nz * v.lateral);
-      const foe = v.foe && v.foe !== 'player' ? v.foe.pose() : P, want = out ? 0 : wrap(Math.atan2(foe.x - p.x, foe.z - p.z) - sm.angle);
+      const foe = v.foe && v.foe !== 'player' ? v.foe.pose() : g.player, want = out ? 0 : wrap(Math.atan2(foe.x - p.x, foe.z - p.z) - sm.angle);
       v.yaw = wrap(v.yaw + clamp(wrap(want - v.yaw) * 5, -4, 4) * dt);
       // fans only push along their own axis: the whole frame tips where it wants to go
       const aS = dv + v.speed * 0.09, c = Math.cos(v.yaw), n = Math.sin(v.yaw), lx = aLat * c - aS * n, lz = aLat * n + aS * c;
@@ -123,23 +124,23 @@ export class HunterSquad {
   // where a rider is in road terms
   _where(foe, g) { const P = g.player; return foe === 'player' ? { s: P.info.s, lat: P.info.lateral, y: P.y } : { s: foe.s, lat: foe.lateral, y: foe.pose().y }; }
   _fair(foe, v, g) {
-    if (foe === 'player') { if (g.player.crashed || g.playerImmunT > 0) return false; } else if (foe.eliminated || foe.armor < 1 && foe.hp <= 8) return false; // the kill is left to the riders
+    if (foe === 'player') { if (g.player.crashed || g.playerImmunT > 0) return false; } else if (foe.eliminated || foe.human && (foe.down || foe.immune || foe.finishTime !== null) || foe.armor < 1 && foe.hp <= 8) return false; // the kill is left to the riders
     const d = v.s - this._where(foe, g).s; return d > 7 && d < 48;
   }
 
   _shoot(v, dt, g, live) {
     v.kick *= Math.exp(-dt * 16); v.flash.visible = v.kick > 0.5; v.gun.position.z = 0.42 - v.kick * 0.08;
-    if (v.act === 'idle') {
+    if (this.follow) { if (v.act === 'idle' || !v.foe) { this._dark(v); return; } } else if (v.act === 'idle') {
       v.gun.rotation.x += (0.15 - v.gun.rotation.x) * ease(dt, 4); v.cd -= dt * g.missileMul;
       if (!live || v.cd > 0 || g.missileMul <= 0) return;
       const R = ['player', ...g.ais].filter((f) => this._fair(f, v, g)); if (!R.length) return; // everyone in reach is equally fair game
       v.foe = R[Math.random() * R.length | 0]; v.act = 'paint'; v.actT = 0; v.aim = v.lateral; v.hop = v.lateral * 0.7;
       if (v.foe === 'player') g.audio.beep(620, 0.06);
     }
-    if (!live || !this._fair(v.foe, v, g)) { v.act = 'idle'; v.foe = null; v.cd = 1.5; this._dark(v); return; }
+    if (!this.follow && (!live || !this._fair(v.foe, v, g))) { v.act = 'idle'; v.foe = null; v.cd = 1.5; this._dark(v); return; }
     v.actT += dt;
     const w = this._where(v.foe, g), mine = v.foe === 'player';
-    if (v.act === 'paint') {
+    if (this.follow) { if (v.act !== v.act0) { v.actT = 0; if (v.act === 'fire') v.left = ROUNDS; else if (mine) g.audio.beep(v.act === 'lock' ? 1180 : 620, 0.1); v.act0 = v.act; } } else if (v.act === 'paint') {
       v.aim += (w.lat - v.aim) * ease(dt, 6);
       if (v.actT > PAINT) { v.act = 'lock'; v.actT = 0; if (mine) g.audio.beep(1180, 0.16); }
     } else if (v.act === 'lock' && v.actT > LOCK) { v.act = 'fire'; v.actT = 0; v.left = ROUNDS; }
@@ -153,10 +154,10 @@ export class HunterSquad {
     if (v.act !== 'fire' || v.actT < 0.085) return;
     v.actT = 0; v.kick = 1; v.flash.scale.setScalar(0.7 + Math.random() * 0.7); const hit = Math.abs(w.lat - v.aim) < REACH;
     const to = hit ? end : end.clone().add(V().subVectors(end, from).normalize().multiplyScalar(6)); if (!hit) to.y = sm.y + 0.05;
-    const tr = this.tracers[v.left % 3]; tr.visible = true; tr.life = 0.05; stretch(tr, from, to, 0.028); g.audio.gunshot(0.45, from);
+    const tr = this.tracers[Math.abs(v.left) % 3]; tr.visible = true; tr.life = 0.05; stretch(tr, from, to, 0.028); g.audio.gunshot(0.45, from);
     g.sparks.burst({ x: to.x, y: to.y, z: to.z }, hit ? 9 : 5, 6); if (!hit) g.dust.burst({ x: to.x, y: to.y, z: to.z }, 2, 2);
-    if (hit) { if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else g.aiHit(v.foe, DAMAGE, 0, 'kinetic', false); }
-    if (--v.left <= 0) { v.act = 'idle'; v.foe = null; v.cd = 3.2 + Math.random() * 1.2; v.hopT = 0; this._dark(v); }
+    if (hit) { if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else if (!this.follow) g.aiHit(v.foe, DAMAGE, 0, 'kinetic', false); }
+    if (--v.left <= 0 && !this.follow) { v.act = 'idle'; v.foe = null; v.cd = 3.2 + Math.random() * 1.2; v.hopT = 0; this._dark(v); }
   }
 
   jolt(v) { v.vLat += (Math.random() < 0.5 ? -1 : 1) * 4; if (v.act === 'idle') v.hopT = 0; }
@@ -212,5 +213,5 @@ export class AirPatrol {
     if (this.first) opener = this.squads.indexOf(this._send(free[Math.random() * free.length | 0])); else this._send(free[Math.random() * free.length | 0]);
     this.first = false; this.left--;
   }
-  _send(q) { this.last = q; this.due = q.list[0]; this.due.wait = 0; return q; }
+  _send(q) { this.last = q; this.due = q.list[0]; this.due.wait = 0; this.due.esc = undefined; return q; }
 }

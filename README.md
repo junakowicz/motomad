@@ -17,6 +17,51 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
+## Race together
+
+Two to four people, everybody on their own computer or phone, in one shared
+championship: on one Wi-Fi, or over the internet.
+
+1. Everybody opens the game and chooses **CHAMPIONSHIP**, then **WITH FRIENDS**.
+2. One of you presses **OPEN A ROOM** and gets a number of six digits.
+3. The others type it under **JOIN**, or point a phone at the code in the lobby.
+
+Everybody rides their own bike, with their own guns and clothes, and is paid as
+usual. The race runs through the page of whoever hosts, so keep that one open.
+The season is kept in that browser, and you can go on another day.
+
+The website only introduces your browsers to each other: a hello and an answer
+under that number, forgotten within two minutes. To find a way between two homes
+each browser also asks a public service of Cloudflare (`stun.cloudflare.com`)
+how it looks from outside; that service sees your IP address, and so do the
+people you ride with. The race itself goes straight from one browser to the
+other. Some networks allow no such direct way (mobile data, offices, guest
+Wi-Fi), and then the game says so. On one Wi-Fi, macOS may first want the
+browser allowed under **Privacy & Security, Local Network**.
+
+Everybody's own computer decides about their own bike, so this is for people who
+trust each other: a changed game could cheat.
+
+### Without internet
+
+One computer hosts with this folder: double-click **Host on Wi-Fi.command**
+(Mac), or run `npm run lan`. It builds the game and shows an address like
+`http://192.168.1.5:5180`, which the others open or type under **JOIN**. macOS
+may ask whether `node` may accept incoming connections: say **Allow**. Riders
+from other pages come along as a copy, in the part of the address behind the
+`#`, which no server ever sees, and what they earn goes home with LEAVE, GO
+HOME, once. The season is kept in `.lan/season.json`.
+
+| File | What it does |
+| --- | --- |
+| `lan/room.mjs` | the room: who is there, who said what, the time, the season |
+| `src/game/net/peer.js` | hosts a room in the page, and calls one by its number |
+| `lan/meet.mjs`, `api/meet.js` | introduces two browsers; the second is how the website does it (a Vercel function) |
+| `lan/relay.mjs`, `lan/serve.mjs` | the same room as a program, for the way without internet |
+| `src/game/net/link.js` | one rider's line to the others |
+| `src/game/net/shared.js` | the rules of a shared season |
+| `src/game/net/travel.js` | carries a rider to such a program and the pay home |
+
 ## Controls
 
 | Key | Action |

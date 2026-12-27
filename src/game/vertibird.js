@@ -115,14 +115,14 @@ export class VertibirdSquad {
 
   update(dt, g, racing) {
     if (dt <= 0) return;
-    const P = g.player, L = this.track.length, pv = P.crashed ? 0 : P.speed, ps = P.info.s;
+    const P = g.guide(this.list[0]), L = this.track.length, pv = P.crashed ? 0 : P.speed, ps = P.info.s; // whoever it has come for
     for (const v of this.list) {
       const spin = v.dead && !v.falling ? 0 : 34; v.rotors[0].rotation.y += spin * dt; v.rotors[1].rotation.y -= spin * dt;
-      this._gunnerFall(v, dt);
+      this._gunnerFall(v, dt); if (this.follow && !v.dead && !v.falling && !this.follow(v, dt)) continue;
       if (v.mode === 'wait') { if (racing && !g.hud.finished && (v.wait -= dt) <= 0 && ps < L - 500 && !this._roof(ps - 100, ps + 160)) this._enter(v, ps, P.y); else continue; }
       if (v.falling) { this._fall(v, dt); continue; }
       if (v.dead) { v.deadT -= dt; if (v.deadT <= 0) this._park(v); continue; }
-      v.t += dt; v.phase += dt;
+      v.t += dt; v.phase += dt; if (this.follow) { this._aimed(v, dt); continue; }
       const roof = this._roof(v.s - 15, v.s + Math.max(70, v.speed * 2)), leave = roof || g.hud.finished || ps > L - 260;
       if (v.mode === 'in' && v.s > ps + 9) { v.mode = 'hover'; v.t = 0; v.stay = 13 + Math.random() * 5; }
       if ((v.mode === 'hover' && (v.t > v.stay || (v.gunnerOut && v.t > v.quit))) || (v.mode !== 'out' && leave)) { v.mode = 'out'; v.t = 0; }
@@ -140,7 +140,7 @@ export class VertibirdSquad {
       const p = v.mesh.position, ox = p.x, oy = p.y, oz = p.z; p.set(sm.x + sm.nx * v.lateral, v.worldY, sm.z + sm.nz * v.lateral);
       if (v.fresh) { v.fresh = false; v.yaw = 0; v.vel = V(); } else v.vel.set((p.x - ox) / dt, (p.y - oy) / dt, (p.z - oz) / dt);
       // the whole ship crabs round to bring the open door to bear
-      const q = v.foe && v.foe !== 'player' ? v.foe.pose() : P, toP = Math.atan2(q.x - p.x, q.z - p.z), open = wrap(toP - v.door * Math.PI / 2 - sm.angle);
+      const q = v.foe && v.foe !== 'player' ? v.foe.pose() : g.player, toP = Math.atan2(q.x - p.x, q.z - p.z), open = wrap(toP - v.door * Math.PI / 2 - sm.angle);
       const crab = hov ? clamp(Math.sign(open) * Math.max(0, Math.abs(open) - 0.5), -1.05, 1.05) : 0;
       v.yaw += clamp(crab - v.yaw, -1.5 * dt, 1.5 * dt) * 0.9;
       const thrust = clamp((wantV - v.speed) / 22, -0.35, 0.4), side = clamp(-aLat * 0.028, -0.34, 0.34), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw);
@@ -162,7 +162,7 @@ export class VertibirdSquad {
     if (v.gunnerOut) { v.gun.rotation.x += (0.75 + Math.sin(v.phase * 2.1) * 0.12 - v.gun.rotation.x) * ease(dt, 3); v.mount.rotation.y = base + Math.sin(v.phase * 1.3) * 0.35; v.gun.position.z = -0.28; return; }
     const P = g.player, p = v.mesh.position, up = !P.crashed && g.playerImmunT <= 0;
     const near = (a) => { // a rival he can swing the door onto
-      if (a.eliminated) return false; const q = a.pose(), dx = q.x - p.x, dz = q.z - p.z;
+      if (a.eliminated || a.down || a.immune) return false; const q = a.pose(), dx = q.x - p.x, dz = q.z - p.z;
       return Math.hypot(dx, dz) < RANGE - 4 && Math.abs(wrap(Math.atan2(dx, dz) - base - v.mesh.rotation.y + v.yaw)) < 1.8;
     };
     v.stale = v.cd <= 0 ? (v.stale || 0) + dt : 0; // cannot bring the gun to bear: pick someone else
@@ -199,9 +199,17 @@ export class VertibirdSquad {
     const mesh = this.pool.find((m) => !m.visible); if (!mesh) return;
     const at = v.muzzle.getWorldPosition(V()), j = () => (Math.random() - 0.5) * 0.17; // ragged on purpose
     const dir = v.aim.clone().add(V(j(), j() * 0.6, j())).normalize(), vel = dir.clone().multiplyScalar(MINI).add(v.vel);
-    mesh.visible = true; mesh.position.copy(at); mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
-    this.shots.push({ mesh, pos: at.clone(), vel, life: 2.2, hint: null, trail: 0 }); v.kick = 1;
-    this._whoosh(g.audio, at);
+    v.kick = 1; this.onFire?.(this.fly(g, at, vel, mesh));
+  }
+  // one of them in the air
+  fly(g, at, vel, mesh = this.pool.find((m) => !m.visible)) {
+    if (!mesh) return null; mesh.visible = true; mesh.position.copy(at); mesh.quaternion.setFromUnitVectors(V(0, 1, 0), vel.clone().normalize());
+    const s = { mesh, pos: at.clone(), vel, life: 2.2, hint: null, trail: 0 }; this.shots.push(s); this._whoosh(g.audio, at); return s;
+  }
+  // the gunner as somebody else sees him: his mount is where it was said to be
+  _aimed(v, dt) {
+    v.kick *= Math.exp(-dt * 13); v.flash.visible = v.kick > 0.55; v.gun.position.z = -0.28 - v.kick * 0.09;
+    if (!v.gunnerOut) { poseFolk(v.man, { sit: 0.46, arms: 'warm', t: v.phase, headP: 0.12 + v.gun.rotation.x * 0.4 - v.kick * 0.06 }); v.man.group.position.z = -0.74 - v.kick * 0.03; }
   }
 
   _shots(dt, g) {

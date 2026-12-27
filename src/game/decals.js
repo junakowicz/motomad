@@ -157,6 +157,9 @@ const cleanArt = (a) => ({ logo: a?.logo === null ? null : a?.logo === 'small' ?
 const cleanLogo = (l) => ({ emblem: l?.emblem === 'own' || EMBLEMS.some((e) => e.id === l?.emblem) ? l.emblem : LOGO0.emblem, ground: GROUNDS.some((q) => q[0] === l?.ground) ? l.ground : LOGO0.ground, ink: dye(l?.ink, LOGO0.ink), base: dye(l?.base, LOGO0.base), own: cleanInk(l?.own) });
 export function loadPaint() {
   let raw = live; if (!raw) try { raw = JSON.parse(localStorage.getItem(KEY)); } catch { /* bare metal */ }
+  return cleanPaint(raw);
+}
+export function cleanPaint(raw) { // also what comes in from another rider's computer
   const who = {}; for (const k of Object.keys(raw?.who || {}).slice(0, 12)) who[k] = { back: cleanArt(raw.who[k]?.back), bike: cleanArt(raw.who[k]?.bike) };
   return { v: 1, logo: cleanLogo(raw?.logo), who };
 }

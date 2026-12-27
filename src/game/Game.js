@@ -38,6 +38,7 @@ import { loadSettings, fitPixels, lowRes, MISSILE_MULT, AGGRO_MULT } from './set
 import { dotScale } from './fx.js';
 import { RIVALS, coach } from './rivals.js';
 import { Livery } from './livery.js';
+import { NetRace } from './net/race.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PHYS_DT = 1 / 120;
@@ -47,13 +48,14 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
+    this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
     // career upgrades tune the player's machine, armour, pistol and focus
     this.career = loadCareer();
-    const diff = loadSettings();
+    const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     this.rivalLevel = diff.riding;
@@ -61,7 +63,7 @@ export class Game {
     // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
     // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
     // before anything reads it, the player's grip included
-    this.rain = arena ? !!arena.def.wet : Math.random() < 0.2;
+    this.rain = arena ? !!arena.def.wet : net ? !!net.setup.rain : Math.random() < 0.2;
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
@@ -70,7 +72,7 @@ export class Game {
     // one-off parts from the settlements ride along in the same bundle
     this.townGear = pmod.gear || [];
     this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });
-    this.missileMul *= pmod.skyfire ?? 1;
+    if (!net) this.missileMul *= pmod.skyfire ?? 1; // the sky is everybody's
     this.breachMul = pmod.breach ?? 1; // extra bite against machines
     this.mendMul = pmod.mend ?? 1;
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
@@ -103,10 +105,10 @@ export class Game {
     if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
-    this.grid = grid || (arena ? [] : regulars()); this.cast = this.grid.map(castOf);
-    this.field = arena ? null : new Field(up, bought, contract?.type); // what they have bought since you started (keepup.js)
-    { let n = 0; if (this.field) this.cast = this.cast.map((c) => this.field.dress(c, c.friend ? 0 : n++)); }
-    this.starts = startGrid(this.grid, contract?.type); this.leg = !!grid;
+    this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e)));
+    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type); // what they have bought since you started (keepup.js)
+    { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
+    this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
     this.huntOpts = hunt && { ...hunt, idx: this.cast.findIndex((c) => c.side === 'foe' && (c.i === hunt.idx || c.name === hunt.name)) };
     this.contractOpts = contract; // counter/position objectives for the HUD
@@ -191,10 +193,11 @@ export class Game {
     this.aiMatLists = [];
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
-    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.field) packBike = this.field.bike(packBike, dirt);
-    const skillFor = arena ? null : this.calibrateSkills(packBike);
-    if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
-    if (this.field) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef); // heavy clothes slow you down, not them
+    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = this.field.bike(packBike, dirt);
+    const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(packBike);
+    if (this.net) packBike = this.net.pack(this.trackDef, this.rain);
+    else if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
+    if (this.field && !this.net) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef); // heavy clothes slow you down, not them
     // what they turn up on: every regular has a machine of their own, and
     // nobody else on the grid has one like it
     for (let i = 0; i < this.cast.length; i++) {
@@ -202,24 +205,25 @@ export class Game {
       const style = coach(who.style, this.rivalLevel);
       const skill = clamp(skillFor(style.pace + (dirt ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
       const slot = this.gridSlot(i);
-      const ai = new AIRider(this.track, packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
+      const ai = this.net && (who.human || !this.net.boss) ? this.net.rider(i, who, packBike, slot, style) : new AIRider(this.track, packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
+      if (this.net) ai.nid = this.net.order[i];
       Object.assign(ai, { cast: who, slot: i, side: who.side, id: who.id, i: who.i, friend: who.friend, name: who.name, bikeName: who.bike.name, machine: who.bike.style });
-      ai.voice = { id: i, ...who.look.voice, ...(who.robot && { sex: 'none' }), out: () => ai.eliminated, at: () => { const g = this.aiMeshes[i].group.position; return { x: g.x, y: g.y + 1.2, z: g.z }; } }; // a machine has nothing to scream with
+      ai.voice = { id: i, ...(who.look?.voice || voiceOf(who.look?.build)), ...(who.robot && { sex: 'none' }), out: () => ai.eliminated, at: () => { const g = this.aiMeshes[i].group.position; return { x: g.x, y: g.y + 1.2, z: g.z }; } }; // a machine has nothing to scream with
       ai.lateral = slot.lat;
       this.ais.push(ai);
 
       this.aiColors.push(who.dot);
       const mesh = createBikeMesh(who.colors, who.bike.style, who.number + 2, who.look, true);
-      ai.armorMax = who.armorMax; ai.tough = who.friend ? 1 : this.field?.tough ?? 1; // foes: 70 at the tail, 160 for the leaders, more once you carry more
+      ai.armorMax = who.armorMax; ai.tough = who.friend || who.human ? 1 : this.field?.tough ?? 1; // foes: 70 at the tail, 160 for the leaders, more once you carry more
       ai.armor = ai.armorMax;
       applyGearVisuals(mesh, {
         ...(who.friend && who.gun ? this.gunLook.call({ weapon: gunOf(who) }) : { weaponId: who.gun || 'pistol', weaponLvl: who.gunLvl || 1 }),
         armourLvl: who.tier,
         engineLvl: who.engine,
         rank: who.rank, // amber chevrons: count them, that's their plate
-        ...(who.mount && { auto: who.mount }),
+        ...(who.mount && { auto: who.mount }), ...(who.human && { ...who.card.gun, upgrades: who.card.up }),
       });
-      if (who.friend) dressFriend(mesh, who, this.livery.flag(), !!this.trackDef.night); if (who.side === 'crew') this.livery.dress(mesh, who.id, 1); else this.livery.mark(mesh, who.name);
+      if (who.friend) dressFriend(mesh, who, this.livery.flag(), !!this.trackDef.night); if (who.human) this.livery.guest(mesh, who.id, who.card.paint, 1); else if (who.side === 'crew') this.livery.dress(mesh, who.id, 1); else this.livery.mark(mesh, who.name);
       if (this.huntOpts?.idx === i || (!who.friend && (contract?.type === 'purge' || contract?.type === 'duel'))) markBounty(mesh);
       this.aiMeshes.push(mesh);
       this.aiRides.push(new RideBody(mesh, { dirt: this.trackDef.surface === 'dirt', seed: who.number + 1, hang: style.hang }));
@@ -230,7 +234,8 @@ export class Game {
         if (m && m.emissive && !mats.includes(m)) mats.push(m);
       });
       this.aiMatLists.push(mats);
-      mesh.double = new Double(mesh, { scene: this.scene }); this.sunSees.add(mesh.double);
+      mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); // people change guns on the road
+      this.sunSees.add(mesh.double);
       const p = ai.pose();
       mesh.group.position.set(p.x, p.y, p.z);
       mesh.group.rotation.y = p.heading;
@@ -383,7 +388,7 @@ export class Game {
     this.btMeter = 1; // bullet-time resource
     this.btActive = false;
     this.input.onRightClick = () => {
-      if (this.paused || this.hud.finished) return;
+      if (this.paused || this.over) return;
       this.gunOut = !this.gunOut; this._btDrew = false; // your own hand on it: it stays as you left it
       if (this.gunOut) this.drawT = 0.35; // reaching for the holster
       this.audio.ensure();
@@ -392,6 +397,7 @@ export class Game {
     this.input.onLeftClick = () => this.tryShoot();
     // bullet time needs the gun: draw it for the ride, and put it away after
     this.input.onMiddleClick = () => {
+      if (this.net) return this.flash('NO BULLET TIME: THE OTHERS WOULD HAVE TO WAIT FOR YOU');
       if (this.gunOut || this.paused || this.raceT < 0 || this.hud.finished || this.player.crashed) return;
       if (this.btMeter < 1) return this.btDeny();
       this.input.onRightClick(); this._btDrew = true;
@@ -445,7 +451,7 @@ export class Game {
         ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`,
       mini: { player: [0, 0], ais: this.ais.map(() => [0, 0]) },
       aiColors: this.aiColors,
-      field: this.cast.map(({ side, name, tag, stars }) => ({ side, name, tag, stars })), // by slot, for whoever has to name them
+      field: this.cast.map(({ side, name, tag, stars, human }) => ({ side, name, tag, stars, human: human || null })), // by slot, for whoever has to name them
     };
     // minimap path, normalized to a 100x100 box (computed once for React)
     this.miniPath = this.computeMiniPath();
@@ -454,8 +460,8 @@ export class Game {
     if (this.playerPM.autoGun) this.autoGun = new AutoGun(this, this.playerPM.autoGun, pmod); // the one that aims itself
     this.lost = new LostGuns(this); // and the five nobody makes any more
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
-    if (this.field?.mount > 0) this.rivalGuns = new RivalGuns(this, this.field.punch);
-    this.initRace(); this.fx.warm(this.scene, this.camera);
+    if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
+    this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
     this._acc = 0;
     this._last = performance.now();
@@ -643,6 +649,7 @@ export class Game {
   // picture never pumps back and forth; the next race starts where this one got to.
   // What the player picked by hand is left alone.
   governResolution(ms) {
+    if (this.net && (document.hidden || ms > 180)) return; // nobody was looking
     const racing = !this.paused && this.raceT > 0.5 && !this.hud.finished; this.gov.frame(ms, !racing);
     if (this.hud.finished && !this._learnt && this.raceT > 40) { this._learnt = true; if (this.autoDetail && !this.gov.fell) learn(lvl.id, true); }
   }
@@ -655,6 +662,13 @@ export class Game {
 
   // the parts of the picture that do not look at the detail setting by themselves in every frame
   setDetail() { this.world.setSun?.(); this.fx.setLens(lvl.lens); }
+
+  // your own race is run, whether or not everybody else's is
+  get over() { return this.hud.finished || !!this.net?.over; }
+  // what your own gun and bike do to others (net/race.js)
+  mine(fn) { return this.net ? this.net.mine(fn) : fn(); }
+  // whom an aircraft has come for
+  guide(v) { return this.net ? this.net.lead(v) : this.player; }
 
   frame() {
     const now = performance.now();
@@ -680,7 +694,7 @@ export class Game {
     // button is let go or the meter is dry: a button held on an almost empty
     // meter would flip the view back and forth many times a second.
     const btHeld = this.input.has('Shift') || this.input.midHeld || this.input.touch.focus;
-    const btCan = racing && this.gunOut && !this.player.crashed;
+    const btCan = racing && this.gunOut && !this.player.crashed && !this.net; // time is everybody's
     this._btNo = Math.max(0, (this._btNo || 0) - dt);
     if (!btHeld) this._btSpent = false;
     if (this.btActive) {
@@ -695,17 +709,17 @@ export class Game {
       this.btMeter = Math.min(1, this.btMeter + (dt / 9) * this.focusMul);
       if (this.btMeter >= 1 && racing) this.audio.beep(620, 0.05); // ready again
     }
-    const simDt = dt * (this.btActive ? 0.35 : 1);
+    const simDt = this.net ? this.net.pace(dt) : dt * (this.btActive ? 0.35 : 1);
     this.trailClock += simDt;
     // pre-race: no inputs at all; post-race: gentle brake (< 0.5 so the
     // reverse-crawl logic never kicks in)
-    const inp = racing
+    const inp = racing && !this.over
       ? rawInput
-      : { throttle: 0, brake: this.hud.finished ? 0.45 : 0, steer: 0, rear: false, reset: false };
+      : { throttle: 0, brake: this.over ? 0.45 : 0, steer: 0, rear: false, reset: false };
 
     // reset key (edge-triggered)
-    if (rawInput.reset && !this.prevReset && racing && !this.playerDowned) this.player.respawn();
-    this.player.guard = this.hud.finished; // nobody rolls off a cliff behind the results
+    if (rawInput.reset && !this.prevReset && racing && !this.over && !this.playerDowned) this.player.respawn();
+    this.player.guard = this.over; // nobody rolls off a cliff behind the results
     this.prevReset = rawInput.reset;
 
     // slipstream: tucked in close behind a bike ahead (same lane-ish),
@@ -738,7 +752,7 @@ export class Game {
           }
           if (ds > 2 && ds < 16 && Math.abs(lat - ai.lateral) < 1.5) tow = Math.max(tow, 1 - (ds - 2) / 14);
         };
-        for (const o of this.ais) if (o !== ai && !o.eliminated) tuck(o.s, o.lateral, ai.friend && o.friend, o.speed);
+        for (const o of this.ais) if (o !== ai && !o.eliminated) tuck(o.s, o.lateral, ai.friend && o.friend, o.speed, !!o.human);
         if (!this.player.crashed) tuck(pi.s, pi.lateral, ai.friend, this.player.speed, true);
         for (const v of this.tankers.list) {
           const ds = v.s - ai.s;
@@ -752,9 +766,9 @@ export class Game {
     }
     this.hud.draft = draft;
 
-    this._acc += simDt;
-    let steps = 0;
-    while (this._acc >= PHYS_DT && steps < 10) {
+    if (this.net) this._acc = this.net.owed; else this._acc += simDt;
+    let steps = 0; const most = this.net ? 400 : 10;
+    while (this._acc >= PHYS_DT && steps < most) {
       this.raceT += PHYS_DT;
       this.player.step(inp, PHYS_DT);
       this.touchWall(this.player.info.wall, PHYS_DT);
@@ -762,6 +776,7 @@ export class Game {
       if (this.raceT >= 0) {
         for (const ai of this.ais) {
           if (ai.fall) this.stepFall(ai.fall, PHYS_DT);
+          else if (ai.remote) continue; // where they are is said by somebody else
           else if (ai.eliminated) { this.pullOver(ai); bump(this.track, ai, PHYS_DT); }
           else { ai.step(PHYS_DT, this.raceT); if (ai.fell) this.rivalFell(ai); else bump(this.track, ai, PHYS_DT); }
         }
@@ -770,6 +785,7 @@ export class Game {
       this._acc -= PHYS_DT;
       steps++;
     }
+    this.net?.move();
 
     // incendiary victims trail embers while the burn ticks
     for (const ai of this.ais) {
@@ -793,7 +809,7 @@ export class Game {
     for (let i = this.barrelChain.length - 1; i >= 0; i--) {
       const q = this.barrelChain[i];
       q.t -= simDt;
-      if (q.t <= 0) { this.barrelChain.splice(i, 1); this.explodeBarrel(q.b, q.mine); }
+      if (q.t <= 0) { this.barrelChain.splice(i, 1); this.explodeBarrel(q.b, q.mine, q.by); }
     }
     if (racing && !this.player.crashed) {
       for (const b of this.barrels) {
@@ -810,7 +826,7 @@ export class Game {
         }
       }
     }
-    if (this.input.fireHeld && this.gunOut) this.tryShoot();
+    if (this.input.fireHeld && this.gunOut) this.tryShoot(); this.net?.aim();
     // generator + shield regeneration
     this.ammo = Math.min(this.ammoMax, this.ammo + this.ammoRegen * simDt);
     this.dryT = Math.max(0, this.dryT - dt);
@@ -903,15 +919,16 @@ export class Game {
       }
     }
     this.updateTankers(simDt, racing);
-    this.autoGun?.update(simDt, racing); this.rivalGuns?.update(simDt, racing); this.lost.update(simDt, racing);
+    this.mine(() => this.autoGun?.update(simDt, racing && !this.net?.over)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
     this.crew?.update(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
-    const wsm = this.track.sampleAt(this.player.info.s);
+    this.net?.speak(); if (this.net && document.hidden) return; // nobody is looking, but the race goes on
+    const seenS = this.net?.at ?? this.player.info.s, wsm = this.track.sampleAt(seenS);
     this.world.headlight(this.player.x, this.player.y, this.player.z, this.player.heading);
-    this.world.update(this.camera.position, wsm, simDt, this.player.info.s);
+    this.world.update(this.camera.position, wsm, simDt, seenS);
     this.updateRevs(simDt);
     this.updateHud(dt);
     this.updateAudio();
@@ -952,7 +969,7 @@ export class Game {
 
   // what of the world is worth sending, from where the camera ended up
   view() {
-    lens.set(this.camera, this.renderer.domElement.height); for (const m of this.aiMeshes) m.double.sync(); this.playerPM.double.dark = lvl.rank > 2 ? 1 : 2; this.playerPM.double.awake = true; this.playerPM.double.sync(!!this.ragdoll);
+    lens.set(this.camera, this.renderer.domElement.height); for (const m of this.aiMeshes) m.double.sync(!!m.loose); this.playerPM.double.dark = lvl.rank > 2 ? 1 : 2; this.playerPM.double.awake = true; this.playerPM.double.sync(!!this.ragdoll);
     this.world.view?.(this.camera, this.eye.focus);
   }
 
@@ -1252,7 +1269,7 @@ export class Game {
   }
 
   finishRace() {
-    if (this.hud.finished) return;
+    if (this.hud.finished) return; if (this.net) { this.net.home(); return; } // the others are still riding
     this.hud.finished = true;
     this.hud.mode = 'finished';
     // a dead rider has not finished: they rank behind everyone still riding
@@ -1330,6 +1347,7 @@ export class Game {
   // every weapon hit on the player lands here: armour soaks it into a
   // brief wobble; with the plate beaten flat you take the full stun
   damagePlayer(dmg, stunDur) {
+    if (this.net?.over) return true; // home: nobody can take that away again
     this.armorRegenDelay = 4.5 / this.mendMul;
     if (this.armor >= 1) {
       const spill = dmg - this.armor; // overflow once the plate cracks
@@ -1368,9 +1386,10 @@ export class Game {
   // `ours`: false when a rocket, a grenade, an aircraft or another rider did it.
   // `by`: the rider who did it, if it was one of yours
   aiHit(ai, dmg, stunDur, type = 'kinetic', ours = true, by = null) {
+    if (ai.remote) return this.net.hit(ai, dmg, stunDur, type); // for their own computer to say
     if (type === 'shock') { dmg *= 0.7; stunDur *= 1.5; }
     else if (type === 'cryo') dmg *= 0.85;
-    if (ours) ai.mineT = this.raceT; // our doing, whatever comes of it
+    if (ours) { ai.mineT = this.raceT; if (this.net) ai.by = this.net.blame ?? this.net.me; } // our doing, whatever comes of it
     if (by?.side === 'crew') { ai.crewT = this.raceT; ai.crewBy = by.name; }
     if (ours && this.crew) { const k = this.crew.yours(ai); dmg *= k; stunDur *= k; } else if (this.crew && ai === this.crew.guest) dmg *= this.crew.stray(); // whatever comes down the road was meant for you
     const r = ai.takeHit(dmg, stunDur, type);
@@ -1407,7 +1426,7 @@ export class Game {
       armourLvl: this.career.upgrades.armour,
       engineLvl: this.career.upgrades.engine, upgrades: this.career.upgrades,
     });
-    this.playerPM.double.follow();
+    this.playerPM.double.follow(); this.net?.say('gun', { k: this.net.me, g: { id: this.weapon.id, lvl: this.weapon.lvl || 1 } });
     this.hud.message = this.hud.weaponName;
     this.hud.messageT = 1.2;
     this.audio.beep(760, 0.05);
@@ -1433,14 +1452,17 @@ export class Game {
     ai.eliminated = true; ai.outAt = this.raceT;
     this.audio.say('die', ai.voice);
     const p = ai.pose();
-    this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7);
-    this.audio.explosion(p, this.boomScale);
+    if (!ai.human) { this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7); this.audio.explosion(p, this.boomScale); }
     if (ai.friend) { this.crew.out(ai); return; }
-    const mine = this.raceT - (ai.mineT ?? -99) < 4, crew = !mine && this.raceT - (ai.crewT ?? -99) < 4; // ours, or finished off right after we hit them
-    this.flash(crew ? `${ai.crewBy} TOOK ${ai.name} OUT!` : `${ai.name || 'RIDER'} IS OUT!`);
+    const mine = this.didIt(ai), crew = !mine && this.raceT - (ai.crewT ?? -99) < 4; // ours, or finished off right after we hit them
+    const other = this.net && !mine ? this.net.who(this.net.credit(ai))?.name : null; this.net?.out(ai);
+    this.flash(crew || other ? `${other || ai.crewBy} TOOK ${ai.name} OUT!` : `${ai.name || 'RIDER'} IS OUT!`);
     if (mine) this.statKills++; else if (crew) this.statCrewKills++;
     this.markGone(ai);
   }
+
+  // was it us? With several people the last one to hit them has done it
+  didIt(ai) { return this.net ? this.net.credit(ai) === this.net.me : this.raceT - (ai.mineT ?? -99) < 4; }
 
   // a contract on somebody is filled the moment they are out of the race
   markGone(ai) {
@@ -1479,7 +1501,7 @@ export class Game {
   // The same edge is there for them. Only a rider who has lost control ever
   // gets that far out.
   rivalFell(ai) {
-    const p = ai.pose(), dir = p.heading, v = this.leap(p.x, p.z, ai.s, ai.lateral, dir, ai.speed, 0), mine = this.raceT - (ai.mineT ?? -99) < 4;
+    const p = ai.pose(), dir = p.heading, v = this.leap(p.x, p.z, ai.s, ai.lateral, dir, ai.speed, 0), mine = this.didIt(ai); this.net?.out(ai, true);
     ai.fall = new Tumble(p, v, { x: 0, y: dir, z: -p.lean }, v.side);
     ai.eliminated = true; ai.outAt = this.raceT; ai.stunTimer = 0; ai.aiming = ai.airborne = false;
     this.audio.say('die', ai.voice);
@@ -1504,8 +1526,9 @@ export class Game {
   }
 
   tryShoot() {
+    if (this.net && !this.net.own) return this.mine(() => this.tryShoot());
     if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
-        this.hud.finished || this.raceT < 0 || this.player.crashed) return;
+        this.over || this.raceT < 0 || this.player.crashed) return;
     const w = this.weapon;
     if (this.ammo < w.cost) {
       // dry click: the generator hasn't caught up yet
@@ -1517,7 +1540,7 @@ export class Game {
     }
     this.ammo -= w.cost;
     this.shootCd = this.gunCd;
-    if (w.act) return this.lost.shoot(w); // not a gun in any way the rest of this knows about
+    if (w.act) { this.net?.shot(w, []); return this.lost.shoot(w); } // not a gun in any way the rest of this knows about
     this.audio.gunshot((w.base || w.id) === 'smg' ? 0.55 : 1);
     const { origin, dir } = this.aimRay();
     this.playerMesh.updateWorldMatrix(true, true);
@@ -1531,6 +1554,7 @@ export class Game {
     this.camKick = (this.camKick || 0) + 0.02 * (this.playerRider.gun?.kick.body || 0.3);
 
     // each pellet is its own ray inside the weapon's cone
+    const ends = this.net ? (this._ends = []) : null;
     for (let pk = 0; pk < w.pellets; pk++) {
       const d2 = dir.clone();
       if (w.spread) {
@@ -1541,6 +1565,7 @@ export class Game {
       }
       this.firePellet(origin, d2, muzzle, w);
     }
+    if (ends) { this._ends = null; this.net.shot(w, ends); }
   }
 
   // what a round down this line would hit: the gun and the sight both ask here
@@ -1651,7 +1676,7 @@ export class Game {
   hitMachine(zone, best, dmg, end, mine = true) {
     const air = zone === 'gunship', name = { tanker: 16, gunship: 18, launcher: 16, drone: 14 }[zone]; if (!name) return false;
     if (air) { if (best.bird) this.birds.jolt(best); else if (best.hunter) this.hunters.jolt(best); }
-    best.hp -= dmg * this.breachMul;
+    best.hp -= dmg * this.breachMul; if (this.net?.own) this.net.chipped(zone, best, dmg * this.breachMul, best.hp <= 0);
     this.sparks.burst(end, name, air ? 8 : 7);
     if (mine) this.hud.hitT = 0.25;
     const hp = Math.max(0, Math.ceil(best.hp));
@@ -1667,7 +1692,7 @@ export class Game {
     const RANGE = w.range || 160;
     const { best, bestT, bestZone } = this.pickTarget(origin, dir, RANGE);
     const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
-    if (!w.act) this.spawnTracer(muzzle, end);
+    if (!w.act) this.spawnTracer(muzzle, end); this._ends?.push(end.clone());
 
     const stun = this.gunStun * w.stun;
     if (best?.friend) this.crew.shot(best, bestZone, end, w, stun);
@@ -1704,13 +1729,14 @@ export class Game {
         this.sparks.burst(end, 14, 5);
         this.hud.hitT = 0.4;
         this.audio.hitRider(end);
+        this.net?.say('gn', { d: w.dmg, v: [dir.x, dir.y, dir.z] });
         if (this.birds.hitGunner(best, w.dmg, dir)) {
           this.statGunners++;
           this.cash('DOOR GUNNER DOWN', 'gunners', this.statGunners);
           this.audio.beep(760, 0.12);
         }
       } else if (bestZone === 'mini') {
-        this.birds.kill(best);
+        this.birds.kill(best); this.net?.say('ic', { id: best.id });
         this.boomFx.spawn(best.pos, 0.25, true);
         this.sparks.burst(best.pos, 14, 8);
         this.audio.explosion(best.pos, 0.28, 'air');
@@ -1756,12 +1782,13 @@ export class Game {
     }
   }
 
-  downDrone(d) {
+  // mine: false when somebody else, on another computer, has brought it down
+  downDrone(d, mine = true) {
     d.dead = true;
     d.backT = 3.5;
     d.mesh.visible = false;
     const p = d.mesh.position;
-    this.airBurst({ x: p.x, y: p.y, z: p.z });
+    this.airBurst({ x: p.x, y: p.y, z: p.z }); if (!mine) return;
     this.statDrones++;
     this.cash('DRONE DOWN', 'drones', this.statDrones);
   }
@@ -1769,13 +1796,13 @@ export class Game {
   // point defence: the rocket dies in the air — a flak burst, not a
   // ground strike. No ring, no scorch, no mushroom: a bright core, a
   // sphere of slivers, and a dark puff that hangs where it died.
-  interceptRocket(r) {
+  interceptRocket(r, mine = true) {
     const idx = this.launchers.rockets.indexOf(r);
     if (idx === -1) return;
     this.launchers.rockets.splice(idx, 1);
     this.launchers.scene.remove(r.mesh);
     const p = { x: r.pos.x, y: r.pos.y, z: r.pos.z };
-    this.airBurst(p);
+    this.airBurst(p); if (!mine) return; this.net?.say('ic', { id: r.id });
     this.statIntercepts++;
     this.flash('INTERCEPTED!');
   }
@@ -1817,19 +1844,20 @@ export class Game {
 
   // an explosive barrel goes up: blast, stun anyone beside it, and light
   // the fuse on every neighbour — Tyrian ground-target chains
-  explodeBarrel(b, mine = true) { // mine: ours set it off; only your own riders ever ask
-    if (!b.alive) return;
+  explodeBarrel(b, mine = true, by = null) { // mine: ours set it off; only your own riders ever ask. by: or another person
+    if (!b.alive) return; const N = this.net; if (N?.own) return N.quiet(() => this.explodeBarrel(b, mine, by));
+    if (N && mine) N.say('bb', { k: N.me, i: this.barrels.indexOf(b) }); const was = N?.blame; if (N && by !== null) N.blame = by;
     b.alive = false;
     b.mesh.visible = false;
     const p = { x: b.x, y: b.y + 0.5, z: b.z };
     this.boom(p, 0.9);
     this.audio.explosion(p, this.boomScale);
-    this.statBarrels++;
+    if (!N || mine) this.statBarrels++;
     for (const ai of this.ais) {
       if (ai.eliminated) continue;
       const q = ai.pose();
       if (Math.hypot(q.x - b.x, q.z - b.z) < 7) {
-        this.aiHit(ai, 35, this.gunStun, 'kinetic', mine || !ai.friend);
+        this.aiHit(ai, 35, this.gunStun, 'kinetic', N ? mine || by !== null : mine || !ai.friend);
         ai.hitReactT = 0.9;
       }
     }
@@ -1837,9 +1865,10 @@ export class Game {
     if (pd < 5) this.damagePlayer(28, 1.1 * this.selfStunMul);
     for (const o of this.barrels) {
       if (o.alive && o !== b && Math.hypot(o.x - b.x, o.z - b.z) < 8) {
-        this.barrelChain.push({ b: o, t: 0.12 + Math.random() * 0.12, mine });
+        this.barrelChain.push({ b: o, t: 0.12 + Math.random() * 0.12, mine, by });
       }
     }
+    if (N) N.blame = was;
   }
 
   spawnTracer(a, b) {
@@ -1877,11 +1906,11 @@ export class Game {
   }
 
   updateTankers(dt, racing) {
-    const L = this.track.length;
+    const N = this.net;
     this.pieces.update(dt, racing);
-    this.tankers.update(dt, this.player.info.s);
-    this.patrol.update(dt, racing);
-    this.gunships.update(dt, this.player.info.s, racing);
+    if (N) { if (N.go !== null) this.tankers.update(dt, N.front(), this.raceT); } else this.tankers.update(dt, this.player.info.s);
+    if (!N || N.boss) this.patrol.update(dt, racing);
+    { const T = this.guide(this.gunships.list[0]); this.gunships.update(dt, T.info.s, racing, N ? T.speed : null); }
     this.updateGunships(dt, racing);
     this.birds.update(dt, this, racing);
     this.hunters.update(dt, this, racing);
@@ -1922,7 +1951,7 @@ export class Game {
       }
       // AI: swerve around it, or scrub off hard if they clip it
       for (const ai of this.ais) {
-        const ds = v.s - ai.s;
+        const ds = v.s - ai.s; if (ai.remote) continue;
         if (!v.unit && ds > 0 && ds < 28 && Math.abs(v.lateral - ai.lateral) < 3) { // (trucks are steered round, see ai.js)
           ai.lateral += (ai.lateral > v.lateral ? 1 : -1) * 9 * dt;
         }
@@ -1944,12 +1973,12 @@ export class Game {
       // so vertical distance is ignored)
       let best = null, bestD = 130;
       const vp = v.mesh.position;
-      if (!this.player.crashed && this.playerImmunT <= 0 && this.player.stunTimer <= 0) {
+      if (!this.player.crashed && this.playerImmunT <= 0 && this.player.stunTimer <= 0 && !this.net?.over) {
         const d = Math.hypot(this.player.x - vp.x, this.player.z - vp.z);
         if (d < bestD) { best = { isPlayer: true }; bestD = d; }
       }
       for (const ai of this.ais) {
-        if (ai.eliminated || ai.stunTimer > 0) continue;
+        if (ai.eliminated || ai.stunTimer > 0 || ai.spared) continue;
         const p = ai.pose();
         const d = Math.hypot(p.x - vp.x, p.z - vp.z);
         if (d < bestD) { best = { ai }; bestD = d; }
@@ -1965,7 +1994,7 @@ export class Game {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       v.turret.rotation.y += clamp(dy, -3 * dt, 3 * dt);
 
-      if (racing && this.raceT > 2) {
+      if (racing && this.raceT > 2 && (!this.net || this.net.boss)) {
         v.gunCd -= dt * this.missileMul;
         // minimum firing distance, same idea as the towers: a rocket needs
         // >= ~1.4 s of flight or it's an unavoidable point-blank hit. The
@@ -1984,7 +2013,7 @@ export class Game {
               x: P.x, y: P.y, z: P.z,
               vx: Math.sin(P.heading) * P.speed,
               vz: Math.cos(P.heading) * P.speed,
-              atPlayer: true,
+              atPlayer: true, nid: this.net?.me,
             };
           } else {
             const p = best.ai.pose();
@@ -1992,7 +2021,7 @@ export class Game {
               x: p.x, y: p.y, z: p.z,
               vx: Math.sin(p.heading) * best.ai.speed,
               vz: Math.cos(p.heading) * best.ai.speed,
-              atPlayer: false,
+              atPlayer: false, nid: best.ai.nid,
             };
           }
           this.launchers.fireRocket(muzzle, tgt);
@@ -2019,11 +2048,12 @@ export class Game {
       const p = ai.pose();
       riders.push({ x: p.x, y: p.y, z: p.z });
     }
-    this.launchers.update(dt, target,
-      racing && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
+    const N = this.net, told = N && !N.boss; // only the host lets anything fly
+    this.launchers.update(dt, N ? N.targets(target) : target,
+      racing && !told && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
       riders, this.missileMul);
-    this.drones.update(dt, riders, this.player.info.s,
-      racing && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
+    this.drones.update(dt, riders, N ? (k) => N.hover(k) : this.player.info.s,
+      racing && !told && this.raceT > 2 && !this.hud.finished && this.missileMul > 0,
       this.missileMul);
     for (const ev of this.drones.events) {
       if (ev.type === 'drop') {
@@ -2067,6 +2097,7 @@ export class Game {
 
   // a dropped grenade going off: smaller than a rocket, still a bad day
   nadeBlast(p) {
+    if (this.net?.own) return this.net.quiet(() => this.nadeBlast(p));
     this.boom(p, 0.55);
     this.audio.explosion(p, this.boomScale);
     this.sparks.burst(p, 30, 10);
@@ -2101,6 +2132,7 @@ export class Game {
   }
 
   rocketBlast(p) {
+    if (this.net?.own) return this.net.quiet(() => this.rocketBlast(p));
     this.impactFlash.position.set(p.x, p.y, p.z);
     this.impactFlash.scale.setScalar(2.6);
     this.impactFlash.visible = true;
@@ -2139,7 +2171,7 @@ export class Game {
   }
 
   // second pistol hit: the emplacement cooks off and stays dead all stage
-  destroyLauncher(v) {
+  destroyLauncher(v, mine = true) {
     this.launchers.wreck(v);
     const p = v.headPos;
     this.impactFlash.position.copy(p);
@@ -2150,7 +2182,7 @@ export class Game {
     this.dust.burst({ x: p.x, y: p.y + 1.5, z: p.z }, 30, 7);
     this.boom({ x: p.x, y: p.y - 1.5, z: p.z }, 1.1);
     this.audio.explosion(p, this.boomScale);
-    this.shake = Math.max(this.shake, 0.5);
+    this.shake = Math.max(this.shake, mine ? 0.5 : 0.1); if (!mine) return;
     this.statLaunchers++;
     this.hud.launcherInfo = null;
     this.cash('LAUNCHER DESTROYED', 'launchers', this.statLaunchers);
@@ -2166,6 +2198,7 @@ export class Game {
 
   // ground impact: the actual explosion, blast damage and bounty
   blastGunship(v) {
+    if (this.net?.own) return this.net.quiet(() => this.blastGunship(v));
     const p = v.mesh.position;
     this.impactFlash.position.set(p.x, p.y + 1.2, p.z);
     this.impactFlash.scale.setScalar(5.5);
@@ -2202,6 +2235,7 @@ export class Game {
   }
 
   explodeTanker(v, byPlayer) {
+    if (this.net?.own) return this.net.quiet(() => this.explodeTanker(v, byPlayer));
     const p = v.mesh.position;
     this.tankers.wreck(v);
     this.impactFlash.position.set(p.x, p.y + 2, p.z);
@@ -2246,11 +2280,11 @@ export class Game {
     const racers = this.ais
       .map((a, i) => ({ progress: a.progress, ref: a, isPlayer: false, idx: i }))
       .filter((r) => !r.ref.eliminated);
-    racers.push({ progress: this.playerProgress, ref: this.player, isPlayer: true, idx: -1 });
+    if (!this.net?.over) racers.push({ progress: this.playerProgress, ref: this.player, isPlayer: true, idx: -1 });
 
     for (let i = 0; i < this.ais.length; i++) {
       const ai = this.ais[i];
-      if (ai.eliminated) continue;
+      if (ai.eliminated || ai.remote) continue; // the host's rivals, or people
       const c = this.combat[i];
       const ride = this.aiRides[i];
       if (this.aggroMul <= 0) { // pacifist setting: guns stay holstered
@@ -2289,7 +2323,7 @@ export class Game {
         else if (!best) for (const r of racers) {
           if (r.ref === ai) continue;
           if (r.isPlayer && (this.playerImmunT > 0 || this.player.crashed || this.player.stunTimer > 0)) continue;
-          if (!r.isPlayer && r.ref.stunTimer > 0) continue;
+          if (!r.isPlayer && (r.ref.stunTimer > 0 || r.ref.spared)) continue;
           const dp = r.progress - ai.progress;
           if (dp > 3 && dp < bestDp) { best = r; bestDp = dp; }
         }
@@ -2306,7 +2340,7 @@ export class Game {
           : (() => { const p = c.target.ref.pose(); return { x: p.x, y: p.y + 0.8, z: p.z }; })();
         const mp = this.aiMeshes[i].group.position;
         const dist = Math.hypot(tp.x - mp.x, tp.y - mp.y, tp.z - mp.z);
-        if (dist > 80 || (c.target.isPlayer && this.playerImmunT > 0)) {
+        if (dist > 80 || (c.target.isPlayer ? this.playerImmunT > 0 || !!this.net?.over : c.target.ref.spared)) {
           c.target = null;
           ai.aiming = false;
           c.hideT = 0.3;
@@ -2337,24 +2371,18 @@ export class Game {
     this.audio.gunshot(0.9, muzzle);
     { const you = c.target.isPlayer, q = Math.random(); // they enjoy it, most of all when it is you
       if (hit && you && q < 0.6) this.audio.say('laugh', this.ais[i].voice, 0.35); else if (q < (you ? 0.7 : 0.4)) this.audio.say(q < 0.12 ? 'laugh' : 'shout', this.ais[i].voice, 0.05); }
+    // where did it land? ~40% rider (stun), else the machine (sparks only)
+    const riderHit = hit && Math.random() < 0.42; this.net?.fired(this.ais[i], c.target, end, riderHit ? 2 : hit ? 1 : 0);
     if (hit) {
       this.impactFlash.position.copy(end);
       this.impactFlash.scale.setScalar(0.8 + Math.random() * 0.6);
       this.impactFlash.visible = true;
       this.impactT = 0.12;
-      // where did it land? ~40% rider (stun), else the machine (sparks only)
-      const riderHit = Math.random() < 0.42;
       if (!riderHit) {
         this.sparks.burst(end, 12, 6);
         if (c.target.isPlayer) this.audio.hitBike(end);
-      } else if (c.target.isPlayer) {
-        this.damagePlayer(14 * (this.field?.punch ?? 1), 1.15 * this.armourScale * this.selfStunMul);
-        this.playerImmunT = this.immunTime; // no chain-stuns
-        this.sparks.burst(end, 16, 6);
-        this.shake = Math.max(this.shake, 0.55);
-        this.flash('SHOT!');
-        this.audio.thud();
-      } else {
+      } else if (c.target.isPlayer) this.shotAt(end);
+      else {
         const k = this.crew ? this.crew.punch(this.ais[i], c.target.ref) : 1; this.crew?.shotBy(this.ais[i], c.target.ref);
         if (this.aiHit(c.target.ref, 25 * k * c.target.ref.tough /* they all shoot harder, so they last as long against each other as ever */, 1.2, 'kinetic', this.ais[i].turnT > 0, this.ais[i]) !== 'armor') { // whoever turned them gets the credit
           c.target.ref.speed *= 0.8;
@@ -2375,6 +2403,17 @@ export class Game {
     c.hideT = 0.35;
   }
 
+  // a rival's bullet has found you
+  shotAt(end) {
+    if (this.net && (this.net.over || this.player.crashed || this.playerImmunT > 0)) return; // it was on its way when you went down
+    this.damagePlayer(14 * (this.field?.punch ?? 1), 1.15 * this.armourScale * this.selfStunMul);
+    this.playerImmunT = this.immunTime; // no chain-stuns
+    this.sparks.burst(end, 16, 6);
+    this.shake = Math.max(this.shake, 0.55);
+    this.flash('SHOT!');
+    this.audio.thud();
+  }
+
   pushApart(dt) {
     this.player.shoveWant = 0;
     for (const ai of this.ais) ai.shoveWant = 0;
@@ -2382,10 +2421,10 @@ export class Game {
     // far along, and how fast the gap is closing. That speed decides whether it
     // is a brush of elbows or a ram. Same road level only — riders on a flyover
     // don't shoulder riders passing underneath.
-    const P = this.player;
-    if (!P.crashed) for (let i = 0; i < this.ais.length; i++) {
+    const P = this.player, N = this.net;
+    if (!P.crashed && !N?.over) for (let i = 0; i < this.ais.length; i++) {
       const ai = this.ais[i];
-      if (ai.eliminated || Math.abs(ai.s - P.info.s) > 12) continue;
+      if (ai.eliminated || ai.down || Math.abs(ai.s - P.info.s) > 12) continue; if (N) N.own = !ai.human; // another person feels it on their own computer
       const p = ai.pose();
       if (Math.abs(P.y - p.y) > 1.6) continue;
       const dx = P.x - p.x, dz = P.z - p.z, sh = Math.sin(p.heading), ch = Math.cos(p.heading);
@@ -2407,7 +2446,7 @@ export class Game {
         if (Math.abs(dv) > 1.5 && P.speed > 8 && Math.random() < dt * 40) this.sparks.spray(at, { x: -sh * 0.8, y: 0.25, z: -ch * 0.8 }, 3, 9, 0.4);
         continue;
       }
-      ai.bumpT = ai.mineT = this.raceT;
+      ai.bumpT = ai.mineT = this.raceT; if (N) ai.by = N.me;
       const k = clamp(tail ? Math.abs(dv) / 15 : Math.max(shut / 5, Math.abs(dv) / 45), 0.08, 1), fore = tail ? Math.sign(dv) : 0;
       if (tail) { // momentum changes hands
         const x = clamp(dv, -24, 24); P.speed = Math.max(0, P.speed - x * (x > 0 ? 0.48 : 0.25)); ai.speed = Math.max(0, ai.speed + x * (x > 0 ? 0.32 : 0.45));
@@ -2427,8 +2466,8 @@ export class Game {
       this.shake = Math.max(this.shake, 0.16 + 0.5 * k); this.camKick = (this.camKick || 0) - fore * 0.05 * k; this.camRoll = (this.camRoll || 0) + side * 0.07 * k;
       this.sparks.burst(at, Math.round(6 + 34 * k), 4 + 6 * k); if (k > 0.35) this.sparks.spray(at, { x: -sh, y: 0.3, z: -ch }, Math.round(20 * k), 12, 0.5);
     }
+    if (N) N.own = false;
     // and between AI riders — with 12 on the same racing line they'd stack
-    const L = this.track.length;
     for (let i = 0; i < this.ais.length; i++) {
       for (let j = i + 1; j < this.ais.length; j++) {
         const a = this.ais[i], b = this.ais[j];
@@ -2493,12 +2532,13 @@ export class Game {
     this.camera.getWorldDirection(this._look ||= new THREE.Vector3()); this.blobs.begin(); this.playerShadow.visible = lvl.rank > 1; // where the sun draws no riders the round one has to do
     if (lvl.rank < 2 && !this.fall && !this.ragdoll) { const y = this.groundYAt(P); this.blobs.put(P.x, y, P.z, P.heading, m.rotation.x, Math.max(0, P.y - y)); }
     for (let i = 0; i < this.ais.length; i++) {
+      if (this.net?.spill(i, dt)) { this.aiTrails[i].update(this.trailClock); continue; }
       const p = this.ais[i].pose();
       const g = this.aiMeshes[i].group;
       g.position.set(p.x, p.y, p.z);
       const ai = this.ais[i], ride = this.aiRides[i];
       g.rotation.y = p.heading;
-      g.rotation.x = this.roadPitch(ai.s, ai.airborne ? -Math.atan2(ai.vy, Math.max(ai.speed, 8)) * 0.6 : null, ride, dt);
+      g.rotation.x = this.roadPitch(ai.s, ai.airborne ? -Math.atan2(ai.vy, Math.max(ai.speed, 8)) * 0.6 : null, ride, dt) - (ai.human && !ai.airborne ? ai.wheelie : 0);
       g.rotation.z = -p.lean - ride.rock.x - ride.staticTilt;
       if (ai.fall) { // turning over in the air, the rider coming away from the seat
         const f = ai.fall, rg = this.aiMeshes[i].rider.group, u = Math.min(f.t, 2.6);
@@ -2551,12 +2591,12 @@ export class Game {
     this.spray?.update(dt, this.camera);
 
     // dip the lights while the player is inside a tunnel
-    const inTunnel = this.track.isInTunnel(P.info.s) ? 1 : 0;
+    const inTunnel = this.track.isInTunnel(this.net?.at ?? P.info.s) ? 1 : 0;
     if (this._tunnelDim === undefined) this._tunnelDim = 0;
     this._tunnelDim += (inTunnel - this._tunnelDim) * Math.min(1, dt * 5);
     this.track.setLightDim(this._tunnelDim);
 
-    this.updateCamera(dt); this.eye.settle(!this.btActive || this.eye.now.id === 'top');
+    if (!this.net?.film(dt)) this.updateCamera(dt); this.net?.tagUp(); this.eye.settle(!this.btActive || this.eye.now.id === 'top');
   }
 
   // first touch of a barrier is a blow, staying on it a scrape
@@ -2848,7 +2888,7 @@ export class Game {
     } else if (!h.finished) {
       if (h.mode === 'countdown') { this.audio.beep(880, 0.3); }
       h.mode = 'race';
-      h.time = this.raceT;
+      h.time = this.net?.over ? this.net.time ?? this.net.doneT : this.raceT;
     }
     h.speedKmh = Math.round(Math.abs(P.speed) * 3.6);
     h.gear = P.electric ? 'E' : P.info.gear;
@@ -2930,7 +2970,7 @@ export class Game {
   // a perk goes up in the middle of a race, and counts from there
   gain(was, is) {
     if (is.plate) this.armorMax += is.plate - was.plate; if (is.breach) this.breachMul *= is.breach / was.breach; if (is.focus) this.focusMul *= is.focus / was.focus;
-    if (is.skyfire) this.missileMul *= is.skyfire / was.skyfire; if (is.recharge) this.ammoRegen *= is.recharge / was.recharge; if (is.gunStun) this.gunStun *= is.gunStun / was.gunStun;
+    if (is.skyfire && !this.net) this.missileMul *= is.skyfire / was.skyfire; if (is.recharge) this.ammoRegen *= is.recharge / was.recharge; if (is.gunStun) this.gunStun *= is.gunStun / was.gunStun;
   }
 
   // What the engine is turning. On the grid the clutch is in, so it spins up
@@ -3006,7 +3046,7 @@ export class Game {
   }
 
   dispose() {
-    this.renderer.setAnimationLoop(null);
+    this.renderer.setAnimationLoop(null); this.net?.dispose();
     this.input.detach();
     this.lost.dispose();
     this.audio.dispose();

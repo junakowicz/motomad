@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game.js';
 import HUD from './HUD.jsx';
-import { Paused } from './Results.jsx';
+import { Broken, Paused } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { TRACKS } from '../game/tracks.js';
 import { plateFull } from './menuScene.js';
@@ -14,10 +14,10 @@ const HOLD = 8000; // a contract stays up this long unless waved away
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 // building a stage takes a couple of seconds: show where you are going, and who comes along
-function LoadCard({ trackId, gone, brief, place, held, tip, crew }) {
+function LoadCard({ trackId, gone, brief, place, held, tip, crew, wait = null, onTap }) {
   const t = TRACKS.find((x) => x.id === trackId) || TRACKS[0];
   return (
-    <div className={`mm mm-load ${gone ? 'gone' : ''}`} style={grunge().vars} aria-hidden={gone}>
+    <div className={`mm mm-load ${gone ? 'gone' : ''}`} style={grunge().vars} aria-hidden={gone} onClick={gone ? undefined : onTap}>
       <img src={plateFull(t.id)} alt="" /><div className="mm-shade" />{brief && <Tip tip={tip} />}
       {brief ? (
         <div className="mm-load-text job" data-testid="briefing">
@@ -26,44 +26,66 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew }) {
           {crew.length > 0 && <Riding crew={crew} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>
-      ) : <div className="mm-load-text"><h2 className="mm-title">{t.name}</h2><Tip tip={tip} />{crew.length > 0 && <Riding crew={crew} />}<div className={`go tip-go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}</div></div>}
+      ) : <div className="mm-load-text"><h2 className="mm-title">{t.name}</h2><Tip tip={tip} />{crew.length > 0 && <Riding crew={crew} />}<div className={`go tip-go ${held ? 'on' : ''}`} data-testid="load-line">{held ? onward('RIDE') : wait?.length ? `WAITING FOR ${list(wait).toUpperCase()}` : 'LOADING'}</div></div>}
     </div>
   );
 }
 
 const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, under your banner.</p>;
 
-export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, onFinished, leg = null, onExit }) {
+// What can go wrong in a race with others, or null while nothing has. Everybody
+// has their own line to the host, and the boss's computer runs the race.
+function useTrouble(net, gameRef) {
+  const [bad, setBad] = useState(null);
+  useEffect(() => {
+    if (!net) return; let timer = 0; const over = () => !!gameRef.current?.hud.finished, say = (what) => { if (!over()) setBad((b) => b || what); }, { link } = net;
+    const off = [
+      link.on('race', (m) => { if (m.setup) return; if (m.lost) say('boss'); else timer = setTimeout(() => say(link.season?.log?.length > net.setup.n ? 'me' : 'off'), 2500); }), // the end of a race and its results come at the same moment
+      link.on('you', () => { if (link.race?.n !== net.setup.n) say('me'); }), // the line was gone for a moment. While the race is on, it goes on for me too
+      link.on('state', (s) => { if (s === 'lost' || s === 'full') say('line'); }),
+    ], look = setInterval(() => { if (gameRef.current?.hud.net?.lost) say('boss'); }, 500);
+    return () => { off.forEach((f) => f()); clearTimeout(timer); clearInterval(look); };
+  }, [net?.link, net?.setup]);
+  return bad;
+}
+const TROUBLE = { boss: ['THE BOSS IS GONE', 'Their computer ran this race, so it cannot go on. It does not count, and the season stands as it was.'], off: ['CALLED OFF', 'The boss left the race. It does not count, and the season stands as it was.'], me: ['YOU DROPPED OUT', 'The line to the host was gone for a moment, and by now this race is over.'], line: ['NO LINE TO THE HOST', 'Is the host\'s window still open, and is your own network all right?'] };
+
+// net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
+export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, onFinished, leg = null, net = null, onExit }) {
   const mountRef = useRef(null);
   const gameRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [paused, setPaused] = useState(false);
-  const tip = useTip(onFinished ? 'wild' : 'road', { track: trackId, mode, season: season?.kind }); // read before the build, which can change nothing it depends on
-  const [card, setCard] = useState(true), [held, setHeld] = useState(false), heldRef = useRef(false);
+  const tip = useTip(onFinished ? 'wild' : 'road', { track: trackId, mode, season: season?.kind || net?.setup.kind, net: !!net }); // read before the build, which can change nothing it depends on
+  const [card, setCard] = useState(true), [held, setHeld] = useState(false), heldRef = useRef(false), [wait, setWait] = useState(null), [going, setGoing] = useState(!net), bad = useTrouble(net, gameRef);
 
   // RPG legs: report the final standings + earnings exactly once
   const rpgReportedRef = useRef(false);
+  const tell = useRef(null); tell.current = onFinished || net?.onFinished;
   useEffect(() => {
-    if (!onFinished) return;
+    if (!tell.current) return;
     const iv = setInterval(() => {
       const g = gameRef.current;
       if (g && g.hud.finished && g.hud.results && !rpgReportedRef.current) {
         rpgReportedRef.current = true;
-        onFinished(g.hud.results, g.hud.earned);
+        tell.current(g.hud.results, g.hud.earned);
       }
     }, 400);
     return () => clearInterval(iv);
-  }, [onFinished]);
+  }, []);
 
   useEffect(() => {
-    let game = null, cardTimer = 0, drop = () => {};
+    let game = null, cardTimer = 0, asked = 0, drop = () => {};
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
-      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract, grid });
+      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract, grid, ...(net && { net: { link: net.link, setup: net.setup } }) });
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);
       const lift = () => { setHeld(false); cardTimer = setTimeout(() => setCard(false), 900); };
+      if (net) { // everybody starts at the same moment, so the card stays until everybody is there and nobody waits for a reader
+        asked = setInterval(() => { if (game.net?.go != null) { clearInterval(asked); setGoing(true); lift(); } else setWait((w) => { const n = game.hud.net?.loading || null; return `${w}` === `${n}` ? w : n; }); }, 100); return;
+      }
       const stay = brief ? HOLD : tipLeft(tip); if (!stay) { lift(); return; }
       // the job, or a rule you have not seen yet, stays up and the race waits until it has been read
       game.paused = true; heldRef.current = true; setHeld(true);
@@ -76,7 +98,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
       window.addEventListener('keydown', go, true); window.addEventListener('pointerdown', go, true);
     }, 120);
     return () => {
-      clearTimeout(buildTimer); clearTimeout(cardTimer); drop();
+      clearTimeout(buildTimer); clearTimeout(cardTimer); clearInterval(asked); drop();
       if (!game) return;
       game.dispose();
       gameRef.current = null;
@@ -87,6 +109,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape' && !heldRef.current && gameRef.current && !gameRef.current.hud.finished) {
+        if (net) { setPaused(true); return; } // the overlay closes itself; the race goes on
         setPaused((p) => {
           gameRef.current.paused = !p;
           return !p;
@@ -99,7 +122,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
 
   const place = banners ? `${banners.start} TO ${banners.finish}` : TRACKS.find((t) => t.id === trackId)?.name;
   const resume = () => {
-    gameRef.current.paused = false;
+    if (!net) gameRef.current.paused = false;
     setPaused(false);
   };
   const restart = () => {
@@ -110,10 +133,11 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
   return (
     <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} />
-      {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} season={season} leg={leg} place={place} />}
-      {ready && !held && isTouchDevice() && <TouchControls gameRef={gameRef} />}
-      {card && <LoadCard trackId={trackId} gone={ready && !held} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} />}
-      {paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}
+      {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} />}
+      {ready && !held && going && isTouchDevice() && <TouchControls gameRef={gameRef} />}
+      {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
+      {bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait }} />
+        : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}
     </div>
   );
 }

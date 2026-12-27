@@ -47,14 +47,16 @@ export class GunshipSquad {
 
   buildGunship() { const v = gunship(); maskMotion(v.mesh); return v; }
 
-  update(dt, playerS, racing) {
+  // follow: somebody else decides where it is (net/race.js); only its fall is ours
+  update(dt, playerS, racing, pace = null) {
     const L = this.track.length;
     // player's along-track speed, for station-keeping feed-forward
-    const playerV = this.prevPlayerS != null
-      ? clamp((playerS - this.prevPlayerS) / dt, 0, 90) : 0;
+    const playerV = pace ?? (this.prevPlayerS != null
+      ? clamp((playerS - this.prevPlayerS) / dt, 0, 90) : 0);
     this.prevPlayerS = playerS;
     for (const v of this.list) {
       v.clock += dt;
+      if (this.follow && !v.dead && !v.falling && !this.follow(v, dt)) continue;
       if (v.mode === 'wait') {
         if (!racing || (v.wait -= dt) > 0 || playerS > L - 500 || this.roof(playerS, playerS + 250)) continue;
         this.enter(v, playerS);
@@ -103,6 +105,7 @@ export class GunshipSquad {
         continue;
       }
 
+      if (this.follow) continue;
       // --- alive: hunt the player's track position at bike pace
       v.phase += dt * 0.7;
       v.phaseAlt += dt * 1.3;
@@ -197,29 +200,32 @@ export class TankerFleet {
     for (let i = 0; i < count; i++) {
       this.list.push({ s: 0, lateral: i % 2 === 0 ? -2.7 : 2.7, dead: false, deadT: 0, burnT: 0 });
     }
-    this.garage = CONVOY.map((k) => {
-      const b = k.build(); b.mesh.visible = false; scene.add(b.mesh); return { k, ...b };
+    this.garage = CONVOY.map((k, n) => {
+      const b = k.build(); b.mesh.visible = false; scene.add(b.mesh); return { k, n, ...b };
     });
     this.resetAll();
   }
 
-  // roll the next kind out of the garage into this slot
-  dress(v) {
+  // roll the next kind out of the garage into this slot, or a certain one
+  dress(v, n = null) {
     if (v.unit) { v.unit.mesh.visible = false; this.garage.push(v.unit); }
-    const u = v.unit = this.garage.shift();
+    const u = v.unit = this.garage.splice(n === null ? 0 : Math.max(0, this.garage.findIndex((q) => q.n === n)), 1)[0];
     v.mesh = u.mesh; v.mats = u.mats; v.kind = u.k; v.name = u.k.name;
     v.hp = u.k.hp; v.speed = u.k.v; v.dead = false; v.burnT = 0;
     v.mesh.visible = true; v.mesh.rotation.z = 0;
     for (const e of v.mats) e.m.color.setHex(e.hex);
   }
 
-  update(dt, playerS) {
+  // clock: several computers show the same convoy, so where a truck is hangs on
+  // the time alone, and only one of them (not `puppet`) sends new ones out
+  update(dt, playerS, clock = null) {
+    this.clock = clock;
     for (const v of this.list) {
       if (v.dead) {
         v.deadT -= dt;
         if (v.deadT <= 0) this.respawn(v, playerS);
       } else {
-        v.s += v.speed * dt;
+        v.s = clock === null ? v.s + v.speed * dt : v.s0 + v.speed * (clock - v.t0);
         if (v.s > this.track.length - 60) this.respawn(v, playerS);
       }
       const sm = this.track.interpAt(v.s);
@@ -238,11 +244,16 @@ export class TankerFleet {
     for (const e of v.mats) e.m.color.setHex(0x181818);
   }
 
+  // the very truck another computer has sent out
+  lay(v, { n, s, t, gen = 0 }) {
+    this.dress(v, n); Object.assign(v, { s, s0: s, t0: t, gen }); if (v.lane !== undefined) v.lateral = v.lane;
+  }
   respawn(v, playerS) {
+    if (this.puppet) { v.s = Math.min(v.s, this.track.length - 60); return; }
     const L = this.track.length;
     v.s = Math.min(playerS + 350 + Math.random() * 400, L - 150);
     if (v.s < playerS + 60) v.s = Math.min(playerS + 120, L - 100);
-    this.dress(v);
+    this.dress(v); v.s0 = v.s; v.t0 = this.clock ?? 0; v.gen = (v.gen || 0) + 1; this.onSend?.(v);
   }
 
   resetAll() {
@@ -252,7 +263,7 @@ export class TankerFleet {
       [this.garage[i], this.garage[j]] = [this.garage[j], this.garage[i]];
     }
     for (let i = 0; i < this.list.length; i++) {
-      this.list[i].s = ((i + 0.6) / this.list.length) * this.track.length;
+      this.list[i].s = this.list[i].s0 = ((i + 0.6) / this.list.length) * this.track.length; this.list[i].t0 = -3.7; this.list[i].gen = 0;
       this.dress(this.list[i]);
     }
   }
@@ -315,13 +326,16 @@ export class LauncherBattery {
 
   buildLauncher() { return launcher(); }
 
-  // target: {x, y, z, vx, vz, valid} — the player (tower aiming/lead).
+  // target: {x, y, z, vx, vz, valid} — the player (tower aiming/lead), or a list
+  // of them when several people ride: every tower minds the one closest to it.
   // riders: [{x, y, z}] — every live bike; rockets lazily home on the
   // nearest one and their proximity fuse checks all of them.
-  update(dt, target, firing, riders = [], rateMul = 1) {
+  update(dt, targets, firing, riders = [], rateMul = 1) {
     this.clock = (this.clock || 0) + dt;
     for (const v of this.list) {
       if (v.dead) continue;
+      let target = targets;
+      if (Array.isArray(targets)) { target = targets[0]; let d = Infinity; for (const t of targets) { const q = (t.x - v.headPos.x) ** 2 + (t.z - v.headPos.z) ** 2 + (t.valid ? 0 : 1e6); if (q < d) { d = q; target = t; } } }
       // beacon blink: visible-from-afar warning light
       v.beacon.scale.setScalar(Math.sin(this.clock * 5 + v.s) > 0 ? 1.4 : 0.6);
       // cooldowns always run — a tower must be READY when a 280 km/h bike
@@ -446,7 +460,11 @@ export class LauncherBattery {
     }
     const aim = new THREE.Vector3(
       px + target.vx * t, py, pz + target.vz * t).normalize();
+    this.onFire?.(this.fly(muzzle, aim.multiplyScalar(ROCKET_SPEED), target.atPlayer !== false), target);
+  }
 
+  // one rocket on its way
+  fly(muzzle, vel, atPlayer) {
     if (!this.rocketGeo) {
       this.rocketGeo = rocketGeo();
       this.flameMat = new THREE.MeshBasicMaterial({
@@ -459,18 +477,13 @@ export class LauncherBattery {
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.17, 6, 5), this.flameMat);
     flame.position.y = -0.08;
     grp.add(flame);
-    grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), aim);
+    grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vel.clone().normalize());
     grp.position.copy(muzzle);
     this.scene.add(grp);
-    this.rockets.push({
-      mesh: grp, pos: muzzle.clone(),
-      vel: aim.multiplyScalar(ROCKET_SPEED),
-      life: ROCKET_LIFE, hint: null,
-    });
-    this.events.push({
-      type: 'launch', x: muzzle.x, y: muzzle.y, z: muzzle.z,
-      atPlayer: target.atPlayer !== false,
-    });
+    const r = { mesh: grp, pos: muzzle.clone(), vel, life: ROCKET_LIFE, hint: null };
+    this.rockets.push(r);
+    this.events.push({ type: 'launch', x: muzzle.x, y: muzzle.y, z: muzzle.z, atPlayer });
+    return r;
   }
 
   // second pistol hit: dead for the rest of the stage
@@ -537,6 +550,15 @@ export class DroneSwarm {
     this.nadeMat = new THREE.MeshStandardMaterial({ color: 0x35452c, roughness: 0.6, metalness: 0.4 });
   }
 
+  // one grenade on its way down
+  drop(p, vel) {
+    const mesh = new THREE.Mesh(this.nadeGeo, this.nadeMat);
+    mesh.position.copy(p);
+    this.scene.add(mesh);
+    this.nades.push({ mesh, pos: mesh.position, vel: vel.clone(), hint: 0 });
+    this.events.push({ type: 'drop', x: p.x, y: p.y, z: p.z });
+  }
+
   reset() {
     for (let i = 0; i < this.list.length; i++) {
       const d = this.list[i];
@@ -562,8 +584,8 @@ export class DroneSwarm {
       d.high = Math.max(0, (d.high || 0) - dt * 11);
       d.phase += dt;
       // shadow the pack: hold a slot ahead of the player, weave gently
-      const wantS = playerS + 25 + this.list.indexOf(d) * 45;
-      d.s += clamp(wantS - d.s, -14 * dt, 20 * dt);
+      const k = this.list.indexOf(d), wantS = (typeof playerS === 'function' ? playerS(k) : playerS) + 25 + k * 45;
+      if (this.follow) this.follow(d, dt); else d.s += clamp(wantS - d.s, -14 * dt, 20 * dt);
       d.lateral = Math.sin(d.phase * 0.45) * 3.2;
       const sm = this.track.interpAt(d.s);
       const bob = Math.sin(d.phase * 1.7) * 0.4;
@@ -578,7 +600,7 @@ export class DroneSwarm {
       d.eye.material.color.setHex(
         Math.sin(t * (d.dropCd < 1.2 ? 22 : 6)) > 0 ? 0xff2820 : 0x551008);
 
-      d.dropCd -= dt * rateMul;
+      d.dropCd -= dt * rateMul; if (this.follow) continue;
       if (d.dropCd <= 0 && active) {
         // only bomb when somebody is actually underneath-ish
         let below = false;
@@ -588,17 +610,8 @@ export class DroneSwarm {
         }
         d.dropCd = 3.6 + Math.random() * 2.6;
         if (below) {
-          const mesh = new THREE.Mesh(this.nadeGeo, this.nadeMat);
-          mesh.position.copy(d.mesh.position);
-          mesh.position.y -= 0.3;
-          this.scene.add(mesh);
-          this.nades.push({
-            mesh,
-            pos: mesh.position,
-            vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, -1.5, (Math.random() - 0.5) * 1.5),
-            hint: 0,
-          });
-          this.events.push({ type: 'drop', x: mesh.position.x, y: mesh.position.y, z: mesh.position.z });
+          const p = d.mesh.position.clone(), vel = new THREE.Vector3((Math.random() - 0.5) * 1.5, -1.5, (Math.random() - 0.5) * 1.5); p.y -= 0.3;
+          this.drop(p, vel); this.onDrop?.(p, vel);
         }
       }
     }

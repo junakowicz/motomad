@@ -34,8 +34,7 @@ export const GOLD = { body: 0xd9a441, accent: 0x2f1b0c };
 export const playerLook = (st = loadStyle()) => bodyLook(known(st));
 
 // stock colours + whatever the rider has re-sprayed
-export function styledColors(stockColors) {
-  const st = loadStyle();
+export function styledColors(stockColors, st = loadStyle()) {
   const out = { ...stockColors };
   for (const k of ['body', 'accent', 'helmet', 'rider']) {
     if (st[k] != null) out[k] = st[k];

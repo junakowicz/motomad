@@ -67,7 +67,7 @@ const Maker = ({ link }) => { const logo = <i style={{ WebkitMaskImage: MAKER, m
 
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
-export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, onBike, onTrack, onStart, onSeason, onKnockout, onPackage, onGarage, onRider, onWorld }) {
+export default function MainMenu({ cabinet = false, service = false, onServiceDone, onNewPlayer, onCabinet, bikeId, trackId, onBike, onTrack, onStart, onSeason, onLan, onKnockout, onPackage, onGarage, onRider, onWorld }) {
   const root = useRef(null), mount = useRef(null), scene = useRef(null), reel = useRef(null), drag = useRef(null);
   const [view, setView] = useState(service ? 'options' : 'home');
   const home = cabinet ? CAB_HOME : HOME, [sure, setSure] = useState(false);
@@ -183,7 +183,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
         {view === 'home' && <Maker link={!cabinet} />}
         {view === 'home' && <Version />}
 
-        {view === 'season' && <Formats first={format} onGo={(k) => { setFormat(k); setLeg(seasonOf(k).race); go('deploy'); }} onBack={() => go('home')} />}
+        {view === 'season' && <Formats first={format} onGo={(k) => { setFormat(k); setLeg(seasonOf(k).race); go('deploy'); }} onLan={onLan} onBack={() => go('home')} />}
 
         {view === 'deploy' && (
           <section className="mm-brief" key="deploy">
@@ -246,7 +246,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
         {!touch && (
           <footer className="mm-keys">
             {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
-            {view === 'season' && <><Key k="←→">Format</Key><Key k="↑↓">Continue or reset</Key><Key k="ENTER">Choose</Key><Key k="ESC">Back</Key></>}
+            {view === 'season' && <><Key k="←→">Format</Key><Key k="↑↓">Continue, reset, with friends</Key><Key k="ENTER">Choose</Key><Key k="ESC">Back</Key></>}
             {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
             {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
           </footer>

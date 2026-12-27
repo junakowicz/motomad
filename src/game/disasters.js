@@ -440,7 +440,7 @@ const train = {
   },
   start(sp, p) { const m = p.m, M = this.mouth(sp); p.at = V(m.x + m.nx * M * p.side, m.y + 2, m.z + m.nz * M * p.side); p.voice = sp.g.audio.omen(p.at, 'train'); },
   step(sp, p, dt) {
-    const g = sp.g, P = g.player, hw = sp.t.halfWidth, M = this.mouth(sp); if (p.t < 40) this.lamps.forEach((o, k) => (o.visible = p.tail < hw + 6 && (p.t * 2.2 | 0) % 2 === k));
+    const g = sp.g, P = sp.who(p), hw = sp.t.halfWidth, M = this.mouth(sp); if (p.t < 40) this.lamps.forEach((o, k) => (o.visible = p.tail < hw + 6 && (p.t * 2.2 | 0) % 2 === k));
     // it leaves just as you get there: a little faster or slower for whoever is coming, never by much
     const eta = clamp((p.s - 4 - P.info.s) / Math.max(P.speed, 14), 0.3, 8), left = (P.info.s < p.s ? P.info.lateral * -p.side : -hw) + 4.5 - p.tail, want = left > 0 && P.info.s < p.s ? clamp(left / Math.max(0.2, eta - 0.8), 24, 38) : 28; p.v += clamp(want - p.v, -10 * dt, 14 * dt); if (p.t > HOLD) p.front += p.v * dt; this.set(sp, p);
     const nose = clamp(p.front, -M, M), tail = clamp(p.tail, -M, M), m = p.m, W = (c, y) => V(m.x - m.nx * c * p.side, m.y + p.H(-c * p.side) + y, m.z - m.nz * c * p.side); p.voice?.move(W(clamp((nose + tail) / 2, -M, M), 2)); // its voice travels with it
@@ -485,7 +485,7 @@ const twister = {
   idle(sp, p, dt) { p.lat = p.side * (sp.t.wallDist + 40 + Math.sin(sp.g.raceT * 0.13) * 7); this.put(sp, p, dt); },
   start(sp, p) { p.voice = sp.g.audio.omen(p.eye, 'wind'); },
   step(sp, p, dt) {
-    const g = sp.g, P = g.player, hw = sp.t.halfWidth, dir = -p.side, ahead = P.info.s < p.s, eta = clamp((p.s - P.info.s) / Math.max(P.speed, 14), 0.4, 9), rem = (dir * hw * 0.42 - p.lat) * dir, want = ahead && rem > 0 ? clamp(rem / eta, 6, 19) : ahead ? 2.5 : 11; // on the far half of the road when you come by
+    const g = sp.g, P = sp.who(p), hw = sp.t.halfWidth, dir = -p.side, ahead = P.info.s < p.s, eta = clamp((p.s - P.info.s) / Math.max(P.speed, 14), 0.4, 9), rem = (dir * hw * 0.42 - p.lat) * dir, want = ahead && rem > 0 ? clamp(rem / eta, 6, 19) : ahead ? 2.5 : 11; // on the far half of the road when you come by
     p.v += clamp(want - p.v, -16 * dt, 13 * dt); p.lat += dir * p.v * dt; this.put(sp, p, dt); p.voice?.move(p.eye); sp.quake(p.eye.x, p.eye.z, 0.16);
     if (p.lat * dir > sp.t.wallDist + 25) { p.k = Math.max(0, p.k - dt * 0.35); if (!p.k) { p.state = 'gone'; sp.parts.twister[0].visible = false; p.voice?.stop(); return; } }
     if (Math.abs(p.lat) < hw + 6) p.solids.push({ a: V(p.eye.x, p.eye.y, p.eye.z), b: V(p.eye.x, p.eye.y, p.eye.z), r: 2.5, toss: 5 }); else if (p.lat * dir > 0) p.near = 1e9;

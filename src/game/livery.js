@@ -60,6 +60,8 @@ export class Livery {
   use() { this.atlas?.use(); }
   part(who, side, size) { const art = artOf(this.paint, who)[side]; return this.one(this.live ? `${who}/${side}` : JSON.stringify([art, size]), size, bare(art, this.logo), (g, n) => paintArt(g, n, art, this.logo)); }
   dress(pm, who = 'me', size = 1) { if (pm) wearTiles(pm, this.part(who, 'back', size), this.part(who, 'bike', size === 1 ? 0 : size)); return this; }
+  // somebody who has come with paint of their own, from another computer
+  guest(pm, key, paint, size = 1) { const L = paint.logo, put = (side, s) => { const art = artOf(paint, 'me')[side]; return this.one(`${key}/${side}`, s, bare(art, L), (g, n) => paintArt(g, n, art, L)); }; wearTiles(pm, put('back', size), put('bike', size === 1 ? 0 : size)); return this; }
   mark(pm, name) { const m = MARK[name]; if (m) wearTiles(pm, this.one(name, 0, false, (g, n) => stamp(g, n, [m[0], 0.5, 0.5, 0.86, 0, m[1], 0])), -1); return this; }
   flag() { return this.one('flag', 1, !this.logo, (g, n) => paintArt(g, n, { logo: 'big', items: [], ink: null }, this.logo, { worn: false })); }
   dispose() { this.atlas?.dispose(); this.atlas = null; this.slots = {}; }

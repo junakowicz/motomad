@@ -121,8 +121,8 @@ export default function TouchControls({ gameRef }) {
     <div className="touch-layer" style={grunge().vars}>
       <button className="tbtn tswap" onPointerDown={swap}>GUN</button>
       <button className="tbtn tview" onPointerDown={view}>VIEW</button>
-      <button className="tbtn tfocus" onPointerDown={focusDown}
-        onPointerUp={focusUp} onPointerLeave={focusUp}>FOCUS</button>
+      {!gameRef.current?.net && <button className="tbtn tfocus" onPointerDown={focusDown}
+        onPointerUp={focusUp} onPointerLeave={focusUp}>FOCUS</button>}
       <button className="tbtn tpause" onPointerDown={pause}>II</button>
       <div className="tpad tleft" ref={leftPad}><div className="tknob" ref={leftKnob} /></div>
       <div className="tpad tright" ref={rightPad}><div className="tknob" ref={rightKnob} /></div>

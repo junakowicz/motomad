@@ -8,6 +8,7 @@ import WorldMap from './ui/WorldMap.jsx';
 import ArenaScreen from './ui/ArenaScreen.jsx';
 import Fps from './ui/Fps.jsx';
 import { SeasonEnd } from './ui/Season.jsx';
+import Lan, { Arrival, SharedTable, useRoom } from './ui/Lan.jsx';
 import { loadRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
 import { loadProfile, saveProfile } from './game/profile.js';
 import { StartScreen, IdleWatch } from './ui/Cabinet.jsx';
@@ -16,32 +17,49 @@ import { begin, nextRace } from './game/season.js';
 import { loadCareer } from './game/career.js';
 import { loadArsenal } from './game/weapons.js';
 import { lineup } from './game/faction.js';
+import { hosted } from './game/net/link.js';
+import { count, forgetMe, place, takeHash } from './game/net/travel.js';
 
 const TRIAL = import.meta.env.DEV && /^#arena=(\w+)/.exec(window.location.hash)?.[1]; // #arena=ember goes straight in, and saves nothing
+
+const CAME = takeHash(), CALL = CAME?.what === 'join' ? CAME.text : null; // a rider from another page, or their pay: out of the address bar before anything else happens
+const NEAR = !!place(window.location.host, 80); // only a page on this very network can be one that hosts races
 
 // The machine around the game. A new `run` throws the whole session away, so
 // nothing from one player reaches the next.
 export default function App() {
-  const [run, setRun] = useState({ n: 0, service: false }), [at, setAt] = useState(null), cabinet = isCabinet();
-  const restart = (service = false) => setRun((r) => ({ n: r.n + 1, service }));
+  const [run, setRun] = useState({ n: 0, service: false, to: CALL ? 'lan' : null, call: CALL }), [at, setAt] = useState(null), cabinet = isCabinet();
+  const [came, setCame] = useState(CALL ? null : CAME), [host, setHost] = useState(NEAR ? undefined : null); // host: what hosted() says, undefined until it has
+  const restart = (service = false, to = null) => setRun((r) => ({ n: r.n + 1, service, to }));
   useEffect(() => { // F2: the operator's way to settings
     const f = (e) => { if (e.key === 'F2' && !e.repeat && isCabinet()) { e.preventDefault(); restart(true); } };
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   }, []);
-  const fresh = () => { newPlayer(); restart(); };
+  useEffect(() => { if (NEAR) hosted().then(setHost); }, []);
+  useEffect(() => { // a visitor's pay is counted as it comes in; and an address opened on top of this page starts it anew
+    const iv = setInterval(count, 1000), f = () => { if (/^#(rider|home|lan|join)=/.test(window.location.hash)) window.location.reload(); };
+    window.addEventListener('hashchange', f); return () => { clearInterval(iv); window.removeEventListener('hashchange', f); };
+  }, []);
+  const fresh = () => { forgetMe(); newPlayer(); restart(); };
+  if (host === undefined) return null;
+  if (came) return <><Arrival came={came} onDone={(to) => { setCame(null); restart(false, to || 'home'); }} /><Fps /></>;
   return (
     <>
-      <Session key={run.n} cabinet={cabinet} service={run.service} onScreen={setAt} onNewPlayer={fresh} onCabinet={(on) => { setCabinet(on); restart(); }} />
+      <Session key={run.n} cabinet={cabinet} service={run.service} to={run.to} call={run.call} host={host} onScreen={setAt} onNewPlayer={fresh} onChanged={() => restart(false, 'lan')} onCabinet={(on) => { if (setCabinet(on)) forgetMe(); restart(false, 'home'); }} />
       <Fps />
-      {cabinet && at !== 'start' && <IdleWatch key={`idle${run.n}`} onIdle={fresh} />}
+      {cabinet && at !== 'start' && at !== 'together' && <IdleWatch key={`idle${run.n}`} limit={at === 'lan' ? 600 : undefined} onIdle={fresh} />}
     </>
   );
 }
 
-function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
-  const first = () => (loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
+function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onChanged, onCabinet }) {
+  const open = !!host && !host.shut; // people come to this address to ride together
+  const first = () => (to === 'lan' || (open && !cabinet && to !== 'home') ? 'lan' : loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
   const [screen, setScreen] = useState(() => (service ? 'menu' : TRIAL ? 'arena' : first()));
-  useEffect(() => { onScreen(screen); }, [screen, onScreen]);
+  // the line to the others lives here, so that it survives the lobby, the race and the garage in between
+  const room = useRoom(() => setScreen('lanrace'), call), [calling, setCalling] = useState(!!call), // calling: came with the number of a room
+     together = screen === 'lanrace' || (!!room.link && room.crowd > 1);
+  useEffect(() => { onScreen(together ? 'together' : screen); }, [screen, together, onScreen]);
   const [bikeId, setBike] = useState(() => loadProfile().bike);
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
   const [hunting, setHunting] = useState(false); // into town with the gun already out
@@ -104,12 +122,26 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
   if (screen === 'start') return <StartScreen onStart={() => setScreen('setup')} />;
 
   if (screen === 'setup') {
-    return <RiderSetup first={!loadProfile().name} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen('menu')} />;
+    return <RiderSetup first={!loadProfile().name} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen(room.link || open || calling ? 'lan' : 'menu')} />;
   }
 
   if (screen === 'garage') {
-    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => setScreen('world')} onBack={() => setScreen('menu')} />;
+    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setScreen('world'); }} onBack={() => setScreen(room.link ? 'lan' : 'menu')} />;
   }
+
+  if (screen === 'lan') {
+    return (
+      <Lan link={room.link} host={host} straight={open || calling || (to === 'lan' && !call)} called={calling} onAim={room.aim} onSit={room.sit} onGarage={() => setScreen('garage')}
+        onRider={(who) => (who === 'changed' ? onChanged() : setScreen('setup'))} onBack={(way) => { room.leave(); setCalling(false); if (!way) setScreen(loadProfile().name ? 'menu' : 'setup'); }} />
+    );
+  }
+
+  if (screen === 'lanrace' && room.net) {
+    const { setup } = room.net, out = () => { room.drop(); setScreen('lan'); };
+    return <RaceScreen key={`lan${setup.seed}`} bikeId={bikeId} trackId={setup.trackId} net={{ ...room.net, onFinished: room.done, onNext: () => setScreen(room.net.after && room.net.after !== room.net.season ? 'lantable' : 'lan') }} onExit={out} />;
+  }
+
+  if (screen === 'lantable' && room.net) return <SharedTable season={room.net.after} link={room.link} onDone={() => setScreen('lan')} />;
 
   if (screen === 'hub') {
     return <HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} />;
@@ -150,6 +182,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
       onTrack={setTrackId}
       onStart={startSingle}
       onSeason={rideSeason}
+      onLan={() => setScreen('lan')}
       onKnockout={startKnockout}
       onPackage={startPackage}
       onGarage={() => setScreen('garage')}

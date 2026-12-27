@@ -26,6 +26,13 @@
 .sn .sn-go.on, .sn .sn-ask button.on { background-image: var(--plate-hot); color: var(--ink); text-shadow: none; } .sn .sn-reset.on { background-image: var(--plate); color: var(--ink); text-shadow: none; } .sn nav button.on { transform: scale(1.03); }
 .sn .sn-ask { flex-wrap: wrap; height: auto; gap: calc(var(--u) * .5) calc(var(--u) * 1.4); margin-top: 0; } .sn-ask p { flex: 1 0 100%; padding-left: calc(var(--u) * 1); font-size: calc(var(--u) * 2.7); color: #ffb18f; text-shadow: 0 1px 6px #000; } .sn .sn-ask button { height: calc(var(--u) * 5.7); padding: 0 calc(var(--u) * 5) 0 calc(var(--u) * 3); font-size: calc(var(--u) * 3); }
 
+/* the third way in: together with others, one low plate under the two */
+.mm .sn-lan { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 2.4); height: calc(var(--u) * 8.6); margin: calc(var(--u) * -.6) calc(var(--u) * -.8) 0; padding: calc(var(--u) * .3) calc(var(--u) * 12) 0 calc(var(--u) * 8); background: var(--plate-dark) 0 0 / 100% 100% no-repeat; pointer-events: auto; animation: mm-in .5s .16s cubic-bezier(.15,.85,.25,1) backwards; transition: transform .15s; }
+.sn-lan svg { flex: none; height: calc(var(--u) * 3.6); fill: #cdb993; } .sn-lan b { flex: none; font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 4.4); letter-spacing: .015em; text-shadow: 0 1px 4px #000; } .sn-lan span { min-width: 0; font-size: calc(var(--u) * 2.5); line-height: 1.1; color: #cdbb97; }
+.mm .sn-lan.on { background-image: var(--plate); color: var(--ink); transform: scale(1.008); } .sn-lan.on svg { fill: var(--ink); } .sn-lan.on b { text-shadow: none; } .sn-lan.on span { color: #22130a; }
+@media (max-height: 520px) and (orientation: landscape) { .mm .sn-lan { height: calc(var(--u) * 10); } .sn-lan span { font-size: calc(var(--u) * 2.8); } }
+@media (max-aspect-ratio: 9/10) { .mm .sn-lan { height: calc(var(--u) * 13); } .mm .sn-lan { padding: 0 calc(var(--u) * 9) 0 calc(var(--u) * 6); } .sn-lan svg { display: none; } .sn-lan b { font-size: calc(var(--u) * 4.8); } .sn-lan span { font-size: calc(var(--u) * 2.8); } }
+
 /* the stage view, once there are races behind you */
 .mm-shot em { position: absolute; z-index: 1; right: 0; top: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.1) calc(var(--u) * .4); background: rgba(10,6,3,.78); font-family: var(--heavy); font-style: normal; font-size: calc(var(--u) * 1.9); color: #e4d4b2; } .mm-shot.past img { opacity: .5; } .mm-shot:not(.past) em { background: var(--amber); color: var(--ink); }
 .mm-rule b { font-weight: 400; color: var(--amber); }

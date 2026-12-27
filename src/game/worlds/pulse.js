@@ -18,7 +18,7 @@ import { makeRoute, chain } from '../route.js';
 const pulse = makeRoute([
   // cord: open and quick, leaning from one side of the nerve to the other
   { s: 300, dy: 0 }, { a: -32, r: 270, dy: 2 }, { s: 150, dy: 2 }, { mark: 'over' }, { a: 46, r: 230, dy: -2 }, { s: 150, dy: -2 },
-  { mark: 'stacks' },
+  { mark: 'warmstacks' },
   { s: 190, dy: 0 }, { a: 30, r: 175, dy: 0 }, { s: 100, dy: 0 }, { a: -44, r: 145, dy: 0 }, { s: 84, dy: 0 }, { mark: 'fallA' }, { s: 74, dy: 0 }, { mark: 'fallB' }, { s: 130, dy: 0 }, { a: 80, r: 74, dy: 0 }, { s: 190, dy: 0 }, { a: -22, r: 300, dy: 0 },
   { mark: 'junction' },
   { s: 150, dy: -1 }, { mark: 'knotA' }, { a: -112, r: 54, dy: -1 }, { mark: 'knotB' }, { s: 130, dy: 1 }, { a: 24, r: 220, dy: 1 },
@@ -35,13 +35,13 @@ const pulse = makeRoute([
 export const PULSE_TRACKS = [
   {
     id: 'pulse',
-    zones: chain(pulse, [['cord', 0], ['stacks', 'stacks'], ['junction', 'junction'], ['plain', 'plain'], ['bridge', 'bridge'], ['park', 'park'], ['avenue', 'avenue']]),
+    zones: chain(pulse, [['cord', 0], ['warmstacks', 'warmstacks'], ['junction', 'junction'], ['plain', 'plain'], ['bridge', 'bridge'], ['park', 'park'], ['avenue', 'avenue']]),
     landmarks: [],
     name: 'LIVE WIRE',
     subtitle: `Everything it knows runs along this road, ${(pulse.length / 1000).toFixed(1)} km`,
     surface: 'asphalt', fine: true,
     night: true, neon: false, // dark, with lamps of its own; the signs of the city stay in the city
-    newRoad: ['cord', 'stacks', 'junction', 'avenue'], // looked after to the last day, except where nobody important ever drove
+    newRoad: ['cord', 'warmstacks', 'junction', 'avenue'], // looked after to the last day, except where nobody important ever drove
     railsAtBends: true, ownRails: true, // the scenery casts its own
     width: 14,
     margin: 5,
@@ -65,7 +65,7 @@ export const PULSE_TRACKS = [
     fogDist: 820,
     scenery: 'cactus',
     // the places the scenery is hung on, from the Marrow end
-    marks: Object.fromEntries(['over', 'stacks', 'fallA', 'fallB', 'junction', 'knotA', 'knotB', 'plain', 'j1', 'sign', 'bridge', 'brA', 'brB', 'park', 'j2', 'avenue'].map((k) => [k, pulse.frac(k)])),
+    marks: Object.fromEntries(['over', 'warmstacks', 'fallA', 'fallB', 'junction', 'knotA', 'knotB', 'plain', 'j1', 'sign', 'bridge', 'brA', 'brB', 'park', 'j2', 'avenue'].map((k) => [k, pulse.frac(k)])),
   },
 ];
 
@@ -92,7 +92,7 @@ export const PULSE_LOOKS = {
 };
 export const PULSE_MOODS = {
   cord: { fog: 0x8a7258, k: 0.5, dense: 1.0, sun: 1.0, amb: 1.0, ground: { crack: 0.5 } },
-  stacks: { fog: 0x4a4640, k: 0.9, dense: 1.25, sun: 0.75, amb: 0.8, ground: { urban: 1, rubble: 0.4 } },
+  warmstacks: { fog: 0x4a4640, k: 0.9, dense: 1.25, sun: 0.75, amb: 0.8, ground: { urban: 1, rubble: 0.4 } },
   junction: { fog: 0x2a2c30, k: 1, dense: 1.35, sun: 0.55, amb: 0.62, ground: { crack: 0.6 } },
   plain: { fog: 0x36404c, k: 0.8, dense: 0.8, sun: 1.0, amb: 1.0, ground: { crack: 1 } },
   bridge: { fog: 0x4a4a4c, k: 0.8, dense: 0.85, sun: 1.0, amb: 1.0, ground: { rock: 0.8 } },

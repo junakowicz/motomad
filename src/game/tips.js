@@ -4,7 +4,7 @@
 //
 //   at      where it may show: road (any race), wild (a ride on the map),
 //           town, arena
-//   when    (c) => it is worth saying now; c = { rpg, track, mode, touch, season }
+//   when    (c) => it is worth saying now; c = { rpg, track, mode, touch, season, net }
 //   now     it is about exactly this place or this moment: goes first
 //   text    {draw} {focus} {rear} {swap} {reset} {ledger} {barter} become the control
 //           this player has in front of them (keys, or buttons on the glass)
@@ -33,7 +33,7 @@ export const TIPS = [
   { id: 'charge', at: ['road', 'wild'], title: 'LET IT BREATHE', text: 'There is no ammunition to look for. Every shot uses charge, and charge comes back by itself. The ring around the sight shows when you can fire again.' },
   { id: 'draft', at: ['road', 'wild'], title: 'HIDE BEHIND SOMEBODY', text: 'Tuck in close behind another bike. It breaks the wind for you, and you go faster than you could alone. Then pull out and pass.' },
   { id: 'armour', at: ['road', 'wild'], title: 'FIRST THE ARMOUR, THEN YOU', text: 'Armour takes the hits, and it mends by itself when nobody has hit you for a while. What is under it does not. When your life is gone, you are out.' },
-  { id: 'focus', at: ['road', 'wild'], title: 'BULLET TIME', text: '{focus} slows the world down so you can aim, and takes the gun out if it is away. The meter has to be full before you can use it.' },
+  { id: 'focus', at: ['road', 'wild'], when: (c) => !c.net, title: 'BULLET TIME', text: '{focus} slows the world down so you can aim, and takes the gun out if it is away. The meter has to be full before you can use it.' },
   { id: 'wasteland', at: ['road'], when: (c) => !c.rpg?.legsRidden, title: 'THERE IS A WHOLE WASTELAND', text: 'The best bikes and the strangest guns are not in the garage. Choose WASTELAND in the menu and go and find them.' },
   { id: 'wide', at: ['road', 'wild'], title: 'WHEN IT RUNS WIDE', text: 'Too fast into a corner and the tyres let go. You hear it, and the bike drifts to the outside. Roll off and wait. Turning harder does not help.' },
   { id: 'shootdown', at: ['road', 'wild'], title: 'SHOOT IT OUT OF THE AIR', text: 'You can hit a rocket while it is still flying, and drones too. It is worth the charge.' },
@@ -57,6 +57,9 @@ export const TIPS = [
   { id: 'theyshop', at: ['road', 'wild'], title: 'THEY GO SHOPPING TOO', text: 'What you buy is all yours on the next ride. After that the others start to catch up: engines, tyres, brakes, even your slipstream tricks, then armour and guns. They never quite get as much as you.' },
   { id: 'lowres', at: ['road'], title: 'OLD SCREEN, SMOOTH RIDE', text: 'If the game stutters, choose a lower resolution in the settings. It looks older and it runs much better.' },
   { id: 'knockout', at: ['road'], when: (c) => c.mode === 'knockout', now: true, title: 'DO NOT BE LAST', text: 'Every fifteen seconds the last rider is out. You do not have to be first until the end. You only have to be not last.' },
+  { id: 'net-pause', at: ['road'], when: (c) => !!c.net, now: true, title: 'NOBODY STOPS THE CLOCK', text: 'With others there is no pause and no second start. ESC only shows the way out, and the race goes on behind it.', glass: 'With others there is no pause and no second start. The II button only shows the way out, and the race goes on behind it.' },
+  { id: 'net-home', at: ['road'], when: (c) => !!c.net, now: true, title: 'HOME BEFORE THE OTHERS', text: 'When you are over the line, or wrecked, you can watch the others until they are home too. Then the results come, for everybody at once.' },
+  { id: 'friends', at: ['road'], when: (c) => !c.net, title: 'RIDE WITH FRIENDS', text: 'Two to four of you can ride one championship, at home or over the internet, each on their own screen. Choose CHAMPIONSHIP, then WITH FRIENDS: one opens a room, the others type its number.' },
   { id: 'season-full', at: ['road'], when: (c) => c.season === 'full', now: true, title: 'A LONG SEASON', text: 'The first ten home get points, from 15 down to 1. A wrecked rider gets nothing. Your season is saved after every race, so you can stop any time and go on later.' },
   { id: 'season-last', at: ['road'], when: (c) => c.season === 'last', now: true, title: 'ONE GOES HOME', text: 'After every race the last rider is out for good. If somebody gets wrecked, the first one wrecked goes instead, and everybody else is patched up. It is saved after every race, also when it is you.' },
   { id: 'package', at: ['road', 'wild'], when: (c) => c.mode === 'package', now: true, title: 'WHO HAS THE CRATE?', text: 'Whoever brings the crate over the line wins, from any place. Shake up the rider who carries it, stay close, and it is yours. Wreck them, and it lands on the road.' },

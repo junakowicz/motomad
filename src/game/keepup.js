@@ -51,8 +51,9 @@ const load = () => { try { const f = JSON.parse(localStorage.getItem(KEY)); retu
 const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catch { /* they start over next time */ } };
 
 export class Field {
-  constructor(up, mods, kind = null) {
-    this.kind = kind; this.you = yours(up, mods); this.has = load();
+  // among: several people ride, and this is what they have between them (net/race.js)
+  constructor(up, mods, kind = null, among = null) {
+    this.kind = kind; this.shared = !!among; this.you = among || yours(up, mods); this.has = among || load();
     if (!this.has || ALL.some((k) => !this.has[k])) save((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
     this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + RIDE * (at(k) - 1)]));
@@ -74,7 +75,7 @@ export class Field {
   }
 
   // a race is over, and there are shops everywhere
-  raceDone() { const f = this.has; for (const k of ALL) { const d = this.you[k] - f[k]; if (d > 0) f[k] = d < 0.02 ? this.you[k] : f[k] + d * PACE; } save(f); }
+  raceDone() { if (this.shared) return; const f = this.has; for (const k of ALL) { const d = this.you[k] - f[k]; if (d > 0) f[k] = d < 0.02 ? this.you[k] : f[k] + d * PACE; } save(f); }
 }
 
 // ---- the guns on their bikes -------------------------------------------------
@@ -87,6 +88,7 @@ export class RivalGuns {
   constructor(G, punch) {
     const kind = G.crew?.kind, you = this.you = target(G), all = (a) => (kind ? G.ais.filter((o) => o.friend) : G.ais.filter((o) => o !== a)); // hired together, they leave each other alone
     this.guns = G.foes.filter((a) => a.cast.mount && G.aiMeshes[a.slot].autoGun).map((a) => mountedGun(G, a, [you, ...all(a)], (o, dmg, stun, type) => {
+      if (a.human) return 'armor'; // their own computer says what their gun has hit (net/race.js)
       if (o !== you) { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false); G.crew?.shotBy(a, o); return r; }
       you.hitT = G.raceT; const held = G.damagePlayer(Math.min(20, dmg) * punch, stun * G.armourScale * G.selfStunMul); G.playerImmunT = G.immunTime; G.shake = Math.max(G.shake, 0.4); G.flash('SHOT!'); return held ? 'armor' : 'hit';
     })).filter(Boolean);
@@ -100,7 +102,7 @@ export class RivalGuns {
 function target(G) {
   const P = G.player, fair = () => !P.crashed && P.stunTimer <= 0 && G.playerImmunT <= 0;
   return { hitT: -99, hitReactT: 0, burnT: 0, slowT: 0, spareT: 0, stunTimer: 0,
-    get s() { return P.info.s; }, get y() { return P.y; }, get lateral() { return P.info.lateral; }, get finishTime() { return G.hud.finished ? 0 : null; },
+    get s() { return P.info.s; }, get y() { return P.y; }, get lateral() { return P.info.lateral; }, get finishTime() { return G.over ? 0 : null; },
     get speed() { return P.speed; }, set speed(v) { P.speed = Math.max(v, P.speed * 0.93); }, // felt, not stopped
     get eliminated() { return G.playerDowned || !!G.fall || (!fair() && G.raceT - this.hitT > 0.6); }, // a beam stays on what it has just hit
     pose: () => ({ x: P.x, y: P.y, z: P.z, heading: P.heading }) };
