@@ -20,6 +20,7 @@ import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
 import { TALLY, ahead, count, loadTally, roman, tallyMods } from './tally.js';
+import { touches } from './hitzone.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
@@ -1988,20 +1989,18 @@ export class Game {
       // ground-level obstacles only: airborne gunships aren't rammable, but
       // their burning wrecks on the road are
       const grounded = v.flying !== true;
-      if (!grounded) continue;
+      if (!grounded) { v.shape = null; continue; }
       const P = this.player;
-      if (!P.crashed) {
-        const dx = P.x - v.mesh.position.x, dz = P.z - v.mesh.position.z;
-        if (dx * dx + dz * dz < 2.4 * 2.4 &&
-            Math.abs(P.y - v.mesh.position.y) < 3.5) P.crash();
-      }
+      if (!P.crashed && touches(v, P.x, P.y, P.z, P.heading)) P.crash();
       // AI: swerve around it, or scrub off hard if they clip it
       for (const ai of this.ais) {
         const ds = v.s - ai.s; if (ai.remote) continue;
         if (!v.unit && ds > 0 && ds < 28 && Math.abs(v.lateral - ai.lateral) < 3) { // (trucks are steered round, see ai.js)
           ai.lateral += (ai.lateral > v.lateral ? 1 : -1) * 9 * dt;
         }
-        if (Math.abs(ds) < 4 && Math.abs(v.lateral - ai.lateral) < 2.2 && ai.stunTimer <= 0) {
+        if (Math.abs(ds) > 9 || ai.stunTimer > 0) continue;
+        const q = ai.pose();
+        if (touches(v, q.x, q.y, q.z, q.heading)) {
           ai.stun(0.9);
           ai.speed *= 0.5;
         }

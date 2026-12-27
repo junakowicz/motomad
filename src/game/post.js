@@ -60,20 +60,40 @@ void main(){ float s=0.,w=0.; for(int y=0;y<10;y++) for(int x=0;x<12;x++){ vec2 
 // wet ground mirrors the scene: march the reflected ray through the depth
 // buffer wherever the surface is flat, broken up by puddle noise in world space
 const SSR_FRAG = /* glsl */ `
-precision highp float; varying vec2 vUv; uniform sampler2D tDepth,tC; uniform mat4 uP,uIP,uCW; uniform float uWet,uFar; uniform vec2 uPx;
+precision highp float; varying vec2 vUv; uniform sampler2D tDepth,tC; uniform mat4 uP,uIP,uCW; uniform float uWet,uFar,uTime; uniform vec2 uPx;
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
 vec3 vp(vec2 u){ vec4 p=uIP*vec4(vec3(u,texture2D(tDepth,u).x)*2.-1.,1.); return p.xyz/p.w; }
-void main(){ gl_FragColor=vec4(0.); float d0=texture2D(tDepth,vUv).x; if(d0>=1.||texture2D(tC,vUv).a<.5) return;
-  vec3 P=vp(vUv), a=vp(vUv+vec2(uPx.x,0.))-P, b=P-vp(vUv-vec2(uPx.x,0.)), c=vp(vUv+vec2(0.,uPx.y))-P, e=P-vp(vUv-vec2(0.,uPx.y));
+vec2 scr(vec3 q){ vec4 s=uP*vec4(q,1.); return s.xy/s.w*.5+.5; }
+void main(){ gl_FragColor=vec4(0.);
+  // this picture is half as fine as the depth: start from the middle of a depth texel, never from between two
+  vec2 v0=(floor(vUv/uPx)+.5)*uPx; float d0=texture2D(tDepth,v0).x; if(d0>=1.||texture2D(tC,v0).a<.5) return;
+  vec3 P=vp(v0), a=vp(v0+vec2(uPx.x,0.))-P, b=P-vp(v0-vec2(uPx.x,0.)), c=vp(v0+vec2(0.,uPx.y))-P, e=P-vp(v0-vec2(0.,uPx.y));
   vec3 N=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(e.z)?c:e)); vec3 Nw=normalize(mat3(uCW)*N); float flat_=smoothstep(.90,.985,Nw.y); if(flat_<=0.) return;
-  vec3 W=(uCW*vec4(P,1.)).xyz; float pn=vn(W.xz*.16)*.5+vn(W.xz*.43+7.)*.32+vn(W.xz*1.3)*.18; float pud=smoothstep(.62-.24*uWet,.74-.20*uWet,pn); float film=.34*uWet; float m=max(pud,film)*flat_;
-  // film scatters, puddles don't: wobble the mirror by how rough the spot is
-  vec2 wob=(vec2(vn(W.xz*9.),vn(W.xz*9.+31.))-.5)*(1.-pud)*.075+(vec2(vn(W.xz*2.6+3.),vn(W.xz*2.6+17.))-.5)*.012; vec3 up=normalize((transpose(mat3(uCW))*normalize(vec3(wob.x,1.,wob.y))));
-  vec3 V=normalize(P), R=reflect(V,up); float fr=.05+.95*pow(1.-max(dot(-V,up),0.),4.0); float t=.35+ign(gl_FragCoord.xy)*.5, st=.5; vec3 hit=vec3(0.); float w=0.; vec2 hu=vec2(0.);
-  for(int i=0;i<26;i++){ vec3 q=P+R*t; vec4 s=uP*vec4(q,1.); vec2 u=s.xy/s.w*.5+.5; if(u.x<0.||u.x>1.||u.y>1.||u.y<0.||q.z>-.1) break; float dz=vp(u).z; float gap=dz-q.z; hu=u; if(gap>0.&&gap<st*2.5+.6){ w=1.; break; } w=0.; t+=st; st*=1.22; if(t>uFar) break; }
-  float sky=step(.99999,texture2D(tDepth,hu).x); w=max(w,sky*.9); vec2 ed=smoothstep(vec2(0.),vec2(.1,.06),hu)*smoothstep(vec2(0.),vec2(.1,.06),1.-hu); w*=ed.x*ed.y;
+  float far=-P.z; vec3 W=(uCW*vec4(P,1.)).xyz; float pn=vn(W.xz*.16)*.5+vn(W.xz*.43+7.)*.32+vn(W.xz*1.3)*.18; float pud=smoothstep(.62-.24*uWet,.74-.20*uWet,pn); float film=.34*uWet; float m=max(pud,film)*flat_;
+  // film scatters, puddles don't: wobble the mirror by how rough the spot is.
+  // All of it lies on the road and slides past with it. Detail finer than a
+  // pixel far away would only shimmer, so it fades out with distance.
+  float nr=1./(1.+far*far*.0012); vec2 wob=(vec2(vn(W.xz*9.),vn(W.xz*9.+31.))-.5)*(1.-pud)*.075*nr+(vec2(vn(W.xz*2.6+vec2(3.,uTime*.9)),vn(W.xz*2.6+vec2(17.-uTime*.8,17.)))-.5)*.016*sqrt(nr);
+  // the road's own slope, not a level floor: on a climb a level mirror throws
+  // the ray into the road ahead, which then reflects itself in stripes. Measured
+  // over a few pixels, so that one facet more or less does not show.
+  vec2 h=uPx*5.; vec3 a5=vp(v0+vec2(h.x,0.)), b5=vp(v0-vec2(h.x,0.)), c5=vp(v0+vec2(0.,h.y)), e5=vp(v0-vec2(0.,h.y)); vec3 G=mat3(uCW)*normalize(cross(a5-b5,c5-e5)); G=mix(Nw,G,smoothstep(.985,.999,dot(G,Nw))); G/=max(G.y,.5);
+  vec3 up=normalize(transpose(mat3(uCW))*normalize(vec3(G.x+wob.x,1.,G.z+wob.y)));
+  vec3 Gv=transpose(mat3(uCW))*normalize(G); vec3 V=normalize(P), R=reflect(V,up); float fr=.05+.95*pow(1.-max(dot(-V,up),0.),4.0);
+  // March in even steps across the SCREEN, then close in on the surface by
+  // halving. Steps in metres grow so long that whole bands of road share one
+  // hit, and those bands stay where they are on the screen while you ride.
+  float L=min(uFar,far*6.+60.); if(R.z>0.) L=min(L,(-.2-P.z)/R.z*.98); vec4 s0=uP*vec4(P,1.), s1=uP*vec4(P+R*L,1.); vec2 u0=s0.xy/s0.w*.5+.5, du=s1.xy/s1.w*.5+.5-u0;
+  float k=1.; if(du.x>0.) k=min(k,(1.-u0.x)/du.x); else if(du.x<0.) k=min(k,-u0.x/du.x); if(du.y>0.) k=min(k,(1.-u0.y)/du.y); else if(du.y<0.) k=min(k,-u0.y/du.y);
+  float i0=1./s0.w, i1=1./s1.w, lo=0., hi=0., w=0.; vec2 hu=u0+du*k; float j=ign(gl_FragCoord.xy);
+  for(int i=0;i<30;i++){ float t=(float(i)+.35+j*.65)/30.*k; float rz=-1./mix(i0,i1,t), pz=-1./mix(i0,i1,lo), gap; vec3 Q=vp(u0+du*t); gap=Q.z-rz; float rise=dot(Q-P,Gv);
+    if(rise>.06+length(Q-P)*.03&&gap>.02+far*.002&&gap<abs(rz-pz)*1.5+.8+far*.02){ hi=t; w=1.; break; } lo=t; }
+  if(w>0.){ for(int i=0;i<6;i++){ float t=(lo+hi)*.5; if(vp(u0+du*t).z+1./mix(i0,i1,t)>0.) hi=t; else lo=t; } hu=u0+du*hi; float g=vp(hu).z+1./mix(i0,i1,hi); w=1.-smoothstep(.4+far*.02,1.2+far*.05,g); }
+  else w=step(.99999,texture2D(tDepth,hu).x)*.9;
+  // what is off the picture cannot be mirrored: let it go gently, not in a line
+  vec2 ed=smoothstep(vec2(0.),vec2(.12,.05),hu)*smoothstep(vec2(0.),vec2(.12,.24),1.-hu); w*=ed.x*ed.y;
   gl_FragColor=vec4(min(texture2D(tC,hu).rgb,vec3(9.)),clamp(w*m*fr*1.15,0.,.92)); }`;
 
 const FINAL_FRAG = /* glsl */ `
@@ -156,7 +176,7 @@ export class PostFX {
       uShaftC: U(sunColor ? new THREE.Vector3(sunColor.r, sunColor.g, sunColor.b).multiplyScalar(night ? 0.1 : 0.34) : new THREE.Vector3()),
       uRipples: U(Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, 1, 0))),
     };
-    this.ssr = M(SSR_FRAG, { tDepth: U(null), tC: U(null), uP: U(new THREE.Matrix4()), uIP: U(new THREE.Matrix4()), uCW: U(new THREE.Matrix4()), uWet: U(wet), uFar: U(400), uPx: U(new THREE.Vector2()) });
+    this.ssr = M(SSR_FRAG, { uTime: this.uniforms.uTime, tDepth: U(null), tC: U(null), uP: U(new THREE.Matrix4()), uIP: U(new THREE.Matrix4()), uCW: U(new THREE.Matrix4()), uWet: U(wet), uFar: U(400), uPx: U(new THREE.Vector2()) });
     this.uniforms.uWetR.value = lens > 0 ? wet : 0;
     this.meter = M(METER_FRAG, { tC: U(null), tPrev: U(null), uRate: U(1) });
     this.final = M(FINAL_FRAG, this.uniforms); this.plain = M(PLAIN_FRAG, this.uniforms); // only the one in use is ever compiled

@@ -6,6 +6,7 @@ import { loadCareer, ownedBikes } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
+import { lessonOn, setLesson } from '../game/lessons.js';
 import { loadSettings, saveSettings, LEVELS, SKILL_LEVELS, RES_STOPS, DETAIL_STOPS } from '../game/settings.js';
 import { VIEWS, loadView, saveView } from '../game/cameras.js';
 import { autoLevel, forget, levelOf, useLevel } from '../game/detail.js';
@@ -36,7 +37,7 @@ const HOME = [
 ];
 const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody else', test: 'new-player' };
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
-const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['CAMERA', 'view', 'C changes it while you ride', VIEWS.map((v) => v.id)], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
+const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['CAMERA', 'view', 'C changes it while you ride', VIEWS.map((v) => v.id)], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['SHOOTING LESSON', 'lesson', 'Taught in your next race', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
 const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when full, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['C', 'Change view'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
 
 const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km; the newer ones have commas
@@ -79,7 +80,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [launch, setLaunch] = useState(false);
-  const [settings, setSettings] = useState(loadSettings), [cam, setCam] = useState(loadView);
+  const [settings, setSettings] = useState(loadSettings), [cam, setCam] = useState(loadView), [lesson, teach] = useState(lessonOn);
   const [save, setSave] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
   const [format, setFormat] = useState(null), title = mode === 'championship', season = useMemo(() => (title && view === 'deploy' ? seasonOf(format) : null), [title, view, format]);
@@ -125,8 +126,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
     if (season) setLeg((l) => (l + d + season.total) % season.total);
     else onTrack(TRACKS[(TRACKS.indexOf(track) + d + TRACKS.length) % TRACKS.length].id);
   };
-  const dials = { ...settings, cabinet, view: cam };
-  const dial = (key, lv) => { if (key === 'cabinet') { if (lv !== cabinet) { play('launch'); onCabinet(lv); } return; } play('move'); if (key === 'view') { saveView(lv); setCam(lv); return; } const n = { ...settings, [key]: lv }; setSettings(n); saveSettings(n); if (key === 'res') scene.current?.resize(); if (key === 'detail') { if (lv === 'auto') forget(); useLevel(levelOf(n)); scene.current?.setDetail?.(); } };
+  const dials = { ...settings, cabinet, view: cam, lesson };
+  const dial = (key, lv) => { if (key === 'cabinet') { if (lv !== cabinet) { play('launch'); onCabinet(lv); } return; } play('move'); if (key === 'lesson') { setLesson(lv); teach(lv); return; } if (key === 'view') { saveView(lv); setCam(lv); return; } const n = { ...settings, [key]: lv }; setSettings(n); saveSettings(n); if (key === 'res') scene.current?.resize(); if (key === 'detail') { if (lv === 'auto') forget(); useLevel(levelOf(n)); scene.current?.setDetail?.(); } };
 
   // one listener for the life of the page, always seeing the latest state
   const keys = useRef(null);

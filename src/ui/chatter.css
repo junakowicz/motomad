@@ -1,0 +1,14 @@
+/* what the riders in one room say to each other */
+.chat { --u: max(5.2px, min(1vh, .62vw)); position: fixed; z-index: 45; pointer-events: none; display: flex; flex-direction: column; gap: 8px; color: #eadfc8; font-family: 'DIN Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, sans-serif; font-size: max(14px, calc(var(--u) * 2.4)); line-height: 1.2; }
+.chat.road { left: calc(var(--u) * 3); top: 38%; width: min(300px, 44vw); } .chat.page { right: calc(var(--u) * 3); bottom: calc(var(--u) * 2); align-items: flex-end; max-width: min(420px, 92vw); }
+.chat-feed { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; } .page .chat-feed { align-items: flex-end; }
+.chat p { margin: 0; padding: 5px 10px 4px; background: rgba(8,5,3,.74); border-left: 3px solid #f0a32a; text-shadow: 0 1px 2px #000; animation: mm-fade .2s; } .chat p.me { border-color: #8f8470; } .chat p.no, .chat p.how { border-color: transparent; color: #cbbb9d; } .chat p.no { border-color: #e2502c; }
+.chat b { font-weight: 400; color: #ffb840; } .chat p.loud { border-color: #a9cf6a; } .chat p.loud b { color: #cfe89a; } .chat p.loud i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #a9cf6a; animation: chat-on .7s infinite alternate; } @keyframes chat-on { from { opacity: .4; } }
+.chat button { pointer-events: auto; border: 0; min-height: 34px; padding: 5px 14px 4px; background: var(--plate-dark) 0 0 / 100% 100% no-repeat; color: #eadfc8; font: inherit; letter-spacing: .02em; cursor: pointer; } .chat button:hover, .chat button:focus-visible { color: #ffb840; } .chat button.hot { background-image: var(--plate-hot); color: #140b05; } .chat button.hot b { color: inherit; } .chat button:disabled { opacity: .7; }
+.chat-do { display: flex; gap: 6px; } .chat-say { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; pointer-events: auto; } .chat-say button { text-align: left; white-space: nowrap; } .chat-say b { margin-right: 8px; }
+.chat.touch button { min-height: 44px; min-width: 66px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* phones: under the pause button, clear of both sticks */
+.chat.touch.road { left: auto; right: 10px; top: 62px; width: auto; align-items: flex-end; flex-direction: column-reverse; justify-content: flex-end; max-width: 60vw; } .chat.touch.road .chat-feed { align-items: flex-end; }
+@media (orientation: portrait) { .chat.touch.road { top: 118px; } }
+@media (prefers-reduced-motion: reduce) { .chat * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+@media (max-height: 520px) and (orientation: landscape) { .chat.touch.road .chat-say { position: absolute; right: calc(100% + 8px); top: 0; width: max-content; } }

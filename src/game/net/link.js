@@ -65,5 +65,5 @@ export class Link {
   get isBoss() { return this.id > 0 && this.id === this.boss; }
   rider(id) { return this.riders.find((r) => r.id === id) || null; }
   setCard(card) { this.card = card; this.send('card', { card }); }
-  close(going = false) { this.dead = true; clearTimeout(this.tick); clearTimeout(this.again); clearTimeout(this.miss); this.ws?.close(); this.door?.shut(going); this.ears.clear(); }
+  close(going = false) { this.dead = true; this.tell('end'); clearTimeout(this.tick); clearTimeout(this.again); clearTimeout(this.miss); this.ws?.close(); this.door?.shut(going); this.ears.clear(); }
 }

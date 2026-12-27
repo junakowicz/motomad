@@ -180,7 +180,18 @@ export class Track {
     const dx = x - sm.x, dz = z - sm.z;
     const lateral = dx * sm.nx + dz * sm.nz;
     const along = dx * sm.tx + dz * sm.tz;
-    const s = Math.min(Math.max(sm.s + along, 0), this.length);
+    // How far along between this sample and the next one: by the room left to
+    // both, not by metres from this one. Samples are not all equally far apart,
+    // and in a bend their normals are not parallel: counting from one side only,
+    // the ground made a step wherever the nearest sample changed, and a step of
+    // a few centimetres is enough to throw a bike into the air at any speed.
+    const on = this.samples[best + (along < 0 ? -1 : 1)];
+    let ds = along;
+    if (on) {
+      const a = Math.abs(along), b = Math.max(0, along < 0 ? (x - on.x) * on.tx + (z - on.z) * on.tz : (on.x - x) * on.tx + (on.z - z) * on.tz);
+      ds = a + b > 1e-6 ? Math.sign(along) * this.ds * a / (a + b) : 0;
+    }
+    const s = Math.min(Math.max(sm.s + ds, 0), this.length);
     return { index: best, sample: sm, lateral, s };
   }
 

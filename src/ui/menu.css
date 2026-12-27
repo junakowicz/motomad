@@ -184,3 +184,4 @@ a.mm-maker:hover, a.mm-maker:focus-visible { opacity: 1; } a.mm-maker:hover i, a
 .mm-version { position: absolute; left: calc(var(--u) * 41); bottom: calc(var(--u) * 3.3); display: flex; flex-direction: column; gap: .15em; font-size: max(10px, calc(var(--u) * 1.6)); line-height: 1.15; letter-spacing: .04em; white-space: nowrap; color: #b9a98c; text-shadow: 0 1px 4px #000, 0 0 2px #000; opacity: .85; pointer-events: none; }
 .mm-version b { font-weight: 400; color: var(--amber); }
 @media (max-aspect-ratio: 9/10) { .mm-version { left: auto; bottom: auto; top: calc(var(--u) * 3); right: calc(var(--u) * 3); text-align: right; } }
+@media (min-height: 521px) and (min-aspect-ratio: 9/10) { .mm .mm-options .mm-controls { grid-template-columns: repeat(3, auto) 1.5fr auto; } } /* one line fewer: the switches above took it */

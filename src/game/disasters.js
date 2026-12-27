@@ -447,7 +447,7 @@ const train = {
     if (p.tail > M + 6) { p.state = 'gone'; for (const o of sp.parts.train.slice(3)) o.visible = false; return; }
     if (nose > -hw - 6 && tail < hw + 6) { sp.quake(m.x, m.z, 0.3); if (Math.random() < dt * 22) { const z = Math.random() < 0.5 ? 0.75 : -0.75, c = R(Math.max(tail, -hw), Math.min(nose, hw)), q = W(c, 0.1); g.sparks.burst({ x: q.x + m.tx * z, y: q.y, z: q.z + m.tz * z }, 5, 7); } if (Math.random() < dt * 26) { const q = W(R(Math.max(tail, -M), Math.min(nose, M)), 0.2); sp.dust(q, 1, 0.8); } }
     for (const s of [-1, 1]) { const q = sp.at(p.s - 4 * s, s * (hw + 1.7)), v = V(q.x, m.y + 1, q.z); p.solids.push({ a: v, b: v, r: 0.12 }); } // the crossing signs
-    if (nose > tail) p.solids.push({ a: W(nose - 1.2, 1.6), b: W(Math.max(tail + 1.2, -M), 1.6), r: 1.75 });
+    if (nose > tail) p.solids.push({ a: W(nose - 1.2, 1.6), b: W(Math.max(tail + 1.2, -M), 1.6), r: 1.46 }); // as wide as the cars
     if (tail > hw + 2) p.near = 1e9; // road is open again
   },
   // stop for it, unless you will be across before it gets here or it will be gone when you arrive

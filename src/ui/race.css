@@ -150,3 +150,12 @@
 
 /* on a slow machine the letters are whole and cast one plain shadow */
 [data-lite] .hud *, [data-lite] .hud *::before, [data-lite] .hud *::after { -webkit-mask-image: none !important; mask-image: none !important; filter: none !important; }
+/* the shooting lesson: at the side, clear of the rider, the orders and the dash */
+.h-lesson { left: calc(var(--u) * 3); top: 40%; width: calc(var(--u) * 40); padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8); background: linear-gradient(90deg, rgba(8,5,3,.78), rgba(8,5,3,.5)); border-left: calc(var(--u) * .5) solid var(--amber); animation: mm-fade .25s; text-shadow: 0 1px 2px #000; }
+.h-lesson > * { display: block; } .h-lesson small { display: flex; gap: calc(var(--u) * .6); margin-bottom: calc(var(--u) * .8); } .h-lesson small i { width: calc(var(--u) * 3); height: calc(var(--u) * .5); background: rgba(234,223,200,.25); } .h-lesson small i.now { background: var(--bone); } .h-lesson small i.on { background: var(--amber); }
+.h-lesson b { font-family: var(--heavy); font-size: calc(var(--u) * 3); line-height: 1.1; letter-spacing: .02em; } .h-lesson span { color: #ffb840; font-size: max(14px, calc(var(--u) * 2.7)); line-height: 1.2; } .h-lesson em { font-style: normal; font-size: max(12px, calc(var(--u) * 2.1)); line-height: 1.25; } .h-lesson em.skip { margin-top: calc(var(--u) * .7); color: #b9a98c; }
+.h-lesson u { height: calc(var(--u) * .8); margin: calc(var(--u) * .5) 0; background: rgba(8,5,3,.8); box-shadow: 0 0 0 1px rgba(234,223,200,.25); text-decoration: none; } .h-lesson u s { display: block; height: 100%; background: var(--amber); transform-origin: 0 50%; }
+.h-lesson.good { border-color: #a9cf6a; } .h-lesson.good span { color: #cfe89a; }
+.h-lesson button { pointer-events: auto; touch-action: none; margin-top: 6px; min-height: 40px; padding: 0 16px; border: 1px solid rgba(234,223,200,.35); background: rgba(8,5,3,.6); color: var(--bone); font: inherit; font-size: 14px; }
+@media (max-aspect-ratio: 9/10) { .h-lesson { top: 31%; width: calc(100% - var(--u) * 6); box-sizing: border-box; } }
+@media (max-height: 520px) and (orientation: landscape) { .race-screen.touch .h-lesson { left: auto; right: 12px; top: 56px; width: 236px; box-sizing: border-box; padding: 6px 10px; } .race-screen.touch .h-lesson button { position: absolute; right: calc(100% + 8px); top: 0; margin: 0; } }

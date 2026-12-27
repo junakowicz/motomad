@@ -208,6 +208,9 @@ whole scene draws in a few hundred calls.
   get blast-stunned; the charred wreck stays as an obstacle before
   respawning up the road. Ram one and you're down. Worth 40 PTS if you
   time it as your rivals pass.
+- **What you hit is what you see** (`hitzone.js`) — trucks and armour are as
+  wide and long as they are built, a crashed gunship as it lies, for you and for
+  rivals alike
 - **Disasters** — two to four big things block the road in every race, each
   a few seconds in front of you. Every route has its own six or seven out of
   fourteen (`events.js`), and the ones you have not seen lately come first.
@@ -314,6 +317,7 @@ src/
   game/
     Game.js          orchestrator: loop, camera, stage progress, standings, HUD state
     physics.js       the arcade bike model (see above)
+    hitzone.js       the outline of trucks and wrecks a bike can ride into
     track.js         spline sampling, queries, procedural track/scenery meshes
     ai.js            kinematic opponents with curvature lookahead + rubber band
     bikes.js/tracks.js  bikes as data / turtle-built A→B routes as data

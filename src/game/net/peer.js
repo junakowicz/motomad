@@ -15,7 +15,7 @@ import { Room } from '../../../lan/room.mjs';
 //
 // A Line looks like a WebSocket to link.js and like a wire to the room.
 // ---------------------------------------------------------------------------
-const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+export const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
 const PIECE = 16000, BIG = 4 * 1024 * 1024, GRACE = 4000, CALL = 25000, FULL = 48000, KEY = 'motomad-lan-door', SEASON = 'motomad-lan-season';
 export const NOBODY = 4004, OFFLINE = 4005, BLOCKED = 4006, SHUT = 4007, MANY = 4008; // why a line ended, beyond what the room itself says
 export const canHost = () => typeof RTCPeerConnection === 'function';

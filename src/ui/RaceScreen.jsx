@@ -6,6 +6,8 @@ import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { TRACKS } from '../game/tracks.js';
 import { plateFull } from './menuScene.js';
 import { grunge } from './grunge.js';
+import Chatter from './Chatter.jsx';
+import LessonCard from './Lesson.jsx';
 import Tip, { onward, tipLeft, useTip } from './Tip.jsx';
 import './menu.css';
 
@@ -134,7 +136,9 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
     <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} />
       {ready && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} />}
+      {ready && !net && mode === 'race' && <div className="hud" style={{ ...grunge().vars, zIndex: 12 }}><LessonCard gameRef={gameRef} touch={isTouchDevice()} /></div>}
       {ready && !held && going && isTouchDevice() && <TouchControls gameRef={gameRef} />}
+      {net && <Chatter link={net.link} gameRef={gameRef} />}
       {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
       {bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
         : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}

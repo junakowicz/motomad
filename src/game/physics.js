@@ -98,8 +98,16 @@ export class BikePhysics {
 
   terrainVy(gy, dt) {
     const raw = (gy - this.prevGy) / dt;
-    const cap = Math.abs(this.speed) * 0.6 + 1;
-    return Math.min(cap, Math.max(-cap, raw));
+    return Math.abs(raw) > this.steepest() ? 0 : raw; // no slope is that steep: a kerb, and a kerb throws nobody up
+  }
+  // the fastest the wheels can be carried up: a slope of 60%
+  steepest() { return Math.abs(this.speed) * 0.6 + 1; }
+  // the ground is higher than the wheels: on it at once, or up a kerb (the side
+  // of a ramp) over the next few steps
+  climb(gy, dt) {
+    const up = this.steepest() * dt;
+    this.y = gy - this.y > up * 1.5 ? this.y + up : gy;
+    return this.y === gy;
   }
 
   // crest take-off test: does holding the ground here demand more downward
@@ -341,6 +349,7 @@ export class BikePhysics {
         if (impact > 13) { this.y = gy; this.crash(); return; }
         if (impact > 7) this.speed *= 0.88;
         this.airborne = false;
+        this.y = gy;
       }
       // follow terrain — UNLESS this is a genuine take-off. Real physics:
       // over a crest the ground curves away beneath you; staying glued
@@ -350,11 +359,9 @@ export class BikePhysics {
       // doesn't spike the estimate at mesh vertices, and v² makes speed
       // the deciding factor: the same hump is nothing at 60 and a launch
       // at 140.
-      if (this.launchCheck(q2.s, gy)) {
-        this.y = gy;
+      if (this.climb(gy, dt) && this.launchCheck(q2.s, gy)) {
         this.airborne = true; // vy already set to the take-off slope
       } else {
-        this.y = gy;
         this.vy = this.terrainVy(gy, dt);
       }
     } else if (this.y > gy + 0.06) {

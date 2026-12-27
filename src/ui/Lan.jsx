@@ -1,3 +1,4 @@
+import Chatter from './Chatter.jsx';
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, hosted } from '../game/net/link.js';
 import { Door, canHost, codeIn, dial, spell } from '../game/net/peer.js';
@@ -263,6 +264,7 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
         </section>
         <Choices key={`${state}${typeof mode === 'object' ? mode?.kind : mode}${!!maybe}${!!racing}${isBoss}`} items={items} onEsc={() => { play('back'); back(); }} />
       </div>
+      {link && <Chatter link={link} />}
       {!isTouchDevice() && <div className="mm-stage"><footer className="mm-keys"><span className="mm-key"><b>↑↓</b>Select</span><span className="mm-key"><b>ENTER</b>Choose</span><span className="mm-key"><b>ESC</b>{mode ? 'Back' : 'Leave'}</span></footer></div>}
     </div>
   );
@@ -308,6 +310,7 @@ export function SharedTable({ season, link, onDone }) {
     : v.kind === 'full' ? `${v.table[0].name} leads with ${pts(v.table[0].pts)}.${p?.rides && v.table[0].name !== p.name ? ` You are ${ord(p.place)}.` : ''} Next: ${nameOf(v.road)}.` : `${left.length ? `${list(left.map((q) => q.name))} ${left.length > 1 ? 'are' : 'is'} still in it.` : ''} Next: ${nameOf(v.road)}.`;
   return (
     <div className="mm rr rr-champ sn-end ln-after" style={grunge().vars} data-testid="shared-table">
+      {link && <Chatter link={link} />}
       <img className="rr-back" src={plateFull(v.tracks[Math.max(0, v.race - 1)])} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><div className="mm-shade" /><div className="mm-grain" />
       <div className="rr-left"><div className="mm-tag">{FORMATS[v.kind].name}</div><h2 className="mm-title">{title}</h2><p className="mm-sub">{say}</p>
         {p?.prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(p.prize)}</b> PTS {won ? 'for the title' : `for ${ord(p.place)} place`}</p>}

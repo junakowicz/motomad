@@ -31,7 +31,7 @@ export class TunnelAudio {
     this.body = F('peaking', 190, 0.7); this.top = F('highshelf', 4200);
     this.in.connect(this.body); this.body.connect(this.top); 
     // quiet and normal sound passes as it is; only what would clip is rounded off
-    const end = ctx.createGain(), cap = ctx.createWaveShaper(), cc = new Float32Array(4097); end.gain.value = 0.5;
+    const end = ctx.createGain(), cap = ctx.createWaveShaper(), cc = new Float32Array(4097); end.gain.value = 0.5; this.end = end;
     for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 2, a = Math.abs(x); cc[i] = a < 0.75 ? x : Math.sign(x) * (0.75 + 0.24 * Math.tanh((a - 0.75) / 0.24)); }
     cap.curve = cc; end.connect(cap); cap.connect(ctx.destination); this.top.connect(end);
     this.send = ctx.createGain(); this.send.gain.value = 0;
@@ -40,6 +40,9 @@ export class TunnelAudio {
     const soft = ctx.createWaveShaper(), cv = new Float32Array(1025); for (let i = 0; i < 1025; i++) cv[i] = Math.tanh((i / 512 - 1) * 1.8) * 0.55; soft.curve = cv;
     this.in.connect(this.send); this.send.connect(lo); lo.connect(hi); hi.connect(hall); hall.connect(soft); soft.connect(end);
   }
+
+  // everything steps back while somebody speaks
+  hold(on) { this.end.gain.setTargetAtTime(on ? 0.17 : 0.5, this.ctx.currentTime, on ? 0.05 : 0.25); }
 
   // 0 open road .. 1 deep inside
   set(k) {

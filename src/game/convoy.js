@@ -87,12 +87,13 @@ function tank() { // the real thing, rusting but rolling
   return done(K);
 }
 
-// hp in pistol rounds, blast scale, hit sphere height; armour pays double
+// hp in pistol rounds, blast scale; armour pays double. zone: half the width,
+// tail and nose in metres, measured on the model: what you crash into (hitzone.js)
 export const CONVOY = [
-  { kind: 'tanker', name: 'TANKER', build: () => tanker(1), hp: 3, blast: 1.5, v: 14 },
-  { kind: 'troop', name: 'ARMY TRUCK', build: troop, hp: 4, blast: 1.0, v: 16 },
-  { kind: 'apc', name: 'APC', build: apc, hp: 7, blast: 1.15, v: 15, armour: true },
-  { kind: 'hauler', name: 'SCRAP HAULER', build: hauler, hp: 5, blast: 0.95, v: 12 },
-  { kind: 'carrier', name: 'MISSILE CARRIER', build: carrier, hp: 4, blast: 1.9, v: 12 },
-  { kind: 'tank', name: 'BATTLE TANK', build: tank, hp: 12, blast: 1.3, v: 10, armour: true },
+  { kind: 'tanker', name: 'TANKER', build: () => tanker(1), hp: 3, blast: 1.5, v: 14, zone: [1.11, -4.2, 4.4] },
+  { kind: 'troop', name: 'ARMY TRUCK', build: troop, hp: 4, blast: 1.0, v: 16, zone: [1.23, -4.05, 4.25] },
+  { kind: 'apc', name: 'APC', build: apc, hp: 7, blast: 1.15, v: 15, armour: true, zone: [1.46, -4.15, 3.9] },
+  { kind: 'hauler', name: 'SCRAP HAULER', build: hauler, hp: 5, blast: 0.95, v: 12, zone: [1.24, -4.05, 4.25] },
+  { kind: 'carrier', name: 'MISSILE CARRIER', build: carrier, hp: 4, blast: 1.9, v: 12, zone: [1.2, -4.5, 4.0] },
+  { kind: 'tank', name: 'BATTLE TANK', build: tank, hp: 12, blast: 1.3, v: 10, armour: true, zone: [1.6, -4.0, 3.55] },
 ];
