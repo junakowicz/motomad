@@ -39,7 +39,7 @@ export const Ready = ({ hud, keys }) => {
         <div className={`h-bt h-shot ${gun >= 1 ? 'full' : 'wait'}`} data-testid="gun-ready"><span className={name.length > 15 ? 'long' : ''}>{name}</span><em>{gun >= 1 ? 'READY' : 'WAIT'}</em><i><u style={{ transform: `scaleX(${gun})` }} /></i></div>
         {!hud.net && <div className={`h-bt ${hud.bt ? 'run' : full ? 'full' : 'wait'} ${hud.btNo ? 'no' : ''}`} data-testid="bt-ready"><span>BULLET TIME</span><em>{hud.bt ? 'ON' : full ? 'READY' : <Num>{`${hud.btWait} s`}</Num>}</em><i><u style={{ transform: `scaleX(${bt})` }} /></i></div>}
       </div>
-      {keys && hud.gunOut && <span className="keys">{!hud.net && 'SHIFT or wheel press slows time, '}wheel or 1 to 5 swaps gun</span>}
+      {keys && hud.gunOut && <span className="keys">{hud.net ? 'SHIFT or wheel press looks back, ' : 'SHIFT or wheel press slows time, '}wheel or 1 to 5 swaps gun</span>}
     </div>
   );
 };
@@ -179,7 +179,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
         </>
       )}
       {home ? <div className="h-home" data-testid="net-home"><b>{home.out ? 'YOU ARE OUT' : home.place ? `HOME, ${nth(home.place)}` : 'HOME'}</b>{home.waiting?.length > 0 && <span>STILL RIDING: {home.waiting.join(', ')}{home.limit != null && `, ${left(home.limit)} LEFT`}</span>}{home.watch && <small>You are watching {home.watch}</small>}</div> : <Ready hud={hud} keys />}
-      {hud.bt && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}<i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i></div>}
+      {hud.bt && !(hud.net && hud.btTop) && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}{!hud.net && <i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i>}</div>}
 
       {hud.note && hud.mode === 'race' && <div className="h-note" key={hud.note.text}><span>{hud.note.text}</span></div>}
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}

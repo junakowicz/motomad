@@ -34,6 +34,8 @@ export const TIPS = [
   { id: 'draft', at: ['road', 'wild'], title: 'HIDE BEHIND SOMEBODY', text: 'Tuck in close behind another bike. It breaks the wind for you, and you go faster than you could alone. Then pull out and pass.' },
   { id: 'armour', at: ['road', 'wild'], title: 'FIRST THE ARMOUR, THEN YOU', text: 'Armour takes the hits, and it mends by itself when nobody has hit you for a while. What is under it does not. When your life is gone, you are out.' },
   { id: 'focus', at: ['road', 'wild'], when: (c) => !c.net, title: 'BULLET TIME', text: '{focus} slows the world down so you can aim, and takes the gun out if it is away. The meter has to be full before you can use it.' },
+  { id: 'rearview', at: ['road'], when: (c) => c.net, title: 'WHO IS BEHIND YOU?', text: 'Hold the mouse wheel down: the gun comes out, the view turns round and you can shoot backwards. Time does not slow down here, so do not look for long.',
+    glass: 'Aim with the right stick and hold the REAR button: the view turns round and you can shoot backwards. Time does not slow down here, so do not look for long.' },
   { id: 'wasteland', at: ['road'], when: (c) => !c.rpg?.legsRidden, title: 'THERE IS A WHOLE WASTELAND', text: 'The best bikes and the strangest guns are not in the garage. Choose WASTELAND in the menu and go and find them.' },
   { id: 'wide', at: ['road', 'wild'], title: 'WHEN IT RUNS WIDE', text: 'Too fast into a corner and the tyres let go. You hear it, and the bike drifts to the outside. Roll off and wait. Turning harder does not help.' },
   { id: 'shootdown', at: ['road', 'wild'], title: 'SHOOT IT OUT OF THE AIR', text: 'You can hit a rocket while it is still flying, and drones too. It is worth the charge.' },

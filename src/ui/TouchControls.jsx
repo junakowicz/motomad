@@ -4,7 +4,7 @@ import { grunge } from './grunge.js';
 // Twin-stick touch layer. Left stick rides (x steer, up throttle, down
 // brake). The right stick IS the mouse: touching it draws the gun, its
 // deflection aims, pushing past 40% throw fires, releasing holsters.
-// FOCUS holds bullet time, GUN cycles frames, VIEW the cameras, II pauses.
+// FOCUS holds bullet time (REAR in a race with others: only the look back), GUN cycles frames, VIEW the cameras, II pauses.
 
 export const isTouchDevice = () =>
   ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ||
@@ -121,8 +121,8 @@ export default function TouchControls({ gameRef }) {
     <div className="touch-layer" style={grunge().vars}>
       <button className="tbtn tswap" onPointerDown={swap}>GUN</button>
       <button className="tbtn tview" onPointerDown={view}>VIEW</button>
-      {!gameRef.current?.net && <button className="tbtn tfocus" onPointerDown={focusDown}
-        onPointerUp={focusUp} onPointerLeave={focusUp}>FOCUS</button>}
+      <button className="tbtn tfocus" onPointerDown={focusDown}
+        onPointerUp={focusUp} onPointerLeave={focusUp}>{gameRef.current?.net ? 'REAR' : 'FOCUS'}</button>
       <button className="tbtn tpause" onPointerDown={pause}>II</button>
       <div className="tpad tleft" ref={leftPad}><div className="tknob" ref={leftKnob} /></div>
       <div className="tpad tright" ref={rightPad}><div className="tknob" ref={rightKnob} /></div>

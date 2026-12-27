@@ -401,8 +401,7 @@ export class Game {
     this.input.onLeftClick = () => this.tryShoot();
     // bullet time needs the gun: draw it for the ride, and put it away after
     this.input.onMiddleClick = () => {
-      if (this.net) return this.flash('NO BULLET TIME: THE OTHERS WOULD HAVE TO WAIT FOR YOU');
-      if (this.gunOut || this.paused || this.raceT < 0 || this.hud.finished || this.player.crashed) return;
+      if (this.gunOut || this.paused || this.raceT < 0 || this.over || this.player.crashed) return;
       if (this.btMeter < 1) return this.btDeny();
       this.input.onRightClick(); this._btDrew = true;
     };
@@ -714,8 +713,10 @@ export class Game {
     // It starts on a full meter and a fresh press only, then runs until the
     // button is let go or the meter is dry: a button held on an almost empty
     // meter would flip the view back and forth many times a second.
+    // In a race with others time is everybody's: the view turns round just the
+    // same, but nothing slows down, so nothing runs out either.
     const btHeld = this.input.has('Shift') || this.input.midHeld || this.input.touch.focus;
-    const btCan = racing && this.gunOut && !this.player.crashed && !this.net; // time is everybody's
+    const btCan = racing && this.gunOut && !this.player.crashed && !this.over, slows = !this.net;
     this._btNo = Math.max(0, (this._btNo || 0) - dt);
     if (!btHeld) this._btSpent = false;
     if (this.btActive) {
@@ -725,7 +726,7 @@ export class Game {
       else { this._btSpent = true; this.btDeny(); }
     }
     if (this._btDrew && !this.btActive && this.gunOut) this.input.onRightClick(); // it only came out for this
-    if (this.btActive) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
+    if (this.btActive && slows) this.btMeter = Math.max(0, this.btMeter - dt / (2.5 * this.focusMul));
     else if (this.btMeter < 1) {
       this.btMeter = Math.min(1, this.btMeter + (dt / 9) * this.focusMul);
       if (this.btMeter >= 1 && racing) this.audio.beep(620, 0.05); // ready again

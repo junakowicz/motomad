@@ -88,6 +88,8 @@ raises the arm, and fires with distance-based accuracy, paying the same
 one-handed cornering penalty you do. Hold SHIFT with the gun out for
 **bullet time**: the world slows to a third, the camera whips round, and you
 shoot at whoever is lining you up from behind — rationed by a focus meter.
+In a race with others the view turns round just the same, for as long as you
+like, but time does not slow down.
 All engines and AI gunfire are positional stereo (WebAudio panners riding
 the camera). Hitting an opponent costs them 30% of
 their speed and scrambles their steering for ~2 seconds — they wobble,
