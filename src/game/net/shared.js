@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------------
 import { TRACKS } from '../tracks.js';
 import { RIVALS } from '../rivals.js';
-import { WILDCARDS, LOCALS } from '../wildcards.js';
+import { WILDCARDS, LOCALS, POWER_RIDERS } from '../wildcards.js';
 import { RACE_POINTS } from '../career.js';
 import { NAME_MAX, cleanName } from '../profile.js';
 import { FORMATS, ME, PRIZE, calendar, draw, fieldOf, inOrder } from '../season.js';
@@ -27,7 +27,7 @@ import { FORMATS, ME, PRIZE, calendar, draw, fieldOf, inOrder } from '../season.
 export const RIDERS = { full: 13, last: 17 };
 const MOST = 24; // people in one season: seats change hands, but there is an end to it
 const roadOf = (id) => TRACKS.find((t) => t.id === id), REGULARS = { full: fieldOf('full').filter((n) => n !== ME), last: fieldOf('last').filter((n) => n !== ME) };
-const TAKEN = new Set([ME, 'RIDER', ...[...RIVALS, ...WILDCARDS, ...LOCALS].map((r) => r.name)]); // nobody can be called what somebody on the road is called already
+const TAKEN = new Set([ME, 'RIDER', ...[...RIVALS, ...WILDCARDS, ...LOCALS, ...POWER_RIDERS].map((r) => r.name)]); // nobody can be called what somebody on the road is called already
 const markOf = (card) => String(card?.who ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 24) || `n${cleanName(card?.name).replace(/[^\p{L}\p{N}]/gu, '')}`;
 const seatOf = (name) => { const i = RIVALS.findIndex((r) => r.name === name); return i >= 0 ? { side: 'foe', i } : { side: 'foe', wild: WILDCARDS.find((w) => w.name === name).id }; }; // a regular's place on the grid
 

@@ -169,7 +169,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onArena={() => setScreen('arena')} onExit={() => setScreen('world')} />;
+    return <HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onArena={() => setScreen('arena')} onExit={() => setScreen('world')} />;
   }
 
   if (screen === 'champion') {
@@ -212,13 +212,13 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       hunt={rpgLeg?.contract?.type === 'assassin'
         ? {
           idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName,
-          needPos: rpgLeg.contract.relicId ? 3 : null,
+          needPos: rpgLeg.contract.relicId ? 3 : rpgLeg.contract.top || null,
         }
         : null}
       contract={rpgLeg?.contract
         ? {
           type: rpgLeg.contract.type, n: rpgLeg.contract.n,
-          pos: rpgLeg.contract.pos, defend: !!rpgLeg.contract.defend, needHits: rpgLeg.contract.needHits,
+          pos: rpgLeg.contract.pos, defend: !!(rpgLeg.contract.defend || rpgLeg.contract.team), needHits: rpgLeg.contract.needHits, things: rpgLeg.contract.things,
         }
         : null}
       grid={rpgLeg?.grid || season?.grid || null}

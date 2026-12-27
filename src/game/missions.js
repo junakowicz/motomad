@@ -13,18 +13,19 @@
 //     town   where you have to be for it; ride: { trackId, dest } a leg to win
 //     effort what it costs you, roughly in scrap: the cheapest one is suggested
 // ---------------------------------------------------------------------------
-import { SETTLEMENTS, ROADS, PERKS, roadsFrom, levelFromXp, xpForLevel } from './rpg.js';
+import { SETTLEMENTS, ROADS, PERKS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { getBike } from './bikes.js';
 import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
 import { loadCareer } from './career.js';
 import { PARTS, partDeal } from './parts.js';
-import { KEEPERS, jobOf } from './keepers.js';
+import { KEEPERS, jobOf, roadJob } from './keepers.js';
 import { wares, folk } from './wares.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { TRACKS } from './tracks.js';
-import { RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, joinDeal, flagState, fastTowns } from './faction.js';
+import { askable, RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, joinDeal, flagState, fastTowns } from './faction.js';
 import { arenaState, bossPay } from './bosses.js';
 import { GANGS, gangOf, ridesLeft } from './siege.js';
+import { POWERS, IDS, waiting, atFork, canEnd, endsOf, heldBy, isGone, jobNow, stateOf } from './powers.js';
 import { toHit } from './quarry.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
@@ -61,7 +62,13 @@ const pays = (s, cost) => Math.max(0, cost - s.scrap) * 1.2 + cost * 0.3, short 
 function partStep(id, s) {
   const p = PARTS[id], d = partDeal(id, s), T = cap(p.town), W = p.who ? cap(folk(p.who).name) : '', X = the(p.name), o = { key: id, town: p.town };
   if (d.own) return step(s, { ...o, done: true, text: `You have ${X}.` });
-  if (p.seen) return step(s, { ...o, text: d.open ? `Take ${X} from ${cap(KEEPERS[id].name)} in ${T}.` : `Do ${cap(KEEPERS[id].name)} in ${T} a favour for ${X}.`, note: d.open ? 'You have earned it.' : `Look for the glint. ${cap(jobOf(KEEPERS[id]).title.toLowerCase())}, without leaving the town.`, effort: d.open ? 4 : 10 });
+  const road = p.seen && !d.open && roadJob(id), W2 = p.seen && cap(KEEPERS[id].name); // they want something done on the road first
+  if (road && s.asked?.[id]) { // said yes: it hangs at both ends, so the nearer one will do
+    const [at, to] = errandEnds(id).sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km), c = errand(id, s, at);
+    return step(s, { ...o, town: at, ride: { trackId: road.on, dest: to }, job: c.type, text: `${c.short.replace(/[A-Z]{2,}/g, cap)} on the road between ${cap(at)} and ${cap(to)}.`, note: `${c.top ? `Finish in the top ${c.top} as well. ` : ''}${W2} pays with ${X}.`, effort: 34 });
+  }
+  if (road) return step(s, { ...o, text: `Ask ${W2} in ${T} for ${X}.`, note: 'Look for the glint. There is a job on the road to do for it.', effort: 38 });
+  if (p.seen) return step(s, { ...o, text: d.open ? `Take ${X} from ${cap(KEEPERS[id].name)} in ${T}.` : `Do ${W2} in ${T} a favour for ${X}.`, note: d.open ? 'You have earned it.' : `Look for the glint. ${jobOf(KEEPERS[id]).title.toLowerCase().replace(/^./, (q) => q.toUpperCase())}, without leaving the town.`, effort: d.open ? 4 : 10 });
   if (p.job) return step(s, { ...o, job: p.job, text: `Take the job in ${T} that pays with ${X}.`, note: JOB[p.job], effort: 34 });
   if (p.trust) return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: go hunting there and ${toHit(p.town)}.` });
   if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${d.cost} scrap.` : ''}` });
@@ -113,7 +120,7 @@ function crewMission(s) {
     const at = nextSlotAt(s); if (!at) return null;
     return mission({ ...m, name: 'ROOM FOR ONE MORE', does: 'The better you are known, the more people can ride with you.' }, [step(s, { key: 'level', effort: (xpForLevel(at) - s.xp) * 0.8, text: `Reach level ${at}.`, note: `Then there is room for ${n === 1 ? 'a second' : 'a third'} rider.` })]);
   }
-  const free = Object.keys(RECRUITS).filter((id) => !s.crew?.some((c) => c.id === id)), met = free.filter((id) => s.met?.[id]).map((id) => joinText(id, s)).sort((a, b) => a.effort - b.effort).slice(0, 3);
+  const free = Object.keys(RECRUITS).filter((id) => askable(s, id) && !s.crew?.some((c) => c.id === id)), met = free.filter((id) => s.met?.[id] || RECRUITS[id].power).map((id) => joinText(id, s)).sort((a, b) => a.effort - b.effort).slice(0, 3);
   if (!met.length) { const town = free.map((id) => RECRUITS[id].town).sort((a, b) => wayTo(s.location, a).km - wayTo(s.location, b).km)[0]; met.push(step(s, { key: 'look', effort: 5, town, text: `Walk into ${cap(town)} and talk to everybody.`, note: 'Somebody there has a bike, and nothing to keep them.' })); }
   return mission({ ...m, name: n ? 'ANOTHER RIDER' : 'YOUR FIRST RIDER', does: met.length > 1 ? 'There is room for one. Any of these will do.' : 'There is room for one.' }, met);
 }
@@ -126,7 +133,24 @@ export function lostRoad(s, town) {
 export function flagMission(town, s) {
   const f = flagState(s, town), T = cap(town), lost = lostRoad(s, town), took = !f.flag && GANGS[s.fallen?.[town]];
   const legs = f.legs.map((l) => { const name = trackName(l.trackId), F = cap(l.from), back = lost?.trackId === l.trackId; return step(s, { key: l.trackId, done: l.won, town: l.from, ride: { trackId: l.trackId, dest: town }, effort: 40, text: l.won ? `${name}, from ${F}: won.` : `Win ${name}${back ? ' back' : ''}, riding from ${F} to ${T}.`, note: l.won ? '' : 'You or one of yours has to be first.' }); });
-  return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
+  return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, ...bannerStep(town, s), pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
+}
+// somebody else's banner is in the way: beat four of them on any road that touches the town
+function bannerStep(town, s) {
+  const id = heldBy(s, town); if (!id) return []; const near = [town, ...roadsFrom(town).map((r) => r.dest)].sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km)[0], T = cap(town), roads = roadsFrom(near), road = near === town ? roads[(s.legsRidden || 0) % roads.length] : roads.find((r) => r.dest === town); // the one the job is on
+  return [step(s, { key: 'banner', town: near, ride: { trackId: road.trackId, dest: road.dest, raid: town }, effort: 45, text: `Win the banner race for ${T}.`, note: `${spoken(id).replace('the', 'The')} hold it. The job is on the board in ${near === town ? T : `${cap(near)} and in ${T}`}.` })];
+}
+// one of the three who are against us, from the first talk to the last decision
+export const spoken = (id) => POWERS[id].name.split(' ').map((w, i) => (i ? cap(w) : 'the')).join(' ');
+export function powerMission(id, s) {
+  if (isGone(s, id) && !waiting(s, id)) return null; const P = POWERS[id], q = stateOf(s, id), W = cap(P.from.name), T = cap(P.from.town), o = { town: P.from.town };
+  const m = { id: `power:${id}`, kind: 'power', power: id, name: q.on ? `BREAK ${P.name}` : `WHO ARE ${P.name}?`, what: 'Job', does: P.what };
+  if (waiting(s, id)) return mission({ ...m, name: `WHAT ABOUT ${P.lead.name}?`, does: `${cap(P.lead.name)} has lost, and waits for what you do.` }, [step(s, { ...o, key: 'fate', effort: 5, text: `Talk to ${cap(P.lead.name)} in ${T}.`, note: 'Nobody else is going to decide it.' })]);
+  if (!q.on) return mission(m, [step(s, { ...o, key: 'ask', effort: 12, text: `Talk to ${W} in ${T}.`, note: 'They know them well, and they need a rider.' })]);
+  const steps = P.jobs.map((k, i) => { const done = i < q.step, [at, to] = endsOf(k.on).sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km); if (i > q.step || (i === q.step && atFork(s, id))) return null; // what comes after that, nobody knows yet
+    return step(s, { key: `job${i}`, done, town: at, ride: done ? null : { trackId: k.on, dest: to }, job: done ? null : 'power', effort: 36, text: done ? `${cap(k.title)}: done.` : `${cap(k.title)}, on the road between ${cap(at)} and ${cap(to)}.`, note: done ? '' : `Job ${i + 1} of ${P.jobs.length}. It is on the board at both ends.` }); }).filter(Boolean);
+  if (atFork(s, id)) steps.push(step(s, { ...o, key: 'fork', effort: 5, text: `Talk to ${W} in ${T} about ${the(cap(P.fork.name)).replace(/^The /, 'the ').replace(/^the the/i, 'the')}.`, note: 'There is something to decide before you ride again.' }));
+  return mission(m, steps, canEnd(s, id) ? step(s, { ...o, key: 'decide', effort: 5, text: `Go to ${W} in ${T}, and decide.`, note: 'They will want to know what you think.' }) : null);
 }
 // the arena as a step. Nobody says who is in there before the doors are open
 function pit(town, s) {
@@ -156,6 +180,7 @@ export function missions(s, own = owns()) {
   const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
   if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
+  for (const id of [...IDS].sort((a, b) => stateOf(s, b).on - stateOf(s, a).on)) { const m = powerMission(id, s); if (m) us.push(m); }
   const talk = items.length ? null : talkMission(s, shop);
   return [...us, talk, ...items].filter(Boolean);
 }

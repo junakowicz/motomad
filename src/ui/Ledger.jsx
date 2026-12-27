@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { gangOf, ridesLeft } from '../game/siege.js';
+import { IDS, POWERS, bannerIn, isGone, stateOf, townsOf } from '../game/powers.js';
 import { SETTLEMENTS, PERKS, xpForLevel } from '../game/rpg.js';
 import { GEAR } from '../game/gear.js';
 import { getBike } from '../game/bikes.js';
@@ -13,14 +14,14 @@ import { TALLY, loadTally, perkAhead, perkLevel, perkText, roman } from '../game
 import { wares } from '../game/wares.js';
 import { TRACKS } from '../game/tracks.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
-import { FACTION, FOUND_AT, SLOTS, RECRUITS, rankOf, crewOf, crewSlots, canFound, dropRider, restRider, stock, lend, plateCost, plateRider, kitOf, flagState, flagCount, TOWNS_ALL, allOurs } from '../game/faction.js';
+import { askable, FACTION, FOUND_AT, SLOTS, RECRUITS, rankOf, crewOf, crewSlots, canFound, dropRider, restRider, stock, lend, plateCost, plateRider, kitOf, flagState, flagCount, TOWNS_ALL, allOurs } from '../game/faction.js';
 import { missions, goalOf, pin, rumours, owns, wayTo, levelBrings, flagMission, lostRoad, joinText, both, cap } from '../game/missions.js';
 import { PartIcon, gunKind, gunPic } from './Parts.jsx';
 import { face, shoot } from './faces.js';
 import { GATE, Ways } from './Arena.jsx';
 import { arenaState, bossCount, BOSSES } from '../game/bosses.js';
 import { GLYPH } from './glyphs.js';
-import { capArt, flagArt } from './cap.js';
+import { capArt, bannerArt, flagArt } from './cap.js';
 import { page, note } from './paper.js';
 import { play } from './uiSound.js';
 import './ledger.css';
@@ -40,7 +41,7 @@ const KIND = {
   boss: GATE,
   bike: 'M9.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5.5 16l4-7h6l3 7M9 9H6M15.5 9l-1-3h3M9.5 13h6', gun: 'M3 9h11v5H3zM14 10.5h7M14 12.5h7M8 14v6M4 20h8M6 9V6h5v3', arm: 'M2 7h19v4H12l-1 3H8l-1 6H3l1.5-9H2z', letter: 'M2 5h20v14H2zM2 6l10 8 10-8', crew: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0', talk: 'M3 4h18v11H11l-5 5v-5H3zM8 9.5h8',
 };
-const Icon = ({ kind }) => (kind === 'flag' ? <img src={flagArt()} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIND[kind]} /></svg>);
+const Icon = ({ kind, power }) => (power ? <img src={bannerArt(power)} alt="" draggable={false} /> : kind === 'flag' ? <img src={flagArt()} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIND[kind]} /></svg>);
 const Caps = ({ n, of = 3, label }) => <span className="lg-caps" aria-label={label}>{Array.from({ length: of }, (_, i) => <img key={i} src={capArt()} alt="" className={i < n ? '' : 'off'} />)}</span>;
 const roll = (i, d, n) => Math.min(n - 1, Math.max(0, i + d));
 
@@ -59,7 +60,7 @@ function Missions({ rpg, save, nav, narrow }) {
   const own = useMemo(owns, [rpg]), all = useMemo(() => missions(rpg, own), [rpg, own]), hear = useMemo(() => rumours(rpg, own), [rpg, own]), goal = goalOf(rpg, own, all);
   const { local, ours, big, goods, list } = useMemo(() => { // what can be done right here comes first, the rest by how far it is
     const local = all.filter((q) => hereStep(q, rpg)).sort((a, b) => hereStep(a, rpg).effort - hereStep(b, rpg).effort), rest = all.filter((q) => !local.includes(q)), near = (l) => l.sort((a, b) => far(a, rpg) - far(b, rpg));
-    const ours = rest.filter((q) => ['siege', 'letter', 'crew', 'flag', 'talk'].includes(q.kind)), big = near(rest.filter((q) => q.kind === 'boss')), goods = near(rest.filter((q) => !ours.includes(q) && q.kind !== 'boss'));
+    const ours = rest.filter((q) => ['siege', 'letter', 'crew', 'flag', 'power', 'talk'].includes(q.kind)), big = near(rest.filter((q) => q.kind === 'boss')), goods = near(rest.filter((q) => !ours.includes(q) && q.kind !== 'boss'));
     return { local, ours, big, goods, list: [...local, ...ours, ...big, ...goods] };
   }, [all, rpg]);
   const [at, setAt] = useState(() => (goal?.pinned ? goal.mission.id : (local[0] || goal?.mission)?.id)), i = Math.max(0, list.findIndex((m) => m.id === at)), m = list[i], box = useRef(null);
@@ -70,7 +71,7 @@ function Missions({ rpg, save, nav, narrow }) {
   const sheet = m && (
     <section className="lg-note" key={m.id} data-testid="mission">
       <header>
-        {m.kind === 'gun' || m.kind === 'arm' ? <img src={gunPic(m.kind === 'gun' ? `a:${m.item}` : gunKind(m.item), 1, 0.9)} alt="" draggable={false} /> : <i className={`big ${m.kind}`}><Icon kind={m.kind} /></i>}
+        {m.kind === 'gun' || m.kind === 'arm' ? <img src={gunPic(m.kind === 'gun' ? `a:${m.item}` : gunKind(m.item), 1, 0.9)} alt="" draggable={false} /> : <i className={`big ${m.kind}`}><Icon kind={m.kind} power={m.power} /></i>}
         <div><h3>{m.name}</h3><p>{m.does}</p></div>
       </header>
       <div className="lg-mid">
@@ -84,7 +85,7 @@ function Missions({ rpg, save, nav, narrow }) {
   const group = (title, rows) => rows.length > 0 && <React.Fragment key={title}><h4>{title}</h4>{rows.map((q) => (
     <React.Fragment key={q.id}>
       <button className={`lg-row ${q === m ? 'on' : ''} ${rpg.goal === q.id ? 'pinned' : ''}`} onClick={press(() => { if (q !== m) { play('move'); setAt(q.id); } })} data-testid={`mission-${q.id}`}>
-        <i><Icon kind={q.kind} /></i><b>{q.name}<small>{(hereStep(q, rpg) || q.next)?.text}</small></b>
+        <i><Icon kind={q.kind} power={q.power} /></i><b>{q.name}<small>{(hereStep(q, rpg) || q.next)?.text}</small></b>
         {rpg.goal === q.id ? <em className="pin">PINNED</em> : q.kind === 'flag' ? <Ways f={q.state} /> : q.pays ? <em><small>pays </small>{q.pays}</em> : q.price ? <em>{q.price}<small> scrap</small></em> : null}
       </button>
       {narrow && q === m && sheet}
@@ -133,7 +134,8 @@ function Bag({ rpg, nav, ctx }) {
 
 // ---- CREW -------------------------------------------------------------------------
 const SLOT = [['bike', 'BIKE'], ['gun', 'GUN'], ['mount', 'BIKE GUN'], ['plate', 'PLATE']];
-const quote = (id) => Object.values(TOWNSFOLK[RECRUITS[id].town] || {}).find((p) => p?.id === id)?.join;
+const TEA = { pitch: 'I’ve got a lot to put right. Tell me where to start.', gone: 'Thank you for having me.' };
+const quote = (id) => Object.values(TOWNSFOLK[RECRUITS[id].town] || {}).find((p) => p?.id === id)?.join || TEA;
 const soon = (rpg) => (canFound(rpg) ? 'There is a letter for you on the map. Read it first.' : `Nobody follows a stranger. Reach level ${FOUND_AT}, and somebody will write to you.`);
 
 function Crew({ rpg, save, nav, ctx }) {
@@ -158,7 +160,7 @@ function Crew({ rpg, save, nav, ctx }) {
   };
   useEffect(() => { box.current?.querySelector('.lg-pick .on, .lg-slot.on, .lg-foot .on')?.scrollIntoView({ block: 'nearest' }); }, [at, open?.i]);
   if (!rpg.founded) return <p className="lg-lone" data-testid="crew-soon">{soon(rpg)}</p>;
-  const free = Object.keys(RECRUITS).filter((id) => !crew.some((q) => q.id === id) && rpg.met?.[id]).map((id) => joinText(id, rpg)).sort((a, b) => a.effort - b.effort);
+  const free = Object.keys(RECRUITS).filter((id) => !crew.some((q) => q.id === id) && (RECRUITS[id].power ? askable(rpg, id) : rpg.met?.[id])).map((id) => joinText(id, rpg)).sort((a, b) => a.effort - b.effort);
   return (
     <div className="lg-crew" ref={box}>
       {crew.map((who, n) => {
@@ -224,16 +226,17 @@ function Faction({ rpg, save, nav, onEnding }) {
       <div className="lg-side">
         <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} machines beaten</p></div></section>
         {bar}
+        <section className="lg-foes" data-testid="foes"><h4>WHO IS AGAINST US</h4>{IDS.map((id) => { const q = stateOf(rpg, id), P = POWERS[id], t = townsOf(rpg, id); return <p key={id} className={isGone(rpg, id) ? 'gone' : ''}><img src={bannerArt(id)} alt="" /><span><b>{P.name}</b> {isGone(rpg, id) ? 'Gone.' : `${t.length ? `They hold ${t.map(cap).join(', ')}.` : 'They hold no town.'} ${q.on ? `${q.step} of ${P.jobs.length} jobs done.` : `Talk to ${cap(P.from.name)} in ${cap(P.from.town)}.`}`}</span></p>; })}</section>
         <section className="lg-gives"><h4>WHAT A FLAG BRINGS</h4><p>Fuel is free in that town. Everybody there gives you a friend’s price. And it puts 3 scrap aside for every ride you finish, anywhere. Between two towns of ours you need not race: the map has fast travel.</p>{rpg.ended ? <p data-testid="after">The whole map was ours. Now and then a gang comes for one town. Come first on any road into it in time, or the flag comes down.{rpg.held ? ` You have seen off ${rpg.held} so far.` : ''}</p> : <p>All {TOWNS_ALL()} flags bring gold paint for your bike, and a name that nobody takes away.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST PAGE</button>}</section>
       </div>
       <div className="lg-side">
         <div className="lg-towns" ref={grid}>
-          {towns.map((t, i) => { const q = flagState(rpg, t); return <button key={t} className={`${i === at ? 'on' : ''} ${q.flag ? 'ours' : ''} ${q.ready ? 'ready' : ''}`} onClick={press(() => { if (i !== at) { play('move'); setAt(i); } })} data-testid={`fac-${t}`}><b>{SETTLEMENTS[t].name}</b>{!(q.flag && q.boss) && <Ways f={q} />}{q.flag && <img src={flagArt()} alt="ours" />}</button>; })}
+          {towns.map((t, i) => { const q = flagState(rpg, t); return <button key={t} className={`${i === at ? 'on' : ''} ${q.flag ? 'ours' : ''} ${q.ready ? 'ready' : ''}`} onClick={press(() => { if (i !== at) { play('move'); setAt(i); } })} data-testid={`fac-${t}`}><b>{SETTLEMENTS[t].name}</b>{!(q.flag && q.boss) && <Ways f={q} />}{q.flag ? <img src={flagArt()} alt="ours" /> : bannerIn(rpg, t) && <img src={bannerArt(bannerIn(rpg, t))} alt={POWERS[bannerIn(rpg, t)].name} />}</button>; })}
         </div>
         <section className="lg-town" key={town} data-testid="fac-town">
           <h3>{SETTLEMENTS[town].name}</h3><Ways f={f} words />
           {f.flag && rpg.siege?.town === town ? <p className="alarm">{gangOf(rpg).name} are on their way: {ridesLeft(rpg.siege.left)}. Come first on any road into {cap(town)}.</p> : f.flag ? <p>Ours. The kindcap is in the ground, and the fuel is free.</p> : (
-            <><p>Come first riding into {cap(town)} on each of these. Riding out counts for the town at the other end.</p><ul>{f.legs.map((l) => <li key={l.trackId} className={l.won ? 'won' : ''}>{trackName(l.trackId)}, from {cap(l.from)}<span>{l.won ? 'won' : l.trackId === gone?.trackId ? 'theirs again' : 'still to win'}</span></li>)}</ul>
+            <>{f.held && <p className="alarm" data-testid="fac-held">{POWERS[f.held].name} hold it. Win the banner race on any road that touches {cap(town)}, and they take their banner down.</p>}<p>Come first riding into {cap(town)} on each of these. Riding out counts for the town at the other end.</p><ul>{f.legs.map((l) => <li key={l.trackId} className={l.won ? 'won' : ''}>{trackName(l.trackId)}, from {cap(l.from)}<span>{l.won ? 'won' : l.trackId === gone?.trackId ? 'theirs again' : 'still to win'}</span></li>)}</ul>
               {f.ready ? <p>Go there and plant the flag.</p> : null}
               {m && <button className={`lg-act ${pinned ? '' : 'hot'}`} onClick={press(toggle)} data-testid="pin-town">{pinned ? 'TAKE THE PIN OUT' : 'PIN IT TO THE MAP'}</button>}</>
           )}

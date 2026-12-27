@@ -22,7 +22,6 @@ import { buildLoot, buildBlock } from './loot.js';
 import { fitTownGear } from './gear.js';
 import { loadSettings, fitPixels } from './settings.js';
 import { Hunt } from './hunt.js';
-import { Favour } from './favour.js';
 import { keeperId, keeperOf } from './keepers.js';
 import { raiseFlag } from './worlds/flag.js';
 import { now as lvl, useLevel, levelOf, learnTown, giveUp, Governor, sunTurn, sunLines } from './detail.js';
@@ -119,7 +118,7 @@ const EXTRAS = [
 ];
 
 export class HubWorld {
-  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [] } = {}) {
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [], banner = null, standing = [] } = {}) {
     this.container = container; this.disp = [];
     const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
@@ -164,8 +163,8 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
-    this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); // one of ours
+    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); for (const c of standing) this.visitor(c, who, { ...C, rider: null }); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
+    this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); else if (banner) raiseFlag(T, C, { power: banner, table: false }); // one of ours, or one of theirs
 
     // ---- lens
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 1, 700); this.focus = new THREE.Vector3(this.player.x, 1, this.player.z); this.zoom = 1; this.intro = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
@@ -276,13 +275,12 @@ export class HubWorld {
     for (let i = 0; i < 24; i++) for (const r of [1.15, 1.4, 1.7]) { const a = (i / 24) * 6.283, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (!this.walkable(X, Z) || !this.clearAt(X, Z, 0.4)) continue; const s = -Math.abs((X - x) * 0.707 + (Z - z) * 0.707) * 1.5 - Math.hypot(X - S[0], Z - S[1]) * 0.12 - r * 0.3; if (s > bs) { bs = s; best = [X, Z]; } }
     if (!best) return; const [X, Z] = best, n = who(c, X, Z, Math.atan2(S[0] - X, S[1] - Z)); this.npcs.push(n); this.colliders.push({ x: X, z: Z, r: 0.28 }); this.grid = null;
   }
-  // ---- a job for a keeper: on foot, or the hunt's sight with everything coming at you
-  startFavour(k, id) { // k: the job (keepers.js), id: who asked
-    this.stopFavour(); const n = this.npcs.find((q) => q.id === id); this.goal = null; this.keys = {}; this.intro = 1;
-    if (k.job === 'watch') { this.locked = true; const P = this.player; this.back = [P.x, P.z, P.h]; return (this.hunt = new Hunt(this, k.prey, { mean: 1, n: { rat: 8, scorpion: 7 }[k.prey] || 9 })); }
-    this.locked = false; return (this.favour = new Favour(this, k, n));
+  // ---- a job for a keeper: the hunt's sight, with everything coming at you
+  startFavour(k) {
+    this.stopFavour(); this.goal = null; this.keys = {}; this.intro = 1; this.locked = true; const P = this.player; this.back = [P.x, P.z, P.h];
+    return (this.hunt = new Hunt(this, k.prey, { mean: 1, n: 9 }));
   }
-  stopFavour() { this.stopHunt(); if (this.back) { [this.player.x, this.player.z, this.player.h] = this.back; this.back = null; } if (this.favour) { this.favour.dispose(); this.favour = null; } this.keys = {}; this.goal = null; this.focus.set(this.player.x, this.player.y + 1, this.player.z); }
+  stopFavour() { this.stopHunt(); if (this.back) { [this.player.x, this.player.z, this.player.h] = this.back; this.back = null; } this.keys = {}; this.goal = null; this.focus.set(this.player.x, this.player.y + 1, this.player.z); }
   takeLoot() { const L = this.loot; if (!L) return; L.m.removeFromParent(); this.lootPin.visible = false; this.colliders = this.colliders.filter((c) => c !== L.c); this.loot = null; this.grid = null; }
 
   // sold: it goes where your old one stood
@@ -425,7 +423,7 @@ export class HubWorld {
     const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z);
     this.up4 = (this.up4 || 0) + ((talk ? this.lift || 0 : 0) - (this.up4 || 0)) * (1 - Math.exp(-dt * 4)); if (this.up4 > 1e-3) C.translateY(-this.up4 * 2 * D * Math.tan(THREE.MathUtils.degToRad(C.fov / 2))); // the lower part of the screen is taken: the two of you move up by that share of it
     C.updateMatrixWorld(); this.sky.dome.position.copy(C.position); this.U.hero.value.set(P.x, P.y + 1, P.z); this.U.lens.value.copy(C.position); this.dust.material.uniforms.uP.value.set(P.x, 0, P.z); lens.set(C, this.renderer.domElement.height); this.heap.view(C, lvl.kit); this.flora.update(C.position); sunTurn(this.renderer, this.n++);
-    this.favour?.update(dt); this.hunt?.update(dt, C); // first person: takes the lens over
+    this.hunt?.update(dt, C); // first person: takes the lens over
     const s = this.sun, tx = 72 / s.shadow.mapSize.x; s.target.position.set(Math.round((this.focus.x - 5) / tx) * tx, 0, Math.round((this.focus.z - 5) / tx) * tx); s.position.copy(s.target.position).addScaledVector(this.sky.sunDir, 130); s.target.updateMatrixWorld();
     this.livery.use(); this.fx.render(this.scene, C, dt);
     this.gov.frame(raw * 1000, this.clock < 2);

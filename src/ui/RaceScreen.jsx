@@ -6,6 +6,7 @@ import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { TRACKS } from '../game/tracks.js';
 import { plateFull } from './menuScene.js';
 import { grunge } from './grunge.js';
+import { the } from '../game/missions.js';
 import Chatter from './Chatter.jsx';
 import LessonCard from './Lesson.jsx';
 import Tip, { onward, tipLeft, useTip } from './Tip.jsx';
@@ -23,8 +24,8 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, wait = null, o
       <img src={plateFull(t.id)} alt="" /><div className="mm-shade" />{brief && <Tip tip={tip} />}
       {brief ? (
         <div className="mm-load-text job" data-testid="briefing">
-          <small>YOUR CONTRACT, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.desc}</p>
-          <p className="pay">Pays {brief.relicId ? brief.relicName : `${brief.reward} scrap`}</p>
+          <small>YOUR CONTRACT, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
+          <p className="pay">Pays {brief.relicId ? brief.relicName : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with their trust' : `${brief.reward} scrap`}</p>
           {crew.length > 0 && <Riding crew={crew} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>

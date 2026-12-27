@@ -229,7 +229,7 @@ export class Game {
         rank: who.rank, // amber chevrons: count them, that's their plate
         ...(who.mount && { auto: who.mount }), ...(who.human && { ...who.card.gun, upgrades: who.card.up }),
       });
-      if (who.friend) dressFriend(mesh, who, this.livery.flag(), !!this.trackDef.night); if (who.human) this.livery.guest(mesh, who.id, who.card.paint, 1); else if (who.side === 'crew') this.livery.dress(mesh, who.id, 1); else this.livery.mark(mesh, who.name);
+      if (who.friend) dressFriend(mesh, who, this.livery.flag(), !!this.trackDef.night); else if (who.side2) dressFriend(mesh, who, -1, !!this.trackDef.night, who.colors.body); if (who.human) this.livery.guest(mesh, who.id, who.card.paint, 1); else if (who.side === 'crew') this.livery.dress(mesh, who.id, 1); else this.livery.mark(mesh, who.name);
       if (this.huntOpts?.idx === i || (!who.friend && (contract?.type === 'purge' || contract?.type === 'duel'))) markBounty(mesh);
       this.aiMeshes.push(mesh);
       this.aiRides.push(new RideBody(mesh, { dirt: this.trackDef.surface === 'dirt', seed: who.number + 1, hang: style.hang }));

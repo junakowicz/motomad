@@ -1,12 +1,13 @@
 // Pictures of the people who ride with you, as you met them in their towns.
 // One renderer makes a still of each, then goes away: nothing here stays live.
+import { POWERS } from '../game/powers.js';
 import * as THREE from 'three';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { RECRUITS } from '../game/faction.js';
 import { buildFolk, poseFolk } from '../game/townsfolk.js';
 
 const W = 240, H = 300, shots = {};
-const lookOf = (id) => Object.values(TOWNSFOLK[RECRUITS[id].town] || {}).find((p) => p?.id === id)?.look || {};
+const lookOf = (id) => Object.values(TOWNSFOLK[RECRUITS[id].town] || {}).find((p) => p?.id === id)?.look || POWERS[RECRUITS[id].power]?.lead.look || {};
 export const face = (id) => shots[id] || null;
 export function shoot(ids) { // -> true if there is something new to show
   const todo = ids.filter((id) => !(id in shots)); if (!todo.length) return false; let R = null;

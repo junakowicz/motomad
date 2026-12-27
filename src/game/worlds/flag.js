@@ -3,6 +3,7 @@ import { S, COL, hex, Kit } from '../kit.js';
 import { shared } from '../materials.js';
 import { mulberry } from '../districts.js';
 import { FACTION } from '../faction.js';
+import { POWERS, drawMark } from '../powers.js';
 import * as M from './sporeKit.js';
 import { drawCap } from './cap.js';
 
@@ -31,14 +32,14 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ss = (a, b, v) => { cons
 const OWN = { mothercap: { table: false } }; // she has a table
 
 // ---- the cloth -------------------------------------------------------------------
-export function flagTexture() {
-  const w = 1024, h = 684, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), r = mulberry(77), base = new THREE.Color(FACTION.color), css = (k, a = 1) => { const q = base.clone().multiplyScalar(k); return `rgba(${Math.min(255, q.r ** (1 / 2.2) * 255) | 0},${Math.min(255, q.g ** (1 / 2.2) * 255) | 0},${Math.min(255, q.b ** (1 / 2.2) * 255) | 0},${a})`; };
+export function flagTexture(power = null) { // power: one of the three in powers.js, in their own colour
+  const w = 1024, h = 684, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), r = mulberry(77), P = POWERS[power], base = new THREE.Color(P ? P.color : FACTION.color), css = (k, a = 1) => { const q = base.clone().multiplyScalar(k); return `rgba(${Math.min(255, q.r ** (1 / 2.2) * 255) | 0},${Math.min(255, q.g ** (1 / 2.2) * 255) | 0},${Math.min(255, q.b ** (1 / 2.2) * 255) | 0},${a})`; };
   g.fillStyle = css(0.82); g.fillRect(0, 0, w, h);
   for (const [x, y, a, b, k] of [[0, 0, 0.34, 1, 0.98], [0.34, 0, 0.36, 0.62, 1.12], [0.34, 0.62, 0.36, 0.38, 1.0], [0.7, 0, 0.3, 1, 1.16]]) { g.fillStyle = css(k); g.fillRect(x * w, y * h, a * w, b * h); } // four old sheets, one flag
   for (let i = 0; i < 70; i++) { const x = r() * w, y = r() * h, q = R(r, 40, 190), G = g.createRadialGradient(x, y, 0, x, y, q), dk = r() < 0.6; G.addColorStop(0, dk ? `rgba(70,40,14,${R(r, 0.05, 0.16)})` : `rgba(255,226,160,${R(r, 0.04, 0.12)})`); G.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = G; g.fillRect(x - q, y - q, q * 2, q * 2); }
   for (let i = 0; i < 9; i++) { const x = r() * w, y = r() * h * 0.5, l = R(r, 90, 330), G = g.createLinearGradient(0, y, 0, y + l); G.addColorStop(0, 'rgba(60,34,14,0)'); G.addColorStop(0.2, `rgba(60,34,14,${R(r, 0.08, 0.2)})`); G.addColorStop(1, 'rgba(60,34,14,0)'); g.fillStyle = G; g.fillRect(x, y, R(r, 6, 30), l); } // where it has rained on it
   // the mark, put on with a wide brush that was running dry
-  const p = document.createElement('canvas'); p.width = w; p.height = h; const q = p.getContext('2d'); drawCap(q, w * 0.52, h * 0.5, h * 0.86, { color: `#${FACTION.dark.toString(16).padStart(6, '0')}`, detail: 2, wobble: 1, seed: 4 });
+  const p = document.createElement('canvas'); p.width = w; p.height = h; const q = p.getContext('2d'); if (P) drawMark(q, power, w * 0.52, h * 0.5, h * 0.7, P.dark); else drawCap(q, w * 0.52, h * 0.5, h * 0.86, { color: `#${FACTION.dark.toString(16).padStart(6, '0')}`, detail: 2, wobble: 1, seed: 4 });
   q.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 420; i++) { const x = r() * w, y = r() * h, l = R(r, 30, 170), a = R(r, -0.35, -0.05); q.strokeStyle = `rgba(0,0,0,${R(r, 0.08, 0.42)})`; q.lineWidth = R(r, 0.6, 2.4); q.beginPath(); q.moveTo(x, y); q.quadraticCurveTo(x + l * 0.5, y + l * a + R(r, -6, 6), x + l, y + l * a * 1.6); q.stroke(); }
   g.globalAlpha = 0.93; g.drawImage(p, 0, 0); g.globalAlpha = 1; for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(58,36,19,${R(r, 0.4, 0.8)})`; g.beginPath(); g.arc(w * 0.52 + R(r, -330, 330), h * 0.5 + R(r, -200, 290), R(r, 1.5, 6), 0, 7); g.fill(); }
   // weave, seams, two patches, the rope hem
@@ -113,7 +114,7 @@ export function raiseFlag(T, C, opts = {}) {
   { const bend = (t) => [0.05 * Math.sin(t * 2.4), t * TOP, 0.04 * Math.sin(t * 3.1 + 1)]; let p = [0, -0.6, 0]; for (let i = 0; i <= 9; i++) { const q = bend((i + 0.6) / 9.6 * 1.045); K.beam(p, q, 0.2 - i * 0.0105, { ...LOG, col: M.mul(LOG.col, 0.92 + 0.16 * ((i * 7) % 3) / 2), round: 9 }); p = q; } K.lathe('kit', [[0.05, 0], [0.12, 0.05], [0.12, 0.1], [0.03, 0.2]], 9, { x: p[0], y: p[1], z: p[2], ...IRON }); // an old tent pole for a giant
     for (const y of [1.1, 1.3, 3.4, 4.9]) K.lathe('kit', [[0.115, 0], [0.13, 0.02], [0.13, 0.08], [0.11, 0.1]], 9, { y, ...(y > 3 ? IRON : { col: ROPE, surf: S.cloth }) }); for (const s of [-1, 1]) { K.beam([0, 3.5, 0], [s * 0.42, 3.72, 0.3], 0.045, IRON); K.lathe('kit', [[0.05, 0.05], [0.11, 0], [0.13, 0.13], [0.1, 0.24], [0.04, 0.28]], 8, { x: s * 0.42, y: 3.4, z: 0.3, col: hex(0xffb45c), surf: [0.6, 0, 0, 2.4] }); K.lathe('kit', [[0.17, 0], [0.03, 0.1]], 8, { x: s * 0.42, y: 3.66, z: 0.3, ...IRON }); } K.beam([-0.05, 1.5, 0.12], [0.34, 1.62, 0.12], 0.045, IRON); K.cable([0.12, TOP - 0.04, 0.08], [0.12, 1.45, 0.14], 0.0, 0.014, 4, ROPE); K.pipe([[0.12, 1.45, 0.14], [0.2, 1.2, 0.2], [0.1, 1.05, 0.22], [0.02, 1.25, 0.2], [0.12, 1.46, 0.15]], 0.016, 4, { col: ROPE, surf: S.cloth }); pour(post); }
   K.at(0, 0, 0, 0, () => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.2; K.rock(R(r, 0.15, 0.23), r, { x: Math.cos(a) * 0.31, y: 0.05, z: Math.sin(a) * 0.31, col: M.mul(COL.concD, R(r, 0.8, 1.2)), detail: 1 }); } }); const foot = new THREE.Group(); pour(foot); foot.position.set(mx, my, mz); foot.rotation.y = 0.3; grp.add(foot);
-  const tex = flagTexture(), [cm, cd] = clothMat(tex, U, !!C.night), pg = new THREE.PlaneGeometry(1, 1, 40, 18).translate(0.5, -0.5, 0), fl = add(new THREE.Mesh(pg, cut(cm)), { customDepthMaterial: cd, frustumCulled: false }); fl.position.set(0.1 * side * D7, TOP - 0.06, -0.1 * side * D7); fl.rotation.y = Math.PI / 4 + (side < 0 ? Math.PI : 0) + 0.12 * side; hub.disp.push(tex, cm, cd, pg); post.add(fl); post.position.set(mx, my, mz); grp.add(post);
+  const tex = flagTexture(o.power), [cm, cd] = clothMat(tex, U, !!C.night), pg = new THREE.PlaneGeometry(1, 1, 40, 18).translate(0.5, -0.5, 0), fl = add(new THREE.Mesh(pg, cut(cm)), { customDepthMaterial: cd, frustumCulled: false }); fl.position.set(0.1 * side * D7, TOP - 0.06, -0.1 * side * D7); fl.rotation.y = Math.PI / 4 + (side < 0 ? Math.PI : 0) + 0.12 * side; hub.disp.push(tex, cm, cd, pg); post.add(fl); post.position.set(mx, my, mz); grp.add(post);
   hub.colliders.push({ x: mx, z: mz, r: 0.42 });
 
   // ---- something to sit at, if there is room by the fire
@@ -123,6 +124,8 @@ export function raiseFlag(T, C, opts = {}) {
         for (const s of [-1, 1]) { K.beam([-1.5, 0.4, s * 0.78], [1.5, 0.41, s * 0.78], 0.24, { ...LOG, round: 7 }); for (const e of [-1.1, 1.1]) K.box('kit', 0.16, 0.34, 0.24, { x: e, z: s * 0.78, ...LOG }); }
         for (let i = 0; i < 5; i++) for (const s of [-1, 1]) if (r() < 0.8) K.at(-1.4 + i * 0.7 + R(r, -0.08, 0.08), y + 0.07, s * 0.27, 0, () => { K.lathe('kit', [[0.06, 0], [0.12, 0.03], [0.14, 0.07], [0.11, 0.045]], 9, { col: r() < 0.5 ? hex(0x8a5a3c) : hex(0xb4a88e), surf: S.rock }); }); K.lathe('kit', [[0.2, 0], [0.24, 0.1], [0.22, 0.2], [0.02, 0.17]], 11, { x: -0.35, y: y + 0.07, col: hex(0x9a5a20), surf: [0.4, 0, 0, 0] }); K.lathe('kit', [[0.02, 0], [0.14, 0.03], [0.15, 0.09], [0.09, 0.16], [0.01, 0.17]], 9, { x: 0.45, y: y + 0.07, z: 0.05, col: hex(0x9c6a34), surf: S.wood }); for (const e of [-0.95, 1.05]) { K.lathe('kit', [[0.06, 0], [0.03, 0.04], [0.03, 0.16]], 7, { x: e, y: y + 0.07, col: hex(0xc4bba6) }); K.lathe('kit', [[0.024, 0], [0.004, 0.1]], 6, { x: e, y: y + 0.23, col: hex(0xffb45c), surf: [0.6, 0, 0, 3] }); } });
       const g = new THREE.Group(); pour(g); g.position.set(x, hub.floor(x, z), z); g.rotation.y = h; grp.add(g); table.g = g; } }
+
+  if (o.power) { hub.scene.add(grp); hub.grid = null; hub.separate(hub.player); return (hub.banner = { group: grp, post, cloth: fl, U, at: [mx, mz], side }); } // nothing comes up under theirs
 
   // ---- kindcaps, in families
   const fam = [], room = (x, z, w = 0.55) => hub.walkable(x, z) && !V.solid(x, z, 0.02) && V.way(x, z) > w && V.near(x, z) > 0.75 && Math.hypot(x - mx, z - mz) > 0.35 && hub.onRoad(x, z, 0) <= 0, apart = (x, z, q) => fam.every((f) => Math.hypot(f[0] - x, f[1] - z) > q);

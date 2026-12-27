@@ -18,9 +18,10 @@ import { SETTLEMENTS, ROADS, levelFromXp } from './rpg.js'; // each way round: o
 import { getBike } from './bikes.js';
 import { BIKE_GUNS, handGun } from './weapons.js';
 import { RIVALS } from './rivals.js';
-import { LOCALS } from './wildcards.js';
+import { LOCALS, POWER_RIDERS } from './wildcards.js';
 import { person } from './physique.js';
 import { TOP_RANK } from './siege.js';
+import { heldBy, mayJoin, strays } from './powers.js';
 
 export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
 
@@ -60,7 +61,10 @@ export const RECRUITS = {
   seven: { name: 'MODEL SEVEN', town: 'tomorrow', tag: 'STILL UNDER WARRANTY', stars: 5, bike: 'rat', paint: [0xd8dcdc, 0x7ff0d0], joins: { trust: 1 }, robot: true, style: S({ pace: 1.052, wet: 0.03, brake: 0.88, exit: 1, line: 1.12, weave: 0, slip: 0.01, react: 0, form: 0.002, hang: 1 }),
     look: person({ who: 'w', build: { tall: 1.04, waist: [0.6, 0.72], arms: 0.74, legs: 0.96, bust: 0.03 }, rider: 0xd8dcdc, lid: 'road', hump: false }) },
 };
-export const recruitIn = (town) => Object.keys(RECRUITS).find((id) => RECRUITS[id].town === town) || null;
+// the three who led the others (powers.js), if you gave them another chance and they took it
+for (const [id, power, town] of [['quick', 'red', 'kampong'], ['ash', 'cut', 'ember'], ['tally', 'toll', 'brine']]) { const { name, tag, stars, style, look, bike, paint } = POWER_RIDERS.find((r) => r.id === id); RECRUITS[id] = { name, tag, stars, style, look, bike, paint, town, power, joins: { asked: 1 } }; }
+export const askable = (s, id) => !RECRUITS[id].power || mayJoin(s, RECRUITS[id].power); // whoever you have heard nothing of is not on any list
+export const recruitIn = (town) => Object.keys(RECRUITS).find((id) => RECRUITS[id].town === town && !RECRUITS[id].power) || null;
 export const SORRY = 80, PLATE = [70, 130, 220]; // coming back after a falling-out; armour, a level at a time
 export const TRUST = 3;
 
@@ -69,7 +73,7 @@ export const crewOf = (s) => (s.crew || []).map((m) => ({ ...RECRUITS[m.id], ...
 export function joinDeal(id, s) { // may you ask, and what for
   const r = RECRUITS[id], j = s.sorry?.[id] ? { scrap: SORRY } : r.joins, off = s.vouch?.[r.town] ? 0.75 : 1;
   const left = j.deed ? Math.max(0, j.deed[1] - (s.deeds?.[j.deed[0]] || 0)) : 0, full = j.scrap || (left ? j.or : 0) || 0;
-  return { inCrew: !!s.crew?.some((m) => m.id === id), founded: !!s.founded, room: (s.crew?.length || 0) < crewSlots(s), needsLevel: nextSlotAt(s), deed: j.deed || null, left, trust: !!j.trust, open: j.trust ? !!s.vouch?.[r.town] : !left, cost: Math.round(full * off), full, sorry: !!s.sorry?.[id] };
+  return { inCrew: !!s.crew?.some((m) => m.id === id), founded: !!s.founded, room: (s.crew?.length || 0) < crewSlots(s), needsLevel: nextSlotAt(s), deed: j.deed || null, left, trust: !!j.trust, open: r.power ? mayJoin(s, r.power) : j.trust ? !!s.vouch?.[r.town] : !left, cost: Math.round(full * off), full, sorry: !!s.sorry?.[id] };
 }
 export function hireRider(s, id) { // -> new state, or null
   const d = joinDeal(id, s); if (d.inCrew || !d.founded || !d.room || (!d.open && !d.cost) || s.scrap < d.cost) return null;
@@ -117,10 +121,10 @@ export function lineup(s, contract, ctx) {
     let seed = (s.legsRidden * 2654435761 + 7) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     for (let k = 0; k < crew.length; k++) { const can = foes.filter((i) => i !== contract?.targetIdx); foes.splice(foes.indexOf(can[Math.floor(rnd() * can.length)]), 1); }
   }
-  const here = contract?.foes ? [] : LOCALS.filter((l) => l.roads.includes(ctx.trackId)), wild = new Map(); // people from round here take a regular's place
-  here.forEach((l, k) => { const can = foes.map((_, n) => n).filter((n) => foes[n] !== contract?.targetIdx && !wild.has(n)); if (can.length > 4) wild.set(can[Math.min(can.length - 1, 2 + k * 3 + (s.legsRidden % 2))], l.id); });
+  const here = contract?.foes ? [] : [...new Set([...(contract?.wild || []), ...LOCALS.filter((l) => l.roads.includes(ctx.trackId)).map((l) => l.id), ...strays(s, ctx.trackId)])].slice(0, 4), wild = new Map(); // people from round here take a regular's place
+  here.forEach((id, k) => { const can = foes.map((_, n) => n).filter((n) => foes[n] !== contract?.targetIdx && !wild.has(n)); if (can.length > 4) wild.set(can[Math.min(can.length - 1, 2 + k * 3 + (s.legsRidden % 2))], id); });
   const friends = [...crew, ...(contract?.guest ? [{ side: 'guest', ...contract.guest }] : [])];
-  return [...foes.map((i, n) => (wild.has(n) ? { side: 'foe', wild: wild.get(n) } : { side: 'foe', i })), ...friends]; // friends start at the back, beside you
+  return [...foes.map((i, n) => (wild.has(n) ? { side: 'foe', wild: wild.get(n) } : typeof i === 'string' ? { side: 'foe', wild: i } : { side: 'foe', i })), ...friends]; // friends start at the back, beside you
 }
 
 // ---- flags -------------------------------------------------------------------------
@@ -128,8 +132,8 @@ export const legKey = (trackId, dest) => `${trackId}>${dest}`;
 export const legsInto = (town) => ROADS.filter((r) => r.a === town || r.b === town).map((r) => ({ trackId: r.trackId, from: r.a === town ? r.b : r.a }));
 export function flagState(s, town) {
   const legs = legsInto(town).map((l) => ({ ...l, won: !!s.won?.[legKey(l.trackId, town)] })), won = legs.filter((l) => l.won).length;
-  const flag = !!s.flags?.[town], roads = won === legs.length, boss = !!s.bosses?.[town]; // roads first: they open the arena
-  return { flag, legs, won, need: legs.length, roads, boss, ready: roads && boss && !flag };
+  const flag = !!s.flags?.[town], roads = won === legs.length, boss = !!s.bosses?.[town], held = flag ? null : heldBy(s, town); // roads first: they open the arena
+  return { flag, legs, won, need: legs.length, roads, boss, held, ready: roads && boss && !flag && !held }; // held: somebody else's banner is in the way
 }
 export const canPlant = (s) => !!s.founded && flagState(s, s.location).ready;
 export function plantFlag(s) { // you have to be standing there. A town that is ours vouches for you and shares its fuel
@@ -148,7 +152,7 @@ export const fastTravel = (s, dest) => (fastTowns(s).includes(dest) ? { ...s, lo
 export const flagCount = (s) => Object.keys(s.flags || {}).length;
 export const TOWNS_ALL = () => Object.keys(SETTLEMENTS).length;
 export const allOurs = (s) => flagCount(s) >= TOWNS_ALL();
-export const fuelPrice = (s) => (s.flags?.[s.location] ? 0 : 5); // scrap for 10 fuel
+export const fuelPrice = (s) => (s.flags?.[s.location] ? 0 : heldBy(s, s.location) ? 7 : 5); // scrap for 10 fuel, and something on top for whoever holds the town
 
 // ---- after a ride ------------------------------------------------------------------
 // Called by applyLegResult on its own copy of the save, after s.location moved.
@@ -176,4 +180,5 @@ export const GUESTS = [
   { id: 'thimble', name: 'DR. THIMBLE', tag: 'HAS THE ONLY VACCINE', stars: 2, bike: 'mx250', paint: [0xd6d0c0, 0x9c3527], look: person({ who: 'w', build: { tall: 0.92 }, rider: 0xc0b8a4, suit: 'hazard', lid: 'riot', braid: 0x8a8478, wear: [['tools']] }) },
   { id: 'post', name: 'THE POSTMAN', tag: 'NEVER LOST A LETTER', stars: 2, bike: 'bob', paint: [0x2c3a50, 0xc0a050], look: person({ who: 'm', build: { tall: 1.06, chest: [0.9, 0.9] }, rider: 0x2c3a50, suit: 'jacket', lid: 'cap', skin: 0x6a4630, scarf: 0xc0a050, wear: [['tools']] }) },
   { id: 'gutter', name: 'NAN GUTTER', tag: 'NINETY, AND IN A HURRY', stars: 1, bike: 'mx250', paint: [0x7a3426, 0xe0c060], look: person({ who: 'w', build: { tall: 0.86, waist: [0.8, 0.88] }, rider: 0x7a3426, lid: 'open', braid: 0xc8c4bc, wear: [['pots']] }) },
+  { id: 'fuse', name: 'FUSE', tag: 'HAS TO SEE A DOCTOR', stars: 3, bike: 'mx250', paint: [0x3a2628, 0xc8b890], look: person({ who: 'm', build: { tall: 0.98, chest: [0.86, 0.86], waist: [0.78, 0.8], arms: 0.78, legs: 0.82 }, rider: 0x3a2628, suit: 'jacket', lid: 'open', skin: 0x8a5f45 }) },
 ].map((g) => ({ ...g, style: S({ pace: 1.16, brake: 0.6, exit: 0.8, weave: 0.6, slip: 0.02, push: -1, hang: 0.6 }), kit: { bike: g.bike, lent: false, gun: null, gunLvl: 0, mount: null, plate: 1 } }));

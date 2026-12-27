@@ -1,4 +1,4 @@
-import Chatter from './Chatter.jsx';
+import Chatter, { Legend } from './Chatter.jsx';
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, hosted } from '../game/net/link.js';
 import { Door, canHost, codeIn, dial, spell } from '../game/net/peer.js';
@@ -241,7 +241,7 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
     const rides = mine?.state === 'in' || mine?.state === 'new', b = bossFace?.name || 'The boss'; say = !on ? `${b} is choosing what to ride for.` : !rides ? (mine?.state === 'out' ? 'You went home. You can watch the others from here.' : 'This season has started without you. You can watch, and ride in the next one.') : my.ready ? `You are ready. ${b} starts the race.` : `${b} starts the race when everybody is ready.`;
     items = [...(rides && on ? [{ name: my.ready ? 'NOT READY' : 'READY', line: my.ready ? 'Wait for me' : null, go: () => link.send('ready', { on: !my.ready }), test: 'lan-ready' }] : []), ...rest, end];
   }
-  const back = () => (mode ? setMode(null) : state === 'on' && my ? setMode('leave') : leave()), url = link?.at?.[0] && `http://${link.at[0]}${location.port ? `:${location.port}` : ''}`, order = live?.order?.filter((r) => typeof r?.name === 'string').slice(0, RIDERS.last) || null, scene = racing ? racing.trackId : v?.road || (v?.over ? v.tracks[v.race - 1] : 'neo') || v?.tracks.at(-1);
+  const legend = [['↑↓', 'Select'], ['ENTER', 'Choose'], ['ESC', mode ? 'Back' : 'Leave']], back = () => (mode ? setMode(null) : state === 'on' && my ? setMode('leave') : leave()), url = link?.at?.[0] && `http://${link.at[0]}${location.port ? `:${location.port}` : ''}`, order = live?.order?.filter((r) => typeof r?.name === 'string').slice(0, RIDERS.last) || null, scene = racing ? racing.trackId : v?.road || (v?.over ? v.tracks[v.race - 1] : 'neo') || v?.tracks.at(-1);
   return (
     <div className="mm ready ln-page ln-lobby" style={grunge().vars} data-testid="lobby" data-state={state}>
       <img className="rr-back" key={scene} src={plateFull(scene)} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><div className="mm-shade" /><div className="mm-grain" />
@@ -264,8 +264,7 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
         </section>
         <Choices key={`${state}${typeof mode === 'object' ? mode?.kind : mode}${!!maybe}${!!racing}${isBoss}`} items={items} onEsc={() => { play('back'); back(); }} />
       </div>
-      {link && <Chatter link={link} />}
-      {!isTouchDevice() && <div className="mm-stage"><footer className="mm-keys"><span className="mm-key"><b>↑↓</b>Select</span><span className="mm-key"><b>ENTER</b>Choose</span><span className="mm-key"><b>ESC</b>{mode ? 'Back' : 'Leave'}</span></footer></div>}
+      {link ? <Chatter link={link} keys={legend} /> : !isTouchDevice() && <Legend keys={legend} />}
     </div>
   );
 }

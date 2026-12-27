@@ -98,7 +98,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
     if (f) {
       const where = (m) => `${Math.abs(m)} m ${m >= 0 ? 'AHEAD' : 'BEHIND'}`;
       jobs.push(f.failed ? ['CONTRACT FAILED', f.why, 1]
-        : f.kind === 'purge' ? (f.done ? ['THE ROAD IS CLEAR', 'CONTRACT FILLED'] : ['TAKE THEM ALL OUT', `${f.left} LEFT${Math.abs(f.gap) > 80 ? `, ${where(f.gap)}` : ''}`, 1])
+        : f.kind === 'purge' ? (f.done ? [f.things ? `ALL THE ${f.things[1].toUpperCase()}` : 'THE ROAD IS CLEAR', 'CONTRACT FILLED'] : [f.things ? `GET BACK THE ${f.things[1].toUpperCase()}` : 'TAKE THEM ALL OUT', `${f.things ? `${f.n - f.left} / ${f.n}` : `${f.left} LEFT`}${Math.abs(f.gap) > 80 ? `, ${where(f.gap)}` : ''}`, 1])
           : f.kind === 'duel' ? (f.done ? [`${f.name} IS OUT`, 'NOW GET THERE'] : [`BEAT ${f.name}`, where(f.gap), f.gap > 0])
             : f.done ? [`${f.name} IS THROUGH`, 'NOW GET THERE'] : [`KEEP ${f.name} ALIVE`, where(f.gap), f.life < 0.4, f.life]);
     }

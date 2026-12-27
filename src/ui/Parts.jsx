@@ -4,7 +4,7 @@ import { PARTS, partsOf, partDeal } from '../game/parts.js';
 import { gunModel } from '../game/weapons.js';
 import { cap } from '../game/missions.js';
 import { folk } from '../game/wares.js';
-import { KEEPERS } from '../game/keepers.js';
+import { KEEPERS, roadJob } from '../game/keepers.js';
 import { variantThumb } from './thumbs.js';
 
 export { cap };
@@ -20,7 +20,7 @@ export const whereIs = (id) => { const p = PARTS[id]; return `${cap(p.town)}, ${
 export function terms(id, rpg) {
   const p = PARTS[id], d = partDeal(id, rpg);
   if (d.own) return 'in your bag';
-  if (p.seen) return d.open ? 'yours to take' : 'for a job done in the town';
+  if (p.seen) return d.open ? 'yours to take' : roadJob(id) ? 'for a job on the road' : 'for a job done in the town';
   if (p.job) return 'paid when it is done';
   if (p.trust) return d.open ? 'a gift' : 'only for friends of the town';
   if (d.left) return `${d.left} more ${d.left === 1 ? DEEDS[p.deed[0]].replace(/s\b/, '') : DEEDS[p.deed[0]]}${d.cost ? `, or ${d.cost} scrap` : ''}`;

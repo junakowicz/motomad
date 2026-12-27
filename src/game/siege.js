@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// After the last page. Once every town has flown your flag (rpg.ended), gangs
-// come for them, one town at a time. You have HOLD rides. Come first on any road
+// Whoever wants a town of ours. While the three of powers.js are still about, and
+// you have a few flags up (FROM), they come for one now and then. After the last page
+// (rpg.ended) smaller gangs do as well. One town at a time. You have HOLD rides. Come first on any road
 // into that town, you or one of yours, and they are gone. If nobody does, the
 // flag comes down and one road is theirs, until you win it back and plant again.
 // Nobody attacks while a flag is down: there is never more than one thing burning.
@@ -13,18 +14,21 @@
 //   held    how many you have seen off
 // ---------------------------------------------------------------------------
 import { SETTLEMENTS, roadsFrom } from './rpg.js'; // each way round: only ever used inside functions
-import { allOurs, legKey, legsInto } from './faction.js';
+import { allOurs, flagCount, legKey, legsInto } from './faction.js';
+import { POWERS, IDS, isGone } from './powers.js';
 
-export const HOLD = 3, FIRST = 2, PAUSE = [4, 6]; // rides you have, before the first one, and between them
+export const HOLD = 3, FIRST = 2, PAUSE = [4, 6], EARLY = [8, 11], FROM = 3; // rides you have, before the first one, and between them
 export const TOP_RANK = 'KEEPER OF THE BELT';
 
 // foes are places in rivals.js: who rides for them
-export const GANGS = {
-  toll: { name: 'THE TOLL KINGS', foes: [0, 1, 6, 7, 10], say: 'They used to own this road by the metre, and they want the money back.' },
+export const GANGS = { // the three come first, with riders of their own (wildcards.js)
+  get red() { return big('red'); }, get cut() { return big('cut'); }, get toll() { return big('toll'); },
   dust: { name: 'THE DUST CHOIR', foes: [2, 4, 5, 8, 11], say: 'They sing before they burn things down. It is not good singing.' },
   chrome: { name: 'THE CHROME WIDOWS', foes: [0, 3, 5, 7, 9], say: 'Very clean bikes, very old quarrel. They say that your mushroom is bad for the shine.' },
   meter: { name: 'THE METER READERS', foes: [1, 3, 4, 6, 9], say: 'They want everything counted again, and this time in their favour.' },
 };
+function big(id) { const P = POWERS[id]; return { name: P.name, say: P.say, foes: [...P.riders, P.boss] }; }
+export const gangsNow = (s) => [...IDS.filter((id) => !isGone(s, id)), ...(s.ended ? ['dust', 'chrome', 'meter'] : [])];
 export const gangOf = (s) => GANGS[s.siege?.gang] || null;
 export const ridesLeft = (n) => `${n === 1 ? 'one ride' : `${['', '', 'two', 'three', 'four'][n] || n} rides`} left`;
 
@@ -38,19 +42,20 @@ export function afterSiege(s, road, won) {
     s.siege = null; s.calm = pause(s); s.flags = { ...s.flags }; delete s.flags[town]; s.won = { ...s.won }; delete s.won[legKey(track, town)];
     s.fallen = { ...s.fallen, [town]: gang }; return { ...news, what: 'fell' };
   }
-  if (!s.ended || !allOurs(s)) return null;
-  s.calm = Math.max(0, (s.calm ?? FIRST) - 1); if (s.calm) return null;
+  const gangs = gangsNow(s); if (s.ended ? !allOurs(s) : !s.founded || !gangs.length || flagCount(s) < FROM || Object.keys(s.fallen || {}).some((t) => !s.flags?.[t])) return null;
+  s.calm = Math.max(0, (s.calm ?? (s.ended ? FIRST : EARLY[0])) - 1); if (s.calm) return null;
   const rnd = (n) => Math.floor(Math.random() * n); // kept in the save, so nothing changes by loading again
-  const towns = Object.keys(SETTLEMENTS).filter((t) => t !== s.location && t !== s.struck), town = towns[rnd(towns.length)], gangs = Object.keys(GANGS), roads = legsInto(town);
-  s.struck = town; s.siege = { town, gang: gangs[rnd(gangs.length)], track: roads[rnd(roads.length)].trackId, left: HOLD };
+  const gang = gangs[rnd(gangs.length)], can = Object.keys(SETTLEMENTS).filter((t) => s.flags?.[t] && t !== s.location && t !== s.struck), home = POWERS[gang]?.towns || [], near = can.filter((t) => home.includes(t) || legsInto(t).some((l) => home.includes(l.from))); // close to home first
+  const towns = near.length && rnd(4) ? near : can, town = towns[rnd(towns.length)], roads = legsInto(town);
+  s.struck = town; s.siege = { town, gang, track: roads[rnd(roads.length)].trackId, left: HOLD };
   return { town, gang: s.siege.gang, what: 'comes', left: HOLD };
 }
-const pause = (s) => PAUSE[0] + (s.legsRidden % (PAUSE[1] - PAUSE[0] + 1));
+const pause = (s) => { const [a, b] = s.ended ? PAUSE : EARLY; return a + (s.legsRidden % (b - a + 1)); };
 
 // the job on the board of every town next door
 export function defence(s, loc) {
   const g = gangOf(s), road = g && roadsFrom(loc).find((r) => r.dest === s.siege.town); if (!road) return null; const to = SETTLEMENTS[road.dest].name;
-  return { type: 'milkrun', pos: 1, defend: true, road, foes: [...g.foes], reward: 280, xp: 260, title: `DEFEND ${to}`,
+  return { type: 'milkrun', pos: 1, defend: true, road, foes: [...g.foes], banner: POWERS[s.siege.gang] ? s.siege.gang : null, reward: 280, xp: 260, title: `DEFEND ${to}`,
     desc: `${g.name} are on the way to ${to}. ${g.say} Five of them. You have ${ridesLeft(s.siege.left)}, and this would be one of them.`, goal: 'Come first, you or one of yours' };
 }
 export const defended = (results) => { const f = results.find((r) => r.pos === 1 && !r.out); return !!f && (!!f.isPlayer || f.side === 'crew'); };

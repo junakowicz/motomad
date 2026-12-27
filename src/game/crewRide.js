@@ -66,12 +66,12 @@ export function startGrid(grid, type) {
 // lamp at the tip for the dark. Ochre cloth round both arms goes with it (band
 // in wear.js). flag: the tile with the logo on, from Livery, or -1.
 const WHIP = { top: 2.16, x: 0.17, w: 0.5, t: 0.43 }; // how high the tip is, beside the seat, and the cloth
-export function dressFriend(pm, cast, flag = -1, night = false) {
-  const K = new Mold(), t = pm.tailOffset, { top, x: aside, w, t: tall } = WHIP, h = top - t.y, cloth = fin(night ? 0x8a5a1c : 0xc4862f, 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
+export function dressFriend(pm, cast, flag = -1, night = false, cloth2 = null) { // cloth2: somebody else's colours
+  const K = new Mold(), t = pm.tailOffset, { top, x: aside, w, t: tall } = WHIP, h = top - t.y, cloth = fin(cloth2 ?? (night ? 0x8a5a1c : 0xc4862f), 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
   K.add(tube([bend(0), bend(h * 0.35), bend(h * 0.7), bend(h)], 0.0085, 8, 5), fin(0x2a2622, 0.6, 0.4, 0.3)); K.add(turn([[0.02, 0], [0.026, 0.03], [0.014, 0.06]], 8).rotateZ(Math.PI / 2), fin(0x4a4642, 0.5, 0.7, 0.4));
   const g = sheet((u, v) => { const [, y, z] = bend(h - 0.05 - v * tall), x = (u - 0.5) * w; return [x, y - 0.03 * Math.abs(Math.sin(u * 9.4)) * v, z - 0.012 - 0.035 * Math.sin(u * 5.2 + v * 2.4) * (0.4 + v)]; }, 10, 8), y0 = h - 0.05; // facing whoever is behind them, on a crossbar
   K.add(g, cloth); K.add(tube([[-w / 2, h - 0.045, bend(h - 0.045)[2]], [w / 2, h - 0.045, bend(h - 0.045)[2]]], 0.006, 2, 5), fin(0x2a2622, 0.6, 0.4, 0.3));
-  K.add(new THREE.SphereGeometry(0.034, 8, 6).translate(...bend(h + 0.03)), fin(0xffb347, 0.4, 0, 0, night ? 1.1 : 2.2));
+  K.add(new THREE.SphereGeometry(0.034, 8, 6).translate(...bend(h + 0.03)), fin(cloth2 ?? 0xffb347, 0.4, 0, 0, night ? 1.1 : 2.2));
   const at = [0, 0]; for (const p of K.parts) { if (p === g) at[1] = at[0] + p.attributes.position.count; if (!at[1]) at[0] += p.attributes.position.count; }
   const rag = K.mesh(pm.mat); if (flag >= 0) banner(rag.geometry, flag, (p, i) => [0.5 - p.x / (tall * 0.94), (y0 - p.y) / tall, i >= at[0] && i < at[1] ? 1 : 0]);
   rag.position.set(aside * (cast.number % 2 ? 1 : -1), t.y - 0.02, t.z + 0.09); pm.chassis.add(rag); pm.rag = rag;
@@ -101,6 +101,7 @@ const SAYS = {
   pip: ['I can ride! I can nearly stop!', 'Did you see me at the bend?'], birch: ['Nothing above us. I am still checking.', 'That is a lot of sky.'], magpie: ['They left their bags open. Terrible.', 'You dropped a glove. I have it.'],
   flicker: ['Still awake.', 'Is it still the same Tuesday?'], oar: ['Sit up straight. Nobody is chasing you. Well.', 'There is soup afterwards.'], sluice: ['Fine day.', 'Road is open.'],
   ten: ['Six. Five. Sorry. Habit.', 'Nobody has stopped me at two yet.'], seven: ['It bends the other way now. Nobody told me.', 'I am told that this is dangerous.'],
+  quick: ['Breathe. In, and out. Good.', 'I slept five hours! Five!'], ash: ['Mind the flowers.', 'That one’s an oak. It’ll be here after us.'], tally: ['Go on, go past. No charge.', 'I counted nine of them. Only habit.'],
   loam: ['The seeds say thank you.', 'Is it always like this?'], thimble: ['Please do not drop the box.', 'You are bleeding. Later, then.'], post: ['Somebody will have to sign for this.', 'I have been shot at by dogs. Well. Near dogs.'], gutter: ['Is this as fast as you go?', 'I have buried faster riders than these.'],
 };
 
@@ -124,7 +125,7 @@ export class CrewRide {
     for (const a of G.ais) { a.hold = null; a.grudge = null; a.struckT = a.hitAt = -99; }
     for (const g of this.guns) g.reset();
     const foe = this.kind === 'duel' ? this.foes[0] : null;
-    G.hud.job = this.kind ? { kind: this.kind, done: false, failed: false, why: '', n: this.foes.length, left: this.foes.length, name: foe?.name || this.guest?.name || '', gap: 0, life: 1, marks: this.pins ? this.foes.map((a) => a.slot) : [] } : null;
+    G.hud.job = this.kind ? { kind: this.kind, done: false, failed: false, why: '', n: this.foes.length, left: this.foes.length, name: foe?.name || this.guest?.name || '', gap: 0, life: 1, marks: this.pins ? this.foes.map((a) => a.slot) : [], things: this.contract.things || null } : null; // things: what each of them has got
   }
 
   update(dt, racing) {

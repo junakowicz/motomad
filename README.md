@@ -156,8 +156,8 @@ whole scene draws in a few hundred calls.
   first hunt after a ride pays scrap. Hit more than half of the animals, once,
   and the town trusts you: lower prices, and parts and riders that are only for
   friends. For the trust you can go out as often as you like. Whoever
-  asks for the hunt also has another job to offer for the same trust (`WORDS`
-  in `keepers.js`).
+  asks for the hunt also has a contract on the road to offer for the same trust
+  (`WORDS` in `keepers.js`).
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
@@ -174,9 +174,13 @@ whole scene draws in a few hundred calls.
   others, and all the automatic guns, first need one to three parts
   from other towns: bought, swapped, earned, given by friends or won from
   whoever guards them (`parts.js`, `wares.js`). A part that belongs to nobody
-  has a keeper (`keepers.js`) who wants a job done first, right there in the
-  town: find things, take something round, catch a thief, or hold off the
-  animals (`favour.js`). You end up back in front of them.
+  has a keeper (`keepers.js`) who wants a job done first. For most it is a
+  contract on the road out of that town: take out a whole gang of three to
+  five, stop one named rider, win the package run, or see somebody through
+  alive (`errand` in `rpg.js`). Start it from the talk or put it on the board.
+  The part is the pay, and a job that failed waits at both ends of its road.
+  What goes into a few of the cheaper guns is earned on the spot instead, by
+  holding off the animals (`hunt.js`).
 - **Below Mothercap** — three towns live off BITOMER, works that mixed bits
   with polymers: Monomer, Marrow and Bitomer (`bitoTalk.js`). Six roads lead
   there and between them: The Drip, The Long Back, Live Wire, The Skin (from
@@ -186,6 +190,18 @@ whole scene draws in a few hundred calls.
   three dearest bikes, three guns for the hand and three for the bike. Three
   riders never leave those roads (`LOCALS` in `wildcards.js`): there they take
   the place of regulars, on the bikes you cannot see anywhere else.
+- **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
+  (`powers.js`) hold eight towns at the start, and nobody can plant a flag under
+  their banner: win the banner race on a road that touches the town first. Their
+  riders (`POWER_RIDERS` in `wildcards.js`) turn up in ordinary races, more often
+  near home, and challenge your crew for scrap. Each of them has a quest: five
+  jobs on the road from somebody who knows them, with a decision halfway and
+  another at the end. No answer is the right one: every one of them wins the
+  trust of some towns and loses that of others. Then the
+  leader waits for what you do: kill, let go, or share a kindcap, after which some
+  of them ride with you, depending on the first decision. What came of it is told
+  five rides later. Then they are gone for good. While they are about, they come for a town of yours now and
+  then once you have three flags (`siege.js`).
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

@@ -10,9 +10,13 @@ import { GEAR } from './gear.js';
 import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
 import { PARTS, partJobs } from './parts.js';
 import { hotRoad } from './threat.js';
+import { roadJob } from './keepers.js';
 import { wares } from './wares.js';
+import { TOWNSFOLK } from './townTalk.js';
 import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
 import { afterSiege, defence, defended } from './siege.js';
+import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled } from './powers.js';
+import { wildName } from './wildcards.js';
 import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { heldBy } from './barter.js';
 
@@ -300,6 +304,24 @@ function fieldJob(type, road, rnd, n = 3 + Math.floor(rnd() * 3)) {
     goal: `Take out all ${low(COUNT[n])} before the finish. Never your own` };
 }
 
+// ---- what somebody in a town wants done on the road (keepers.js) ------------------
+// The pay is a part that belongs to nobody, or the town's word for you. Once you
+// have said yes (state.asked) it hangs on the board at both ends of its road, so
+// whoever fails can try again on the way back. key: a part, or `word-<town>`.
+export const errandDone = (key, s) => { const k = roadJob(key); return !k || (k.town ? !!s.vouch?.[k.town] : !!(s.parts?.[key] || s.favours?.[key])); };
+export const errandEnds = (key) => { const k = roadJob(key), r = k && ROADS.find((q) => q.trackId === k.on); return r ? [r.a, r.b] : []; };
+export function errand(key, state, at = state.location) {
+  const k = roadJob(key), road = k && roadsFrom(at).find((r) => r.trackId === k.on); if (!road) return null;
+  let seed = [...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7 + state.legsRidden * 7919); const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; rnd();
+  const to = SETTLEMENTS[road.dest].name, mark = AI_NAMES.indexOf(k.mark), by = k.town ? Object.values(TOWNSFOLK[k.town]).find((p) => p?.test).name : k.name; let c;
+  if (k.job === 'gang') { c = fieldJob('purge', road, rnd, k.n); c.title = k.things ? `GET BACK THE ${k.things[1].toUpperCase()}` : `STOP ALL ${COUNT[k.n]}`; c.things = k.things || null; c.goal = `Take out all ${low(COUNT[k.n])} riders before the finish`; c.short = k.things ? `Get the ${k.things[1]} back from ${low(COUNT[k.n])} riders` : `Stop all ${low(COUNT[k.n])} riders`; }
+  else if (k.job === 'guest') { const guest = GUESTS.find((g) => g.id === k.guest); c = { ...fieldJob('escort', road, rnd), guest, title: `BRING ${guest.name} TO ${to}`, goal: `Keep ${guest.name} alive to the finish`, short: `Get ${guest.name} through` }; }
+  else if (k.job === 'duel') c = { ...fieldJob('duel', road, rnd), foes: [mark], targetName: k.mark, title: `BEAT ${k.mark} TO ${to}`, goal: `Finish before ${k.mark}`, short: `Beat ${k.mark}` };
+  else if (k.job === 'thief') c = { type: 'assassin', road, targetIdx: mark, targetName: k.mark, top: k.top || null, reward: 150, xp: 180, title: `STOP ${k.mark}`, goal: `Take out ${k.mark} before they cross the line${k.top ? `, and finish in the top ${k.top}` : ''}`, short: `Stop ${k.mark}` };
+  else c = { type: 'delivery', road, reward: 90, xp: 120, title: `${k.what} TO ${to}`, goal: 'Win the package run', short: `Win the run with ${/^(THE|A) /.test(k.what) ? '' : 'the '}${low(k.what)}` };
+  return { ...c, key, by, desc: k.ask, reward: Math.round(c.reward * 0.4), ...(k.town ? { trust: k.town } : { partId: key, partName: PARTS[key].name }) };
+}
+
 // quests are parameterized race modes on a specific road out of town
 const WAGE = 0.5; // what a job pays of the sums above it: the one number to turn if everybody gets rich or nobody does
 export function contractsAt(loc, state) {
@@ -410,9 +432,21 @@ export function contractsAt(loc, state) {
     const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2);
     jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is the ${low(PARTS[id].name)}.` });
   }
+  for (const key of Object.keys(state.asked || {})) { const c = errandDone(key, state) ? null : errand(key, state, loc); if (c) jobs.unshift(c); }
+  for (const c of powerJobs({ ...state, location: loc }, HELP)) jobs.unshift(c); // the three who are against us: what somebody asked, their banners, and a dare
   const alarm = defence(state, loc); if (alarm) jobs.unshift(alarm); // a town of ours next door is being attacked
   for (const j of jobs) j.reward = Math.round((j.reward * WAGE) / 5) * 5;
   return jobs;
+}
+
+const HELP = { nameOf: wildName, guestOf: (id) => GUESTS.find((g) => g.id === id) };
+// the same jobs, straight from the talk
+export const questHere = (state, id) => half(questJob(state, id, state.location, HELP));
+export function raidHere(state) { const roads = roadsFrom(state.location); return half(raid(state, state.location, roads[state.legsRidden % roads.length])); }
+const half = (c) => c && { ...c, reward: Math.round((c.reward * WAGE) / 5) * 5 };
+// what becomes of one of the three -> new state, or null
+export function settlePower(state, id, how) {
+  const s = endPower(state, id, how); if (!s) return null; s.xp += WISER; s.pendingPerks += levelFromXp(s.xp) - levelFromXp(state.xp); return s;
 }
 
 // a machine lies on its side in the arena of the town you are in -> { state, summary }
@@ -436,7 +470,7 @@ export function applyBossLoss(state) {
 export function contractDone(contract, results, earned) {
   const me = results.find((r) => r.isPlayer);
   if (!me) return false;
-  if (contract.defend) return defended(results); // one of yours will do, whatever became of you
+  if (contract.defend || contract.team) return defended(results); // one of yours will do, whatever became of you
   if (me.out && (contract.type === 'milkrun' || contract.type === 'delivery' || contract.relicId)) return false; // a place counts for those who get there
   if (contract.type === 'delivery') {
     if (contract.needHits && (earned?.hits || 0) < contract.needHits) return false;
@@ -444,7 +478,7 @@ export function contractDone(contract, results, earned) {
   }
   if (contract.type === 'assassin') {
     const t = results.find((r) => r.name === contract.targetName);
-    if (contract.relicId && me.pos > 3) return false; // relic jobs want style
+    const top = contract.relicId ? 3 : contract.top; if (top && (me.pos > top || me.out)) return false; // relic jobs want style, and so do some people
     return !!(t && t.out); // gone before the line — however it happened
   }
   if (contract.type === 'kills') return (earned?.kills || 0) + (earned?.crewKills || 0) >= contract.n; // your crew's count as well
@@ -461,17 +495,18 @@ const DEFAULTS = {
   scrap: 20, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
-  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, wear: [], // the settlements' side of things
+  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, asked: {}, wear: [], // the settlements' side of things
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
   founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
   ended: 0, siege: null, fallen: {}, held: 0, // after the last page: siege.js
+  powers: {}, freed: {}, // the three who are against us: powers.js
   bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
 };
 
 export function loadRpg() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const s = { ...DEFAULTS, ...JSON.parse(raw) }; return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
+    if (raw) { const old = JSON.parse(raw), s = { ...DEFAULTS, ...old }; if (!old.powers) s.freed = settled(s); return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
   } catch (e) { /* fresh rider */ }
   return { ...DEFAULTS };
 }
@@ -501,7 +536,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
     + (earned?.gunships || 0) * 60 + (earned?.launchers || 0) * 25;
 
   let contractOk = null;
-  let relicWon = null, partWon = null;
+  let relicWon = null, partWon = null, trustWon = null;
   if (contract) {
     contractOk = contractDone(contract, results, earned);
     if (contractOk) {
@@ -518,6 +553,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
       } else {
         scrap += Math.round(contract.reward * scrapMul);
         if (contract.partId) { s.parts = { ...s.parts, [contract.partId]: 1 }; partWon = contract.partName; }
+        if (contract.trust) { s.vouch = { ...s.vouch, [contract.trust]: 1 }; trustWon = SETTLEMENTS[contract.trust].name; }
       }
       xp += contract.xp;
     }
@@ -531,14 +567,17 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   s.xp += xp;
   const after = levelFromXp(s.xp);
   if (after > before) s.pendingPerks += after - before;
+  const told = contract?.key ? { who: contract.by, text: roadJob(contract.key)[contractOk ? 'won' : 'lost'] } : null; // whoever wanted it done has heard
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
+  news.power = afterPower(s, contract, !!contractOk);
+  news.echo = echo(s);
   news.siege = afterSiege(s, road, !!news.won);
 
   saveRpg(s);
   return {
     state: s,
     summary: {
-      pos, scrap, xp, contractOk, relicWon, partWon, news,
+      pos, scrap, xp, contractOk, relicWon, partWon, trustWon, told, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
       from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
       back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there

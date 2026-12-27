@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GANGS, ridesLeft } from '../game/siege.js';
+import { POWERS } from '../game/powers.js';
 import { formatTime } from '../game/Game.js';
 import { riderName } from '../game/profile.js';
 import { riderOf, machineOf } from '../game/wildcards.js';
@@ -101,6 +102,11 @@ function News({ sum, dest }) {
   const n = sum.news, town = cap(dest), art = useMemo(() => capArt('#d9a441', '#3a2413'), []), up = useMemo(() => { if (!sum.levelUp) return null; const x = loadRpg().xp, top = loadRpg().ended, a = rankOf(x - sum.xp, top), b = rankOf(x, top); return { ...b, fresh: a.name !== b.name }; }, [sum]);
   const crew = n?.crew || [], lines = [], gone = new Set(n?.quit), founded = useMemo(() => !!loadRpg().founded, []);
   const sg = n?.siege, gang = sg && GANGS[sg.gang].name, held = sg?.what === 'held';
+  const pw = n?.power, them = pw && POWERS[pw.id].name;
+  if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `THE BANNER IS DOWN IN ${SETTLEMENTS[pw.town].name}`, `${them} have left the town.`] : ['bad', `The banner still flies over ${cap(pw.town)}.`, 'You can race them for it again. The job is on the board.']);
+  if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They paid, and they were quiet about it.'] : ['bad', `${them} beat your team.`, pw.stake ? `It cost you ${pw.stake} scrap.` : '']);
+  if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'THERE IS SOMETHING TO DECIDE', `${cap(pw.who)} wants to talk to you in ${cap(POWERS[pw.id].from.town)} before you ride again.`] : ['big', pw.next ? 'THERE IS ONE MORE THING TO DO' : `${them} ARE FINISHED`, pw.next ? `Next: ${cap(pw.next)}. It is in the ledger.` : `${cap(pw.who)} is waiting for you in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens now.`]);
+  if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap} scrap.` : ''}`]);
   if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.won === 'you' ? 'You' : cap(n.won)} got there first. ${gang} went home.`]);
   if (sg?.what === 'fell') lines.push(['big bad', `${SETTLEMENTS[sg.town].name} HAS FALLEN`, `${gang} pulled the flag down and kept one road. Win it back, then plant again.`]);
   if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE COMING`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
@@ -153,6 +159,9 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
             <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
             {sum.back && <span data-testid="woke">Somebody dragged you back to {cap(sum.back)}.</span>}
             <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
+            {sum.trustWon && <span className="won" data-testid="trust-won">{cap(sum.trustWon)} trusts you</span>}
+            {sum.news?.power?.text && <span className="told" data-testid="told-power"><b>{sum.news.power.who}</b> {sum.news.power.text}</span>}
+            {sum.told && <span className="told" data-testid="told"><b>{sum.told.who}</b> {sum.told.text}{!sum.contractOk && ' '}{!sum.contractOk && <i>The job is still on the board.</i>}</span>}
           </div>
         )}
         {e && (
