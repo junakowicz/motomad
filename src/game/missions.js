@@ -177,6 +177,8 @@ const HEARD = {
   mirror: 'One mirror in the desert stopped following the sun. Now it follows people.', thread: 'There is a wood in the south that shakes hands. It does not let go quickly.', valet: 'In one very clean town, cars stop when you ask them nicely.',
   above: 'Somebody in the east talks to the sky. Lately the sky answers.', second: 'There is a gun in the south that argues with whoever holds it.', hush: 'All the birds left the mirror fields in one afternoon. Something told them to.',
   gardener: 'Down south they grow their houses. There is one barrel that nobody may water.', yesterday: 'Somebody has a sealed box with a date on it. The date is wrong.', heavy: 'In one workshop out east, everything on the bench leans the same way.',
+  spare: 'In a plant below the mushroom wood, something waves at people as they leave.', cells: 'There is a town where the walls go out at night and come back with things.', cold: 'Somebody has a box that sneezes. Everybody who worked with it went home early.',
+  growth: 'A bedroom in the south is full, wall to wall. It was one spoonful.', nerve: 'Two people down south stub the same toe, every time. There was a gun involved.', learner: 'There is a gun that does its homework. It is said to have your name down already.',
 };
 export function rumours(s, own = owns()) {
   return wares(s, own.bikes, own.mounts, own.owned).filter((w) => !w.known && !w.own).map((w) => ({ id: `${w.kind}:${w.id}`, kind: w.kind, km: wayTo(s.location, w.town).km, text: w.kind === 'bike' ? getBike(w.id).clue : HEARD[w.id] })).sort((a, b) => a.km - b.km);

@@ -108,4 +108,7 @@ export const RACK = {
   noon: 'Cover your skin. The sun here does not ask twice.',
   gantry: 'Flight stores. Nobody flew, so nothing is worn.',
   tomorrow: 'These are samples. Nobody ever told me to stop handing them out.',
+  monomer: 'Seconds. The sleeves are the same length on most of them.',
+  marrow: 'The walls brought these in. They are clean. I did not ask about the owners.',
+  bitomer: 'Lost and found, sixty years of it. People leave the oddest things at work. Trousers.',
 };

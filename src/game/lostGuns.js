@@ -5,6 +5,7 @@ import { Decal, foe, points } from './southAuto.js';
 import { SmokePlumes, StreakField } from './fx.js';
 import { LostAudio } from './lostAudio.js';
 import { lump } from './guns.js';
+import { Acts, LOOK as BITO, SHAKE } from './bitoActs.js';
 
 // ---------------------------------------------------------------------------
 // The five lost hand guns at work. Game hands the shot over (tryShoot) and this
@@ -14,6 +15,7 @@ import { lump } from './guns.js';
 //   turn   a puffball; whoever rides through it remembers who their real troubles are
 //   echo   the hit happens, and a moment later it has happened again
 //   well   a heavy little place that comes along for a bit, and everything leans in
+//   grow, link, learn   live in bitoActs.js
 // Damage goes through the same doors as every other gun (aiHit, hitMachine).
 // ---------------------------------------------------------------------------
 export { foe };
@@ -27,7 +29,7 @@ const LOOK = {
   shove: { glow: [0.5, 0.48, 0.42], core: [1, 0.95, 0.85] },
   turn: { glow: [0.5, 0.36, 0.14], core: [0.8, 0.6, 0.3] },
   echo: { glow: [0.42, 0.62, 0.85], core: [2.1, 2.7, 3.2] },
-  well: { glow: [0.5, 0.22, 1.1], core: [0.01, 0.01, 0.02] },
+  well: { glow: [0.5, 0.22, 1.1], core: [0.01, 0.01, 0.02] }, ...BITO,
 };
 const HUM = 0.6; // how strong a sideways push the cone gives at its far end
 
@@ -41,10 +43,10 @@ const WELL = `float d=length(vU), a=atan(vU.y,vU.x); float sw=a+log(d+.03)*1.5; 
   float hole=smoothstep(.34,.03,d), dim=smoothstep(1.,.06,d); float rim=exp(-pow((d-.2)*22.,2.)); float k=uK*smoothstep(1.,.8,d); vec3 c=uC*(rim*.022+st*band*.018*dim); gl_FragColor=vec4(c*k,clamp((hole*.97+dim*dim*.5+st*band*.34*dim)*k,0.,.97));`;
 
 export class LostGuns {
-  constructor(G) { this.G = G; this.k = clamp(1 / (G.fx.exposure || 1), 0.35, 2.2); this.sun = G.track.world?.sky?.sunDir || new THREE.Vector3(0.4, 0.8, 0.3); this.lit = clamp(1 / (G.fx.exposure || 1), 0.12, 1) * (G.trackDef.night ? 0.45 : 1); this.reset(); }
+  constructor(G) { this.G = G; this.bito = new Acts(this); this.k = clamp(1 / (G.fx.exposure || 1), 0.35, 2.2); this.sun = G.track.world?.sky?.sunDir || new THREE.Vector3(0.4, 0.8, 0.3); this.lit = clamp(1 / (G.fx.exposure || 1), 0.12, 1) * (G.trackDef.night ? 0.45 : 1); this.reset(); }
 
   reset() {
-    this.now = 0; this.held = null; this.heldT = 0; for (const r of this.rounds || []) this.drop(r); this.rounds = []; this.echoes = []; this.waves = []; this.clouds = []; this.wells = []; this.flash = null;
+    this.now = 0; this.held = null; this.heldT = 0; for (const r of this.rounds || []) this.drop(r); this.rounds = []; this.echoes = []; this.waves = []; this.clouds = []; this.wells = []; this.flash = null; this.bito.reset();
     for (const a of this.G.ais || []) a.turnT = 0; if (this.lens) this.G.fx.ripples[3].set(0, 0, 1, 0); this.lens = false;
     const K = this.kit; if (!K) return; for (const r of K.rib || []) r.free(); for (const o of K.orb || []) { o.t = 0; o.held = false; o.mesh.visible = false; } for (const m of K.hide) m.visible = false; if (this.bits) { this.bit.forEach((b, i) => { b.t = 0; this.bits.hide(i); }); this.bits.commit(); }
   }
@@ -55,7 +57,7 @@ export class LostGuns {
     const S = this.G.scene, K = { hide: [], act }, L = LOOK[act], add = (m) => { m.visible = false; S.add(m); K.hide.push(m); return m; }, ribs = (n) => { K.rib = Array.from({ length: n }, () => new Ribbon(S)); }, orbs = (n) => { K.orb = Array.from({ length: n }, () => { const o = new Orb(S); o.dress(L, this.k); return o; }); };
     (this.kits ||= {})[act] = this.kit = K;
     if (!this.bits) { this.bits = new StreakField(S, 150, { additive: false, renderOrder: 5 }); this.bit = Array.from({ length: 150 }, () => ({ t: 0 })); this.bitN = 0; this.bit.forEach((_, i) => this.bits.hide(i)); this.bits.commit(); }
-    if (act === 'seek') { ribs(6); orbs(6); K.rib.forEach((r) => r.dress(L, 0, 4, 1, this.k)); K.eye = add(this.badge((x) => { x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.ellipse(32, 32, 24, 13, 0, 0, TAU); x.stroke(); x.beginPath(); x.arc(32, 32, 5, 0, TAU); x.fillStyle = '#fff'; x.fill(); }, L.core, false)); }
+    this.bito.kit(act, S, add); if (act === 'seek') { ribs(6); orbs(6); K.rib.forEach((r) => r.dress(L, 0, 4, 1, this.k)); K.eye = add(this.badge((x) => { x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.ellipse(32, 32, 24, 13, 0, 0, TAU); x.stroke(); x.beginPath(); x.arc(32, 32, 5, 0, TAU); x.fillStyle = '#fff'; x.fill(); }, L.core, false)); }
     if (act === 'shove') K.front = [0, 1].map(() => add(this.sheet()));
     if (act === 'turn') {
       K.ball = [0, 1, 2].map(() => add(new THREE.Mesh(K.g ||= lump(0.17, 0.05, 3, 4), K.m ||= new THREE.MeshStandardMaterial({ color: 0xcdb684, roughness: 0.95 })))); K.sign = Array.from({ length: 12 }, () => add(this.badge(mushroom, [0.95, 0.85, 0.62], true, (K.sm ||= {}))));
@@ -83,7 +85,7 @@ export class LostGuns {
   // ---- the trigger ---------------------------------------------------------------------------
   shoot(w) {
     const G = this.G, { origin, dir } = G.aimRay(), k = G.playerRider.gun?.kick; this.ready(w.act); G.playerMesh.updateWorldMatrix(true, true); const M = new THREE.Vector3(); G.playerRider.muzzle.getWorldPosition(M);
-    G.gunBlast(G.playerRide, M, dir, G.player.speed); G.shake = Math.max(G.shake, { seek: 0.12, shove: 0.12, turn: 0.3, echo: 0.3, well: 0.5 }[w.act]); G.camKick = (G.camKick || 0) + 0.02 * (k?.body || 0.3); this.snd?.play(w.id); this[w.act](w, origin.clone(), dir.clone(), M);
+    G.gunBlast(G.playerRide, M, dir, G.player.speed); G.shake = Math.max(G.shake, { seek: 0.12, shove: 0.12, turn: 0.3, echo: 0.3, well: 0.5, ...SHAKE }[w.act]); G.camKick = (G.camKick || 0) + 0.02 * (k?.body || 0.3); this.snd?.play(w.id); (this[w.act] ? this : this.bito)[w.act](w, origin.clone(), dir.clone(), M);
   }
   // the hit itself, by the same rules as a round out of any other gun
   hit(a, w, p, k = 1, stun = w.stun) {
@@ -232,7 +234,7 @@ export class LostGuns {
       K.eye.visible = on; if (on) { K.eye.position.set(_q.x, _q.y + 1.05, _q.z); const shut = this.now % 2.3 < 0.09 ? 0.15 : 1; K.eye.scale.set(0.034, 0.034 * shut, 1); K.eye.material.opacity = 0.7 * Math.min(1, this.heldT * 1.2); } } // it blinks
     if (this.rounds.length) this.rounds = this.rounds.filter((b) => { b.t += dt; const end = b.kind === 'seek' ? this._seek(b, dt) : b.kind === 'turn' ? this._turn(b, dt) : this._well(b, dt); if (end) this.drop(b); return !end; });
     if (this.waves.length) this.waves = this.waves.filter((x) => !this._shove(x, dt)); if (this.clouds.length) this.clouds = this.clouds.filter((x) => !this._cloud(x, dt)); if (this.wells.length) this.wells = this.wells.filter((x) => !this._heavy(x, dt)); if (this.kits.turn) this.kits.turn.haze.update(dt, G.camera);
-    this._echoes(dt); if (this.kits.echo) this._beams(dt); this._turned(dt); this._bits(dt); const E = this.kits.echo; if (E) for (const o of E.orb) if (o.t > 0) { o.t -= dt; if (o.at && this.where(o.at, _q)) o.mesh.position.copy(_q); const u = 1 - o.t / o.T; o.show(o.mesh.position, o.r * (0.4 + u), Math.pow(1 - u, 1.5), this.now, 0.6); if (o.t <= 0) o.mesh.visible = false; }
+    this.bito.update(dt); this._echoes(dt); if (this.kits.echo) this._beams(dt); this._turned(dt); this._bits(dt); const E = this.kits.echo; if (E) for (const o of E.orb) if (o.t > 0) { o.t -= dt; if (o.at && this.where(o.at, _q)) o.mesh.position.copy(_q); const u = 1 - o.t / o.T; o.show(o.mesh.position, o.r * (0.4 + u), Math.pow(1 - u, 1.5), this.now, 0.6); if (o.t <= 0) o.mesh.visible = false; }
     if (this.flash && K) { const r = K.rib.at(-1); this.flash.t -= dt; if (this.flash.t <= 0) { if (!r.busy) r.free(); this.flash = null; } else if (!r.busy) { const f = this.flash, L = (this.fp ||= points(12)); for (let i = 0; i < 12; i++) { const g = i / 11, p = L[i]; p[0] = f.a.x + (f.b.x - f.a.x) * g; p[1] = f.a.y + (f.b.y - f.a.y) * g; p[2] = f.a.z + (f.b.z - f.a.z) * g; p[3] = 0.012 + 0.0011 * g * f.a.distanceTo(f.b); p[4] = 0.8 * g; p[5] = g; } r.draw(L, G.camera.position, this.now); } }
   }
   drop(b) { b.r?.free(); if (b.o) { b.o.held = false; b.o.mesh.visible = false; } if (b.mesh) b.mesh.visible = false; }

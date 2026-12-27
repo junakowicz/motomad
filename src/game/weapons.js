@@ -130,6 +130,9 @@ export const UNIQUES = {
 //     echo   whoever it hits is hit a second time, a moment later
 //     turn   spores: they stop shooting at you and start on each other
 //     well   opens a small heavy place that drags riders in and slows them
+//     grow   foam that sticks, swells while they ride, slows them, and bursts
+//     link   ties two riders together: what one of them feels, both feel
+//     learn  every hit on the same rider hits harder than the one before
 // ---------------------------------------------------------------------------
 export const LOST = {
   second: { base: 'pistol', act: 'seek', damageType: 'kinetic', name: 'SECOND OPINION', town: 'lowwater', price: 640, more: [420, 640], color: '#ffd27a',
@@ -147,6 +150,16 @@ export const LOST = {
   heavy: { base: 'thumper', act: 'well', damageType: 'kinetic', name: 'HEAVY THOUGHT', town: 'gantry', price: 1400, more: [860, 1280], color: '#b48cff',
     does: 'Opens a small heavy place on the road. Everybody near it leans in', blurb: 'The lift needed something to pull against. This is a piece of what it pulled against. Keep it on the bike, not in a pocket. The pocket will not cope.',
     levels: [{ cd: 2.6, pellets: 1, spread: 0.006, dmg: 0.9, stun: 0.4, blast: 11, hold: 1.5, cost: 33 }, { cd: 2.25, pellets: 1, spread: 0.005, dmg: 1.1, stun: 0.45, blast: 12, hold: 1.7, cost: 31 }, { cd: 1.9, pellets: 1, spread: 0.004, dmg: 1.3, stun: 0.5, blast: 13, hold: 1.9, cost: 29 }] },
+  // bits mixed with polymers: out of the works below Mothercap
+  growth: { base: 'thumper', act: 'grow', damageType: 'corrosive', name: 'GROWTH SPURT', town: 'monomer', price: 1640, more: [1000, 1480], color: '#f0e2c0',
+    does: 'Foam that sticks to a rider, swells while they ride, and then bursts', blurb: 'A teaspoon of it fills a room. It was meant for insulation. It is very hard to be fast with a mattress on your bike, and harder when the mattress goes off.',
+    levels: [{ cd: 1.7, pellets: 1, spread: 0.004, dmg: 1.7, stun: 0.9, grow: 2.6, drag: 0.24, blast: 5, cost: 26 }, { cd: 1.48, pellets: 1, spread: 0.003, dmg: 2.0, stun: 1.0, grow: 2.3, drag: 0.28, blast: 5.5, cost: 24.5 }, { cd: 1.28, pellets: 1, spread: 0.002, dmg: 2.35, stun: 1.1, grow: 2.0, drag: 0.32, blast: 6, cost: 23 }] },
+  nerve: { base: 'rail', act: 'link', damageType: 'shock', name: 'SHARED NERVE', town: 'marrow', price: 1900, more: [1160, 1720], color: '#ff9d8a',
+    does: 'Ties two riders together with one nerve. Hit either of them, and both of them feel it', blurb: 'Two metres of nerve and a plug at each end. It was made so that one doctor could feel where it hurt. It turned out that nobody wanted to be the doctor.',
+    levels: [{ cd: 0.95, pellets: 1, spread: 0, dmg: 1.35, stun: 1.0, link: 5, share: 0.7, reach: 26, cost: 19 }, { cd: 0.84, pellets: 1, spread: 0, dmg: 1.55, stun: 1.1, link: 6.5, share: 0.8, reach: 30, cost: 18 }, { cd: 0.74, pellets: 1, spread: 0, dmg: 1.75, stun: 1.2, link: 8, share: 0.9, reach: 34, cost: 17 }] },
+  learner: { base: 'smg', act: 'learn', damageType: 'kinetic', name: 'FAST LEARNER', town: 'bitomer', price: 2200, more: [1340, 1980], color: '#bfe9ff',
+    does: 'Every hit on the same rider is harder than the last one. Change your mind and it starts again', blurb: 'It is not very strong and it knows that. It is taking notes. By the sixth round it has understood the person in front of you better than their mother.',
+    levels: [{ cd: 0.15, pellets: 1, spread: 0.009, dmg: 0.5, stun: 0.4, learn: 0.16, most: 2.6, keep: 2.2, cost: 3.9 }, { cd: 0.14, pellets: 1, spread: 0.007, dmg: 0.54, stun: 0.45, learn: 0.18, most: 2.9, keep: 2.5, cost: 3.7 }, { cd: 0.13, pellets: 1, spread: 0.005, dmg: 0.58, stun: 0.5, learn: 0.2, most: 3.2, keep: 2.8, cost: 3.5 }] },
 };
 export const lostGunIn = (town) => Object.keys(LOST).find((id) => LOST[id].town === town) || null;
 export const lostGunPrice = (id, lvl, rpg) => { const g = LOST[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)); };
@@ -190,6 +203,13 @@ export const BIKE_GUNS = {
     does: 'Politely parks the closest rider ahead. Their own bike does it', blurb: 'Every machine built after a certain year still listens for the parking signal. Hardly anybody remembers agreeing to that.' },
   above: { name: 'ASK ABOVE', what: 'Sky', town: 'gantry', price: 1360, more: [840, 1240], cd: [11, 9, 7], dmg: 30, machine: 2.4, stun: 0.9, range: 95, blast: 5, color: '#cfe4ff',
     does: 'Asks something in orbit for help. It answers a second later, from straight above', blurb: 'Nobody has been up there for sixty years. It still says good morning, it still knows where you are, and it is very glad to be asked.' },
+  // bits mixed with polymers: out of the works below Mothercap
+  spare: { name: 'SPARE ARM', what: 'Arm', town: 'monomer', price: 1600, more: [980, 1440], cd: [8, 6.4, 5], dmg: 22, machine: 1.6, stun: 0.9, range: 62, color: '#f2d9b8',
+    does: 'An arm. It throws what it finds at the rider ahead, and it catches rockets and throws them back', blurb: 'Cast for somebody who never came to collect it. It has been practising with stones. It waves at people it likes.' },
+  cells: { name: 'WHITE CELLS', what: 'Cells', town: 'marrow', price: 1900, more: [1160, 1700], cd: [9, 7.2, 5.6], dmg: 14, bring: 0.8, machine: 0.6, stun: 0.25, range: 65, color: '#f4f0e6',
+    does: 'They take the armour off the rider ahead, plate by plate, and bring it home to you', blurb: 'Something in the walls here keeps the town alive by going out and coming back with things. These few asked to see the world.' },
+  cold: { name: 'COMMON COLD', what: 'Virus', town: 'bitomer', price: 2240, more: [1360, 2000], cd: [10, 8, 6.2], dmg: 5, sick: 4, spread: 7, jumps: 3, machine: 0.8, stun: 0.3, range: 80, color: '#9fe07a',
+    does: 'The rider ahead catches it, shakes and slows down. So does whoever rides too close to them', blurb: 'The oldest program in the building. It has never been removed, only passed on. It does not mean any harm. It just wants to meet people.' },
 };
 export const bikeGunIn = (town) => Object.keys(BIKE_GUNS).find((id) => BIKE_GUNS[id].town === town) || null;
 // what the next level costs from its seller (level 1 is the gun), null when there is none

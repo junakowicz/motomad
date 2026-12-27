@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Mold, fin, turn } from './mold.js';
+import { BITO } from './bitoAuto.js';
 
 // ---------------------------------------------------------------------------
 // What the five bike guns out of the south and the east do. AutoGun (autogun.js)
@@ -222,4 +223,4 @@ class Above {
   }
 }
 
-export const SOUTH = { bees: Bees, mirror: Mirror, thread: Thread, valet: Valet, above: Above };
+export const SOUTH = { bees: Bees, mirror: Mirror, thread: Thread, valet: Valet, above: Above, ...BITO };

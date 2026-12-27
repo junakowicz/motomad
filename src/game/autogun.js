@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BIKE_GUNS } from './weapons.js';
 import { StreakField } from './fx.js';
 import { SOUTH, foe } from './southAuto.js';
+import { LOOK as BITO } from './bitoAuto.js';
 
 // ---------------------------------------------------------------------------
 // The bolted-on gun at work: it picks the closest thing ahead, turns its head
@@ -23,6 +24,7 @@ const LOOK = { // light it gives off, what the middle burns at, trail: seconds, 
   thread: { glow: [0.42, 0.33, 0.18], core: [0.95, 0.8, 0.54], heavy: 5, wide: 0.03 },
   valet: { glow: [0.25, 1.3, 0.75], core: [1.4, 3.2, 2.2], heavy: 9 },
   above: { glow: [0.85, 1.35, 2.3], core: [4.6, 5.6, 7.2], heavy: 12 },
+  ...BITO,
 };
 const NOISE = `float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -136,7 +138,7 @@ export class AutoGun {
     g.head.rotation.set(this.pitch - this.kick * 0.22, this.yaw, 0); g.head.position.z = -this.kick * 0.045; on = on && Math.abs(wy - this.yaw) + Math.abs(wp - this.pitch) < 0.1;
     if (live && on && !this.south?.busy && (this.south?.ready ? this.south.ready(this.lock) && (this.lock.fly || this.charge >= 1) : this.charge >= 1)) this.fire(this.lock);
     // light gathers at the muzzle over the last of the wait
-    g.muzzle.updateWorldMatrix(true, false); g.muzzle.getWorldPosition(_m); const w = live ? clamp((this.charge - 0.6) / 0.4, 0, 1) : 0; this.spark.show(_m, 0.05 + 0.1 * w * w + this.kick * 0.3, w * w * (0.62 + 0.12 * Math.sin(this.now * 40)) + this.kick, this.now, 0.3);
+    g.muzzle.updateWorldMatrix(true, false); g.muzzle.getWorldPosition(_m); const w = live ? clamp((this.charge - 0.6) / 0.4, 0, 1) : 0; if (!this.south?.quiet) this.spark.show(_m, 0.05 + 0.1 * w * w + this.kick * 0.3, w * w * (0.62 + 0.12 * Math.sin(this.now * 40)) + this.kick, this.now, 0.3);
     if (this.south) this.south.update(dt); else { this._bolts(dt); this._beam(dt); }
     for (const o of this.orbs) if (o.t > 0) { o.t -= dt; const u = 1 - o.t / o.T; o.show(o.mesh.position, o.r * (0.35 + 0.65 * Math.pow(u, 0.4)), Math.pow(1 - u, 1.7) * 1.5, this.now, 0.9); if (o.t <= 0) o.mesh.visible = false; }
     this._bits(dt); this._mark(live); this._hud();
@@ -145,7 +147,7 @@ export class AutoGun {
   // ---- fire --------------------------------------------------------------------
   fire(t) {
     const G = this.G; this.charge = 0; this.kick = 1; this.shots++; this.rig.muzzle.getWorldPosition(_m); G.audio.bikeGun(this.id);
-    this.at(t, _q); _d.subVectors(_q, _m).normalize(); const v = G.player.speed, h = G.player.heading; this._throw(_m, _d, 9, 7, 0.4, Math.sin(h) * v, Math.cos(h) * v);
+    this.at(t, _q); _d.subVectors(_q, _m).normalize(); const v = G.player.speed, h = G.player.heading; if (!this.south?.quiet) this._throw(_m, _d, 9, 7, 0.4, Math.sin(h) * v, Math.cos(h) * v);
     if (this.south) { this.south.fire(t); return; }
     if (this.id === 'laser') { this.beam = { t: 0.46, T: 0.46, target: t, end: _q.clone(), tick: 0 }; this.strike(t, _q.clone()); return; }
     if (this.id === 'shock') {

@@ -17,6 +17,7 @@ export class Track {
 
     const pts = def.points.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
     this.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    if (def.fine) this.curve.arcLengthDivisions = pts.length * 60; // measured finely enough that every step of the road really is as long as the next
     this.length = this.curve.getLength();
     this.finishS = this.length - 60; // the finish line, shy of the very end
 
@@ -266,8 +267,10 @@ export class Track {
           const a = start, b = i - 1, field = side > 0 ? 'wallL' : 'wallR';
           this.rails.push([a, b, side]);
           // ramp in over ~10 samples so entering a run never snaps the bike
+          // (from a bridge or a tunnel it runs straight on: it is narrow there already)
+          const shut = (j) => j >= 0 && j < N && (this.isOnBridge(j * ds) || this.isInTunnel(j * ds)), A = shut(a - 1) ? 1 : 0, B = shut(b + 1) ? 1 : 0;
           for (let j = a; j <= b; j++) {
-            const t = Math.min(1, (j - a) / 10, (b - j) / 10), cur = S[j][field];
+            const t = Math.min(1, A || (j - a) / 10, B || (b - j) / 10), cur = S[j][field];
             S[j][field] = Math.min(cur, cur - (cur - (hw + 0.88)) * t);
           }
         }

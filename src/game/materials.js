@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { now as lvl } from './detail.js';
+import { FINE, tiles } from './finish.js';
 
 // ---------------------------------------------------------------------------
 // Shared material layer. Everything solid is MeshStandardMaterial now, and
@@ -79,7 +80,7 @@ const TRI = () => /* glsl */ `
 // Layered wear for machines people kept alive: topcoat over primer over steel.
 // Paint lets go where metal is folded or handled (aWear.y, from the geometry),
 // low parts carry mud, and everything around the engine is black with oil.
-// aWear: x painted, y edge exposure, z on at all (guns share the material)
+// aWear: x painted, y edge exposure, z on at all, and what it is made of (finish.js; guns share the material)
 const WORN = /* glsl */ `
   centroid varying vec3 vWear; float gBare, gOil;
   float wh(vec3 p){ p=fract(p*0.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
@@ -126,12 +127,14 @@ const DEC = /* glsl */ `
       gDec=d.a*smoothstep(0.25,0.6,vDec.z)*(1.0-0.45*smoothstep(0.5,0.85,gG.r));
       diffuseColor.rgb=mix(diffuseColor.rgb,d.rgb*(0.8+0.3*gG.a),gDec); } }`;
 
-export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false } = {}) {
+export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false, fine = false } = {}) {
+  fine &&= worn && attr && lvl.rank > 1; // the grain of things costs up to three more looks at a picture: not on a small machine
   if (art) mat.userData.tile = { value: new THREE.Vector2(-1, -1) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime;
     sh.uniforms.uDust = shared.dust;
     sh.uniforms.uWetK = shared.wet; if (art) { sh.uniforms.tDec = shared.decals; sh.uniforms.uTile = mat.userData.tile; }
+    if (fine) sh.uniforms.tFine = tiles();
     sh.uniforms.uGr = { value: new THREE.Vector4(amt, rust, dust, scale) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -145,11 +148,11 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
         ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} ${art ? 'vDec=vec4(aDec.xyz/8192.0,aDec.w<0.5?uTile.x:aDec.w<1.5?uTile.y:aDec.w-2.0);' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}${fine ? FINE : ''}`)
       .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
-        ${art ? DEC : ''}
+        ${fine ? 'fine();' : ''} ${art ? DEC : ''}
         ${worn ? WORN_COLOR : ''} ${worn && art ? 'gDec*=1.0-gBare;' : ''}
         { float rk=${attr ? 'vSurf.z' : 'uGr.y'};
           float st=gG.r*uGr.x, run=gG.b*uGr.x;
@@ -162,19 +165,20 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
           ${worn ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.014,0.012,0.010),gOil); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(0.34+0.34*gG.a),wMud); gRustM=max(gRustM,wMud);' : ''}
           diffuseColor.rgb*=1.0-uWetK*0.35; }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        ${attr ? 'roughnessFactor=vSurf.x;' : ''} ${art ? 'roughnessFactor=mix(roughnessFactor,0.7,gDec);' : ''}
+        ${attr ? 'roughnessFactor=vSurf.x;' : ''} ${art ? 'roughnessFactor=mix(roughnessFactor,0.7,gDec);' : ''} ${fine ? 'roughnessFactor+=fR;' : ''}
         roughnessFactor=clamp(mix(roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12,0.95,gRustM),0.05,1.0); ${worn ? 'roughnessFactor=mix(roughnessFactor,0.42,max(gBare*(1.0-gRustM),gOil*0.8));' : ''} roughnessFactor=mix(roughnessFactor,roughnessFactor*0.45,uWetK);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${attr ? 'metalnessFactor=vSurf.y;' : ''} ${art ? 'metalnessFactor*=1.0-0.96*gDec;' : ''}
         ${worn ? 'metalnessFactor=mix(metalnessFactor,0.85,gBare); metalnessFactor*=1.0-gOil*0.7;' : ''}
         metalnessFactor*=1.0-gRustM*0.9;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { float bk=${bump.toFixed(4)}*clamp(1.0-length(vViewPosition)/38.0,0.0,1.0); normal=gBump(normal,gG.a+gRustM*0.25${worn ? '-gBare*0.5' : ''},bk); }`)
+        { float bk=${bump.toFixed(4)}*clamp(1.0-length(vViewPosition)/38.0,0.0,1.0); normal=gBump(normal,gG.a+gRustM*0.25${worn ? '-gBare*0.5' : ''},bk); ${fine ? 'vec3 fn=normalize(vGN); normal=normalize(normal+normalMatrix*(fD-fn*dot(fD,fn))*(1.0-0.55*max(gRustM,gOil)));' : ''} }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${attr ? 'totalEmissiveRadiance+=vColor.rgb*vSurf.w;' : ''}
         ${lit ? `{ vec2 wc=vMapUv*vec2(${lit[0]}.0,${lit[1]}.0); vec2 id=floor(wc); vec3 q=fract(vec3(id.xyx+floor(vGW.xzx*0.02)*7.0)*0.1031); q+=dot(q,q.yzx+33.33); float hw=fract((q.x+q.y)*q.z); float gl=smoothstep(0.42,0.2,texture2D(roughnessMap,vRoughnessMapUv).g); float on=step(0.80,hw)*gl; vec3 lc=hw>0.95?vec3(0.35,0.75,1.0):hw>0.92?vec3(1.0,0.25,0.4):vec3(1.0,0.62,0.28); totalEmissiveRadiance+=lc*on*(0.25+1.5*fract(hw*57.0)); }` : ''}`);
+    if (fine) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=fA; reflectedLight.indirectSpecular*=fA*fA; reflectedLight.directSpecular*=mix(1.0,fA,0.6);');
   };
-  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}`;
+  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}`;
   mat.customProgramCacheKey = () => key;
   return mat;
 }

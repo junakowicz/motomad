@@ -44,17 +44,28 @@ const KINDS = {
   // a relay, and an open line
   above: [0.62, (a, sr) => { weight(a, sr, 0, 200, 0.025, 1.5); crush(a, sr, 6, 0.007, 500, 2200, 0.7); tear(a, sr, 0.05, 92, 0.4, 0.75, 1350); crush(a, sr, 4, 0.006, 500, 1900, 0.5, 0.47); }],
   'above!': [1.7, (a, sr) => { crush(a, sr, 30, 0.012, 420, 3400, 0.9); weight(a, sr, 0, 120, 0.09, 4.6); weight(a, sr, 0.004, 55, 0.2, 3.4); tear(a, sr, 0.004, 40, 0.3, 1.0, 820); crush(a, sr, 34, 0.6, 240, 1500, 0.24, 0.12); weight(a, sr, 0.3, 62, 0.3, 0.9); }],
+  // two gears wind the arm back, a tendon lets go of it, and the elbow meets its stop
+  spare: [0.75, (a, sr) => { tear(a, sr, 0, 96, 0.24, 0.9, 820); for (let t = 0.02; t < 0.24; t += 0.021) crush(a, sr, 1, 0.002, 400, 1600, 0.3, t); weight(a, sr, 0.29, 150, 0.045, 3.0); gust(a, sr, 0.27, 480, 1500, 0.045, 1.1, 0.6); crush(a, sr, 9, 0.012, 300, 1700, 0.6, 0.31); crush(a, sr, 4, 0.02, 260, 900, 0.25, 0.44); }],
+  'spare!': [0.5, (a, sr) => { weight(a, sr, 0, 135, 0.05, 2.8); crush(a, sr, 26, 0.05, 280, 2300, 0.6); crush(a, sr, 9, 0.2, 300, 1500, 0.24, 0.09); }],
+  'spare~': [0.42, (a, sr) => { weight(a, sr, 0, 190, 0.035, 2.8); crush(a, sr, 12, 0.01, 300, 1900, 0.75); tear(a, sr, 0.03, 60, 0.2, 0.7, 700); }], // a slap in a hard palm
+  // a lid, and then a great many small dry feet
+  cells: [0.8, (a, sr) => { weight(a, sr, 0, 220, 0.022, 1.0); crush(a, sr, 6, 0.01, 420, 1800, 0.5); for (let t = 0.03; t < 0.68; t += R(0.005, 0.02) * (1 + t)) crush(a, sr, 1, 0.0025, 700, 2900, R(0.3, 0.85) * (1 - t), t); }],
+  'cells!': [0.6, (a, sr) => { weight(a, sr, 0, 170, 0.03, 1.9); tear(a, sr, 0, 38, 0.3, 0.9, 900); crush(a, sr, 14, 0.24, 500, 2600, 0.45, 0.02); }], // plate prised off its rivets
+  'cells~': [0.3, (a, sr) => { weight(a, sr, 0, 230, 0.02, 1.4); crush(a, sr, 9, 0.02, 380, 2100, 0.6); crush(a, sr, 4, 0.02, 500, 1900, 0.3, 0.08); }], // and set down on yours
+  // a short breath in through a dusty grille; then all of it at once
+  cold: [0.7, (a, sr) => { for (let i = 0; i < 3; i++) gust(a, sr, i * 0.055, 420 + i * 160, 620 + i * 220, 0.018, 0.35 + i * 0.14, 0.7); weight(a, sr, 0.2, 190, 0.04, 2.6); gust(a, sr, 0.2, 2300, 520, 0.045, 1.7, 0.6); crush(a, sr, 12, 0.03, 420, 2200, 0.35, 0.2); gust(a, sr, 0.3, 900, 380, 0.05, 0.5, 0.6); }],
+  'cold!': [0.62, (a, sr) => { for (const [t, g] of [[0, 1], [0.17, 0.75], [0.3, 0.4]]) { weight(a, sr, t, 210, 0.026, 1.9 * g); gust(a, sr, t, 760, 300, 0.034, 1.3 * g, 0.7); crush(a, sr, 5, 0.014, 260, 1000, 0.3 * g, t); } }], // somebody else's cough
 };
-const LEVEL = { bees: 0.5, 'bees!': 0.3, mirror: 0.45, 'mirror!': 0.35, thread: 0.5, 'thread!': 0.5, valet: 0.35, 'valet!': 0.4, above: 0.4, 'above!': 1.0,  laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
+const LEVEL = { spare: 0.55, 'spare!': 0.55, 'spare~': 0.6, cells: 0.42, 'cells!': 0.45, 'cells~': 0.45, cold: 0.5, 'cold!': 0.42, bees: 0.5, 'bees!': 0.3, mirror: 0.45, 'mirror!': 0.35, thread: 0.5, 'thread!': 0.5, valet: 0.35, 'valet!': 0.4, above: 0.4, 'above!': 1.0,  laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
 
 export class AutoAudio {
   constructor(ctx, out, id) {
     this.ctx = ctx; this.id = id; this.b = {}; this.bus = ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(out); const sr = ctx.sampleRate;
-    for (const k of [id, `${id}!`]) this.b[k] = [0, 1, 2].map(() => { const [secs, fill] = KINDS[k], b = ctx.createBuffer(1, Math.floor(secs * sr), sr), d = b.getChannelData(0); fill(d, sr); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] = Math.tanh((d[i] / p) * 1.6) * 0.9 * Math.min(1, (d.length - i) / (0.02 * sr)); return b; });
+    for (const k of [id, `${id}!`, `${id}~`]) if (KINDS[k]) this.b[k] = [0, 1, 2].map(() => { const [secs, fill] = KINDS[k], b = ctx.createBuffer(1, Math.floor(secs * sr), sr), d = b.getChannelData(0); fill(d, sr); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] = Math.tanh((d[i] / p) * 1.6) * 0.9 * Math.min(1, (d.length - i) / (0.02 * sr)); return b; });
   }
-  // near 0..1: how close it lands to your ears
+  // near 0..1: how close it lands to your ears. hit: true where it lands, '~' for what comes back
   play(hit, near = 1) {
-    const k = hit ? `${this.id}!` : this.id, t = this.ctx.currentTime, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+    const k = hit ? this.id + (hit === '~' ? '~' : '!') : this.id, t = this.ctx.currentTime, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
     s.buffer = this.b[k][Math.floor(Math.random() * 3)]; s.playbackRate.value = R(0.93, 1.07); f.type = 'lowpass'; f.frequency.value = 900 + 7000 * near; g.gain.value = LEVEL[k] * near; s.connect(f); f.connect(g); g.connect(this.bus); s.start(t);
   }
 }

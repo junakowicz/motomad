@@ -6,7 +6,7 @@
 //   threatOf(trackId, contract) what the game puts on that road
 // ---------------------------------------------------------------------------
 const QUIET = { // rocket towers left on it
-  valley: 0, canyon: 0, corniche: 0, isla: 1, mangrove: 0, seacliffs: 1, ascent: 0, mirrors: 0, sporewood: 0,
+  valley: 0, canyon: 0, corniche: 0, isla: 1, mangrove: 0, seacliffs: 1, ascent: 0, mirrors: 0, sporewood: 0, drip: 0, spine: 1, skin: 0, pipe: 0,
 };
 const TARGETS = ['launchers', 'gunships', 'vertibirds', 'hunters', 'drones'];
 

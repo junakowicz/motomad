@@ -45,5 +45,8 @@ export const MARKET = {
   noon: { makes: ['glass'], wants: ['water', 'coffee', 'wool'] },
   gantry: { makes: ['valves', 'wire'], wants: ['pills', 'caps', 'powder'] },
   tomorrow: { makes: ['soap'], wants: ['coffee', 'cans', 'chips', 'salt'] },
+  monomer: { makes: ['cans'], wants: ['fish', 'wool', 'pills'] },
+  marrow: { makes: ['pills', 'oil'], wants: ['chips', 'glass', 'soap'] },
+  bitomer: { makes: ['chips', 'cards'], wants: ['coffee', 'caps', 'wool', 'plugs'] },
 };
 export const localWorth = (id, town) => GOODS[id].worth * (MARKET[town]?.makes.includes(id) ? 0.75 : MARKET[town]?.wants.includes(id) ? 1.35 : 1);

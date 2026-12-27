@@ -50,6 +50,7 @@ export class World {
     const pal = track.samples, a = pal[0], b = pal[track.N - 1];
     // the sun stands where the stage as a whole is heading
     look.sky.az += (Math.atan2(b.x - a.x, b.z - a.z) * 180) / Math.PI;
+    if (track.def.sunAt != null) look.sky.az = track.def.sunAt; // it shines through something on this road, both ways
     if (track.def.seaSide) { // the sun belongs over the water, whichever way the road is ridden
       let nx = 0, nz = 0; for (const s of track.samples) { nx += s.nx; nz += s.nz; }
       look.sky.az = (Math.atan2(nx * track.def.seaSide, nz * track.def.seaSide) * 180) / Math.PI + 24;
@@ -106,7 +107,7 @@ export class World {
     this.fences(scene);
     this.treeWalls(scene, renderer);
     this.tunnels(); drawPortals(this); this.bridges();
-    if (def.neon || night) this.neon();
+    if (def.neon ?? night) this.neon();
     kit.build(scene, track.disposables);
     this.flora.build(scene);
     this.fires(scene); this.setSun();
@@ -180,6 +181,13 @@ export class World {
   off(d, h) { return (s) => [s.x + s.nx * d, s.y + h, s.z + s.nz * d]; }
 
   // -------------------------------------------------------------- furniture
+  // metres from the middle to where a rider has no business any more, on this side
+  edge(i, side) { const t = this.t, q = t.samples[Math.max(0, Math.min(t.N - 1, i))]; return Math.min(side > 0 ? q.wallL : q.wallR, t.wallDist); }
+  // a board on two legs stands clear of the lane, and nobody rides through it
+  board(i, side, tex, pw, ph, y) {
+    const hw = this.t.halfWidth, e = this.edge(i, side), dirt = this.t.def.surface === 'dirt', off = dirt || e < hw + 1.2;
+    this.sign(i, side, tex, pw, ph, y, true, off ? Math.max(hw + 1.9, e + 0.2 + pw / 2) : hw + 1.25 + pw / 2); if (!off) this.closeOff(i, side, hw + 1.1, 4);
+  }
   sign(i, side, tex, pw, ph, y, two, d = this.t.halfWidth + 1.9) {
     const sm = this.t.samples[Math.max(0, Math.min(this.t.N - 1, i))], K = this.kit, r = this.r, x = sm.x + sm.nx * d * side, z = sm.z + sm.nz * d * side, ry = sm.angle + Math.PI, tl = (r() - 0.5) * 0.16;
     K.stretch(sm.s); K.at(x, sm.y - 0.25, z, ry, () => { for (const px of two ? [-pw * 0.38, pw * 0.38] : [0]) K.beam([px, -0.3, -0.07], [px, y + ph / 2 + 0.2, -0.07], 0.09, { surf: S.rust }); K.box('kit', pw, ph, 0.05, { y: y - ph / 2 + 0.25, z: -0.03, col: COL.steel, surf: S.rust }); }, 0, tl);
@@ -196,27 +204,40 @@ export class World {
     const t = this.t, K = this.kit, r = this.r, hw = t.halfWidth, N = t.N, ds = t.ds, S0 = t.samples, blocked = (i) => t.isOnBridge(i * ds) || t.isInTunnel(i * ds);
     // chevrons before every sharp bend, outside of the turn
     const chev = {}; for (const left of [true, false]) chev[left] = this.canvas(256, 96, (g) => { g.fillStyle = '#b8921c'; g.fillRect(0, 0, 256, 96); g.fillStyle = '#17130f'; for (let k = 0; k < 3; k++) { const x = 52 + k * 76, d = left ? -1 : 1; g.beginPath(); g.moveTo(x - 16 * d, 14); g.lineTo(x + 16 * d, 48); g.lineTo(x - 16 * d, 82); g.lineTo(x - 16 * d, 60); g.lineTo(x, 48); g.lineTo(x - 16 * d, 36); g.fill(); } });
-    for (const bi of t.bends) { const si = bi - Math.round(75 / ds); if (si < 4 || blocked(si) || blocked(bi)) continue; const c = S0[bi].curv, out = Math.sign(c) || 1; this.sign(si, out, chev[c < 0], 2.3, 0.9, 1.5, true); for (const o of [-10, 0, 10]) if (!blocked(bi + o) && r() > 0.2) this.sign(bi + o, out, chev[c < 0], 1.5, 0.6, 1.1, false, t.wallDist - 0.5); }
+    for (const bi of t.bends) { const si = bi - Math.round(75 / ds); if (si < 4 || blocked(si) || blocked(bi)) continue; const c = S0[bi].curv, out = Math.sign(c) || 1; this.board(si, out, chev[c < 0], 2.3, 0.9, 1.5); for (const o of [-10, 0, 10]) if (!blocked(bi + o) && r() > 0.2) this.sign(bi + o, out, chev[c < 0], 1.5, 0.6, 1.1, false, t.wallDist + 0.95); }
+    // on dirt a long, open bend cannot be held flat out either, and nothing about it says so: a board before it, two arrows along it
+    if (t.def.surface === 'dirt') for (let i = 4; i < N - 4; i++) { const c0 = Math.sign(S0[i].curv), on = (j) => Math.abs(S0[j].curv) > 1 / 560 && Math.sign(S0[j].curv) === c0; if (!on(i)) continue; let j = i; while (j < N - 4 && on(j)) j++; const a = i, b = j; i = j; if ((b - a) * ds < 130 || t.bends.some((q) => q > a - 30 && q < b + 15)) continue;
+      const si = a - Math.round(45 / ds); if (si < 4 || blocked(si)) continue; this.board(si, c0, chev[c0 < 0], 2.3, 0.9, 1.5); for (const f of [0.3, 0.6]) { const q = Math.round(a + (b - a) * f); if (!blocked(q)) this.sign(q, c0, chev[c0 < 0], 1.5, 0.6, 1.1, false, t.wallDist + 0.95); } (this.sweeps ||= []).push(Math.round(a * ds) + '-' + Math.round(b * ds)); }
     // guardrails: W-beam on posts, with torn and buckled sections. The
     // physics corridor was already narrowed for them by Track
     for (const [a, b, side] of t.def.ownRails ? [] : t.rails) { // ownRails: the scenery draws them (worlds/launchModel.js)
-      const d = (hw + 1.05) * side, o = side > 0;
+      const D = (q) => ((side > 0 ? q.wallL : q.wallR) + 0.17) * side, on = (x, y) => (q) => { const d = D(q) + x; return [q.x + q.nx * d, q.y + y, q.z + q.nz * d]; }; // its ends bend out of the way, as far as the rider may go there
       const prof = [[0.40, 0.05], [0.48, -0.02], [0.56, 0.05], [0.64, -0.02], [0.72, 0.05]], rust = hex(0x70604f);
-      for (let k = 0; k < 4; k++) for (const f of [false, true]) this.sweep(a, b, this.off(d + prof[k][1] * side, prof[k][0]), this.off(d + prof[k + 1][1] * side, prof[k + 1][0]), rust, S.rust, { flip: f });
-      for (let j = a; j <= b; j += 2) { const s = S0[j]; K.stretch(s.s); K.beam([s.x + s.nx * (d + 0.1 * side), s.y - 0.5, s.z + s.nz * (d + 0.1 * side)], [s.x + s.nx * (d + 0.1 * side), s.y + 0.74, s.z + s.nz * (d + 0.1 * side)], 0.12, { col: COL.steel, surf: S.rust }); } void o;
+      for (let k = 0; k < 4; k++) for (const f of [false, true]) this.sweep(a, b, on(prof[k][1] * side, prof[k][0]), on(prof[k + 1][1] * side, prof[k + 1][0]), rust, S.rust, { flip: f });
+      for (let j = a; j <= b; j += 2) { const s = S0[j], d = D(s) + 0.1 * side; K.stretch(s.s); K.beam([s.x + s.nx * d, s.y - 0.5, s.z + s.nz * d], [s.x + s.nx * d, s.y + 0.74, s.z + s.nz * d], 0.12, { col: COL.steel, surf: S.rust }); }
     }
     // delineators and km stones
     if (t.def.surface !== 'dirt') for (let i = 6; i < N; i += Math.round(24 / ds)) { if (blocked(i)) continue; for (const side of [1, -1]) { if (r() < 0.25) continue; const s = S0[i], d = (hw + 1.35) * side; K.stretch(s.s); K.at(s.x + s.nx * d, s.y - 0.3, s.z + s.nz * d, s.angle, () => { K.box('kit', 0.11, 1.05, 0.06, { col: COL.white, surf: S.conc }); K.box('kit', 0.115, 0.16, 0.065, { y: 0.78, col: side > 0 ? hex(0x8c1a10) : COL.yellow, surf: t.def.neon ? [0.4, 0, 0, 5] : [0.3, 0.2, 0, 0.15] }); }, (r() - 0.5) * 0.5, (r() - 0.5) * 0.4); } }
-    for (let m = 1000; m < t.length - 200; m += 1000) { const s = t.interpAt(m); if (t.isOnBridge(m) || t.isInTunnel(m)) continue; const x = s.x - s.nx * (hw + 1.9), z = s.z - s.nz * (hw + 1.9); K.stretch(m); K.at(x, s.y - 0.5, z, s.angle, () => { K.box('kit', 0.42, 1.1, 0.24, { taper: 0.85, col: COL.concL }); K.box('kit', 0.36, 0.2, 0.25, { y: 0.8, col: COL.red, surf: S.paint }); }, 0.05, -0.1); }
+    for (let m = 1000; m < t.length - 200; m += 1000) { const s = t.interpAt(m); if (t.isOnBridge(m) || t.isInTunnel(m)) continue; const d = Math.max(hw + 1.9, this.edge(Math.round(m / ds), -1) + 0.35), x = s.x - s.nx * d, z = s.z - s.nz * d; K.stretch(m); K.at(x, s.y - 0.5, z, s.angle, () => { K.box('kit', 0.42, 1.1, 0.24, { taper: 0.85, col: COL.concL }); K.box('kit', 0.36, 0.2, 0.25, { y: 0.8, col: COL.red, surf: S.paint }); }, 0.05, -0.1); }
     // crosses where riders didn't make it
-    for (const bi of [...t.bends].sort((a, b) => Math.abs(S0[b].curv) - Math.abs(S0[a].curv)).slice(0, 4)) { if (blocked(bi)) continue; const s = S0[bi], o = Math.sign(s.curv) || 1, d = (hw + 2.7) * o; K.stretch(s.s); K.at(s.x + s.nx * d, s.y - 0.35, s.z + s.nz * d, s.angle + Math.PI, () => { for (let k = 0; k < 1 + r() * 3; k++) K.at(k * 0.7, 0, r() * 0.5, r() - 0.5, () => { K.beam([0, 0, 0], [0, 1.25, 0], 0.09, { col: COL.wood, surf: S.wood }); K.beam([-0.3, 0.88, 0], [0.3, 0.9, 0], 0.08, { col: COL.wood, surf: S.wood }); }, 0, (r() - 0.5) * 0.2); K.rock(0.16, r, { x: 0.2, y: 0.05, col: COL.red }); }); }
+    for (const bi of [...t.bends].sort((a, b) => Math.abs(S0[b].curv) - Math.abs(S0[a].curv)).slice(0, 4)) { if (blocked(bi)) continue; const s = S0[bi], o = Math.sign(s.curv) || 1, d = Math.max(hw + 2.7, this.edge(bi, o) + 0.6) * o; K.stretch(s.s); K.at(s.x + s.nx * d, s.y - 0.35, s.z + s.nz * d, s.angle + Math.PI, () => { for (let k = 0; k < 1 + r() * 3; k++) K.at(k * 0.7, 0, r() * 0.5, r() - 0.5, () => { K.beam([0, 0, 0], [0, 1.25, 0], 0.09, { col: COL.wood, surf: S.wood }); K.beam([-0.3, 0.88, 0], [0.3, 0.9, 0], 0.08, { col: COL.wood, surf: S.wood }); }, 0, (r() - 0.5) * 0.2); K.rock(0.16, r, { x: 0.2, y: 0.05, col: COL.red }); }); }
     // where the road is taking you
     const name = t.def.banners?.finish || 'FINISH', di = Math.round((t.finishS - 1000) / ds);
-    if (di > 0 && !blocked(di)) this.sign(di, -1, this.canvas(1024, 256, (g) => { g.fillStyle = '#213f2b'; g.fillRect(0, 0, 1024, 256); g.strokeStyle = '#c4c9b6'; g.lineWidth = 9; g.strokeRect(16, 16, 992, 224); g.fillStyle = '#dde1cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 100px Arial'; g.fillText(name, 440, 104, 740); g.font = 'bold 74px Arial'; g.fillText('1', 900, 104); g.font = '48px Arial'; g.fillText('last fuel before town', 512, 194); }), 4.4, 1.1, 2.6, true);
+    if (di > 0 && !blocked(di)) this.board(di, -1, this.canvas(1024, 256, (g) => { g.fillStyle = '#213f2b'; g.fillRect(0, 0, 1024, 256); g.strokeStyle = '#c4c9b6'; g.lineWidth = 9; g.strokeRect(16, 16, 992, 224); g.fillStyle = '#dde1cf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 100px Arial'; g.fillText(name, 440, 104, 740); g.font = 'bold 74px Arial'; g.fillText('1', 900, 104); g.font = '48px Arial'; g.fillText('last fuel before town', 512, 194); }), 4.4, 1.1, 2.6);
     // Freight Guild toll, once a stage
-    for (let k = 0; k < 8; k++) { const f = 0.52 + k * 0.035, i = Math.round(f * (N - 1)); if (blocked(i) || t.isInVillage(i * ds)) continue; const s = S0[i], d = hw + 2.7; K.stretch(s.s); K.at(s.x - s.nx * d, s.y - 0.3, s.z - s.nz * d, s.angle + Math.PI, () => { K.box('brick', 2.1, 2.5, 2.1, {}); K.box('kit', 2.16, 0.7, 1.4, { y: 1.35, col: COL.black, surf: S.glass, ao: 1 }); K.box('corr', 3.1, 0.12, 3.1, { y: 2.55, rx: 0.06, col: [0.7, 0.5, 0.4] }); for (let j = 0; j < 7; j++) K.beam([1.4 + j * 0.34, 1 + j * 0.76, 1.5], [1.4 + (j + 1) * 0.34, 1 + (j + 1) * 0.76, 1.5], 0.12, { col: j % 2 ? COL.white : COL.red, surf: S.paint }); K.box('kit', 0.5, 1.2, 0.5, { x: 1.4, z: 1.5, col: COL.yellow, surf: S.paint }); }); this.sign(i - 6, -1, this.canvas(512, 128, (g) => { g.fillStyle = '#7a5c38'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#17110a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 60px Arial Black'; g.fillText('TOLL — GUILD ROAD', 256, 66, 480); }), 2.6, 0.65, 2.4, true); break; }
+    for (let k = 0; k < 8; k++) { const f = 0.52 + k * 0.035, i = Math.round(f * (N - 1)); if (blocked(i) || t.isInVillage(i * ds)) continue; const s = S0[i], d = hw + 2.7; K.stretch(s.s); K.at(s.x - s.nx * d, s.y - 0.3, s.z - s.nz * d, s.angle + Math.PI, () => { K.box('brick', 2.1, 2.5, 2.1, {}); K.box('kit', 2.16, 0.7, 1.4, { y: 1.35, col: COL.black, surf: S.glass, ao: 1 }); K.box('corr', 3.1, 0.12, 3.1, { y: 2.55, rx: 0.06, col: [0.7, 0.5, 0.4] }); for (let j = 0; j < 7; j++) K.beam([1.4 + j * 0.34, 1 + j * 0.76, 1.5], [1.4 + (j + 1) * 0.34, 1 + (j + 1) * 0.76, 1.5], 0.12, { col: j % 2 ? COL.white : COL.red, surf: S.paint }); K.box('kit', 0.5, 1.2, 0.5, { x: 1.4, z: 1.5, col: COL.yellow, surf: S.paint }); }); this.sign(i - 6, -1, this.canvas(512, 128, (g) => { g.fillStyle = '#7a5c38'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#17110a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 60px Arial Black'; g.fillText('TOLL — GUILD ROAD', 256, 66, 480); }), 2.6, 0.65, 2.4, true, hw + 2.7); this.closeOff(i, -1, hw + 1.2, 5, i - 6); break; }
     // the two lines and their banners
     const si = Math.round(88 / ds), fi = Math.min(N - 3, Math.round(t.finishS / ds)); this.line(si); this.arch(si, t.def.banners?.start || 'MOTOMAD'); this.line(fi); this.arch(fi, t.def.banners?.finish || 'FINISH');
+  }
+
+  // something solid stands in the verge: the way narrows to it from both ends, along blocks one can see
+  closeOff(i, side, lim, n = 5, from = i) {
+    const t = this.t, K = this.kit, f = side > 0 ? 'wallL' : 'wallR';
+    for (let j = Math.max(0, from - n); j <= Math.min(t.N - 1, i + n); j++) {
+      const q = t.samples[j], k = Math.min(1, (n - Math.max(from - j, j - i, 0)) / (n - 1)), w = t.wallDist + (lim - t.wallDist) * k; if (q[f] <= w) continue;
+      q[f] = w; q.wallD = Math.min(q.wallD, w); if (k >= 1 || k <= 0) continue; const d = (w + 0.42) * side, tilt = Math.atan2((t.wallDist - lim) / (n - 1), t.ds) * (j < from ? 1 : j > i ? -1 : 0) * -side;
+      K.stretch(q.s); K.at(q.x + q.nx * d, q.y - 0.25, q.z + q.nz * d, q.angle + tilt, () => { K.box('kit', 0.56, 0.4, 2.3, { col: COL.concL }); K.box('kit', 0.3, 0.98, 2.24, { col: j % 2 ? COL.concL : hex(0x8a3a22), surf: S.conc }); }, 0.03, 0);
+    }
   }
 
   line(i) {
@@ -229,7 +250,7 @@ export class World {
   }
 
   arch(i, label) {
-    const t = this.t, K = this.kit, r = this.r, s = t.samples[Math.min(t.N - 1, Math.max(0, i))], w = t.halfWidth + 1.6; K.stretch(s.s);
+    const t = this.t, K = this.kit, r = this.r, s = t.samples[Math.min(t.N - 1, Math.max(0, i))], w = t.halfWidth + 1.6; for (const side of [1, -1]) this.closeOff(i, side, t.halfWidth + 0.95, 4); K.stretch(s.s);
     K.at(s.x, s.y - 0.3, s.z, s.angle, () => {
       for (const x of [-w, w]) { for (const [a, c] of [[-0.45, -0.45], [0.45, -0.45], [0.45, 0.45], [-0.45, 0.45]]) K.beam([x + a, -1, c], [x + a, 8.6, c], 0.11, { col: COL.rust, surf: S.rust }); for (let y = 0; y < 8.4; y += 1.05) for (const c of [-0.45, 0.45]) { K.beam([x - 0.45, y, c], [x + 0.45, y + 1.05, c], 0.06, { surf: S.rust }); K.beam([x + (c > 0 ? 0.45 : -0.45), y, -0.45], [x + (c > 0 ? 0.45 : -0.45), y + 1.05, 0.45], 0.06, { surf: S.rust }); } for (let k = 0; k < 8; k++) K.lathe('kit', [[0.2, 0], [0.42, 0.03], [0.46, 0.13], [0.42, 0.23], [0.2, 0.25]], 10, { x: x + (r() - 0.5) * 0.3 + (k > 4 ? 0.9 : 0), y: (k > 4 ? k - 5 : k) * 0.25, z: -1, col: COL.rubber, surf: S.rubber }); }
       for (const [y, z] of [[8.4, -0.45], [8.4, 0.45], [7.7, 0]]) K.beam([-w - 0.45, y, z], [w + 0.45, y, z], 0.11, { col: COL.rust, surf: S.rust }); for (let x = -w; x < w; x += 0.9) { K.beam([x, 8.4, -0.45], [x + 0.45, 7.7, 0], 0.05, { surf: S.rust }); K.beam([x + 0.45, 7.7, 0], [x + 0.9, 8.4, 0.45], 0.05, { surf: S.rust }); } for (let x = -w + 0.6; x < w; x += 1.4) K.cable([x, 7.7, 0], [x + 0.1, 7.2, 0], 0, 0.015, 1);
@@ -264,6 +285,7 @@ export class World {
   // ---------------------------------------------------------------- bridges
   bridges() {
     const t = this.t, K = this.kit, r = this.r, e = t.halfWidth + 0.75; for (const b of t.def.bridges || []) {
+      if (b.own) continue; // own: the scenery draws this one
       const i0 = Math.max(0, Math.floor(b.from * (t.N - 1))), i1 = Math.min(t.N - 1, Math.floor(b.to * (t.N - 1))), len = (i1 - i0) * t.ds, steel = hex([0x6b3626, 0x3f5358, 0x5c5548][Math.floor(r() * 3)]), rs = { col: steel, surf: S.rust };
       for (const q of [1, -1]) { this.sweep(i0, i1, this.off(q * (e - 0.75), 0), this.off(q * e, 0), COL.concD, S.conc, { two: true }); this.sweep(i0, i1, this.off(q * (e - 0.32), 0), this.off(q * (e - 0.26), 0.72), COL.conc, S.conc, { two: true }); this.sweep(i0, i1, this.off(q * e, 0), this.off(q * (e - 0.04), 0.72), COL.conc, S.conc, { two: true }); this.sweep(i0, i1, this.off(q * (e - 0.28), 0.72), this.off(q * (e - 0.03), 0.72), COL.concL, S.conc, { two: true }); this.sweep(i0, i1, this.off(q * e, 0), this.off(q * e, -2.6), steel, S.rust, { two: true }); this.sweep(i0, i1, this.off(q * e * 0.4, -0.7), this.off(q * e * 0.4, -2.6), steel, S.rust, { two: true }); for (const y of [1.02]) this.sweep(i0, i1, this.off(q * (e - 0.2), y), this.off(q * (e - 0.1), y + 0.07), steel, S.rust, { two: true, skip: 0.06 }); }
       this.sweep(i0, i1, this.off(e, -0.7), this.off(-e, -0.7), COL.concD, S.conc, { two: true });

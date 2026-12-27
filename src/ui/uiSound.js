@@ -9,6 +9,8 @@ function ac() {
   }
   return ctx;
 }
+// for what sounds on and on: the same speakers, or nothing while the sound is off or nobody has pressed anything yet
+export const speakers = () => { const c = muted || !(navigator.userActivation?.hasBeenActive ?? true) ? null : ac(); if (c?.state === 'suspended') c.resume(); return c; };
 function hit({ f, q = 6, dur, vol, at = 0, tone = 0, drop = 0.6 }) {
   const c = ctx, t = c.currentTime + at, g = c.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(c.destination);
   const n = c.createBufferSource(); n.buffer = noise; const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; n.connect(b).connect(g); n.start(t, Math.random() * 0.2, dur);

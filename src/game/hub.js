@@ -155,7 +155,7 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId), parts, C); this.crowd(add, st, C, T.r); this.pins();
+    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C); this.crowd(add, st, C, T.r); this.pins();
     this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); // one of ours
 
     // ---- lens
@@ -208,7 +208,7 @@ export class HubWorld {
     if (missing(b.id, { parts }).length) { // still waiting for parts: up on a block, front wheel on the ground beside it
       const [x, z, h] = best, w = pm.wheels[0], y = this.floor(x, z), out = Math.cos(h) + -Math.sin(h) > 0 ? 1 : -1, wf = pm.rig.wf; w.removeFromParent();
       w.position.set(x + Math.sin(h) * (wf + 0.1) + Math.cos(h) * out * 0.72, y + 0.09, z + Math.cos(h) * (wf + 0.1) - Math.sin(h) * out * 0.72); w.rotation.set(0.05, 0.6, Math.PI / 2); this.scene.add(w);
-      const k = buildBlock(pm.mat, Math.max(0.12, pm.rig.rf - 0.06)); k.position.set(x + Math.sin(h) * wf, y, z + Math.cos(h) * wf); k.rotation.y = h + 0.12; k.castShadow = k.receiveShadow = true; this.scene.add(k); this.sale.bits = [w, k];
+      const k = buildBlock(pm.mat, pm.rig.rest || Math.max(0.12, pm.rig.rf - 0.06)); k.position.set(x + Math.sin(h) * wf, y, z + Math.cos(h) * wf); k.rotation.y = h + 0.12; k.castShadow = k.receiveShadow = true; this.scene.add(k); this.sale.bits = [w, k];
     }
     for (const im of this.flora.meshes) { // nobody sells a machine out of a bush: cut back what grows on it or hides it
       const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const dx = a[i + 12] - best[0], dz = a[i + 14] - best[1]; if (Math.hypot(dx, dz) < 1.7 || Math.hypot(dx - 1.1, dz - 1.1) < 1.5) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } }

@@ -63,7 +63,7 @@ export function thin(A, cell) {
 
 function pack(A, art) {
   const g = new THREE.BufferGeometry(), n = A.n, nn = new Int8Array(n * 4), cc = new Uint16Array(n * 4), ss = new Float32Array(n * 4), ww = new Uint8Array(n * 4);
-  for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) { nn[v * 4 + h] = Math.round(A.N[v * 3 + h] * 127); cc[v * 4 + h] = Math.min(65535, Math.round(A.c[v * 3 + h] * 65535)); ww[v * 4 + h] = Math.round(Math.min(1, A.w[v * 3 + h]) * 255); } }
+  for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) { nn[v * 4 + h] = Math.round(A.N[v * 3 + h] * 127); cc[v * 4 + h] = Math.min(65535, Math.round(A.c[v * 3 + h] * 65535)); ww[v * 4 + h] = Math.round(Math.max(0, Math.min(1, A.w[v * 3 + h])) * 255); } }
   ss.set(A.s.subarray(0, n * 4));
   g.setAttribute('position', new THREE.BufferAttribute(A.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(cc, 4, true)); g.setAttribute('aSurf', new THREE.BufferAttribute(ss, 4)); g.setAttribute('aWear', new THREE.BufferAttribute(ww, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(A.j.slice(0, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(A.k.slice(0, n * 4), 4, true));

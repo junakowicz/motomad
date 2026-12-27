@@ -18,14 +18,27 @@ export const WILDCARDS = [
     look: person({ who: 'm', build: { tall: 1.04, chest: [1.16, 1.2], waist: [1.42, 1.5], seat: [1.3, 1.24], arms: 1.1, legs: 1.12, belly: 0.1 }, rider: 0x5c6a4a, suit: 'rags', lid: 'riot', scarf: 0xc9a84a, wear: [['saw'], ['tools']] }) },
 ];
 
+// Three who live below Mothercap and never leave. Each takes the place of a
+// regular on the roads down there (lineup in faction.js), on a machine you will
+// not see anywhere else. Same rules for them as for everybody.
+export const LOCALS = [
+  { id: 'mould', roads: ['sporewood', 'drip', 'spine', 'skin', 'pipe'], name: 'F. MOULD', tag: 'FELL OFF, GOT BETTER', stars: 3, bike: 'tissue', plate: 2, gun: 'scatter', style: S({ pace: 1.088, dirt: -0.01, brake: 0.82, exit: 1.05, line: 0.9, weave: 0.9, slip: 0.09, react: 0.1, push: 0.3, form: 0.016 }),
+    look: person({ who: 'm', build: { tall: 0.96, shoulder: 1.08, chest: [1.06, 1.04], waist: [1.02, 1.04], arms: 1.08, legs: 1.0 }, rider: 0xb8ae98, suit: 'hazard', lid: 'riot', scarf: 0x9c2f26 }) },
+  { id: 'tendon', roads: ['spine', 'drip', 'pulse', 'draft', 'skin'], name: 'V. TENDON', tag: 'THE BIKE DECIDES', stars: 4, bike: 'nature', plate: 2, gun: 'rail', style: S({ pace: 1.066, brake: 0.7, exit: 1, tight: -0.01, line: 1.15, weave: 0.15, slip: 0.008, react: 0.15, push: -0.6, form: 0.005, hang: 1.08 }),
+    look: person({ who: 'w', build: { tall: 1.06, shoulder: 0.96, hip: 1.08, waist: [0.66, 0.76], arms: 0.86, legs: 1.02 }, rider: 0x2e4644, suit: 'jacket', lid: 'wrap', braid: 0xc8b89a }) },
+  { id: 'bit', roads: ['pulse', 'spine', 'draft', 'pipe'], name: 'A. BIT', tag: 'WAS NOT ASKED', stars: 4, bike: 'ten', plate: 2, gun: 'smg', style: S({ pace: 1.058, brake: 0.86, exit: 1.08, line: 1, weave: 0.35, slip: 0.05, fade: 0.012, react: -0.05, form: 0.01 }),
+    look: person({ who: 'm', build: { tall: 0.98, shoulder: 0.94, chest: [0.88, 0.9], waist: [0.82, 0.86], arms: 0.82, legs: 0.9 }, rider: 0x2a2b2e, suit: 'combat', lid: 'road' }) },
+].map((l) => ({ ...l, paint: (({ body, accent, helmet }) => [body, accent, helmet])(getBike(l.bike).colors) }));
+const ALL = [...WILDCARDS, ...LOCALS];
+
 // anybody who races, by the name on the results board
-export const riderOf = (name) => RIVALS.find((r) => r.name === name) || WILDCARDS.find((w) => w.name === name) || null;
-export function machineOf(name) { const w = WILDCARDS.find((q) => q.name === name); return w ? getBike(w.bike) : bikeOf(name); }
+export const riderOf = (name) => RIVALS.find((r) => r.name === name) || ALL.find((w) => w.name === name) || null;
+export function machineOf(name) { const w = ALL.find((q) => q.name === name); return w ? getBike(w.bike) : bikeOf(name); }
 
 // a place on the grid of a race (`grid` in Game), ready made: castOf in crewRide.js hands it on as it is
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 export function wildCast(id) {
-  const n = WILDCARDS.findIndex((w) => w.id === id), w = WILDCARDS[n], [body, accent, helmet] = w.paint;
+  const n = ALL.findIndex((w) => w.id === id), w = ALL[n], [body, accent, helmet] = w.paint;
   return { side: 'foe', id, i: null, friend: false, name: w.name, tag: w.tag, stars: w.stars, style: w.style, look: w.look, bike: getBike(w.bike), number: RIVALS.length + n, colors: { body, accent, helmet, rider: w.look.rider }, dot: hex(body),
     tier: w.plate, rank: w.plate, armorMax: 70 + 30 * w.plate, engine: w.plate, gun: w.gun, gunLvl: 1, power: 1, mount: null, robot: false };
 }

@@ -48,6 +48,11 @@ Object.assign(PROFILES, {
   rat: { ...V2, pitch: 0.64, lump: 2.4, tone: 0.95, chug: 0.42 }, bob: { ...V2, pitch: 0.68, lump: 2, tone: 0.9, chug: 0.36 }, fat: { ...V2, pitch: 0.56, lump: 1.8, tone: 0.72, chug: 0.4 },
   motard: { ...PROFILES.cross, pitch: 0.94, lump: 1.3, tone: 1.12, chug: 0.12 }, board: { ...V2, pitch: 0.8, lump: 1.9, tone: 1.15, chug: 0.3 }, saint: { ...V2, pitch: 0.7, lump: 2.2, tone: 1, chug: 0.46 },
   regent: { ...V2, pitch: 0.76, lump: 0.8, tone: 0.75, chug: 0.14 }, volt: { ...PROFILES.sport, electric: true }, fever: { ...PROFILES.sport, electric: true, pitch: 0.8, apart: 1.03 },
+  // the three from below Mothercap. A muscle: slack without gas, it pulls itself up and bites once a stroke. Two motors
+  // that never quite agree. A stepper: separate at a walk, one tone when it runs
+  tissue: { ...PROFILES.sport, electric: true, pitch: 0.86, motor: { sag: 0.86, beat: [2.6, 24], deep: [0.3, 0.16], hard: 0.46, take: 0.06, bend: [105, 40], air: 1.25 } },
+  nature: { ...PROFILES.sport, electric: true, pitch: 0.7, apart: 1.086, motor: { beat: [1.1, 5], deep: [0.16, 0.12], wide: 0.75, own: 2.2, air: 0.8 } },
+  ten: { ...PROFILES.sport, electric: true, pitch: 1.16, apart: 1.006, motor: { beat: [7, 96], deep: [0.92, 0.42], steps: true, wide: 0.2, air: 0.4 } },
 });
 
 export class GameAudio {
@@ -626,7 +631,7 @@ export class GameAudio {
     if (!e || this.still) return;
     const t = this.ctx.currentTime, p = PROFILES[style] || PROFILES.sport, big = p.pitch ?? 1, vol = p.electric ? 0 : 1;
     this.setPannerPos(e.panner, x, y + 0.5, z);
-    if (p.electric) (e.motor ||= rivalMotor(this.ctx, e.panner))(rpm, big, this.muted || !audible ? 0 : 0.14); else e.motor?.(0, 1, 0);
+    if (p.electric) (e.motor ||= rivalMotor(this.ctx, e.panner))(rpm, big, this.muted || !audible ? 0 : 0.14, p); else e.motor?.(0, 1, 0);
     if (e.mode === 'sample') {
       // pitched a touch above the player + per-bike offset so the pack reads
       // as many distinct engines, not one

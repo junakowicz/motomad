@@ -85,11 +85,43 @@ export const PARTS = {
   dishkey: { for: 'above', town: 'highcliff', job: 'purge', name: 'UPLINK KEY', glyph: 'M8 10c0 22 16 38 38 38zM27 29 46 10M50 10a4 4 0 1 1-8 0 4 4 0 1 1 8 0M20 44l-6 16h16M50 26c4 4 4 10 0 14M57 20c8 8 8 18 0 26' },
   almanac: { for: 'above', town: 'mothercap', who: 'veil', trust: 1, name: 'ALMANAC OF MOVING LIGHTS', glyph: 'M32 14C24 8 14 8 6 11v42c8-3 18-3 26 3 8-6 18-6 26-3V11c-8-3-18-3-26 3zM32 14v42M14 22l3 3 5-6M40 22h11M40 30h11M14 34h10M14 42h10M45 38l2 4 4 1-3 3 1 4-4-2-4 2 1-4-3-3 4-1z' },
   foil: { for: 'above', town: 'lastlight', job: 'escort', name: 'ROLL OF GOLD FOIL', glyph: 'M14 12a8 8 0 1 0 .1 0M14 16a4 4 0 1 0 .1 0M14 12h34v16H14M48 28v8l-5 5 5 5v12H26V28M32 36l8-4M32 46l8-4M54 10l2 5 5 1-4 4 1 5-4-3-4 3 1-5-4-4 5-1z' },
+  // ---- below Mothercap: bits and polymers ----
+  // SOFT TISSUE
+  mould: { for: 'tissue', town: 'tomorrow', name: 'HALF A MOULD', seen: 'Half a mould, leaning against a perfect hedge. It is the shape of a hip. The other half is still looking for it.', glyph: 'M6 10h22v10a6 6 0 0 0 0 24v10H6zM58 10H36v10a6 6 0 0 1 0 24v10h22zM12 16v32M52 16v32' },
+  ligament: { for: 'tissue', town: 'mothercap', job: 'escort', name: 'A LIGAMENT, LONG', glyph: 'M10 8c10 6 8 18 14 24s18 4 30 24M18 6c8 8 6 16 12 22s18 6 26 20M8 16c6 6 6 14 12 20s16 8 22 22M4 4h16v8H4zM46 52h14v8H46z' },
+  stemcell: { for: 'tissue', town: 'marrow', who: 'sternum', trust: 1, name: 'A CELL THAT HAS NOT DECIDED', glyph: 'M32 6a26 26 0 1 0 .1 0M32 20a12 12 0 1 0 .1 0M28 32a4 4 0 1 0 .1 0M14 24a2 2 0 1 0 .1 0M48 44a2 2 0 1 0 .1 0M44 16a2 2 0 1 0 .1 0M18 46a2 2 0 1 0 .1 0' },
+  // SECOND NATURE
+  pacer: { for: 'nature', town: 'monomer', who: 'pellet', trust: 1, name: 'A RESTING HEART', glyph: 'M32 56C14 44 6 34 6 23A12 12 0 0 1 32 18a12 12 0 0 1 26 5c0 11-8 21-26 33zM10 32h12l4-8 6 16 5-11 3 3h14' },
+  eye: { for: 'nature', town: 'bitomer', name: 'AN EYE THAT FOLLOWS', seen: 'A camera on a window sill, behind a dead plant. It has watered the plant. You can see where it has tried.', glyph: 'M4 32c8-13 18-19 28-19s20 6 28 19c-8 13-18 19-28 19S12 45 4 32zM32 21a11 11 0 1 0 .1 0M32 28a4 4 0 1 0 .1 0M58 22l4-4M6 22l-4-4M32 8V3' },
+  sap: { for: 'nature', town: 'verde', job: 'purge', name: 'BOTTLE OF SAP, AWAKE', glyph: 'M22 4h20v8H22zM25 12v8L12 40a14 14 0 0 0 12 20h16a14 14 0 0 0 12-20L39 20v-8M16 38c8-5 12 5 20 0s8 3 13 0M26 50a2 2 0 1 0 .1 0M36 46a2 2 0 1 0 .1 0' },
+  // VERSION TEN
+  firstbit: { for: 'ten', town: 'monomer', name: 'THE FIRST BIT', seen: 'One bit, the size of a brick, on a shelf with a small brass plate: FIRST. It is switched on. It has been a one since the day it was made.', glyph: 'M12 18 32 8l20 10v24L32 54 12 42zM12 18l20 10 20-10M32 28v26M22 58h20M20 24v10M26 27v10' },
+  licence: { for: 'ten', town: 'neon', job: 'duel', name: 'A LICENCE THAT NEVER RAN OUT', glyph: 'M10 6h34l10 10v42H10zM44 6v10h10M18 24h26M18 32h26M18 40h14M44 44a7 7 0 1 0 .1 0M40 56l-3 8M48 56l3 8' },
+  ones: { for: 'ten', town: 'gantry', name: 'A BAG OF ONES', seen: 'Half a bag of ones, behind a filing cabinet. There is a second bag for the zeros. That one looks empty, and is very heavy.', glyph: 'M20 16c-10 8-14 18-14 28 0 9 6 14 26 14s26-5 26-14c0-10-4-20-14-28M18 6h28l-6 10H24zM22 32v14M19 34l3-2M32 30v18M29 32l3-2M42 32v14M39 34l3-2' },
+  // GROWTH SPURT
+  hardener: { for: 'growth', town: 'gullport', job: 'escort', name: 'HARDENER, HALF A TIN', glyph: 'M12 14h40v44H12zM8 8h48v6H8zM12 24h40M12 46h40M20 35h8l4-6 4 12 3-6h6' },
+  nozzle: { for: 'growth', town: 'ember', name: 'ICING NOZZLE', seen: 'A nozzle for icing cakes, behind the counter that used to be a cake shop. Star shaped. It has had one careful owner.', glyph: 'M24 60l-6-22h28l-6 22zM18 38 8 10h48L46 38M20 10l6 28M32 10v28M44 10l-6 28M28 48h8' },
+  // SPARE ARM
+  shoulder: { for: 'spare', town: 'gorge', name: 'SHOULDER, UNCLAIMED', seen: 'A shoulder joint in its original wrapping, in the box for lost property. Somebody has written on the tag: SORRY, WRONG SIZE.', glyph: 'M26 12a15 15 0 1 0 .1 0M26 20a7 7 0 1 0 .1 0M38 36l14 22M30 41l10 19M6 8h14v8H6zM40 60h16M12 18l5 4' },
+  glove: { for: 'spare', town: 'pinehollow', name: 'ONE LEFT GLOVE', seen: 'A left glove, nailed to a post at head height, so that whoever lost it would find it. That was in the winter before last.', glyph: 'M18 58V40L8 28c-3-5 3-9 7-5l7 7V10c0-5 7-5 7 0v14V6c0-5 7-5 7 0v18V9c0-5 7-5 7 0v17V15c0-5 6-5 6 0v24c0 8-5 11-5 19zM18 50h26' },
+  // SHARED NERVE
+  splitter: { for: 'nerve', town: 'kampong', name: 'TWO-WAY PLUG', seen: 'A plug that goes into two places at once. It was holding a boat to a pier, and the pier to another boat.', glyph: 'M26 58V44l-12-10V14M38 58V44l12-10V14M26 44h12M10 14h8M46 14h8M12 14V6M16 14V6M48 14V6M52 14V6M24 58h16' },
+  nervecord: { for: 'nerve', town: 'bitomer', who: 'reception', trust: 1, name: 'NERVE, TWO METRES', glyph: 'M8 12c14 0 6 20 20 20s8 20 28 20M28 32l-6 12M28 32l10-8M44 48l2-12M18 20l-10 6M8 6v12M4 8v8M56 46v12M60 48v8M38 24l8-2M46 36l8-4' },
+  // WHITE CELLS
+  filter: { for: 'cells', town: 'brine', name: 'KIDNEY, INDUSTRIAL', seen: 'A kidney the size of a suitcase, out of a machine that made sea water drinkable. It is still a little proud of that.', glyph: 'M22 6c-14 4-18 16-16 28s10 24 20 24 12-10 6-16-6-12 0-18S36 2 22 6zM32 30h14c8 0 12 6 12 14v14M32 36h12c5 0 8 3 8 8v14M14 18c4 8 4 18 0 26M22 14c4 10 4 24 0 36' },
+  platelets: { for: 'cells', town: 'noon', job: 'purge', name: 'JAR OF VERY SMALL PLATES', glyph: 'M18 4h28v8H18zM14 12h36v48H14zM24 24a5 3 0 1 0 .1 0M40 28a5 3 0 1 0 .1 0M26 36a5 3 0 1 0 .1 0M42 42a5 3 0 1 0 .1 0M28 50a5 3 0 1 0 .1 0' },
+  // FAST LEARNER
+  exam: { for: 'learner', town: 'lowwater', job: 'duel', name: 'AN EXAM, MARKED', glyph: 'M12 5h40v54H12zM19 16h16M19 24h26M19 32h26M19 40h12M38 48l5 6 10-16M44 12a5 5 0 1 0 .1 0' },
+  schoolbell: { for: 'learner', town: 'highcliff', name: 'SCHOOL BELL', seen: 'The bell of a school that fell into the sea. The clapper is gone. When you hold it, you feel that you should be somewhere else.', glyph: 'M32 6a4 4 0 1 0 .1 0M28 14c-10 4-12 14-13 26l-7 8h48l-7-8c-1-12-3-22-13-26zM8 48h48v5H8zM24 58h16' },
+  // COMMON COLD
+  hanky: { for: 'cold', town: 'lastlight', name: 'HANDKERCHIEF, USED', seen: 'A handkerchief, folded, in the pocket of a coat that nobody came back for. It is best not to unfold it.', glyph: 'M8 12c10-4 16 4 24 0s16-2 24 2l-4 38c-8 4-14-4-22 0s-12 2-20-2zM16 20l30 26M46 20 18 46M12 40l8 12M46 14l8 10' },
+  sneeze: { for: 'cold', town: 'marrow', name: 'A RECORDED SNEEZE', seen: 'A tape on a bookshelf made of bone. The label says SNEEZE, MASTER COPY. DO NOT PLAY TO GROUPS.', glyph: 'M12 10h40v44H12zM22 22a7 7 0 1 0 .1 0M42 22a7 7 0 1 0 .1 0M29 29h6M18 44h28M18 49h18M54 20l6-4M54 30h7M54 40l6 4' },
 };
 
 export const partsOf = (item) => Object.keys(PARTS).filter((id) => PARTS[id].for === item);
 export const partWith = (who) => Object.keys(PARTS).find((id) => PARTS[id].who === who) || null;
-export const lyingIn = (town) => Object.keys(PARTS).find((id) => PARTS[id].town === town && PARTS[id].seen) || null;
+// one at a time: the second one turns up once the first is gone
+export const lyingIn = (town, have = {}) => Object.keys(PARTS).find((id) => PARTS[id].town === town && PARTS[id].seen && !have?.[id]) || null;
 export const missing = (item, s) => partsOf(item).filter((id) => !s.parts?.[id]);
 
 // where you stand with whoever has it: is it on offer, and for what

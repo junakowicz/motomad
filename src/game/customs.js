@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { S as X, Skin, rng, cut, dent, thick, slab, bolted, wrapped, clampOn, jerry, bedroll, ammoBox, lampCan, loom, noise3, stud } from './scrap.js';
 import { makeWheel, guard, forks, caliper, lump, drive, cable, oddPaint, HP, numberMat, decal, numPlate, podFilter, mix } from './bikeParts.js';
+import { bitoBikes } from './bitoBikes.js';
 
 // ---------------------------------------------------------------------------
 // The machines you have to earn: rat rod, bobber, cruiser, supermoto, board
@@ -555,3 +556,5 @@ export const CUSTOMS = {
     wheels: (mat, M) => [disc(mat, M, 0.352, 0.18, 0.07, 3), disc(mat, M, 0.368, 0.24, 0.1, 7)], engine: feverGear, lamps: [[0, 0.733, 1.16]], room: 1.34,
   },
 };
+// the three out of the works below Mothercap
+Object.assign(CUSTOMS, bitoBikes({ raked, hubbed }));

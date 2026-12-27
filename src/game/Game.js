@@ -11,7 +11,7 @@ import { now as lvl, useLevel, levelOf, sight, learn, linesLearnt, Governor, giv
 import { voiceOf } from './physique.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { getBike, packSpec } from './bikes.js';
+import { getBike, noBetter, packSpec } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
@@ -191,9 +191,10 @@ export class Game {
     this.aiMatLists = [];
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
-    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.field) packBike = this.field.bike(packBike);
+    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.field) packBike = this.field.bike(packBike, dirt);
     const skillFor = arena ? null : this.calibrateSkills(packBike);
-    if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 };
+    if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
+    if (this.field) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef); // heavy clothes slow you down, not them
     // what they turn up on: every regular has a machine of their own, and
     // nobody else on the grid has one like it
     for (let i = 0; i < this.cast.length; i++) {
@@ -208,7 +209,7 @@ export class Game {
       this.ais.push(ai);
 
       this.aiColors.push(who.dot);
-      const mesh = createBikeMesh(who.colors, who.bike.style, who.number + 2, who.look);
+      const mesh = createBikeMesh(who.colors, who.bike.style, who.number + 2, who.look, true);
       ai.armorMax = who.armorMax; ai.tough = who.friend ? 1 : this.field?.tough ?? 1; // foes: 70 at the tail, 160 for the leaders, more once you carry more
       ai.armor = ai.armorMax;
       applyGearVisuals(mesh, {
@@ -504,7 +505,7 @@ export class Game {
     this.gunOut = false;
     this.playerRide?.reset(); this.autoGun?.reset(); this.rivalGuns?.reset(); this.lost.reset();
     this.shootCd = 0;
-    this.hud.hitT = 0;
+    this.hud.hitT = this.hud.mendT = 0;
     this.shake = 0;
     this.playerImmunT = 0;
     this.cookoffs.length = 0;
@@ -747,7 +748,7 @@ export class Game {
         if (wreck && (!near.truck || wreck.ds < near.truck.ds + 20)) near.truck = wreck;
         const pier = fork(this.track, ai, this.tankers.list); if (pier) near.truck = pier; // the middle of a tunnel's mouth
       }
-      ai.draft = tow;
+      ai.draft = Math.min(1, tow * (this.field?.drive.tow ?? 1));
     }
     this.hud.draft = draft;
 
@@ -2885,7 +2886,7 @@ export class Game {
     h.gunOut = this.gunOut;
     h.mouseX = this.input.mouse.x;
     h.mouseY = this.input.mouse.y;
-    if (h.hitT > 0) h.hitT -= dt;
+    if (h.hitT > 0) h.hitT -= dt; if (h.mendT > 0) h.mendT -= dt;
     if (h.gunshipInfo && h.gunshipInfo.t > 0) {
       h.gunshipInfo.t -= dt;
       if (h.gunshipInfo.t <= 0) h.gunshipInfo = null;
@@ -2964,6 +2965,7 @@ export class Game {
     this.audio.setEngine(this.revs, this._revCut > 0 ? 0 : this.input.state.throttle, P.info.gear,
       Math.min(1, Math.abs(P.speed) / 75));
     this.audio.setTunnel(this.track.tunnelAt(P.info.s));
+    this.track.hum?.(this.audio, P.info.s); // a place with a sound of its own
     this.audio.setWind(Math.min(1, Math.abs(P.speed) / 78), this.player.draft || 0);
 
     // spatial: listener rides the camera; every AI bike is a positional drone

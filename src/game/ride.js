@@ -90,7 +90,7 @@ export class RideBody {
       for (const [s, m] of [[this.cf, mf], [this.cr, mr]]) { if (s.x > m) { s.x = m; if (s.v > 0) s.v *= -0.25; } else if (s.x < -rig.sag * 1.2) { s.x = -rig.sag * 1.2; if (s.v < 0) s.v *= -0.2; } }
       this.rock.go(0, h); this.steer.go(ts, h, this.dirt || !i.onRoad ? noise(this.t * 7 + this.seed) * rough * 9 : 0);
     }
-    poseBike(pm, clamp(this.steer.x, -rig.maxSteer, rig.maxSteer), this.cf.x, this.cr.x);
+    poseBike(pm, clamp(this.steer.x, -rig.maxSteer, rig.maxSteer), this.cf.x, this.cr.x); pm.live?.work(dt, V, frac, i.lean, ax);
 
     // ---- rider: where they mean to be
     const max = 0.85, L = i.lean - this.rock.x, one = (i.oneHand ? 0.55 : 1) * this.hang, legs = this.mx;

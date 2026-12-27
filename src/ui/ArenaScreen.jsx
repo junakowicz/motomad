@@ -96,7 +96,7 @@ function Hud({ game, chance }) {
         <div className="h-revs">{Array.from({ length: REVS }, (_, i) => <i key={i} className={i < revs ? (i >= REVS - 4 ? 'on red' : 'on') : ''} style={{ height: `${34 + (i / REVS) * 66}%` }} />)}</div>
         <div className="h-speed"><b><Num>{h.speedKmh}</Num></b><span>km/h</span><em><b>{h.gear}</b></em></div>
         <Bar name="LIFE" kind="life" v={h.hp} max={h.hpMax} low={0.35} />
-        <Bar name="ARMOUR" kind="arm" v={h.armor} max={h.armorMax} low={0.01} />
+        <Bar name="ARMOUR" kind={h.mendT > 0 ? 'arm mend' : 'arm'} v={h.armor} max={h.armorMax} low={0.01} />
         <Bar name="CHARGE" kind="chg" v={h.ammo} max={h.ammoMax} low={0.15} />
         {h.auto && <Bar name={h.auto.what} kind={`auto ${h.auto.frac >= 1 ? 'full' : ''}`} v={h.auto.frac} max={1} low={0} color={h.auto.color} />}
       </div>

@@ -13,7 +13,10 @@ import { mountedGun } from './crewRide.js';
 //   - They are a few rides behind. What you buy is all yours on the first ride
 //     after it; then the field closes in, and stops short of you.
 //   - With nothing bought, everything here is 1 and the race is the first one.
-//   - What helps only on dirt or in the rain stays your own secret.
+//   - Everything that makes a bike quicker counts: engine, tyres and brakes out of
+//     the garage, parts out of the towns, and the perks. Tread for the rain and
+//     forks for the dirt help them where they help you, and whoever has learned
+//     to sit in a slipstream has shown them how.
 //   - Whoever has to be brought through safely (escort) owns nothing, so the ones
 //     after them wear what they always wore.
 //
@@ -22,9 +25,9 @@ import { mountedGun } from './crewRide.js';
 // ---------------------------------------------------------------------------
 const KEY = 'motomad-field';
 const PACE = 0.45; // of what is missing, after every race you finish
-const RIDE = 0.5, HIDE = 0.4, PUNCH = 0.7; // how much of your lead they make up in the end
+const RIDE = 0.85, HIDE = 0.4, PUNCH = 0.7; // how much of your lead they make up in the end: on the road nearly all of it, or a bike with everything on it wins on its own
 const TOUGH = 1.5; // and never more plate and life than this many times the plain rider
-const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], ALL = [...DRIVE, 'fire', 'body', 'mount'];
+const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], KNACK = ['tow', 'dirt', 'wet'], ALL = [...DRIVE, ...KNACK, 'fire', 'body', 'mount'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // what one full charge does to a rider, against the pistol you began with (1).
@@ -38,21 +41,21 @@ export function yours(up, mods = {}, a = loadArsenal()) {
   const gun = Math.max(1, ...Object.entries(a.owned).filter(([, l]) => l).map(([id, l]) => { const w = stats(id, l); return w ? bite(w) : 0; }));
   const mount = Math.max(0, ...Object.entries(a.mounts || {}).filter(([id]) => BIKE_GUNS[id]).map(([, l]) => Math.min(3, l)));
   return {
-    ...Object.fromEntries(DRIVE.map((k) => [k, bike[k]])),
+    ...Object.fromEntries(DRIVE.map((k) => [k, bike[k]])), tow: mods.draft ?? 1, dirt: mods.dirt ?? 1, wet: mods.rain ?? 1,
     fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
     body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount,
   };
 }
 
-const load = () => { try { const f = JSON.parse(localStorage.getItem(KEY)); return f && ALL.every((k) => f[k] >= 1) ? f : null; } catch { return null; } };
+const load = () => { try { const f = JSON.parse(localStorage.getItem(KEY)); return f && ALL.every((k) => f[k] === undefined || f[k] >= 1) ? f : null; } catch { return null; } };
 const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catch { /* they start over next time */ } };
 
 export class Field {
   constructor(up, mods, kind = null) {
     this.kind = kind; this.you = yours(up, mods); this.has = load();
-    if (!this.has) save((this.has = Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])))); // somebody who has been riding for a while: so have they
+    if (!this.has || ALL.some((k) => !this.has[k])) save((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
-    this.drive = Object.fromEntries(DRIVE.map((k) => [k, 1 + RIDE * (at(k) - 1)]));
+    this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + RIDE * (at(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
     this.punch = 1 + PUNCH * (at('body') - 1);
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
@@ -60,7 +63,7 @@ export class Field {
     this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / 0.06), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
   }
 
-  bike(b) { const o = { ...b }; for (const k of DRIVE) o[k] = b[k] * this.drive[k]; return o; }
+  bike(b, dirt) { const o = { ...b }; for (const k of DRIVE) o[k] = b[k] * this.drive[k]; if (dirt) o.grip *= this.drive.dirt; return o; }
 
   // one of theirs, dressed for this race
   dress(who, n) {

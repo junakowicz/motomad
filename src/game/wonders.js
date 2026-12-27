@@ -7,6 +7,12 @@ import { fbm } from './terrain.js';
 import { DITCH_ZONES } from './worlds/ditchZones.js';
 import { SPORE_ZONES } from './worlds/sporeZones.js';
 import { LAUNCH_ZONES } from './worlds/launchZones.js';
+import { DRIP_ZONES } from './worlds/dripZones.js';
+import { SPINE_ZONES } from './worlds/spineZones.js';
+import { PULSE_ZONES } from './worlds/pulseZones.js';
+import { SKIN_ZONES } from './worlds/skinZones.js';
+import { DRAFT_ZONES } from './worlds/draftZones.js';
+import { PIPE_ZONES } from './worlds/pipeZones.js';
 
 // ---------------------------------------------------------------------------
 // Dressing for the two authored roads, mixed into Dresser (districts.js).
@@ -203,4 +209,4 @@ void fbm;
 
 // ---- the south and the east ------------------------------------------------------
 // each file: { kinds: [...], whole: [...], fence: { kind: [...] }, draw: { kind(D) {}, helper_() {} } }
-for (const Z of [DITCH_ZONES, SPORE_ZONES, LAUNCH_ZONES]) { WONDER_KINDS.push(...Z.kinds); for (const k of Z.whole) WONDER_WHOLE.add(k); Object.assign(WONDER_FENCE, Z.fence); Object.assign(WONDERS, Z.draw); }
+for (const Z of [DITCH_ZONES, SPORE_ZONES, LAUNCH_ZONES, DRIP_ZONES, SPINE_ZONES, PULSE_ZONES, SKIN_ZONES, DRAFT_ZONES, PIPE_ZONES]) { WONDER_KINDS.push(...Z.kinds); for (const k of Z.whole) WONDER_WHOLE.add(k); Object.assign(WONDER_FENCE, Z.fence); Object.assign(WONDERS, Z.draw); }

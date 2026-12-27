@@ -6,6 +6,9 @@ import { pick, R, Q, tint, WOOD, DWOOD, IRON, STEEL, CLOTHS, barrel, crate, tyre
 import { DITCH_TOWNS } from './worlds/ditchTowns.js';
 import { SPORE_TOWNS } from './worlds/sporeTowns.js';
 import { LAUNCH_TOWNS } from './worlds/launchTowns.js';
+import { MONOMER_TOWN } from './worlds/monomerTown.js';
+import { MARROW_TOWN } from './worlds/marrowTown.js';
+import { BITOMER_TOWN } from './worlds/bitomerTown.js';
 
 // ---------------------------------------------------------------------------
 // Eleven towns, each living inside the carcass of something bigger. The camera
@@ -22,7 +25,7 @@ import { LAUNCH_TOWNS } from './worlds/launchTowns.js';
 export { barrel, crate, tyre, tyres, jerry } from './townKit.js';
 
 export const TOWNS = {
-  ...DITCH_TOWNS, ...SPORE_TOWNS, ...LAUNCH_TOWNS, // the south and the east
+  ...DITCH_TOWNS, ...SPORE_TOWNS, ...LAUNCH_TOWNS, ...MONOMER_TOWN, ...MARROW_TOWN, ...BITOMER_TOWN, // the south and the east
   // a filling station at a dead crossroads; the canopy is town hall
   ember: { look: 'mojave', sun: [-62, 31], mix: [0.12, 0.45, 0.55], road: [['x', 12.5, 7.5], ['z', 17, 7]], fire: [-3.5, 2.5], shop: [7, -8.5, 0], shopSign: 'WRENCH  PARTS', stall: [-13.4, 4.5, Q], stallSign: 'FREIGHT', bike: [3.4, 5.2, 0.6], spawn: [4.6, 7.4],
     build(T) { const { K, r } = T;
@@ -151,7 +154,7 @@ export const TOWNS = {
 export function dressTown(T) {
   const C = T.def, A = (s, f) => T.at(s[0], s[1], s[2] || 0, f);
   C.decks?.(T); // boards first: everything else stands on them
-  A(C.fire, () => hearth(T, C.drum)); A(C.shop, () => workshop(T, C.shopSign)); A(C.stall, () => stall(T, C.stallSign));
+  if (!C.own) { A(C.fire, () => hearth(T, C.drum)); A(C.shop, () => workshop(T, C.shopSign)); A(C.stall, () => stall(T, C.stallSign)); } // own: the town builds its three places itself
   C.build(T);
 }
 

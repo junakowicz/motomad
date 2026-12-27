@@ -18,6 +18,7 @@ import { SETTLEMENTS, ROADS, levelFromXp } from './rpg.js'; // each way round: o
 import { getBike } from './bikes.js';
 import { BIKE_GUNS, handGun } from './weapons.js';
 import { RIVALS } from './rivals.js';
+import { LOCALS } from './wildcards.js';
 import { person } from './physique.js';
 import { TOP_RANK } from './siege.js';
 
@@ -104,6 +105,7 @@ export function kitOf(s, m, ctx) {
 // ---- the grid ----------------------------------------------------------------------
 // Everybody in a race except you, in grid order, for Game's `grid` option:
 //   { side: 'foe', i }                        a regular, by index in rivals.js
+//   { side: 'foe', wild }                     somebody local, by id in wildcards.js
 //   { side: 'crew', id, name, tag, stars, style, look, paint, robot, kit }
 //   { side: 'guest', id, name, tag, stars, style, look, paint, kit }
 // Crew take the places of regulars, so the road never gets busier than it was.
@@ -115,8 +117,10 @@ export function lineup(s, contract, ctx) {
     let seed = (s.legsRidden * 2654435761 + 7) >>> 0; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     for (let k = 0; k < crew.length; k++) { const can = foes.filter((i) => i !== contract?.targetIdx); foes.splice(foes.indexOf(can[Math.floor(rnd() * can.length)]), 1); }
   }
+  const here = contract?.foes ? [] : LOCALS.filter((l) => l.roads.includes(ctx.trackId)), wild = new Map(); // people from round here take a regular's place
+  here.forEach((l, k) => { const can = foes.map((_, n) => n).filter((n) => foes[n] !== contract?.targetIdx && !wild.has(n)); if (can.length > 4) wild.set(can[Math.min(can.length - 1, 2 + k * 3 + (s.legsRidden % 2))], l.id); });
   const friends = [...crew, ...(contract?.guest ? [{ side: 'guest', ...contract.guest }] : [])];
-  return [...foes.map((i) => ({ side: 'foe', i })), ...friends]; // friends start at the back, beside you
+  return [...foes.map((i, n) => (wild.has(n) ? { side: 'foe', wild: wild.get(n) } : { side: 'foe', i })), ...friends]; // friends start at the back, beside you
 }
 
 // ---- flags -------------------------------------------------------------------------

@@ -66,7 +66,7 @@ function Session({ cabinet, service, onScreen, onNewPlayer, onCabinet }) {
     // capture the origin now — rpg.location moves as soon as the leg is
     // applied, but the banners and remount key must stay stable
     // who is on it is settled here too: your riders come as they are equipped now
-    const grid = lineup(rpg, contract, { career: loadCareer(), arsenal: loadArsenal(), bikeId });
+    const grid = lineup(rpg, contract, { career: loadCareer(), arsenal: loadArsenal(), bikeId, trackId: road.trackId });
     setRpgLeg({ road, contract, grid, from: rpg.location, seq: Date.now() });
     setRaceMode(contract && contract.type === 'delivery' ? 'package' : 'race');
     setScreen('race');

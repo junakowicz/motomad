@@ -27,6 +27,10 @@ export const BIKES = [
   B('akira', 'CYCLONE 2019', 'Two-wheel-drive prototype. The red legend of Neo-City.', 'akira', 0, [85, 15.4, 31.5, 1.27, 0.96, 2.5], { price: 1840, town: 'kampong', rider: 'D. NITRO', clue: 'It went into the river in Neo-City with its lights on. Rivers go somewhere.' }, 0xd8101e, 0xf2f2f2, 0xd8101e, 0x9a1622),
   B('volt', 'BLACK STATIC', 'Electric. No gears, no petrol, only a howl that keeps climbing.', 'volt', 0, [88, 19, 33, 1.3, 1, 2.8], { price: 2180, town: 'neon', stock: true, electric: true, rider: 'K. BLAZE', tag: 0x9fb4c0, clue: 'Traded in silence, in a city that never turns its lights off.' }, 0x23262a, 0xaeb4b8, 0x23262a, 0x1c1e22),
   B('fever', 'SCARLET FEVER', 'Electric, a motor in each wheel, and you climb down into it. It leaves a red line in the air behind it.', 'fever', 0, [92, 18.4, 33.5, 1.31, 1, 2.6], { price: 2600, town: 'oracle', stock: true, electric: true, trail: 2.6, rider: 'R. TORQUE', clue: 'Left humming at the top of a very long climb, among people who pray to machines.' }, 0xc4101a, 0xe8e2d4, 0xc4101a, 0x5a1218),
+  // bits mixed with polymers: the three out of the works below Mothercap
+  B('tissue', 'SOFT TISSUE', 'Electric. Cast bones, red muscle, no bolts. If you drop it, give it a day and it will be fine.', 'tissue', 0, [94, 18.9, 34, 1.32, 1, 3], { price: 2950, town: 'monomer', stock: true, electric: true, rider: 'F. MOULD', tag: 0xe6ddc8, clue: 'Somebody a long way south pours them, like candles.' }, 0xe6ddc8, 0x9c2f26, 0xe6ddc8, 0x4a2420),
+  B('nature', 'SECOND NATURE', 'Electric, and it can see. It leans before you do. After a week you stop minding.', 'nature', 0, [96, 19.3, 34.5, 1.33, 1, 2.9], { price: 3350, town: 'marrow', stock: true, electric: true, rider: 'V. TENDON', tag: 0x6fc0a8, clue: 'It was not built. It was raised, on scraps, in a town made of ribs.' }, 0x2f4a48, 0xd8b26a, 0x2f4a48, 0x1c2a2a),
+  B('ten', 'VERSION TEN', 'Electric. Every part of it is a small square that knows where to go. It is still being finished while you ride it.', 'ten', 0, [98, 20, 35, 1.35, 1, 3], { price: 3800, town: 'bitomer', stock: true, electric: true, trail: 1.6, rider: 'A. BIT', tag: 0xf4f1ea, clue: 'Head office never released it. It got out by itself.' }, 0xeeeae0, 0x2a2b2e, 0xeeeae0, 0x2a2b2e),
 ];
 
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];
@@ -35,7 +39,7 @@ export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
 
 // the bars on the machine page, read off the real numbers
 const part = (v, a, b) => Math.min(1, Math.max(0.08, (v - a) / (b - a)));
-export const bikeStats = (b) => ({ speed: part(b.topSpeed, 42, 92), accel: part(b.accel, 8, 19), handling: part(b.grip * Math.sqrt(b.leanSpeed), 1.2, 2.32), offroad: part(b.soil, 0, 1) });
+export const bikeStats = (b) => ({ speed: part(b.topSpeed, 42, 98), accel: part(b.accel, 8, 20), handling: part(b.grip * Math.sqrt(b.leanSpeed), 1.2, 2.32), offroad: part(b.soil, 0, 1) });
 
 // what this road's surface does to this machine
 export function surfaceMods(def, b) {
@@ -46,10 +50,18 @@ export function surfaceMods(def, b) {
 // What the whole field rides against you, whatever their machines look like:
 // halfway between your own (without your upgrades) and the one a step below it.
 // Moving up is felt at once, and nobody else on the grid gets more than you.
-// What you bolt on afterwards they follow later, and only half way: keepup.js.
+// What you bolt on afterwards they follow later, and never quite all the way: keepup.js.
 export function packSpec(b, def) {
   const lo = BIKES[Math.max(0, BIKES.indexOf(BIKES.find((x) => x.id === b.id)) - 1)], o = { ...b };
   for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = (b[k] + Math.min(b[k], lo[k])) / 2;
   if (def.surface === 'dirt') o.soil = b.soil + (1 - b.soil) / 10; // they brought something for the dirt; so could you
   return o;
+}
+
+// and whatever comes of all that, on this road and in this weather nobody has
+// more engine, speed, tyre or brake under them than you have
+export function noBetter(b, you, def) {
+  const m = surfaceMods(def, b), y = surfaceMods(def, you), o = { ...b };
+  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.min(b[k], (you[k] * y[k]) / m[k]);
+  o.brake = Math.min(b.brake, you.brake); return o;
 }

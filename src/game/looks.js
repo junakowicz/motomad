@@ -1,6 +1,7 @@
 import { DITCH_LOOKS, DITCH_MOODS } from './worlds/ditch.js';
 import { SPORE_LOOKS, SPORE_MOODS } from './worlds/spore.js';
 import { LAUNCH_LOOKS, LAUNCH_MOODS } from './worlds/launch.js';
+import { BITO_LOOKS, BITO_MOODS } from './worlds/bito.js';
 
 // ---------------------------------------------------------------------------
 // Art direction. Every stage gets its own weather, light and dirt, and every
@@ -38,7 +39,7 @@ const merge = (a, b) => {
 };
 
 const LOOKS = {
-  ...DITCH_LOOKS, ...SPORE_LOOKS, ...LAUNCH_LOOKS, // the south and the east
+  ...DITCH_LOOKS, ...SPORE_LOOKS, ...LAUNCH_LOOKS, ...BITO_LOOKS, // the south and the east
   // sulphur sunset over a dead coast road
   riviera: {
     sky: { zen: 0x465a6c, hor: 0xcfa36e, fog: 0xb99468, sun: 0xffb56a, lit: 0xffdcae, dark: 0x57504e, az: 28, el: 13, cover: 0.55, smoke: 0.7, city: 0.9 },
@@ -179,7 +180,7 @@ const LOOKS = {
 // per-zone bend of the mood: fog tint (mixed in by k), density multiplier,
 // sun and ambient scaling, and what the ground turns into
 export const ZONE_MOODS = {
-  ...DITCH_MOODS, ...SPORE_MOODS, ...LAUNCH_MOODS,
+  ...DITCH_MOODS, ...SPORE_MOODS, ...LAUNCH_MOODS, ...BITO_MOODS,
   burned: { fog: 0x4a3a30, k: 0.55, dense: 1.7, sun: 0.75, amb: 0.8, ground: { ash: 1 } },
   barren: { fog: 0xc2b294, k: 0.25, dense: 1.25, sun: 1.1, amb: 1.0, ground: { crack: 1 } },
   grove: { fog: 0x5d6a4a, k: 0.28, dense: 1.35, sun: 0.92, amb: 0.85, ground: { grass: 1 } },

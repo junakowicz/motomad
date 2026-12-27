@@ -56,7 +56,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
     const tick = (now) => {
       const g = gameRef.current;
       if (g) {
-        const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.btNo}`;
+        const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.mendT > 0}|${h.btNo}`;
         if (h.gunOut && root.current) for (const o of root.current.querySelectorAll('.h-aim, .h-chip')) { o.style.left = `${h.mouseX}px`; o.style.top = `${h.mouseY}px`; }
         if (sign !== was || now - last > (lvl.rank < 2 ? 48 : 31)) {
           was = sign; last = now;
@@ -130,7 +130,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg }) 
         <div className="h-revs">{Array.from({ length: REVS }, (_, i) => <i key={i} className={i < revs ? (i >= REVS - 4 ? 'on red' : 'on') : ''} style={{ height: `${34 + (i / REVS) * 66}%` }} />)}</div>
         <div className="h-speed"><b><Num>{hud.speedKmh}</Num></b><span>km/h</span><em><b>{hud.gear}</b></em></div>
         <Bar name="LIFE" kind="life" v={hud.hp} max={hud.hpMax} low={0.35} />
-        <Bar name="ARMOUR" kind="arm" v={hud.armor} max={hud.armorMax} low={0.01} />
+        <Bar name="ARMOUR" kind={hud.mendT > 0 ? 'arm mend' : 'arm'} v={hud.armor} max={hud.armorMax} low={0.01} />
         <Bar name="CHARGE" kind="chg" v={hud.ammo} max={hud.ammoMax} low={0.15} />
         {hud.auto && <Bar name={hud.auto.what} kind={`auto ${hud.auto.frac >= 1 ? 'full' : ''}`} v={hud.auto.frac} max={1} low={0} color={hud.auto.color} />}
       </div>

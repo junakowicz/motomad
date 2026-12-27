@@ -84,6 +84,18 @@ export const BOSSES = {
     hint: 'It has worked out exactly where you will be. Be somewhere else.',
     trick: 'A perfect white house on six quiet legs. Nothing on it has ever broken. It never shoots at you, it shoots at where you are going to be, and it is always right. Brake, turn back, stop: anything it did not expect. Each surprise makes it stop and think, with the front door open.',
     intro: 'WELCOME HOME, VISITOR NUMBER FOUR.', beaten: 'The porch light goes out. It says: I understand. I will keep your room.', lost: 'Dinner is at seven.' },
+  monomer: { name: 'THE ORIGINAL', size: 46, life: 88, pay: 560, xp: 520, what: 'A moulding press that got up to look for something worth copying, and has decided on you',
+    hint: 'It makes one of whatever it catches. It has to open up to see how that went.',
+    trick: 'A press on four slow legs, with two halves of a mould the size of a house. It stamps the ground where you are, and every stamp leaves a plastic copy of a rider that gets up and rides after you. Then the mould has to open and cool: the hollow half is soft. Copies are stupid: lead them under the next stamp, and it jams on them, open, for much longer.',
+    intro: 'PLEASE HOLD STILL. THIS WILL ONLY TAKE FOR EVER.', beaten: 'The mould stays open. Somebody has already put a bench in it.', lost: 'There are now two of you. The other one won.' },
+  marrow: { name: 'THE OTHER HAND', size: 52, life: 54, pay: 600, xp: 560, what: 'A right hand, thirty tons of it. Nobody has ever found the rest',
+    hint: 'It wants to hold you. Look at how it gets up again afterwards.',
+    trick: 'A bionic hand as big as a church, walking on its fingertips. It slaps down flat to catch you, it drums its fingers across the floor in a row, it flicks wrecks at you. After a slap it lies flat, then rolls over the knuckles to get up and shows the palm. Tendons run along the backs of the fingers: cut one while that finger is stretched, and the finger folds, and it limps to that side.',
+    intro: 'IT HAS BEEN WAITING FOR SOMEBODY TO HOLD.', beaten: 'It lies there with the palm up. Birds land in it. It does not close.', lost: 'It meant well.' },
+  bitomer: { name: 'VERSION NINE', size: 58, life: 58, pay: 680, xp: 640, what: 'A program that was asked to improve itself, and has never been told that it is finished',
+    hint: 'It is never the same machine for long. Nobody can be two things at once.',
+    trick: 'Ten thousand squares as big as doors that agree on a shape: a wheel that rolls you down, a wall that closes the way, a tower that falls. Between two shapes it lets go of itself: a sign counts to a hundred, the squares hang apart, and the light in the middle is bare. Ride in between them while it says PLEASE WAIT. Every hit there makes it forget one shape.',
+    intro: 'A NEW VERSION OF YOU IS AVAILABLE.', beaten: 'The sign says DONE. It has never said that before.', lost: 'YOU HAVE BEEN REPLACED BY A BETTER VERSION.' },
 };
 export const REMATCH = 0.2;
 

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// What the five lost hand guns sound like. The same kitchen as every other shot
+// What the lost hand guns sound like. The same kitchen as every other shot
 // in the game: short blows, weight and torn noise, baked a few ways each, no
 // oscillators and nothing that holds a note. QUIET PLEASE is the exception to
 // "a gun is loud": it takes the whole mix away for a third of a second, and the
@@ -24,8 +24,16 @@ const KINDS = {
   'yesterday!': [0.7, (a, sr) => { weight(a, sr, 0, 105, 0.085, 3.2); crush(a, sr, 16, 0.014, 300, 1700, 0.7); tear(a, sr, 0.004, 40, 0.3, 0.7, 800); }],
   heavy: [0.9, (a, sr) => { weight(a, sr, 0, 62, 0.17, 4.6); weight(a, sr, 0, 150, 0.05, 2.4); crush(a, sr, 16, 0.03, 130, 700, 0.5); }],
   'heavy!': [2.4, (a, sr) => { weight(a, sr, 0, 80, 0.13, 3.8); crush(a, sr, 22, 0.06, 150, 900, 0.5); const n = a.length, w = Math.floor(1.9 * sr); let y = 0, z = 0; const k = 1 - Math.exp(-6.283 * 95 / sr); for (let i = 0; i < w && i < n; i++) { y += k * (Math.random() * 2 - 1 - y); z += k * (y - z); const u = i / w; a[i] += (z * 16 * Math.sin(3.14 * Math.pow(u, 0.7)) * (0.7 + 0.3 * Math.sin(i / sr * 23 + Math.sin(i / sr * 9) * 2))); } for (let t = 0.12; t < 1.85; t += R(0.012, 0.05)) crush(a, sr, 1, 0.003, 220, 1500, R(0.06, 0.26) * (0.5 + t * 0.4), t); crush(a, sr, 14, 0.05, 140, 700, 0.5, 1.95); }], // stones dragged along the road, then dropped
+  growth: [0.5, (a, sr) => { weight(a, sr, 0, 140, 0.05, 3.0); gust(a, sr, 0.002, 420, 150, 0.06, 1.5, 0.6); crush(a, sr, 9, 0.02, 180, 800, 0.5); crush(a, sr, 5, 0.012, 260, 900, 0.22, 0.12); }], // a bag squeezed flat by three straps
+  'growth~': [0.9, (a, sr) => { weight(a, sr, 0, 190, 0.026, 1.1); for (let t = 0.05, g = 0.02; t < 0.84; t += g) { crush(a, sr, 2, 0.003, 240, 1100, R(0.2, 0.5) * (0.5 + 0.9 * t), t); g = R(0.012, 0.05) * (1.25 - 0.8 * t); } gust(a, sr, 0.03, 240, 420, 0.16, 0.5, 0.6); gust(a, sr, 0.38, 260, 520, 0.2, 0.6, 0.6); }], // dry foam creaking against itself while it grows
+  'growth!': [1.1, (a, sr) => { weight(a, sr, 0, 86, 0.12, 4.4); weight(a, sr, 0.004, 210, 0.045, 2.2); gust(a, sr, 0, 520, 130, 0.09, 1.3, 0.6); crush(a, sr, 24, 0.42, 200, 1000, 0.24, 0.04); }], // a mattress dropped down a stairwell
+  nerve: [0.5, (a, sr) => { weight(a, sr, 0, 170, 0.035, 2.2); crush(a, sr, 14, 0.006, 700, 3600, 0.95); gust(a, sr, 0.004, 900, 2600, 0.035, 0.7); tear(a, sr, 0.02, 64, 0.26, 0.6, 760); }], // a cable let off a winch
+  'nerve~': [0.62, (a, sr) => { crush(a, sr, 5, 0.006, 300, 1300, 0.5); tear(a, sr, 0, 44, 0.55, 1.3, 420); for (let t = 0.02; t < 0.4; t += R(0.02, 0.055)) crush(a, sr, 1, 0.002, 380, 1500, 0.22 * (1 - t), t); }], // it takes the weight, strand against strand
+  'nerve!': [0.7, (a, sr) => { crush(a, sr, 26, 0.012, 600, 4200, 1.1); weight(a, sr, 0, 120, 0.06, 2.8); gust(a, sr, 0.01, 2200, 500, 0.045, 0.8); crush(a, sr, 9, 0.2, 300, 1400, 0.3, 0.07); }], // and lets go
+  learner: [0.2, (a, sr) => { weight(a, sr, 0, 210, 0.018, 1.9); crush(a, sr, 9, 0.005, 520, 2900, 0.75); gust(a, sr, 0, 1500, 600, 0.014, 0.7); crush(a, sr, 3, 0.004, 700, 2200, 0.3, 0.055); }],
+  'learner!': [0.42, (a, sr) => { for (const t of [0, 0.075, 0.15]) crush(a, sr, 5, 0.004, 480, 2000, 0.6, t); weight(a, sr, 0.15, 180, 0.03, 1.6); tear(a, sr, 0.16, 70, 0.16, 0.45, 900); }], // three latches: it has got you now
 };
-const LEVEL = { second: 0.6, 'second~': 0.2, 'second!': 0.5, hush: 0.4, 'hush!': 1.15, gardener: 0.7, 'gardener!': 0.6, yesterday: 0.75, 'yesterday~': 0.4, 'yesterday!': 0.75, heavy: 0.95, 'heavy!': 0.85 };
+const LEVEL = { second: 0.6, 'second~': 0.2, 'second!': 0.5, hush: 0.4, 'hush!': 1.15, gardener: 0.7, 'gardener!': 0.6, yesterday: 0.75, 'yesterday~': 0.4, 'yesterday!': 0.75, heavy: 0.95, 'heavy!': 0.85, growth: 0.75, 'growth~': 0.4, 'growth!': 0.85, nerve: 0.65, 'nerve~': 0.36, 'nerve!': 0.55, learner: 0.42, 'learner!': 0.42 };
 
 export class LostAudio {
   constructor(A) { this.A = A; this.ctx = A.ctx; this.b = {}; this.jobs = []; this.bus = A.ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(A.master); }

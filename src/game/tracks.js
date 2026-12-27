@@ -2,6 +2,7 @@ import { makeRoute, chain } from './route.js';
 import { DITCH_TRACKS } from './worlds/ditch.js';
 import { SPORE_TRACKS } from './worlds/spore.js';
 import { LAUNCH_TRACKS } from './worlds/launch.js';
+import { BITO_TRACKS } from './worlds/bito.js';
 
 // Point-to-point stages (A -> B), each roughly the length of three laps of
 // the old circuits. Routes are authored with a tiny turtle builder: straights
@@ -964,7 +965,7 @@ export const TRACKS = [
     railsAtBends: true,
   },
   // the south and the east: each world keeps its own file
-  ...DITCH_TRACKS, ...SPORE_TRACKS, ...LAUNCH_TRACKS,
+  ...DITCH_TRACKS, ...SPORE_TRACKS, ...LAUNCH_TRACKS, ...BITO_TRACKS,
 ];
 
 export function getTrack(id) {

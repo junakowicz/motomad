@@ -13,7 +13,7 @@ const post = async (name, blob) => { const r = await fetch(`http://localhost:519
 const blobOf = (cv, type, q) => new Promise((ok) => cv.toBlob(ok, type, q));
 
 // per town: [yaw, pitch, distance, look x, y, z] where the default hides the best of it
-const VIEW = { ember: [0.98, 0.3, 40, 0, 2.6, 0], lastlight: [0.8, 0.13, 44, -2, 5.4, -2], oracle: [0.66, 0.17, 42, -2, 5.2, -2] };
+const VIEW = { ember: [0.98, 0.3, 40, 0, 2.6, 0], lastlight: [0.8, 0.13, 44, -2, 5.4, -2], oracle: [0.66, 0.17, 42, -2, 5.2, -2], gantry: [0.86, 0.24, 38, -2, 3.4, -1], tomorrow: [0.92, 0.25, 36, -2, 3, -1], mothercap: [0.86, 0.1, 42, -3, 6, -3], lowwater: [0.86, 0.12, 48, -4, 6.4, -4], noon: [0.76, 0.06, 56, -4, 10, -4], monomer: [0.86, 0.12, 46, -3, 6.4, -4], marrow: [0.86, 0.12, 46, -3, 6.4, -4], bitomer: [0.86, 0.12, 46, -3, 6.4, -4] };
 const DEF = [0.98, 0.27, 34, -1, 2.4, 0];
 
 export async function shoot(id, view = VIEW[id] || DEF) {

@@ -73,16 +73,16 @@ export function mycoMat() {
 
 // ---- pouring --------------------------------------------------------------------
 let Buf = null;
-export function mbuf(K) {
-  const k = `${K.key}|myco`; let b = K.chunks.get(k); if (b) return b;
+export function mbuf(K, mat = 'myco') { // mat: another skin with the same attributes (bitoKit.js)
+  const k = `${K.key}|${mat}`; let b = K.chunks.get(k); if (b) return b;
   if (!Buf) { const q = `${K.key}|kit`, had = K.chunks.has(q); Buf = K.buf('kit').pos.constructor; if (!had) K.chunks.delete(q); }
-  b = { mat: 'myco', pos: new Buf(), nor: new Buf(), col: new Buf(), uv: new Buf(), surf: new Buf() }; K.chunks.set(k, b); return b;
+  b = { mat, pos: new Buf(), nor: new Buf(), col: new Buf(), uv: new Buf(), surf: new Buf() }; K.chunks.set(k, b); return b;
 }
 // a surface over a grid: P(i,j) -> [x,y,z]. Normals come from the shape itself,
 // so lobes and tears shade right. hard: creases between columns stay creases
 const G = { p: new Float32Array(0), n: new Float32Array(0) }, _v = new THREE.Vector3();
-export function sheet(K, nu, nv, P, { col, uv, surf = [CAP, 0, 0, 0], flip = false, wrap = false, hard = false, skip = null } = {}) {
-  const b = mbuf(K), W = nu + 1, n = W * (nv + 1) * 3; if (G.p.length < n) { G.p = new Float32Array(n * 2); G.n = new Float32Array(n * 2); }
+export function sheet(K, nu, nv, P, { col, uv, surf = [CAP, 0, 0, 0], flip = false, wrap = false, hard = false, skip = null, mat = 'myco' } = {}) {
+  const b = mbuf(K, mat), W = nu + 1, n = W * (nv + 1) * 3; if (G.p.length < n) { G.p = new Float32Array(n * 2); G.n = new Float32Array(n * 2); }
   const p = G.p, N = G.n, sg = flip ? -1 : 1;
   for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = P(i, j), o = (j * W + i) * 3; _v.set(q[0], q[1], q[2]).applyMatrix4(K.M); p[o] = _v.x; p[o + 1] = _v.y; p[o + 2] = _v.z; }
   const cross = (a, a2, c, c2) => { const ux = p[a2] - p[a], uy = p[a2 + 1] - p[a + 1], uz = p[a2 + 2] - p[a + 2], vx = p[c2] - p[c], vy = p[c2 + 1] - p[c + 1], vz = p[c2 + 2] - p[c + 2]; let x = (uy * vz - uz * vy) * sg, y = (uz * vx - ux * vz) * sg, z = (ux * vy - uy * vx) * sg; const l = Math.hypot(x, y, z); return l > 1e-9 ? [x / l, y / l, z / l] : null; };
@@ -102,10 +102,10 @@ export function sheet(K, nu, nv, P, { col, uv, surf = [CAP, 0, 0, 0], flip = fal
 }
 
 // a round thing along a path. path(t) -> [x,y,z]; rad(t,a) -> metres; col(t,a)
-export function tube(K, path, rad, { n = 14, m = 8, col, surf = [STEM, 0, 0, 0.3], tiles = 2, len = 1, close = false, skip = null, inside = false } = {}) {
+export function tube(K, path, rad, { n = 14, m = 8, col, surf = [STEM, 0, 0, 0.3], tiles = 2, len = 1, close = false, skip = null, inside = false, mat = 'myco' } = {}) {
   const F = []; for (let j = 0; j <= m; j++) { const t = j / m, p = path(t), q0 = path(Math.max(0, t - 0.02)), q1 = path(Math.min(1, t + 0.02)), T = [q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]], l = Math.hypot(...T) || 1; const y = T.map((v) => v / l), ref = Math.abs(y[1]) > 0.75 ? [1, 0, 0] : [0, 1, 0]; let z = [ref[1] * y[2] - ref[2] * y[1], ref[2] * y[0] - ref[0] * y[2], ref[0] * y[1] - ref[1] * y[0]]; const lz = Math.hypot(...z) || 1; z = z.map((v) => v / lz); const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]]; F.push([p, x, z]); }
   sheet(K, n, m, (i, j) => { const a = (i % n) / n * TAU, [p, x, z] = F[j], q = close && j === m ? 0.001 : rad(j / m, a), c = Math.cos(a) * q, s = Math.sin(a) * q; return [p[0] + x[0] * c + z[0] * s, p[1] + x[1] * c + z[1] * s, p[2] + x[2] * c + z[2] * s]; },
-    { col: typeof col === 'function' ? (i, j) => col(j / m, (i % n) / n * TAU) : col, uv: (i, j) => [i / n * tiles, j / m * len], surf: typeof surf === 'function' ? (i, j) => surf(j / m, (i % n) / n * TAU) : surf, wrap: true, flip: !inside, skip });
+    { col: typeof col === 'function' ? (i, j) => col(j / m, (i % n) / n * TAU) : col, uv: (i, j) => [i / n * tiles, j / m * len], surf: typeof surf === 'function' ? (i, j) => surf(j / m, (i % n) / n * TAU) : surf, wrap: true, flip: !inside, skip, mat });
 }
 
 // ---- caps ------------------------------------------------------------------------

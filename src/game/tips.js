@@ -22,7 +22,7 @@ const KEY = 'motomad-tips';
 const KEYS = { draw: 'The right mouse button', focus: 'SHIFT, or the wheel pressed down,', rear: 'SPACE', swap: 'The mouse wheel, or the number keys,', reset: 'R', view: 'C', ledger: 'L', barter: 'T' };
 const GLASS = { focus: 'Holding the FOCUS button', swap: 'The GUN button', view: 'The VIEW button', ledger: 'The LEDGER button', barter: 'The BARTER button' };
 const founded = (c) => !!c.rpg?.founded, crew = (c) => !!c.rpg?.crew?.length, keys = (c) => !c.touch, town = (c) => c.rpg?.location;
-const EDGES = ['seacliffs', 'ascent'];
+const EDGES = ['seacliffs', 'ascent'], WORKS = ['drip', 'spine', 'pulse', 'skin', 'draft', 'pipe'];
 
 export const TIPS = [
   // ---- riding
@@ -54,7 +54,7 @@ export const TIPS = [
   { id: 'revs', at: ['road', 'wild'], title: 'BEFORE THE START', text: 'You can rev the engine while you wait for GO. It does not help at all. Everybody does it.' },
   { id: 'reset', at: ['road', 'wild'], when: keys, title: 'STUCK?', text: '{reset} puts you back on the road at once.' },
   { id: 'points', at: ['road'], title: 'POINTS BUY SPEED', text: 'Every race pays points, win or lose. The garage turns them into engine, tyres, brakes, armour and guns.' },
-  { id: 'theyshop', at: ['road', 'wild'], title: 'THEY GO SHOPPING TOO', text: 'What you buy is all yours on the next ride. After that the others start to catch up: better engines, more armour, stronger guns. They never quite get as much as you.' },
+  { id: 'theyshop', at: ['road', 'wild'], title: 'THEY GO SHOPPING TOO', text: 'What you buy is all yours on the next ride. After that the others start to catch up: engines, tyres, brakes, even your slipstream tricks, then armour and guns. They never quite get as much as you.' },
   { id: 'lowres', at: ['road'], title: 'OLD SCREEN, SMOOTH RIDE', text: 'If the game stutters, choose a lower resolution in the settings. It looks older and it runs much better.' },
   { id: 'knockout', at: ['road'], when: (c) => c.mode === 'knockout', now: true, title: 'DO NOT BE LAST', text: 'Every fifteen seconds the last rider is out. You do not have to be first until the end. You only have to be not last.' },
   { id: 'season-full', at: ['road'], when: (c) => c.season === 'full', now: true, title: 'A LONG SEASON', text: 'The first ten home get points, from 15 down to 1. A wrecked rider gets nothing. Your season is saved after every race, so you can stop any time and go on later.' },
@@ -83,6 +83,9 @@ export const TIPS = [
   { id: 'quiet', at: ['wild'], when: (c) => isQuiet(c.track), now: true, title: 'A QUIET ROAD', text: 'No rocket towers here and nothing in the sky. Just the road and the others. Some roads are like that.' },
   { id: 'back', at: ['wild'], title: 'THERE AND BACK', text: 'The way back is the same road from the other side. Every corner you learned is new again.' },
   { id: 'south', at: ['wild', 'town'], title: 'THE MACHINES THAT STILL WORK', text: 'Far in the south and the east there are things that never broke. People there sell guns that nobody here would believe.' },
+  { id: 'works', at: ['wild', 'town'], title: 'BELOW MOTHERCAP', text: 'Three towns live off a company that mixed bits with plastic until the plastic had ideas. What they sell down there is half grown and half cast, and all of it works.' },
+  { id: 'grown', at: ['wild'], when: (c) => WORKS.includes(c.track), now: true, title: 'SOMEBODY LOCAL', text: 'A few riders never leave these roads. If you have never seen a bike like that, look at the name and ask for it in the towns down here.' },
+  { id: 'longway', at: ['wild', 'town'], title: 'WORTH THE LONG WAY', text: 'The further south, the dearer the bikes, and the further apart the pieces. Pin the one you want in the ledger and pick the pieces up on the way.' },
 
   // ---- the Undergrowth
   { id: 'rank', at: ['wild', 'town'], title: 'A NAME ON THE ROAD', text: 'Experience is also your rank, from nobody to legend. When enough people know your name, one of them will write to you.' },

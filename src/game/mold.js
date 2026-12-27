@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { classOf } from './finish.js';
 
 // ---------------------------------------------------------------------------
 // Mold — a tiny sculpting kit for hero props. Shapes are lofted, swept,
@@ -86,6 +87,7 @@ export const rod = (a, b, r, rad = 8) => tube([a, b], r, 1, rad);
 // turned part: profile [[radius, height]...] about `axis`
 export function turn(profile, seg = 20, axis = 'x') {
   const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(Math.max(r, 0.0001), h)), seg);
+  const n = profile.length, w = new Float32Array(n * (seg + 1)); for (let j = 0, l = 0.001; j < n; j++) { if (j) l += Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1]); for (let i = 0; i <= seg; i++) w[i * n + j] = l; } g.userData.groove = w; // how far along the profile the tool had come
   if (axis === 'x') g.rotateZ(-Math.PI / 2); else if (axis === 'z') g.rotateX(Math.PI / 2);
   return g;
 }
@@ -134,7 +136,7 @@ function exposure(g) {
 }
 
 export class Mold {
-  constructor({ worn = false } = {}) { this.parts = []; this.worn = worn; }
+  constructor({ worn = false, fine = false } = {}) { this.parts = []; this.worn = worn; this.fine = fine; } // fine: no layered paint, but the grain of finish.js
 
   add(g, f) {
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
@@ -148,9 +150,9 @@ export class Mold {
       sf[i * 4] = f.r; sf[i * 4 + 1] = f.m; sf[i * 4 + 2] = f.rust; sf[i * 4 + 3] = f.e;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4));
-    if (this.worn) {
-      const w = new Float32Array(n * 3), ed = f.p ? exposure(g) : null;
-      for (let i = 0; i < n; i++) { w[i * 3] = f.p || 0; w[i * 3 + 1] = ed ? ed[i] : 0; w[i * 3 + 2] = 1; }
+    if (this.worn || this.fine) {
+      const w = new Float32Array(n * 3), on = this.worn, ed = on && f.p ? exposure(g) : null, gr = !f.p && f.m >= 0.6 && g.userData.groove?.length === n ? g.userData.groove : null, k = classOf(f, !!gr);
+      for (let i = 0; i < n; i++) { w[i * 3] = on ? f.p || 0 : 0; w[i * 3 + 1] = ed ? ed[i] : gr ? gr[i] : 0; w[i * 3 + 2] = on ? 1 + k : -k; }
       g.setAttribute('aWear', new THREE.BufferAttribute(w, 3));
     }
     this.parts.push(g);

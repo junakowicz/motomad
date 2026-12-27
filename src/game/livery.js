@@ -15,6 +15,7 @@ export const SIDE = {
   sport: { z: 0.33, y: 0.74, size: 0.32, x: 0.1 }, cross: { z: 0.22, y: 0.74, size: 0.31, x: 0.1 }, motard: { z: 0.22, y: 0.76, size: 0.31, x: 0.1 }, akira: { z: 0.6, y: 0.68, size: 0.25, x: 0.1 },
   rat: { z: 0.3, y: 0.98, size: 0.18, x: 0.03 }, bob: { z: 0.29, y: 0.89, size: 0.17, x: 0.03 }, fat: { z: 0.22, y: 0.82, size: 0.26, x: 0.05 }, board: { z: 0.24, y: 0.85, size: 0.16, x: 0.02 },
   saint: { z: 0.37, y: 0.83, size: 0.18, x: 0.02 }, regent: { z: 0.66, y: 0.37, size: 0.36, x: 0.08 }, fever: { z: -0.22, y: 0.35, size: 0.38, x: 0.08 }, volt: { z: 0.86, y: 0.5, size: 0.4, x: 0.05 },
+  tissue: { z: 0.18, y: 0.905, size: 0.16, x: 0.06 }, nature: { z: 0.12, y: 0.725, size: 0.24, x: 0.06 }, ten: { z: 0.2055, y: 0.7385, size: 0.15, x: 0.09 },
 };
 const Q = 8192, lim = (v) => Math.max(-32767, Math.min(32767, Math.round(v * Q))), ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _r = new THREE.Matrix3();
@@ -42,7 +43,7 @@ export function wearTiles(pm, back = -1, bike = -1) {
 
 // what the twelve regulars and the strays have painted on their backs: always the same, like the rest of them
 const MARK = { 'K. BLAZE': ['flame', 5], 'R. TORQUE': ['nut', 1], 'M. SLIDER': ['tread', 1], 'J. APEX': ['chevron', 3], 'D. NITRO': ['shell', 15], 'T. VULTURE': ['skull', 1], 'A. RAPTOR': ['claw', 4], 'S. COBRA': ['snake', 13], 'L. DUSTER': ['moon', 14], 'P. HAIRPIN': ['bones', 11], 'G. CHICANE': ['hand', 15], 'B. WOBBLE': ['heart', 1],
-  'H. LANTERN': ['lantern', 3], 'C. MONSOON': ['drop', 8], 'E. BRAKE': ['rings', 1], 'U. TURN': ['eye', 15] };
+  'H. LANTERN': ['lantern', 3], 'C. MONSOON': ['drop', 8], 'E. BRAKE': ['rings', 1], 'U. TURN': ['eye', 15], 'F. MOULD': ['hand', 1], 'V. TENDON': ['eye', 8], 'A. BIT': ['chevron', 15] };
 
 // a banner to hang on something: u, v across the cloth, from one tile whatever the material says
 export function banner(g, tile, uv) { put(g, (p, n, i) => { const [u, v, on] = uv(p, i); return [u, v, on, 0]; }); const a = g.attributes.aDec.array; for (let i = 3; i < a.length; i += 4) a[i] = tile + 2; return g; }

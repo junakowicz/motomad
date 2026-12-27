@@ -54,7 +54,7 @@ victim, and a recoil kick on the camera.
 
 ## Content
 
-All six tracks are **point-to-point stages** (A → B, 5.7–8.8 km — about
+All 27 tracks are **point-to-point stages** (A → B, 5.7–8.8 km — about
 three old laps each), authored with a turtle route builder in `tracks.js`
 (straights/arcs in metres, named marks anchor tunnels, bridges and jumps).
 Performance on long stages: the camera far plane hugs each track's fog
@@ -120,9 +120,18 @@ whole scene draws in a few hundred calls.
   of those bring a small perk that stays. The count is in the ledger, under BAG.
 - **Machines and bike guns** are never sold for PTS. Each one has a single
   seller in a wasteland town. Four bikes are ready made and cost scrap; the
-  other seven, and all five automatic guns, first need one to three parts
+  others, and all the automatic guns, first need one to three parts
   from other towns: bought, swapped, earned, given by friends or found
   lying about (`parts.js`, `wares.js`).
+- **Below Mothercap** — three towns live off BITOMER, works that mixed bits
+  with polymers: Monomer, Marrow and Bitomer (`bitoTalk.js`). Six roads lead
+  there and between them: The Drip, The Long Back, Live Wire, The Skin (from
+  Isla Verde), First Draft (from Tomorrow) and Pipe Dream (`worlds/drip.js`,
+  `spine.js`, `pulse.js`, `skin.js`, `draft.js`, `pipe.js`; `worlds/bitoKit.js`
+  is the material they share). They sell the
+  three dearest bikes, three guns for the hand and three for the bike. Three
+  riders never leave those roads (`LOCALS` in `wildcards.js`): there they take
+  the place of regulars, on the bikes you cannot see anywhere else.
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

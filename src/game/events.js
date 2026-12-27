@@ -27,6 +27,12 @@ export const POOL = {
   sporewood: ['tree', 'sink', 'boxes', 'pylon', 'plane', 'station'],
   launch: ['station', 'stack', 'sphere', 'crane', 'train', 'plane'],
   model: ['idol', 'crane', 'sink', 'train', 'pylon', 'station'],
+  drip: ['stack', 'boxes', 'sink', 'sphere', 'slide', 'plane'],
+  spine: ['crane', 'sink', 'station', 'pylon', 'plane', 'slide'],
+  pulse: ['idol', 'boxes', 'crane', 'pylon', 'station', 'sink'],
+  skin: ['plane', 'boxes', 'twister', 'sink', 'station', 'crane'],
+  draft: ['crane', 'sink', 'stack', 'slide', 'idol', 'pylon'],
+  pipe: ['boxes', 'sink', 'sphere', 'pylon', 'stack', 'crane'],
 };
 export const poolFor = (id) => POOL[id] || ['stack', 'sphere', 'plane', 'station'];
 export const canSink = (id) => poolFor(id).includes('sink');

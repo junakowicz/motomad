@@ -83,6 +83,7 @@ function pass(frag, uniforms, w, h) {
 
 export async function capture(id) {
   const shot = SHOTS[id]; open(id, shot.reverse ? { reverse: true } : {});
+  frame(shot); // the very first frame still has the rider in it
   const { M, eye, look, s } = frame(shot), g = G, r = g.renderer, cam = g.camera;
   const color = document.createElement('canvas'); color.width = W; color.height = H; color.getContext('2d').drawImage(r.domElement, 0, 0);
   const small = document.createElement('canvas'); small.width = 480; small.height = 234; const sx = small.getContext('2d'); sx.imageSmoothingQuality = 'high'; sx.drawImage(color, 0, 0, 480, 234);

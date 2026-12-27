@@ -85,6 +85,19 @@ export const SETTLEMENTS = {
     name: 'TOMORROW', pop: 6, x: 125, y: 117,
     blurb: 'A show town for a better life. The lawns are perfect. Six people live here, and they whisper.',
   },
+  // ---- below Mothercap: the works of BITOMER, where bits were mixed with polymers
+  monomer: {
+    name: 'MONOMER', pop: 41, x: 53.5, y: 141,
+    blurb: 'A plant that makes plastic beads, and has not been told to stop. It snows here all year. It is not snow.',
+  },
+  marrow: {
+    name: 'MARROW', pop: 26, x: 84, y: 152,
+    blurb: 'A town inside the ribs of something that was grown for a job. Nobody remembers the job. It is still warm.',
+  },
+  bitomer: {
+    name: 'BITOMER', pop: 9, x: 62.5, y: 166,
+    blurb: 'Head office. Everybody went home sixty years ago. The building kept working, and it has got rather good.',
+  },
 };
 
 // roads: every stage connects two settlements
@@ -113,6 +126,13 @@ export const ROADS = [
   { trackId: 'canal', a: 'kampong', b: 'lowwater', km: 6.4 },
   { trackId: 'sporewood', a: 'lowwater', b: 'mothercap', km: 6.0 },
   { trackId: 'model', a: 'lowwater', b: 'tomorrow', km: 6.2 },
+  // and below the wood, where the plastic learned things
+  { trackId: 'drip', a: 'mothercap', b: 'monomer', km: 6.1 },
+  { trackId: 'spine', a: 'monomer', b: 'marrow', km: 6.4 },
+  { trackId: 'pulse', a: 'marrow', b: 'bitomer', km: 6.6 },
+  { trackId: 'skin', a: 'verde', b: 'monomer', km: 6.8 },
+  { trackId: 'draft', a: 'tomorrow', b: 'marrow', km: 6.5 },
+  { trackId: 'pipe', a: 'monomer', b: 'bitomer', km: 5.9 },
 ];
 
 export function roadsFrom(loc) {

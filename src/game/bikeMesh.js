@@ -7,6 +7,7 @@ import { buildRider } from './rider.js';
 import { buildGun } from './guns.js';
 import { RAKE, machineMat, mix, palette, numberMat, decal, makeWheel, guard, forks, caliper, lump, drive, cable, oddPaint, HP, numPlate, podFilter } from './bikeParts.js';
 import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
+import { now as lvl } from './detail.js';
 import { CUSTOMS } from './customs.js';
 
 // Procedural motorcycle + rider, asset-free but sculpted: lofted bodywork,
@@ -238,12 +239,13 @@ function buildAkiraBody(R, grp, mat, M, number) {
 // ---- assembly ----------------------------------------------------------------
 const FORK_UP = new THREE.Vector3(0, Math.cos(RAKE), -Math.sin(RAKE)), UP = new THREE.Vector3(0, 1, 0);
 
-export function createBikeMesh(colors, style = 'sport', number = 0, look = null) {
+export function createBikeMesh(colors, style = 'sport', number = 0, look = null, light = false) { // light: somebody else's machine, never looked at from arm's length
   const grp = new THREE.Group();
   grp.rotation.order = 'YXZ'; // yaw, then pitch (wheelie), then roll (lean)
-  const M = palette(colors), mat = machineMat(), akira = style === 'akira', cross = style === 'cross', C = CUSTOMS[style];
+  const C = CUSTOMS[style], M = palette(colors), mat = machineMat(C?.coat), akira = style === 'akira', cross = style === 'cross';
+  light ||= lvl.rank < 2; C?.grade?.(light);
   const chassis = new THREE.Group(), steer = new THREE.Group(), lower = new THREE.Group(), arm = new THREE.Group(), front = new THREE.Group(), rear = new THREE.Group();
-  const wm = () => new Mold({ worn: !C?.clean }), R = { K: wm(), S: wm(), L: wm(), A: wm(), steer: new THREE.Group(), bare: !!look?.bare };
+  const wm = () => new Mold({ worn: !C?.clean, fine: true }), R = { K: wm(), S: wm(), L: wm(), A: wm(), steer: new THREE.Group(), bare: !!look?.bare };
   const rig = C ? { ...C.rig } : akira
     ? { axis: UP, pivot: new THREE.Vector3(0, 0.76, 0.4), slide: UP, wf: 0.95, wr: -0.95, rf: 0.3, rr: 0.34, armP: new THREE.Vector3(0, 0.36, -0.4), sag: 0.02, maxF: 0.05, maxR: 0.05, maxSteer: 0.42 }
     : { axis: FORK_UP, pivot: new THREE.Vector3(0, 0.9, 0.72 - 0.58 * Math.tan(RAKE) - 0.03), slide: FORK_UP, wf: 0.72, wr: -0.68, rf: 0.32, rr: 0.32, armP: new THREE.Vector3(0, 0.41, -0.22), sag: cross ? 0.05 : 0.025, maxF: cross ? 0.13 : 0.06, maxR: cross ? 0.12 : 0.055, maxSteer: cross ? 0.7 : 0.46 };
@@ -278,7 +280,7 @@ export function createBikeMesh(colors, style = 'sport', number = 0, look = null)
   const old = (c, k, l) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, h.s * k, Math.min(0.46, h.l * l)); return mix(q.getHex(), 0x3a2c1e, 0.2); };
   const rider = buildRider({ ...colors, body: old(colors.body, 0.72, 0.5), accent: old(colors.accent, 0.65, 0.52), helmet: old(colors.helmet, 0.74, 0.52) }, M, style, look); chassis.add(rider.group); grp.add(chassis);
   maskMotion(grp);
-  const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C?.rack, wide: C?.wide };
+  const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C?.rack, wide: C?.wide, live: mat.userData.live, light };
   poseBike(pm, 0, 0, 0);
   return pm;
 }
@@ -291,6 +293,7 @@ export function poseBike(pm, angle, cf, cr) {
   if (!r.slide.z) r.lower.quaternion.setFromAxisAngle(UP, Math.max(-(r.turn ?? 0.16), Math.min(r.turn ?? 0.16, angle)));
   r.lower.position.copy(r.home).addScaledVector(r.slide, cf / r.slide.y);
   r.arm.rotation.x = Math.asin(Math.max(-0.4, Math.min(0.4, cr / Math.abs(r.wr - r.armP.z))));
+  pm.live?.pose(angle, cf, cr, r.turn ?? 0.16); // what stretches between the frame and the wheels
 }
 
 export function createBlobShadow(dark = 0.34) {
@@ -391,6 +394,10 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
     }
     u.tireLvl = tires;
   }
+  if (C?.brakes && (u.brakeLvl || 0) !== brakes) { // a machine with brakes of its own kind
+    for (const [host, key, what] of [[pm.wheels[0], 'gearDisc', 'front wheel'], [rig.lower.children[0], 'gearCaliper', 'front caliper'], [pm.wheels[1], 'gearDisc', 'rear wheel'], [rig.arm.children[0], 'gearCaliper', 'rear caliper']]) mount(host, key, (K) => { if (brakes) C.brakes(K, brakes, what); }, mat);
+    u.brakeLvl = brakes;
+  }
   if ((u.brakeLvl || 0) !== brakes) {
     const Rd = DISC[brakes] * (C ? C.discs[2] : cross ? 0.86 : 1), xs = C ? (C.oneDisc ? [C.discs[0]] : [C.discs[0], -C.discs[0]]) : hub ? [0.1, -0.1] : cross ? [0.06] : [0.066, -0.066], rx = C ? C.discs[1] : 0.066, leg = C ? C.discs[0] + 0.062 : 0.128,
       dz = (y) => rig.wf - (y - rig.rf) * Math.tan(C?.rig.rake ?? RAKE) - 0.011, // down the fork leg
@@ -412,7 +419,7 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
 }
 
 export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint = null, armourLvl = 0, engineLvl = 0, rank = 0, upgrades = {}, auto } = {}) {
-  fitUpgrades(pm, upgrades);
+  CUSTOMS[pm.style]?.grade?.(pm.light); fitUpgrades(pm, upgrades);
   if (auto !== undefined) fitBikeGun(pm, auto); // left out: whatever is on there stays on
 
   // ---- the weapon itself, in the right fist

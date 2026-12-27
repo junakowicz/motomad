@@ -38,7 +38,7 @@ export function Letter({ onAnswer }) {
 }
 
 const LAST = [
-  'Sixteen towns, one small brown mushroom each. It is by the fire in every one of them, next to the kettle, where it is in the way.',
+  'Nineteen towns, one small brown mushroom each. It is by the fire in every one of them, next to the kettle, where it is in the way.',
   'Nobody won. That is what people say when you ask who won. They say it politely, and then they ask you to sit down.',
   'The roads are still bad. The crates still have to get there. Somebody has to go, and it might as well be somebody who likes it.',
 ];

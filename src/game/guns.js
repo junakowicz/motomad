@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, rbox } from './mold.js';
+import { growth, nerve, learner, CYCLE } from './bitoGuns.js';
 
 // ---------------------------------------------------------------------------
 // Sidearms of the wasteland. Origin in the palm, barrel down +z, sights +y,
@@ -8,7 +9,7 @@ import { Mold, fin, loft, tube, rod, turn, rbox } from './mold.js';
 // ---------------------------------------------------------------------------
 
 // side profile (z, y) cut from plate w thick, edges broken; holes are profiles
-function plate(w, pts, b = 0.0025, holes = [], x = 0) {
+export function plate(w, pts, b = 0.0025, holes = [], x = 0) {
   const path = (P, C) => { const s = new C(); P.forEach(([z, y, r], i) => {
     if (!r) { if (i) s.lineTo(z, y); else s.moveTo(z, y); return; } // rounded corner
     const a = P[(i + P.length - 1) % P.length], c = P[(i + 1) % P.length], u = [a[0] - z, a[1] - y], v = [c[0] - z, c[1] - y], lu = Math.hypot(...u), lv = Math.hypot(...v), q = Math.min(r, lu * 0.49, lv * 0.49);
@@ -17,8 +18,8 @@ function plate(w, pts, b = 0.0025, holes = [], x = 0) {
   const g = new THREE.ExtrudeGeometry(S, { depth: Math.max(0.001, w - 2 * b), bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 5 });
   return g.translate(0, 0, -(w - 2 * b) / 2).rotateY(-Math.PI / 2).translate(x, 0, 0);
 }
-const hollow = (z0, z1, R, r, y, seg = 18) => turn([[r, z1 - 0.02], [r, z1 - 0.0015], [r + 0.0015, z1], [R - 0.0015, z1], [R, z1 - 0.0015], [R, z0], [0.001, z0]], seg, 'z').translate(0, y, 0);
-const screw = (K, f, x, y, z, r = 0.0035) => K.add(turn([[r, 0], [r, 0.0014], [r * 0.7, 0.002], [0.0005, 0.002]].map(([a, b]) => [a, b * Math.sign(x)]), 8).translate(x, y, z), f);
+export const hollow = (z0, z1, R, r, y, seg = 18) => turn([[r, z1 - 0.02], [r, z1 - 0.0015], [r + 0.0015, z1], [R - 0.0015, z1], [R, z1 - 0.0015], [R, z0], [0.001, z0]], seg, 'z').translate(0, y, 0);
+export const screw = (K, f, x, y, z, r = 0.0035) => K.add(turn([[r, 0], [r, 0.0014], [r * 0.7, 0.002], [0.0005, 0.002]].map(([a, b]) => [a, b * Math.sign(x)]), 8).translate(x, y, z), f);
 
 const blued = fin(0x2b2e33, 0.34, 0.9, 0.16), park = fin(0x34363a, 0.55, 0.75, 0.24), bare = fin(0x8f9298, 0.28, 0.95, 0.2), black = fin(0x141518, 0.5, 0.35, 0.06), poly = fin(0x1a1b1e, 0.68, 0.05, 0.02),
   wood = { ...fin(0, 0.48, 0, 0.02), c: (x, y, z) => (Math.sin((y * 0.9 + z * 0.35) * 900 + Math.sin(z * 90) * 2) > 0.2 ? 0x5a3418 : 0x46260f) }, brass = fin(0xb98a3c, 0.28, 0.95, 0.12), olive = fin(0x4b5236, 0.62, 0.25, 0.34), tape = fin(0x6f6a5c, 0.85), leather = fin(0x3c2816, 0.8),
@@ -240,7 +241,7 @@ const heavy = (P, lv) => {
   if (lv > 2) { for (const s of [1, -1]) F.add(tube([[s * 0.06, y - 0.02, 0.012], [s * 0.066, y - 0.008, 0.05], [s * 0.046, y - 0.002, cz], [s * 0.066, y - 0.008, 0.126], [s * 0.06, y - 0.02, 0.17]], 0.0052, 24, 8), yel); lath([[0.04, cz - 0.004], [0.044, cz - 0.003], [0.044, cz + 0.003], [0.04, cz + 0.004], [0.04, cz - 0.004]], fin(0xb48cff, 0.4, 0.4, 0, 0.7)); }
   return { muzzle: [0, y, 0.368], eject: null, hold: { reach: 0.4, drop: -0.06, in: 0.04, cant: 0.08 }, kick: { z: 0.12, p: 0.3, r: 0.1, w: 7.5, d: 0.62, body: 1.2, shell: null, flash: 0, cyc: 0.6, sled: 0.05 } };
 };
-const MAKE = { pistol, smg, scatter, rail, thumper, second, hush, gardener, yesterday, heavy };
+const MAKE = { pistol, smg, scatter, rail, thumper, second, hush, gardener, yesterday, heavy, growth, nerve, learner };
 
 // -> { group, parts: {name: Object3D}, muzzle, eject, hold, kick, id }
 export function buildGun(id, mat, lv = 1, tintHex = null) {
@@ -254,7 +255,8 @@ export function buildGun(id, mat, lv = 1, tintHex = null) {
 // run the action: t = seconds since the shot
 export function cycleGun(g, dt) {
   g.t += dt; const k = g.kick, t = g.t, p = g.parts, back = (a, b, l) => (t < a ? t / a : t < a + b ? 1 - (t - a) / b : 0) * l;
-  if (g.id === 'pistol') { p.slide.position.z = -back(0.022, 0.06, 0.036); p.hammer.rotation.x = -back(0.02, 0.05, 0.7) - 0.0; p.barrel.rotation.x = -back(0.02, 0.06, 0.03); }
+  if (CYCLE[g.id]) CYCLE[g.id](g, p, t, dt);
+  else if (g.id === 'pistol') { p.slide.position.z = -back(0.022, 0.06, 0.036); p.hammer.rotation.x = -back(0.02, 0.05, 0.7) - 0.0; p.barrel.rotation.x = -back(0.02, 0.06, 0.03); }
   else if (g.id === 'smg') p.bolt.position.z = -back(0.018, 0.035, 0.05);
   else if (g.id === 'scatter') { const u = t - 0.24; p.pump.position.z = -(u < 0 ? 0 : u < 0.09 ? u / 0.09 : u < 0.14 ? 1 : u < 0.24 ? 1 - (u - 0.14) / 0.1 : 0) * 0.075; }
   else if (g.id === 'rail') { p.slide.position.z = -back(0.03, 0.34, k.sled); p.glow.position.z = p.slide.position.z * 0.6; const s = 1 + 0.05 * Math.max(0, 1 - t * 4); p.glow.scale.set(s, s, 1); p.glow.position.y = -0.082 * (s - 1); }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { S as X, rng, bolted } from './scrap.js';
 import { grunge } from './materials.js';
+import { now as lvl } from './detail.js';
 
 // Parts every machine is put together from: paint and metal finishes, wheels,
 // forks, engines, plates. bikeMesh.js builds the first three bikes out of them,
@@ -9,9 +10,10 @@ import { grunge } from './materials.js';
 
 export const RAKE = 0.425;
 
-export function machineMat() {
-  return grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    { attr: true, local: true, amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true, art: true });
+// coat: some of it is under clear lacquer (which corners, the machine's own shader says)
+export function machineMat(coat = false) {
+  return grunge(coat && lvl.rank > 1 ? new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, clearcoat: 1, clearcoatRoughness: 0.16 }) : new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    { attr: true, local: true, amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, worn: true, art: true, fine: true });
 }
 
 export const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();

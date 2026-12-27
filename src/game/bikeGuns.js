@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, rbox } from './mold.js';
 import { lump, toadstool } from './guns.js';
+import { spare, cells, cold, plainly, GLOW as BITO } from './bitoHeads.js';
+import { now } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // The guns that ride on the bike: a bracket off the frame, a yoke, and a head
@@ -129,13 +131,16 @@ const SPOT = { // [where it swivels, where the outrigger is clamped]. Far enough
   cross: [[0.44, 0.87, 0.6], [0.134, 0.787, 0.562]], rat: [[0.4, 0.9, 0.35], [0.16, 0.76, 0.257]], bob: [[0.46, 0.92, 0.55], [0.104, 0.85, 0.507]], fat: [[0.52, 0.92, 0.45], [0.239, 0.615, 0.463]],
   motard: [[0.45, 0.8, 0.55], [0.119, 0.725, 0.548]], board: [[0.43, 0.95, 0.42], [0.115, 0.569, 0.29]], saint: [[0.45, 0.98, 0.36], [0.124, 0.591, 0.326]], sport: [[0.46, 0.92, 0.55], [0.197, 0.745, 0.542]],
   regent: [[0.42, 0.95, 0.6], [0.159, 0.815, 0.573]], akira: [[0.43, 0.93, 0.65], [0.179, 0.765, 0.66]], volt: [[0.43, 0.95, 0.7], [0.151, 0.687, 0.699]], fever: [[0.48, 0.95, 0.58], [0.209, 0.706, 0.55]],
+  tissue: [[0.44, 0.92, 0.55], [0.143, 0.735, 0.2]], nature: [[0.4, 0.97, 0.66], [0.15, 0.695, 0.635]], ten: [[0.44, 0.92, 0.57], [0.151, 0.596, 0.281]],
 };
 const FALLBACK = [[0.45, 0.9, 0.6], [0.1, 0.8, 0.5]];
 export const spotFor = (style) => SPOT[style] || FALLBACK;
 
-const SOUTH = { bees: 1, mirror: 1, thread: 1, valet: 1, above: 1 }, SPOTLESS = { mirror: 1, thread: 1, valet: 1, above: 1 }; // the yoke is from here and looks it; what it carries never broke
+const SOUTH = { bees: 1, mirror: 1, thread: 1, valet: 1, above: 1, spare: 1, cells: 1, cold: 1 }, SPOTLESS = { mirror: 1, thread: 1, valet: 1, above: 1 }; // the yoke is from here and looks it; what it carries never broke
 
-export function buildBikeGun(id, lvl, mat, foot = null) {
+Object.assign(HEADS, { spare, cells, cold }); Object.assign(GLOW, BITO);
+// plain: the outline and what moves, for a machine nobody looks at from arm's length
+export function buildBikeGun(id, lvl, mat, foot = null, plain = false) {
   const g = GLOW[id], root = new THREE.Group(), head = new THREE.Group(), B = new Mold({ worn: true }), wm = () => new Mold({ worn: !SPOTLESS[id] }), K = wm();
   head.rotation.order = 'YXZ';
   // yoke
@@ -149,7 +154,7 @@ export function buildBikeGun(id, lvl, mat, foot = null) {
   }
   // trunnions, tray, one lit cell a level
   for (const s of [1, -1]) { B.add(rbox(0.008, 0.088, 0.034, 0.003, s * 0.067, -0.026, 0), iron); K.add(turn([[0.013, 0.058], [0.013, 0.076], [0.008, 0.08], [0.001, 0.08]].map(([a, b]) => [a, b * s]), 12, 'x'), brass); }
-  const molds = {}, piv = {}, south = !!SOUTH[id], out = HEADS[id](K, g, (n, p) => { piv[n] = p; return (molds[n] ??= wm()); }, lvl), end = out.end ?? out, up = out.y ?? (id === 'acid' ? 0.014 : 0);
+  const molds = {}, piv = {}, south = !!SOUTH[id], out = plainly(plain, () => HEADS[id](K, g, (n, p) => { piv[n] = p; return (molds[n] ??= wm()); }, lvl)), end = out.end ?? out, up = out.y ?? (id === 'acid' ? 0.014 : 0);
   K.add(rbox(0.05, 0.008, 0.045 + lvl * 0.046, 0.002, 0, -0.03, -0.06 - lvl * 0.023), iron);
   for (let i = 0; i < lvl; i++) { const z = -0.083 - i * 0.046;
     K.add(turn([[0.001, -0.026], [0.018, -0.026], [0.018, -0.006], [0.001, -0.006]], 14, 'y').translate(0, 0, z), dark); K.add(turn([[0.0155, -0.007], [0.0155, 0.032], [0.001, 0.032]], 14, 'y').translate(0, 0, z), g);
@@ -158,9 +163,9 @@ export function buildBikeGun(id, lvl, mat, foot = null) {
   if (lvl > 2 && !south) { const x = 0.103, y = -0.012; K.add(turn([[0.001, -0.16], [0.016, -0.156], [0.021, -0.145], [0.021, 0.055], [0.016, 0.066], [0.001, 0.07]], 18, 'z').translate(x, y, 0), enamel); for (const z of [-0.12, 0.03]) K.add(turn([[0.021, z - 0.008], [0.0245, z - 0.006], [0.0245, z + 0.006], [0.021, z + 0.008]], 18, 'z').translate(x, y, 0), brass); // MK3: a bottle down the outside
     K.add(turn([[0.0215, -0.075], [0.023, -0.07], [0.023, -0.015], [0.0215, -0.01]], 18, 'z').translate(x, y, 0), g); K.add(tube([[x, y, 0.066], [x - 0.01, y + 0.012, 0.1], [0.05, 0.01, 0.115], [0.025, 0.012, 0.1]], 0.0055, 18, 6), rubber); }
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, up, end);
-  root.add(B.mesh(mat)); head.add(K.mesh(mat), muzzle); root.add(head);
+  root.add(B.mesh(mat)); head.add(K.mesh(mat), muzzle); root.add(head); if (out.glass) { const m = new THREE.Mesh(out.glass, out.clear); m.renderOrder = 3; head.add(m); }
   const parts = {}; for (const n in molds) { const o = new THREE.Group(), m = molds[n].mesh(mat); o.position.set(...piv[n]); m.position.set(-piv[n][0], -piv[n][1], -piv[n][2]); o.add(m); head.add(o); parts[n] = o; } // what turns by itself
-  return { root, head, muzzle, parts, id, lvl };
+  return { root, head, muzzle, parts, id, lvl, plain };
 }
 
 // put one on, change it, or take it off
@@ -168,6 +173,6 @@ export function fitBikeGun(pm, want) {
   const old = pm.autoGun, tag = want ? `${want.id}${want.lvl}` : ''; if ((old ? `${old.id}${old.lvl}` : '') === tag) return;
   if (old) { old.root.removeFromParent(); old.root.traverse((o) => o.geometry?.dispose()); pm.autoGun = null; }
   if (!want) return;
-  const [p, f] = spotFor(pm.style), gun = buildBikeGun(want.id, want.lvl, pm.mat, [f[0] - p[0], f[1] - p[1], f[2] - p[2]]);
+  const [p, f] = spotFor(pm.style), gun = buildBikeGun(want.id, want.lvl, pm.mat, [f[0] - p[0], f[1] - p[1], f[2] - p[2]], pm.light || now.rank < 2);
   gun.root.position.set(...p); pm.chassis.add(gun.root); pm.autoGun = gun;
 }

@@ -90,7 +90,7 @@ export class Terrain {
       for (let i = i0; i <= i1; i++) minY = Math.min(minY, S[i].y);
       const len = (i1 - i0) * track.ds;
       return { x: m.x, z: m.z, tx: m.tx, tz: m.tz, nx: m.nx, nz: m.nz, half: len * 0.42, i0, i1,
-        waterY: track.def.seaSide ? track.def.seaLevel - 4 : minY - (track.def.clouds != null ? 60 : Math.max(9, Math.min(17, len * 0.1))), water: !!b.water };
+        waterY: track.def.seaSide ? track.def.seaLevel - 4 : minY - (b.deep ?? (track.def.clouds != null ? 60 : Math.max(9, Math.min(17, len * 0.1)))), water: !!b.water };
     });
     this.sea = track.def.seaLevel ?? (track.def.island ? -3.2 : null);
     this.seaSide = track.def.seaSide || 0; // a road along the lip of the land
@@ -176,7 +176,8 @@ export class Terrain {
       if (R.drop[i] > 0.01 && q.side === T.def.dropSide) { const e = dd - Math.max(2, R.edge[i] * 100 + (n2 - 0.45) * 14); h = lerp(h, q.y - 104 + cr * 34 + Math.pow(cr, 4) * 120 * sstep(190, 420, dd), R.drop[i] * (1 - sstep(70, 190, q.over)) * (0.42 * sstep(0, 13, e) + 0.58 * sstep(8, 80, e))); }
       if (q.over > 0) h = lerp(h, q.y - 0.35 + (n2 - 0.5) * 0.8, sstep(0, 14, q.over) * (1 - sstep(50, 105, Math.abs(q.lat))) * (1 - sstep(165, 250, q.over))); // level ground past the road's end
     }
-    if (this.seaSide) {
+    if (T.def.land) h = T.def.land(this, x, z, q); // a road that lays its own ground on the sea (worlds/skin.js)
+    else if (this.seaSide) {
       const jag = fbm(x / 17 + o, z / 17, 3) - 0.5, nose = fbm(x / 64 + 9, z / 64 - o, 2) - 0.5;
       if (q.side === this.seaSide) { // turf to the lip, then chalk, straight down into the surf
         const tun = R.tunnel[i], lip = Math.max(tun ? 15 + jag * 6 : 1.6, R.edge[i] * 100 * (1 + nose * 0.9) + jag * 7), e = dd - lip; let top = near + (n2 - 0.42) * 2.6 * sstep(3, 24, dd); if (tun) top = q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1);
@@ -203,6 +204,7 @@ export class Terrain {
     if (spur && dd > 4 && R.bore[i] > 0.01 && !(this.seaSide && q.side === this.seaSide)) { const k = lerp(R.tunnel[i], R.bore[i], sstep(4, 14, dd)) * sstep(230, 45, dd); h = lerp(h, Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1)), k); }
     else if (R.tunnel[i] && !(spur && dd > 0)) h = Math.max(h, q.y + 7.5 + sstep(-14, 40, dd) * (10 + 22 * n1));
     else if (dd < 0) h -= sstep(2.5, -2, dd) * 0.9; // duck under the verge ribbon
+    if (T.def.dig) h = T.def.dig(h, x, z, q, this); // a road may shape its own ground
     return h;
   }
 
@@ -258,6 +260,7 @@ export class Terrain {
     if (this.sea != null) { const w = sstep(2.2, 0.2, this._h - this.sea); r *= 1 - 0.5 * w; g *= 1 - 0.45 * w; b *= 1 - 0.4 * w; }
     out[4] = r * v; out[5] = g * v; out[6] = b * v;
     if (this.t.def.snow) { const k = this.snowAt(x, z, this._h); out[0] *= 1 - k; out[1] *= 1 - 0.85 * k; out[2] = Math.max(out[2] * (1 - k), k * 1.1); out[3] *= 1 - 0.6 * k; for (const [c, w] of [[4, 1.32], [5, 1.38], [6, 1.5]]) out[c] = lerp(out[c], w * (0.9 + 0.2 * n), k); }
+    if (this.t.def.tint) this.t.def.tint(this, x, z, q, out);
     void dd;
   }
 
@@ -277,7 +280,7 @@ export class Terrain {
         dist[k] = q.d; tun[k] = this.rec.tunnel[q.i] ? 1 : 0;
       }
     }
-    if (this.seaSide && H.every((h) => h < this.sea - 1.5)) return null; // open sea floor: nobody will look
+    if ((this.seaSide || this.t.def.land) && H.every((h) => h < this.sea - 1.5)) return null; // open sea floor: nobody will look
     const m = div + 1, V = m * m + m * 4;
     const pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), aM = new Float32Array(V * 4), aC = new Float32Array(V * 3);
     let k = 0;

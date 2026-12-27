@@ -45,7 +45,7 @@ function usePaper(here, dest, on) {
   const win = useRef(null), [box, setBox] = useState([720, 480]), [all, setAll] = useState(false), [pan, setPan] = useState([0, 0]), drag = useRef(null), moved = useRef(false);
   useEffect(() => { const el = win.current; if (!el) return undefined; const f = () => { if (el.clientWidth) setBox([el.clientWidth, el.clientHeight]); }, o = new ResizeObserver(f); f(); o.observe(el); return () => o.disconnect(); }, [on]);
   useEffect(() => { setPan([0, 0]); }, [here, dest, all]);
-  const [w, h] = box, fit = Math.min(w / MW, h / MH), small = fit < 2.7, k = small && !all ? Math.max(3.4, w / MW, h / MH) : fit, [a, b] = [at(here), at(dest)];
+  const [w, h] = box, fit = Math.min(w / MW, h / MH), small = fit < 3.6, k = small && !all ? Math.max(3.4, w / MW, h / MH) : fit, [a, b] = [at(here), at(dest)];
   const put = (size, full, mid, off) => (full <= size ? (size - full) / 2 : Math.max(size - full, Math.min(0, size / 2 - mid + off))), x = put(w, MW * k, ((a[0] + b[0]) / 2) * k, pan[0]), y = put(h, MH * k, ((a[1] + b[1]) / 2 - 1) * k, pan[1]);
   const hand = small && !all ? {
     onPointerDown: (e) => { drag.current = [e.clientX, e.clientY, x, y]; moved.current = false; },
@@ -163,7 +163,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   const { mounts, owned: arms } = loadArsenal(), tuneIn = (t) => { const id = bikeGunIn(t), lvl = id ? mounts[id] || 0 : 0; if (lvl && lvl < 3) return `${BIKE_GUNS[id].name} MK${lvl + 1}, ${bikeGunPrice(id, lvl, rpg)} scrap`; const own = lostGunIn(t), l = own ? arms[own] || 0 : 0, c2 = l ? lostGunPrice(own, l, rpg) : null; return c2 != null ? `${LOST[own].name} MK${l + 1}, ${c2} scrap` : null; };
   const built = (w) => w.known && !w.left, offer = (w) => (w.left ? `${w.name}, ${w.parts.length - w.left} of ${w.parts.length} parts found` : `${w.name}, ${w.price} scrap`);
   const why = (() => {
-    const t = rpg.location, got = sale(t).filter(built), bike = sale(t).find((w) => w.kind === 'bike' && !w.known), gun = sale(t).find((w) => w.kind === 'gun' && !w.known), arm = sale(t).find((w) => w.kind === 'arm' && !w.known), litter = lyingIn(t), who = recruitIn(t);
+    const t = rpg.location, got = sale(t).filter(built), bike = sale(t).find((w) => w.kind === 'bike' && !w.known), gun = sale(t).find((w) => w.kind === 'gun' && !w.known), arm = sale(t).find((w) => w.kind === 'arm' && !w.known), litter = lyingIn(t, rpg.parts), who = recruitIn(t);
     if (canPlant(rpg)) return 'It is ready for your flag';
     if (inside && arena.state === 'open' && !rpg.flags[t]) return `${arena.boss.name} is waiting`;
     const wants = partsIn(t).filter((p) => !p.job); if (wants.length) return `You need ${few(wants)}`; // a job is on the board, not in the town

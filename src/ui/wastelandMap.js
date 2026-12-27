@@ -7,11 +7,13 @@ import { rng, fbm, mix, ss, sat, canvas, pixels } from './grunge.js';
 // The Ash Belt, drawn by hand on a sheet that has been folded, wetted and
 // burnt: shaded relief, coast, and ink for what grows or stands there. Later
 // somebody went south and east, and glued the old sheet, torn edge and all,
-// onto the corner of a bigger one: other paper, another hand, survey lines.
-// Map units are 210 x 140, the old sheet is 150 x 100; settlements are stored
-// in units of 1.5 and 1.
+// onto the corner of a bigger one: other paper, another hand, survey lines. What
+// lies below Mothercap nobody drew. A machine down there printed it, in small
+// squares on a strip of plastic film, and it was taped over the bottom edge.
+// Map units are 210 x 176: the old sheet is 150 x 100, the second ends at about
+// 139, the film starts at 134. Settlements are stored in units of 1.5 and 1.
 // ---------------------------------------------------------------------------
-export const MW = 210, MH = 140;
+export const MW = 210, MH = 176;
 export const at = (id) => [SETTLEMENTS[id].x * 1.5, SETTLEMENTS[id].y];
 
 // each road keeps the true shape of its stage, laid between its two towns
@@ -58,7 +60,12 @@ const inside = (x, y) => Math.min(150 + (fbm(y / 5 + 60, 2) - 0.5) * 8 + (fbm(y 
 // whoever drew the second one did not get the coast to meet
 const wet = (x, y, old) => (old > 0 ? water(x, y) : water(x + 0.8, y - 1));
 const near = (x, y, id, r) => { const p = at(id); return sat(1 - Math.hypot(x - p[0], y - p[1]) / r); };
+const ROADS_3 = ['drip', 'spine', 'pulse', 'skin', 'draft', 'pipe'].flatMap((id) => ROUTES[id].pts);
 const LAWN = [174.5, 105.5, 200.5, 129.5], lawn = (x, y) => x > LAWN[0] && x < LAWN[2] && y > LAWN[1] && y < LAWN[3]; // the model city, laid out with a ruler
+const LAST = (x) => 139.2 + (fbm(x / 6 + 8, 71) - 0.5) * 2.6; // where the second sheet ends
+// the film: cut by a machine, so its edges are straight, and nearly square to the rest. > 0 is on it
+export const film = (x, y) => { const a = x - 4.6, b = 205.4 - x, c = y - 134.4 - (x - 105) * 0.011, d = 174.6 - y + (x - 105) * 0.004, r = 3, u = Math.min(a, b), v = Math.min(c, d); return u < r && v < r ? r - Math.hypot(r - u, r - v) : Math.min(u, v); };
+export const sea3 = (x, y) => { const n = fbm(x / 7 + 13, y / 7 + 51) - 0.5; return Math.max(57 + n * 17 - ss(150, 166, y) * -9 - x, Math.hypot((x - 157) * 0.5, y - 134) * -1 + 9 + n * 9, y - 171.6 - n * 8 + ss(66, 82, x) * 1.4); };
 export const TOWER = [181, 19], CABLE = [203, 60]; // what the mirrors look at, and where the cable is tied down
 
 // block letters the way a cold hand prints them, on a grid of 4 x 6
@@ -67,7 +74,7 @@ const ABC = { A: '062046 1434', B: '06003041423303 3344453606', C: '413010010516
 let sheet = null;
 export function mapSheet() {
   if (sheet) return sheet;
-  const w = 945, h = 630, S = w / MW, H = new Float32Array(w * h), W = new Float32Array(w * h), I = new Float32Array(w * h);
+  const w = 945, h = 792, S = w / MW, H = new Float32Array(w * h), W = new Float32Array(w * h), I = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = i / S, y = j / S, q = j * w + i, old = (I[q] = x > 158 || y > 107 ? -9 : x < 141 && y < 90 ? 9 : inside(x, y)), ridge = 1 - Math.abs(fbm(x / 11 + 20, y / 11) - 0.5) * 3.4;
     W[q] = wet(x, y, old);
@@ -87,12 +94,19 @@ export function mapSheet() {
     }
     const fine = old ? 11 : 15, ln = Math.abs(((a * fine) % 1) - 0.5) < 0.045 ? 0.86 : 1, k = (old ? 0.5 + lit * 0.95 : 0.62 + lit * 0.72) * ln, wave = 0.92 + 0.1 * Math.sin(W[q] * 4.2 + grain * 2) * ss(9, 0, W[q]);
     const [sr, sg, sb] = old ? [84, 94, 84] : [98, 110, 104]; R = mix(R * k, sr * wave, sea); G = mix(G * k, sg * wave, sea); B = mix(B * k, sb * wave, sea);
-    const shore = Math.abs(W[q]) < 0.28 ? 0.45 : 1, edge = Math.min(i, j, w - 1 - i, h - 1 - j) / S, e = old ? Math.min(edge, k0 * 1.35) : edge * 1.7, burn = ss(0.4, 9, e + (blot - 0.5) * 9 + (grain - 0.5) * 3);
+    const shore = Math.abs(W[q]) < 0.28 ? 0.45 : 1, edge = Math.min(i / S, j / S, (w - 1 - i) / S, Math.max(0, LAST(x) - y)), e = old ? Math.min(edge, k0 * 1.35) : edge * 1.7, burn = ss(0.4, 9, e + (blot - 0.5) * 9 + (grain - 0.5) * 3);
     let f = (0.94 + grain * 0.42) * mix(0.8, 1.12, ss(0.36, 0.6, blot)) * shore * mix(old ? 0.3 : 0.42, 1, burn);
     if (!old) { // the survey grid it was printed with, and the shadow of the paper on top
       const g = Math.min(Math.abs(((x + 7.5) % 15) - 7.5), Math.abs(((y + 7.5) % 15) - 7.5)); if (g < 0.12) { R = mix(R, 150, 0.4); G = mix(G, 82, 0.4); B = mix(B, 58, 0.4); } f *= mix(0.42, 1, ss(0, 3.4, -k0 + (grain - 0.5)));
     }
     const lip = old && edge > 2 ? ss(0.75, 0.3, k0) : 0; // bare fibre along the tear
+    if (y > 131) { // the film, and what shows through it of the sheet below
+      const F = film(x, y), pap = LAST(x) - y; f *= mix(0.55, 1, ss(-0.05, 1.5, -F)); if (F > 0) {
+        const seen = ss(-0.12, 0.12, pap) * 0.3, on = ss(0, 0.32, F), gl = ss(0.93, 1, Math.sin((x * 0.8 + y * 1.6) * 0.055 + grain * 0.25)) * 0.16, rim = 1 - ss(0.1, 0.5, F), m = (0.92 + grain * 0.2 + (blot - 0.5) * 0.4) * mix(0.66, 1, ss(0, 10, F + (blot - 0.5) * 8)) * (pap < 0 && pap > -0.9 ? 0.86 : 1);
+        const c = [192, 188, 168].map((v, q2) => { const u = [R, G, B][q2] * f; return Math.min(255, mix(pap > 0 ? u : 0, mix(mix(v * m, u, seen), 255, gl) + rim * 34, pap > 0 ? on : 1)); }); o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 255 * (pap > 0 ? 1 : on); return;
+      }
+      if (pap < 1.2) { o[0] = R * f; o[1] = G * f; o[2] = B * f; o[3] = 255 * ss(0.15, 0.5, Math.min(edge, pap) + (grain - 0.5) * 2.1); return; }
+    }
     o[0] = mix(Math.min(255, R * f), 226, lip); o[1] = mix(Math.min(255, G * f * mix(0.84, 1, burn)), 206, lip); o[2] = mix(Math.min(255, B * f * mix(0.66, 1, burn)), 168, lip); o[3] = 255 * ss(0.15, 0.5, edge + (grain - 0.5) * 2.1);
   });
   const Z = 2.24, [c, g] = canvas(w * Z, h * Z), U = S * Z; g.imageSmoothingQuality = 'high'; g.drawImage(low, 0, 0, w * Z, h * Z);
@@ -146,7 +160,7 @@ export function mapSheet() {
   const taken = (x, y, r = 0) => box.some(([a, b, l]) => Math.hypot(x - a, y - b) < 3.4 + r || (Math.abs(x - a) < l + r && y < b + r && y > b - 7.5)) || roads.some((p) => Math.abs(p[0] - x) < 1.5 + r && y - p[1] > -0.8 && y - p[1] < 2.6 + r) || cut.some((p) => Math.hypot(p.x - x, p.y - y) < 4.2 + r);
   const kept = [[158, 60, 9], [171, 88, 9], [CABLE[0] - 1, CABLE[1] - 3, 7], [178, 60, 7], [185, 86, 5], [100, 112, 7]]; // room for the big pieces
   for (const [x, y] of spots) {
-    const old = x < 141 && y < 90 ? 9 : inside(x, y); if (wet(x, y, old) > -0.9 || x > 207 || y > 137 || y < 4 || Math.abs(old) < 1.4 || taken(x, y)) continue; const q = R();
+    const old = x < 141 && y < 90 ? 9 : inside(x, y); if (wet(x, y, old) > -0.9 || x > 207 || y > 137 || film(x, y) > -1.6 || y < 4 || Math.abs(old) < 1.4 || taken(x, y)) continue; const q = R();
     if (old > 0) {
       const jungle = near(x, y, 'verde', 15), kam = near(x, y, 'kampong', 19), holy = near(x, y, 'oracle', 15), sea = near(x, y, 'lastlight', 11);
       if (holy > q * 0.7) peak(x, y, 1.5 + holy * 1.7); else if (sea > q * 1.3) (q < 0.3 ? tower : tree)(x, y, 0.9); else if (jungle > 0) { if (q < 0.75) (q < 0.4 ? palm : tree)(x, y, 1.5 + R() * 0.6); } else if (near(x, y, 'pinehollow', 25) > q * 0.9) tree(x, y, 1.25 + R() * 0.6);
@@ -188,21 +202,55 @@ export function mapSheet() {
   ship(161, 124.4, 4.6, 0.16); ship(146.6, 128.6, 3.2, -0.2, '#4f5a5a'); ship(153.9, 121, 3, 1.62, '#8a5a34');
   { ink(0.85); g.lineWidth = 0.16; ship(40, 126, 4.2, -0.1, '#4c4038'); g.strokeStyle = 'rgba(200,206,190,.5)'; g.lineWidth = 0.2; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(34 + k * 0.6, 127.4 + k * 0.7); g.quadraticCurveTo(40, 126.6 + k, 46.6 - k * 0.8, 127.2 + k * 0.8); g.stroke(); } } // one that still floats, more or less
   // the roads to the island cross open water on whatever was sunk there
-  for (const id of ['isla', 'mangrove', 'seacliffs']) { const p = ROUTES[id].pts, run = p.filter((q) => wet(q[0], q[1], inside(q[0], q[1])) > -0.2); for (const [k, q] of run.entries()) { const i = p.indexOf(q), b = p[Math.min(p.length - 1, i + 1)], a = p[Math.max(0, i - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; g.lineWidth = 1.5; g.strokeStyle = 'rgba(176,150,108,.55)'; poly([a, b]); if (k % 2) { ink(0.75); g.lineWidth = 0.24; poly([[q[0] + n[0] * 1.15, q[1] + n[1] * 1.15], [q[0] - n[0] * 1.15, q[1] - n[1] * 1.15]]); } } }
+  for (const id of ['isla', 'mangrove', 'seacliffs', 'skin']) { const p = ROUTES[id].pts, run = p.filter((q) => (film(q[0], q[1]) > 0 ? sea3(q[0], q[1]) : wet(q[0], q[1], inside(q[0], q[1]))) > -0.2); for (const [k, q] of run.entries()) { const i = p.indexOf(q), b = p[Math.min(p.length - 1, i + 1)], a = p[Math.max(0, i - 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; g.lineWidth = 1.5; g.strokeStyle = 'rgba(176,150,108,.55)'; poly([a, b]); if (k % 2) { ink(0.75); g.lineWidth = 0.24; poly([[q[0] + n[0] * 1.15, q[1] + n[1] * 1.15], [q[0] - n[0] * 1.15, q[1] - n[1] * 1.15]]); } } }
+
+  // ---- the film. Everything on it is squares: land, water, and a part that is still to come
+  { const CELL = 0.92, DONE = 158, spine = ROUTES.spine.pts, pulse = ROUTES.pulse.pts, dist = (P, x, y) => { let m = 99; for (const p of P) m = Math.min(m, Math.hypot(p[0] - x, p[1] - y)); return m; };
+    const hgt = (x, y) => fbm(x / 8 + 70, y / 8 + 5) * 0.8 + 0.9 * Math.exp(-(((dist(spine, x, y - 1.6)) / 3.4) ** 2)) + 0.5 * near(x, y, 'monomer', 11) * fbm(x / 2.6, y / 2.6 + 9);
+    const [mx, my] = at('marrow'), [bx, by] = at('bitomer');
+    g.save(); g.beginPath(); for (const [x, y] of [[5, 133.3], [205, 135.5], [205, 175], [5, 174.2]]) g.lineTo(x, y); g.clip(); g.globalAlpha = 0.86; g.drawImage(low, 0, 0, MW, MH); g.restore(); // what was drawn on the sheet below is only just to be seen
+    for (let j = 0; j < 46; j++) for (let i = 0; i < 226; i++) { const x = 1 + i * CELL, y = 133.6 + j * CELL; if (film(x, y) < 0.9) continue;
+      const late = x - DONE - (fbm(3, y / 2.5) - 0.5) * 7; if (late > 0 && (late > 7 || R() < 0.35 + late * 0.12)) continue; // not printed yet
+      if (dist(ROADS_3, x, y) < 0.8) continue; const W3 = sea3(x, y), a = hgt(x, y), lit = sat(0.56 + (hgt(x + 0.8, y) - a) * 5.2 + (hgt(x, y + 0.8) - a) * 5.8); let k, col;
+      if (W3 > 0) { k = 0.62 + 0.3 * sat(W3 / 9) + ((j & 1) ? 0.08 : -0.1); col = [54, 74, 76]; } else { k = 0.05 + (1 - lit) * 0.95; col = [mix(96, 116, near(x, y, 'marrow', 17)), mix(90, 62, near(x, y, 'marrow', 17)), mix(70, 50, near(x, y, 'marrow', 17))]; if (W3 > -0.9) k = 0.96; const o3 = near(x, y, 'monomer', 14); col = [mix(col[0], 142, o3 * 0.6), mix(col[1], 104, o3 * 0.6), mix(col[2], 56, o3 * 0.6)]; }
+      const s = CELL * Math.sqrt(sat(k)) * 0.93; if (s < 0.2) continue; g.fillStyle = `rgba(${col.map(Math.round)},${W3 > 0 ? 0.8 : 0.66})`; g.beginPath(); g.roundRect(x - s / 2, y - s / 2, s, s, s * 0.22); g.fill(); }
+    const bit = (x, y, s, col) => { g.fillStyle = col; g.beginPath(); g.roundRect(x - s / 2, y - s / 2, s, s, s * 0.24); g.fill(); };
+    // the works at Monomer: silos, and what comes out of the chimney
+    for (const [x, y, s] of [[67.6, 144.6, 5.2], [70.4, 145.2, 6.4], [73.3, 145.8, 5.6]]) { ink(0.85); g.lineWidth = 0.14; const q = s * 0.21; poly([[x - q, y], [x - q, y - s * 0.72], [x - q * 0.5, y - s * 0.94], [x + q * 0.5, y - s * 0.94], [x + q, y - s * 0.72], [x + q, y]], '#c8b795'); g.fillStyle = 'rgba(40,26,14,.4)'; g.fillRect(x + q * 0.2, y - s * 0.72, q * 0.8, s * 0.72); g.lineWidth = 0.08; for (let v = 0.16; v < 0.72; v += 0.14) poly([[x - q, y - s * v], [x + q, y - s * v]]); }
+    { const x = 90.6, y = 143.4; ink(0.85); g.lineWidth = 0.14; poly([[x - 0.9, y], [x - 0.55, y - 8.4], [x + 0.55, y - 8.4], [x + 0.9, y]], '#a08a68'); g.fillStyle = '#8a3a24'; g.fillRect(x - 0.6, y - 7.6, 1.2, 0.8); for (let k = 0; k < 90; k++) { const a = R() * 6.283, r = Math.sqrt(R()) * 7.5; bit(x + 1 + Math.cos(a) * r * 1.3, y - 6.6 + Math.sin(a) * r * 0.8 + r * 0.25, 0.16 + R() * 0.16, 'rgba(244,238,220,.95)'); } }
+    // whatever lies along the second road, from the tail to the ribs
+    { const n = spine.length, at2 = (u) => { const f = u * (n - 1), i = Math.min(n - 2, Math.floor(f)), t = f - i, p = spine[i], q = spine[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return { x: mix(p[0], q[0], t), y: mix(p[1], q[1], t), t: Math.atan2(q[1] - p[1], q[0] - p[0]), l }; };
+      for (let k = 0; k < 17; k++) { const u = 0.17 + k * 0.038, p = at2(u), s = 0.62 + k * 0.075; turned(p.x, p.y - 2.5 - s, p.t, () => { ink(0.85); g.lineWidth = 0.11; poly([[-s * 0.5, s * 0.5], [-s * 0.62, -s * 0.1], [-s * 0.16, -s * 0.34], [0, -s * 1.5], [s * 0.2, -s * 0.34], [s * 0.6, -s * 0.1], [s * 0.5, s * 0.5]], '#d2c5a4'); g.fillStyle = 'rgba(48,24,14,.45)'; g.fillRect(s * 0.1, -s * 0.2, s * 0.4, s * 0.62); }); } }
+    for (const k of [-1, 1]) for (let q = 0; q < 6; q++) { const x = mx + k * (4.6 + q * 0.35) + (q - 2.5) * 0.2, y = my + 3.4 - q * 0.2, hh = 9.6 - Math.abs(q - 2.2) * 0.9, off = q * 1.9 - 1; g.lineCap = 'round'; for (const [lw, col] of [[0.86, 'rgba(36,20,9,.85)'], [0.6, '#d6c9a8']]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(x + k * off * 0.9, y + off * 0.15); g.bezierCurveTo(x + k * (off * 0.9 + 3.4), y - hh * 0.35, x + k * (off * 0.9 + 1.6), y - hh, x + k * (off * 0.9 - 2.6), y - hh * 1.02); g.stroke(); } }
+    // the third road is lit
+    pulse.forEach((p, i) => { if (i % 2 || i < 4 || i > pulse.length - 5) return; const a = pulse[i - 1], l = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, nx = -(p[1] - a[1]) / l, ny = (p[0] - a[0]) / l; for (const s of [-1.35, 1.35]) bit(p[0] + nx * s, p[1] + ny * s, i % 6 ? 0.42 : 0.62, i % 6 ? 'rgba(38,46,46,.9)' : '#d98f3c'); });
+    // head office
+    { const x = bx - 13.6, y = by + 5.4; ink(0.9); g.lineWidth = 0.15; poly([[x - 1.9, y], [x - 1.9, y - 9], [x + 1.9, y - 9], [x + 1.9, y]], '#5a5f5c'); g.fillStyle = 'rgba(16,14,12,.42)'; g.fillRect(x + 0.7, y - 9, 1.2, 9); for (let v = 0; v < 8; v++) for (let u = 0; u < 4; u++) bit(x - 1.3 + u * 0.86, y - 0.9 - v * 1.02, 0.5, (u * 7 + v * 5) % 9 < 2 ? '#f2c268' : 'rgba(18,20,20,.8)');
+      ink(0.95); g.lineWidth = 0.1; for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { bit(x + u * 0.98, y - 11.4 + v * 0.98, 1.5, '#241d16'); } bit(x, y - 11.4, 1.72, 'rgba(188,184,164,1)'); bit(x, y - 11.4, 1.42, '#241d16'); }
+    // somebody out there puts a hand up
+    turned(33, 158, 0.08, () => { ink(0.85); g.lineWidth = 0.14; const f = [[-1.5, -4.4, -0.16], [-0.6, -5.3, -0.05], [0.35, -5.2, 0.05], [1.25, -4.4, 0.17]]; poly([[-1.5, 1.4], [-1.9, -1.6], [1.6, -1.6], [1.3, 1.4]], '#cdbf9e'); for (const [x, y, t] of f) turned(x, -1.4, t, () => { for (const [v0, v1] of [[0, 0.42], [0.44, 0.74], [0.76, 1]]) poly([[-0.38, (y + 1.4) * v0], [-0.34, (y + 1.4) * v1], [0.34, (y + 1.4) * v1], [0.38, (y + 1.4) * v0]], '#d8cbab'); }); turned(-1.9, -0.6, -0.9, () => poly([[-0.36, 0], [-0.3, -2.5], [0.3, -2.5], [0.36, 0]], '#cdbf9e'));
+      g.strokeStyle = 'rgba(206,214,200,.65)'; g.lineWidth = 0.2; for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(0, 1.5, 2.6 + k * 1.2, 0.5 + k * 0.32, 0, 0, 7); g.stroke(); } });
+    // how far the printer has got
+    { const x = 170.5, y = 152; g.strokeStyle = 'rgba(40,34,26,.8)'; g.lineWidth = 0.22; g.beginPath(); g.roundRect(x, y, 26, 2.6, 0.6); g.stroke(); for (let k = 0; k < 15; k++) if (k < 9) bit(x + 1.35 + k * 1.67, y + 1.3, 1.36, k === 8 ? '#b8652c' : 'rgba(44,40,32,.85)');
+      for (const [a, b] of [[164, 139.4], [201.4, 139.4], [201.4, 170.6], [9, 170.6]]) { g.lineWidth = 0.1; g.strokeStyle = 'rgba(36,30,22,.7)'; g.beginPath(); g.arc(a, b, 0.9, 0, 7); g.moveTo(a - 1.6, b); g.lineTo(a + 1.6, b); g.moveTo(a, b - 1.6); g.lineTo(a, b + 1.6); g.stroke(); } ['#2c3a3a', '#8a3a24', '#b98a3c', '#1c1814'].forEach((c2, k) => bit(192.4 + k * 1.7, 170.6, 1.3, c2)); }
+    // air that got under it, and the hand that smoothed it down
+    for (const [x, y, r] of [[44, 138.6, 1.1], [112, 137.4, 0.8], [147, 160, 1.4], [60, 168, 0.9], [184, 164.6, 1.2], [104.6, 150, 0.7]]) { g.strokeStyle = 'rgba(255,255,245,.4)'; g.lineWidth = 0.16; g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 2.6, 5.2); g.stroke(); g.strokeStyle = 'rgba(30,22,12,.3)'; g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, -0.4, 2.1); g.stroke(); }
+    write('PLEASE WAIT', 172.6, 149.6, 1.9, { col: 'rgba(40,34,26,.85)' }); write('IT PRINTED THIS BY ITSELF', 165.2, 161.6, 1.4, { turn: -0.03, col: 'rgba(120,34,14,.9)' }); write('SOMEBODY WAVED', 24, 163.8, 1.5, { turn: -0.03, col: 'rgba(232,226,204,.8)' }); write('SNOW?', 100.4, 138.8, 1.5, { turn: 0.04 }); write('DO NOT WAKE IT', 134, 160.4, 1.5, { turn: -0.04, col: 'rgba(120,34,14,.9)' });
+  }
 
   // ---- what happened to the paper
   const crease = (x, y, l, up) => { const k = up ? g.createLinearGradient(x - 1.3, 0, x + 1.3, 0) : g.createLinearGradient(0, y - 1.4, 0, y + 1.4); k.addColorStop(0, 'rgba(0,0,0,0)'); k.addColorStop(0.48, 'rgba(20,10,4,.3)'); k.addColorStop(0.54, 'rgba(255,240,205,.24)'); k.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = k; if (up) g.fillRect(x - 1.3, y, 2.6, l); else g.fillRect(x, y - 1.4, l, 2.8); };
-  for (const x of [37.5, 75, 112.5]) crease(x, 0, 98, 1); crease(0, 50, 149, 0); crease(181.5, 0, MH, 1); crease(60, 99, 42, 1); crease(121, 99, 42, 1); crease(0, 120.5, MW, 0); crease(151, 46, 60, 0);
+  for (const x of [37.5, 75, 112.5]) crease(x, 0, 98, 1); crease(0, 50, 149, 0); crease(181.5, 0, 134, 1); crease(60, 99, 35, 1); crease(121, 99, 35, 1); crease(0, 120.5, MW, 0); crease(151, 46, 60, 0);
   g.strokeStyle = 'rgba(66,34,12,.16)'; for (const [x, y, r, l, a, b] of [[112, 90, 7.2, 0.5, 0.3, 5.9], [112, 90, 7.5, 0.18, 0.3, 5.9], [187, 95, 6.4, 0.45, 2.2, 7.6], [187, 95, 6.7, 0.16, 2.2, 7.6]]) { g.lineWidth = l; g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); }
   { const [x, y] = [15, 124], k = g.createRadialGradient(x, y, 1, x, y, 9); k.addColorStop(0, 'rgba(44,24,10,.1)'); k.addColorStop(0.75, 'rgba(52,28,12,.5)'); k.addColorStop(1, 'rgba(52,28,12,0)'); g.strokeStyle = k; g.lineWidth = 0.17; for (let a = 0; a < 6.283; a += 0.045) { const r = 7.4 + R() * 1.1; poly([[x + Math.cos(a) * (1.3 + R() * 0.8), y + Math.sin(a) * (1.3 + R() * 0.8)], [x + Math.cos(a + 0.03) * r, y + Math.sin(a + 0.03) * r]]); } } // somebody left a cap on it overnight
   for (const [x, y, r, a] of [[130, 134, 5, 0.12], [166, 76, 3.4, 0.16], [205, 121, 4, 0.14]]) { const k = g.createRadialGradient(x, y, 0, x, y, r); k.addColorStop(0, `rgba(30,16,6,${a * 2})`); k.addColorStop(0.7, `rgba(40,20,8,${a})`); k.addColorStop(1, 'rgba(40,20,8,0)'); g.fillStyle = k; g.fillRect(x - r, y - r, r * 2, r * 2); }
   // tape, gone yellow
-  for (const [x, y, t] of [[150, 9, 0.06], [149.6, 47, -0.1], [150.6, 88, 0.05], [118, 99, 1.53], [62, 98.6, 1.66], [17, 98.4, 1.6]]) turned(x, y, t, () => { const q = [[-5.4, -1.7]]; for (let k = 0; k <= 6; k++) q.push([-5.4 + (k % 2) * 0.45, -1.7 + k * 0.567]); for (let k = 6; k >= 0; k--) q.push([5.4 - (k % 2) * 0.45, -1.7 + k * 0.567]); g.fillStyle = 'rgba(222,190,120,.42)'; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); g.strokeStyle = 'rgba(90,60,24,.35)'; g.lineWidth = 0.12; g.stroke(); const k = g.createLinearGradient(-5, 0, 5, 0); k.addColorStop(0, 'rgba(255,240,200,.25)'); k.addColorStop(0.5, 'rgba(90,54,20,.22)'); k.addColorStop(1, 'rgba(255,240,200,.2)'); g.fillStyle = k; g.fill(); });
+  for (const [x, y, t] of [[150, 9, 0.06], [149.6, 47, -0.1], [150.6, 88, 0.05], [118, 99, 1.53], [62, 98.6, 1.66], [17, 98.4, 1.6], [22, 134, 1.6], [141, 135, 1.52], [193, 135.6, 1.6]]) turned(x, y, t, () => { const q = [[-5.4, -1.7]]; for (let k = 0; k <= 6; k++) q.push([-5.4 + (k % 2) * 0.45, -1.7 + k * 0.567]); for (let k = 6; k >= 0; k--) q.push([5.4 - (k % 2) * 0.45, -1.7 + k * 0.567]); g.fillStyle = 'rgba(222,190,120,.42)'; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); g.fill(); g.strokeStyle = 'rgba(90,60,24,.35)'; g.lineWidth = 0.12; g.stroke(); const k = g.createLinearGradient(-5, 0, 5, 0); k.addColorStop(0, 'rgba(255,240,200,.25)'); k.addColorStop(0.5, 'rgba(90,54,20,.22)'); k.addColorStop(1, 'rgba(255,240,200,.2)'); g.fillStyle = k; g.fill(); });
   turned(13, 89.5, 0, () => { ink(0.75); g.lineWidth = 0.16; g.beginPath(); g.arc(0, 0, 4.4, 0, 7); g.stroke(); for (let k = 0; k < 8; k++) { g.rotate(Math.PI / 4); const L = k % 2 ? 4.2 : 6.2; poly([[0, -L], [0.8, -0.9], [0, 0]], 'rgba(40,22,10,.85)'); poly([[0, -L], [-0.8, -0.9], [0, 0]], 'rgba(214,184,134,.85)'); } });
 
   // ---- and what somebody wrote on it
   write('NEW PIECE. NOT CHECKED', 154, 5.4, 1.6, { turn: 0.015 }); write('DO NOT LOOK', 185.4, 6, 1.7, { turn: -0.04, col: 'rgba(120,34,14,.85)' });
-  write('NO WATER SINCE THURSDAY', 121, 135, 1.4, { turn: -0.03 }); write('IT HUMS', 79, 107.6, 1.9, { turn: -0.12 }); write('TOO TIDY', 181.4, 133.6, 2, { turn: -0.03 }); write('CAME DOWN IN ONE PIECE', 164.5, 96.6, 1.4, { turn: -0.06 });
+  write('NO WATER SINCE THURSDAY', 108.6, 131.6, 1.4, { turn: -0.02 }); write('IT HUMS', 79, 107.6, 1.9, { turn: -0.12 }); write('TOO TIDY', 181.4, 132.6, 1.8, { turn: -0.03 }); write('CAME DOWN IN ONE PIECE', 164.5, 96.6, 1.4, { turn: -0.06 });
   write('SEA, PROBABLY', 26, 113.4, 2.2, { turn: -0.04, col: 'rgba(222,212,184,.6)' }); write('PAD 6', 168.6, 71.6, 1.6, { col: 'rgba(120,34,14,.85)' });
   sheet = c.toDataURL('image/webp', 0.9); return sheet;
 }

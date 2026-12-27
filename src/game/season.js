@@ -40,14 +40,14 @@ export const PRIZE = { full: [1000, 600, 400], finished: 150, last: [1000, 400] 
 // still gets a race, just before the final.
 const CALENDAR = [
   'riviera', 'valley', 'saltpan', 'cliffs', 'mojave', 'isla', 'neo', 'dunecoast', 'canyon', 'mangrove', 'model',
-  'corniche', 'canal', 'kampong', 'sporewood', 'mirrors', 'quarry', 'seacliffs', 'firebreak', 'launch', 'ascent',
+  'corniche', 'canal', 'kampong', 'sporewood', 'mirrors', 'quarry', 'drip', 'seacliffs', 'spine', 'firebreak', 'draft', 'skin', 'launch', 'pipe', 'pulse', 'ascent',
 ];
 // what kind of country it is. One that is not listed is like nothing else
 const COUNTRY = {
   riviera: 'coast', cliffs: 'coast', corniche: 'coast', seacliffs: 'coast', dunecoast: 'coast', valley: 'forest', firebreak: 'forest', isla: 'jungle', kampong: 'jungle', mangrove: 'jungle',
-  mojave: 'desert', saltpan: 'desert', canyon: 'desert', quarry: 'desert', neo: 'city', model: 'city', mirrors: 'works', launch: 'works', canal: 'works', sporewood: 'spores', ascent: 'temple',
+  mojave: 'desert', saltpan: 'desert', canyon: 'desert', quarry: 'desert', neo: 'city', model: 'city', mirrors: 'works', launch: 'works', canal: 'works', sporewood: 'spores', ascent: 'temple', drip: 'plastic', spine: 'plastic', pulse: 'plastic', skin: 'coast', draft: 'draft', pipe: 'pipe',
 };
-const GENTLE = ['riviera', 'valley', 'cliffs', 'saltpan'], GRAND = ['ascent', 'launch', 'neo', 'seacliffs', 'corniche']; // to open with, to end on
+const GENTLE = ['riviera', 'valley', 'cliffs', 'saltpan'], GRAND = ['ascent', 'launch', 'neo', 'seacliffs', 'corniche', 'pulse']; // to open with, to end on
 const RACES = 16;
 
 const roadOf = (id) => TRACKS.find((t) => t.id === id);

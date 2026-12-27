@@ -16,7 +16,8 @@ export const QUARRY = {
   eel: { one: 'EEL', many: 'EELS', pay: 2, n: 10, hint: 'They come up out of the water and they jump. Some jump at you.' },
 };
 const HOME = { ember: 'coyote', pinehollow: 'coyote', highcliff: 'lizard', gullport: 'eel', kampong: 'eel', verde: 'duck', lastlight: 'duck', brine: 'scorpion', gorge: 'lizard', oracle: 'rat', neon: 'rat',
-  lowwater: 'eel', mothercap: 'rat', noon: 'scorpion', gantry: 'lizard', tomorrow: 'duck' };
+  lowwater: 'eel', mothercap: 'rat', noon: 'scorpion', gantry: 'lizard', tomorrow: 'duck',
+  monomer: 'duck', marrow: 'eel', bitomer: 'rat' };
 export const quarryOf = (town) => HOME[town] || 'coyote';
 
 export function stranded(s) { // even with every scrap turned into fuel
