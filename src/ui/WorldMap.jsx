@@ -158,7 +158,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
 
   const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, upgrades = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
   // a machine or a gun is a rumour until you have stood in front of whoever sells it
-  const shop = wares(rpg), hunt = wanted(shop), sale = (t) => shop.filter((w) => w.town === t && !w.own), partsIn = (t) => hunt.filter((p) => p.town === t), few = (l, max = 2) => (l.length > max ? `${the(l[0].name)} and ${l.length - 1} more` : names(l)), item = goal?.pinned && goal.mission.item, nuts = (t) => partsIn(t).filter((p) => !item || PARTS[p.id]?.for === item), // with something pinned, only its own parts are marked
+  const shop = wares(rpg), hunt = wanted(shop), sale = (t) => shop.filter((w) => w.town === t && !w.own && !w.sold), mineIn = (t) => shop.find((w) => w.kind === 'bike' && w.sold?.town === t), partsIn = (t) => hunt.filter((p) => p.town === t), few = (l, max = 2) => (l.length > max ? `${the(l[0].name)} and ${l.length - 1} more` : names(l)), item = goal?.pinned && goal.mission.item, nuts = (t) => partsIn(t).filter((p) => !item || PARTS[p.id]?.for === item), // with something pinned, only its own parts are marked
      names = (l) => both(l.map((p) => the(p.name)));
   const { mounts, owned: arms } = loadArsenal(), tuneIn = (t) => { const id = bikeGunIn(t), lvl = id ? mounts[id] || 0 : 0; if (lvl && lvl < 3) return `${BIKE_GUNS[id].name} MK${lvl + 1}, ${bikeGunPrice(id, lvl, rpg)} scrap`; const own = lostGunIn(t), l = own ? arms[own] || 0 : 0, c2 = l ? lostGunPrice(own, l, rpg) : null; return c2 != null ? `${LOST[own].name} MK${l + 1}, ${c2} scrap` : null; };
   const built = (w) => w.known && !w.left, offer = (w) => (w.left ? `${w.name}, ${w.parts.length - w.left} of ${w.parts.length} parts found` : `${w.name}, ${w.price} scrap`);
@@ -174,6 +174,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     if (arm) return 'Somebody here made a gun that nobody asked for';
     if (strangers) return `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met`;
     if (litter && !rpg.parts[litter]) return 'Somebody in there is guarding something';
+    if (mineIn(t)) return `The ${mineIn(t).name} you sold is standing here`;
     return upgrades ? `${upgrades} ${upgrades > 1 ? 'upgrades' : 'upgrade'} sold only here` : 'See who is talking';
   })();
   const party = c?.type === 'duel' ? [] : [...(rpg.founded ? ready(rpg) : []).map((m) => RECRUITS[m.id].name), c?.guest?.name].filter(Boolean), lead = (t) => t && goal?.town === t && !goal.here;

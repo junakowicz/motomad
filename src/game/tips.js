@@ -68,7 +68,7 @@ export const TIPS = [
   { id: 'map', at: ['wild', 'town'], title: 'FROM TOWN TO TOWN', text: 'Every ride on the map is a real race, and it costs fuel. Finish, and you are in the next town. Get wrecked, and you wake up where you started.' },
   { id: 'talk', at: ['town'], title: 'TALK TO PEOPLE', text: 'Walk up to people and hear them out. They sell bikes and guns, and they know where the missing pieces are.' },
   { id: 'barter', at: ['town'], title: 'EVERYTHING HAS A PRICE', text: '{barter} opens the bags of whoever you stand next to. Put your things on one side and theirs on the other. EVEN IT OUT adds the scrap that is missing.' },
-  { id: 'tradein', at: ['town'], title: 'SWAP, DO NOT SELL', text: 'Nobody carries much scrap. If you want to get rid of a bike or a gun, take something for it instead. They keep it for you, in case you change your mind.' },
+  { id: 'tradein', at: ['town'], title: 'SOLD, NOT GONE', text: 'Anybody will buy a bike off you, even the one you came on. It stays parked next to them until you want it back. For a gun they are short of scrap, so take things instead.' },
   { id: 'haul', at: ['wild', 'town'], title: 'SALT GOES UPHILL', text: 'Every town has too much of something and never enough of something else. Buy cheap goods before you ride and sell them where they are missing.' },
   { id: 'jobs', at: ['wild', 'town'], title: 'TAKE A JOB', text: 'The board in every town has work for your next ride. A job pays much more than just arriving.' },
   { id: 'fuel', at: ['wild', 'town'], title: 'NO FUEL, NO RIDE', text: 'Every town sells fuel. If you have no scrap for it either, go hunting. Everybody starts again sometime.' },

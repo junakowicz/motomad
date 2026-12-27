@@ -471,7 +471,7 @@ const DEFAULTS = {
 export function loadRpg() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) { const s = { ...DEFAULTS, ...JSON.parse(raw) }; return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
   } catch (e) { /* fresh rider */ }
   return { ...DEFAULTS };
 }

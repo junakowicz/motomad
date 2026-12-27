@@ -87,7 +87,7 @@ export function itemMission(w, s) { // w: a row of wares()
 }
 
 function talkMission(s, shop) { // nobody has told you anything yet
-  const dark = new Set(shop.filter((w) => !w.known && !w.own).map((w) => w.town)); if (!dark.size) return null;
+  const dark = new Set(shop.filter((w) => !w.known && !w.own && !w.sold).map((w) => w.town)); if (!dark.size) return null;
   const town = [...dark].sort((a, b) => wayTo(s.location, a).km - wayTo(s.location, b).km)[0], n = Object.values(TOWNSFOLK[town] || {}).filter((p) => p?.id && !s.met?.[p.id]).length;
   return mission({ id: 'talk', kind: 'talk', name: 'TALK TO PEOPLE', what: 'Free', does: 'The people who sell bikes and guns tell you what they need. Then it is written down here.' },
     [step(s, { key: 'talk', town, text: town === s.location ? `Walk into ${cap(town)} and talk.` : `Ride to ${cap(town)}, walk in and talk.`, note: `${many(n, 'person', 'people')} there ${n === 1 ? 'does' : 'do'} not know you yet.` })]);
@@ -152,7 +152,7 @@ export function nextFlag(s) { // the town that is closest to being ours
 
 // everything open, most useful first
 export function missions(s, own = owns()) {
-  const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
+  const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own && !w.sold).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
   const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
   if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
@@ -182,7 +182,7 @@ const HEARD = {
   growth: 'A bedroom in the south is full, wall to wall. It was one spoonful.', nerve: 'Two people down south stub the same toe, every time. There was a gun involved.', learner: 'There is a gun that does its homework. It is said to have your name down already.',
 };
 export function rumours(s, own = owns()) {
-  return wares(s, own.bikes, own.mounts, own.owned).filter((w) => !w.known && !w.own).map((w) => ({ id: `${w.kind}:${w.id}`, kind: w.kind, km: wayTo(s.location, w.town).km, text: w.kind === 'bike' ? getBike(w.id).clue : HEARD[w.id] })).sort((a, b) => a.km - b.km);
+  return wares(s, own.bikes, own.mounts, own.owned).filter((w) => !w.known && !w.own && !w.sold).map((w) => ({ id: `${w.kind}:${w.id}`, kind: w.kind, km: wayTo(s.location, w.town).km, text: w.kind === 'bike' ? getBike(w.id).clue : HEARD[w.id] })).sort((a, b) => a.km - b.km);
 }
 
 // what a level brings, for the bar on the faction page

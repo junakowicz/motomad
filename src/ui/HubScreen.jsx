@@ -7,6 +7,7 @@ import { bikeIn, bikeStats, getBike } from '../game/bikes.js';
 import { saveRpg } from '../game/rpg.js';
 import { GEAR, DEEDS, deedLeft, gearPrice, buyGear, bikePrice } from '../game/gear.js';
 import { TOWNSFOLK, folkOf } from '../game/townTalk.js';
+import { handOver, heldBy, leftWith } from '../game/barter.js';
 import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/parts.js';
 import { wares } from '../game/wares.js';
 import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, TOWNS_ALL } from '../game/faction.js';
@@ -69,10 +70,11 @@ function scene(town, c, talk, s, mine, guns) {
     if (left) return { text: c.held, gear: c.gear, options: [back, leave] };
     return { text: c.pitch, gear: c.gear, options: [{ label: s.scrap >= cost ? `Bolt it on. ${cost} scrap.` : `Bolt it on. ${cost} scrap, and you have ${s.scrap}.`, buy: c.gear, locked: s.scrap < cost }, swap(`gear:${c.gear}`), back, leave], g };
   }
-  const b = c.ride && bikeIn(town), got = b && mine.includes(b.id);
+  const b = c.ride && bikeIn(town), got = b && mine.includes(b.id), gone = b && !got && heldBy(s, `bike:${b.id}`); // gone: you had it, and sold it to somebody else
   if (at === 'ride') {
     const cost = bikePrice(b, s), short = s.scrap < cost;
     if (got) return { text: c.ride.sold, bike: b, options: [back, leave] };
+    if (gone) return { text: gone.town === town ? `You sold it. ${cap(gone.who.name)} has it now, and you can see it from here. There was only ever the one.` : `You sold it, I hear. ${cap(gone.who.name)} in ${cap(gone.town)} has it now. There was only ever the one, so go and ask nicely.`, options: [back, leave] };
     if (missing(b.id, s).length) return { text: c.ride.need, bike: b, options: [{ ...back, label: 'I will see what I can find.' }, leave] };
     return { text: c.ride.pitch, bike: b, options: [{ label: short ? `I will take it. ${cost} scrap, and you have ${s.scrap}.` : `I will take it. ${cost} scrap.`, ride: b, locked: short }, swap(`bike:${b.id}`), back, leave] };
   }
@@ -121,7 +123,7 @@ function scene(town, c, talk, s, mine, guns) {
   if (c.join) options.unshift({ label: c.join.ask, to: 'join' });
   if (aid && !kept(`gun:${aid}`)) options.unshift({ label: own ? `About ${LOST[aid].name}.` : c.arm.ask, to: 'arm' });
   if (gid && !kept(`auto:${gid}`)) options.unshift({ label: lvl ? `About the ${gun.name}.` : c.gun.ask, to: 'gun' });
-  if (b && !kept(`bike:${b.id}`)) options.unshift({ label: got ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
+  if (b && !kept(`bike:${b.id}`)) options.unshift({ label: got || gone ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
   return { text: line, options: [...options, leave] };
 }
 
@@ -230,8 +232,8 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
   useEffect(() => {
     let raf, hub = null;
     const start = () => { // after the loading card has had a frame to show
-    const arsenal = loadArsenal();
-    hub = new HubWorld(mountRef.current, townId, name, { bikeId, career: loadCareer(), weapon: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), gear: rpg.gear, auto: fittedBikeGun(arsenal), owned: loadCareer().bikes, parts: rpg.parts, crew: rpg.crew, flag: !!rpg.flags?.[townId] });
+    const arsenal = loadArsenal(), s = (rpg.crew || []).reduce((q, m) => handOver(q, m.id), rpg), sold = leftWith(s).filter((q) => q.kind === 'bike'); if (s !== rpg) save(s);
+    hub = new HubWorld(mountRef.current, townId, name, { bikeId, career: loadCareer(), weapon: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), gear: rpg.gear, auto: fittedBikeGun(arsenal), owned: [...loadCareer().bikes, ...sold.map((q) => q.id)], sold: sold.filter((q) => q.town === townId).map((q) => ({ id: q.id, who: q.who.id })), parts: rpg.parts, crew: rpg.crew, flag: !!rpg.flags?.[townId] });
     hub.onMeet = (id) => { if (id === 'bike') leaveRef.current?.(); else if (id === 'loot' || hub.state.near?.id === id) openRef.current?.(); };
     hubRef.current = hub; if (hunting && canHunt(rpg)) startRef.current?.();
     window.__hub = hub;
@@ -311,7 +313,7 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
     if (opt.take) { const s = takePart(rpg, opt.take); if (!s) return; play('launch'); save(s); if (talk.at === 'found' || keeperOf(talk.id)) hubRef.current.takeLoot(); if (keeperOf(talk.id)) setTalk({ ...talk, took: true }); return; }
     if (opt.buy) { const s = buyGear(rpg, opt.buy); if (!s) return; play('launch'); save(s); hubRef.current.gear(s.gear); return; }
     if (opt.barter) { trade(talk, opt.barter === true ? null : opt.barter); return; }
-    if (opt.hire) { const s = hireRider(rpg, opt.hire); if (!s) return; play('launch'); save(s); setTalk((t) => ({ ...t, at: 'hired' })); return; }
+    if (opt.hire) { const s = hireRider(rpg, opt.hire); if (!s) return; play('launch'); save(handOver(s, opt.hire)); for (const l of hubRef.current.lots) if (l.who === opt.hire) l.who = TOWNSFOLK[townId].elder.id; setTalk((t) => ({ ...t, at: 'hired' })); return; }
     if (opt.arm || opt.carry) { // in your hand, and on your back when you ride out
       let a; if (opt.carry) a = equipWeapon(opt.carry); else { const r = buyLostGun(opt.arm, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
       if (a) { play('launch'); setGuns({ ...a }); } return;
@@ -340,9 +342,9 @@ export default function HubScreen({ hunting = false, rpg, setRpg, onExit, onBike
   };
   const ctx = useMemo(() => ({ arsenal: guns, career: { bikes: mine }, style: loadStyle(), bikeId }), [guns, mine, bikeId, rpg]);
   const traded = (r) => { // everything changes hands at once, and onto the bike while you watch
-    const hub = hubRef.current, a = r.arsenal, was = JSON.stringify(fittedBikeGun(guns)), geared = r.rpg.gear.join() !== rpg.gear.join(), b = r.got.filter((q) => q.kind === 'bike').at(-1);
+    const hub = hubRef.current, a = r.arsenal, was = JSON.stringify(fittedBikeGun(guns)), geared = r.rpg.gear.join() !== rpg.gear.join(), bikes = (l) => l.filter((q) => q.kind === 'bike');
     saveArsenal(a); setGuns(a); if (r.career.bikes.join() !== mine.join()) { saveCareer({ ...loadCareer(), bikes: r.career.bikes }); setMine(r.career.bikes); } saveStyle(r.style); save(r.rpg);
-    if (JSON.stringify(fittedBikeGun(a)) !== was) hub.auto(fittedBikeGun(a)); if (geared) hub.gear(r.rpg.gear); if (b) { onBike?.(b.id); hub.ride(b.id); }
+    if (JSON.stringify(fittedBikeGun(a)) !== was) hub.auto(fittedBikeGun(a)); if (geared) hub.gear(r.rpg.gear); if (r.ride && (r.ride !== bikeId || bikes(r.got).length)) { onBike?.(r.ride); hub.ride(r.ride); } for (const q of bikes(r.got)) hub.unlot(q.id); for (const q of bikes(r.gone)) hub.lot(q.id, shop.id); // sold: it stays right here
     play(r.got.some((q) => !['good', 'scrap'].includes(q.kind)) ? 'launch' : 'pick');
   };
   const was = useRef(null);

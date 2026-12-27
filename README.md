@@ -147,7 +147,9 @@ whole scene draws in a few hundred calls.
   and machines against each other, with scrap to even it out. Plain goods come
   in stacks, are cheap where they are made and dear where they are missing;
   relics and machines are one of a kind, and stay with whoever you gave them to
-  until you want them back.
+  until you want them back. Anybody buys a bike for scrap, the one you came on
+  as well: you leave on your next best, and the sold one stands beside its
+  buyer in that town. The first bike is the one nobody wants.
 - **Hunting and trust** — every town has vermin (`quarry.js`, `hunt.js`). The
   first hunt after a ride pays scrap. Hit more than half of the animals, once,
   and the town trusts you: lower prices, and parts and riders that are only for

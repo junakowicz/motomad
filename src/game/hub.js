@@ -119,7 +119,7 @@ const EXTRAS = [
 ];
 
 export class HubWorld {
-  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false } = {}) {
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [] } = {}) {
     this.container = container; this.disp = [];
     const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
@@ -164,7 +164,7 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.crowd(add, st, C, T.r); this.pins();
+    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
     this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); // one of ours
 
     // ---- lens
@@ -204,13 +204,7 @@ export class HubWorld {
   showroom(b, owned, F, C, parts) {
     if (!b || owned.includes(b.id)) return;
     const who = this.npcs.find((n) => Object.values(F).some((c) => c.id === n.id && c.ride)); if (!who) return;
-    const clear = (x, z, h) => [-1.1, -0.55, 0, 0.55, 1.1].every((o) => { const X = x + Math.sin(h) * o, Z = z + Math.cos(h) * o; return this.walkable(X, Z) && !this.colliders.some((c) => hit(c, X, Z, 0.42)) && Math.hypot(X - C.bike[0], Z - C.bike[1]) > 1.6; });
-    let best = null, bd = 1e9;
-    for (let i = 0; i < 48; i++) for (let r = 1.6; r < 3.7; r += 0.2) for (const h of [-0.35, 1.92]) { // side on to the lens
-      const a = (i / 48) * 6.283, x = who.x + Math.sin(a) * r, z = who.z + Math.cos(a) * r; if (!clear(x, z, h)) continue;
-      const X = x - who.x, Z = z - who.z, s = Math.abs(Math.abs(X - Z) * 0.707 - 2.3) + Math.abs((X + Z) * 0.707 - 0.2) * 0.8 + (Math.hypot(X - Math.sin(who.face) * 1.2, Z - Math.cos(who.face) * 1.2) < 1.3 ? 3 : 0); // beside the seller as the lens sees it, so the talk never covers it, and not where a customer stands
-      if (s < bd) { bd = s; best = [x, z, h]; }
-    }
+    const best = this.spotsBy(who)[0];
     if (!best) return;
     const pm = createBikeMesh(b.colors, b.style, 7); pm.rider.group.removeFromParent(); this.sale = { id: b.id, pm: this.stand(pm, best), solid: [-0.62, 0, 0.62].map((o) => ({ x: best[0] + Math.sin(best[2]) * o, z: best[1] + Math.cos(best[2]) * o, r: 0.42 })) };
     this.colliders.push(...this.sale.solid);
@@ -219,9 +213,35 @@ export class HubWorld {
       w.position.set(x + Math.sin(h) * (wf + 0.1) + Math.cos(h) * out * 0.72, y + 0.09, z + Math.cos(h) * (wf + 0.1) - Math.sin(h) * out * 0.72); w.rotation.set(0.05, 0.6, Math.PI / 2); this.scene.add(w);
       const k = buildBlock(pm.mat, pm.rig.rest || Math.max(0.12, pm.rig.rf - 0.06)); k.position.set(x + Math.sin(h) * wf, y, z + Math.cos(h) * wf); k.rotation.y = h + 0.12; k.castShadow = k.receiveShadow = true; this.scene.add(k); this.sale.bits = [w, k];
     }
-    for (const im of this.flora.meshes) { // nobody sells a machine out of a bush: cut back what grows on it or hides it
-      const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const dx = a[i + 12] - best[0], dz = a[i + 14] - best[1]; if (Math.hypot(dx, dz) < 1.7 || Math.hypot(dx - 1.1, dz - 1.1) < 1.5) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } }
+    this.mow(best);
+  }
+  // room for a machine beside somebody, best first -> [[x, z, turn]]: side on to the lens, next to them as
+  // the lens sees it, so the talk never covers it, and not where a customer stands
+  spotsBy(who, far = 3.7) {
+    const C = this.def, clear = (x, z, h) => [-1.1, -0.55, 0, 0.55, 1.1].every((o) => { const X = x + Math.sin(h) * o, Z = z + Math.cos(h) * o; return this.walkable(X, Z) && !this.colliders.some((c) => hit(c, X, Z, 0.42)) && Math.hypot(X - C.bike[0], Z - C.bike[1]) > 1.6; }), out = [];
+    for (let i = 0; i < 48; i++) for (let r = 1.6; r < far; r += 0.2) for (const h of [-0.35, 1.92]) {
+      const a = (i / 48) * 6.283, x = who.x + Math.sin(a) * r, z = who.z + Math.cos(a) * r; if (!clear(x, z, h)) continue;
+      const X = x - who.x, Z = z - who.z; out.push([x, z, h, Math.abs(Math.abs(X - Z) * 0.707 - 2.3) + Math.abs((X + Z) * 0.707 - 0.2) * 0.8 + (Math.hypot(X - Math.sin(who.face) * 1.2, Z - Math.cos(who.face) * 1.2) < 1.3 ? 3 : 0)]);
     }
+    return out.sort((p, q) => p[3] - q[3]);
+  }
+  mow([x, z]) { // nobody sells a machine out of a bush: cut back what grows on it or hides it
+    for (const im of this.flora.meshes) { const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const dx = a[i + 12] - x, dz = a[i + 14] - z; if (Math.hypot(dx, dz) < 1.7 || Math.hypot(dx - 1.1, dz - 1.1) < 1.5) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } } }
+  }
+
+  // ---- a machine you sold here: it stands next to whoever has it, for as long as they do
+  meets(n) { const e = this.route(n.x + Math.sin(n.face) * 1.45, n.z + Math.cos(n.face) * 1.45)?.at(-1); return !!e && Math.hypot(e[0] - n.x, e[1] - n.z) < 2.6; }
+  lot(id, holder) {
+    const who = this.npcs.find((n) => n.id === holder), b = getBike(id); if (!who || this.lots.some((l) => l.id === id)) return;
+    const P = this.player, could = this.npcs.filter((n) => this.meets(n)), stood = this.colliders, free = ([x, z]) => Math.hypot(x - P.x, z - P.z) > 1.5 && this.folk.every((f) => Math.hypot(x - f.x, z - f.z) > 1.1); // could: nobody may end up behind it
+    let at = null, solid = null; const all = this.spotsBy(who, 6).filter(free);
+    for (let i = 0; i < all.length && !at; i += Math.max(1, Math.floor(all.length / 60))) { solid = [-0.62, 0, 0.62].map((o) => ({ x: all[i][0] + Math.sin(all[i][2]) * o, z: all[i][1] + Math.cos(all[i][2]) * o, r: 0.42 })); this.colliders = [...stood, ...solid]; this.grid = null; if (could.every((n) => this.meets(n))) at = all[i]; }
+    this.grid = null; if (!at) { this.colliders = stood; return; } // no room: it is still on their shelf
+    const pm = createBikeMesh(b.colors, b.style, 7, null, true); pm.rider.group.removeFromParent(); this.mow(at); this.lots.push({ id, who: holder, pm: this.stand(pm, at), solid });
+  }
+  unlot(id) { // yours again
+    const l = this.lots.find((q) => q.id === id); if (!l) return; l.pm.group.removeFromParent(); l.pm.group.traverse((o) => { o.geometry?.dispose(); });
+    this.lots = this.lots.filter((q) => q !== l); this.colliders = this.colliders.filter((c) => !l.solid.includes(c)); this.grid = null;
   }
   // the fourth person: somebody with a bike of their own and nothing keeping them. C.rider overrides the spot
   visitor(c, who, C) {
@@ -267,7 +287,7 @@ export class HubWorld {
 
   // sold: it goes where your old one stood
   ride(id) {
-    const old = this.pm.group; old.removeFromParent(); old.traverse((o) => { o.geometry?.dispose(); }); this.park(id, this.def.bike);
+    this.unlot(id); const old = this.pm.group; old.removeFromParent(); old.traverse((o) => { o.geometry?.dispose(); }); this.park(id, this.def.bike);
     if (this.sale?.id === id) { this.sale.pm.group.removeFromParent(); this.sale.pm.group.traverse((o) => { o.geometry?.dispose(); }); for (const o of this.sale.bits || []) { o.removeFromParent(); o.traverse((q) => { q.geometry?.dispose(); }); } this.colliders = this.colliders.filter((c) => !this.sale.solid.includes(c)); this.sale = null; this.grid = null; }
   }
 
@@ -353,6 +373,7 @@ export class HubWorld {
     const b = this.renderer.domElement.getBoundingClientRect(), ray = (this._ray ||= new THREE.Raycaster()); ray.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), this.camera);
     const mid = new THREE.Vector3(); let who = null, bd = 0.9; for (const n of this.npcs) { mid.set(n.x, n.y + 1, n.z); const d = ray.ray.distanceToPoint(mid); if (d < bd) { bd = d; who = n; } }
     const B = this.pm.group.position, h = this.def.bike[2]; for (const o of [-0.6, 0, 0.6]) { mid.set(B.x + Math.sin(h) * o, B.y + 0.55, B.z + Math.cos(h) * o); const d = ray.ray.distanceToPoint(mid) + 0.15; if (d < Math.min(bd, 0.7)) { bd = d; who = 'bike'; } }
+    for (const l of this.lots) { const p = l.pm.group.position, h = l.pm.group.rotation.y; for (const o of [-0.6, 0, 0.6]) { const d = ray.ray.distanceToPoint(mid.set(p.x + Math.sin(h) * o, p.y + 0.55, p.z + Math.cos(h) * o)) + 0.15; if (d < Math.min(bd, 0.7)) { const n = this.npcs.find((q) => q.id === l.who); if (n) { bd = d; who = n; } } } } // sold: ask whoever has it
     if (this.loot) { const d = ray.ray.distanceToPoint(mid.set(this.loot.x, this.loot.y + 0.35, this.loot.z)); if (d < Math.min(bd, 0.8)) who = 'loot'; }
     return { ray: ray.ray, who };
   }
@@ -420,6 +441,6 @@ export class HubWorld {
   dispose() {
     if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopFavour(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
     restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
-    for (const o of [this.pm.group, this.sale?.pm.group, ...(this.sale?.bits || [])]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    for (const o of [this.pm.group, this.sale?.pm.group, ...(this.sale?.bits || []), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

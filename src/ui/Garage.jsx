@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { loadCareer, ownedBikes, buyUpgrade, UPGRADES } from '../game/career.js';
-import { heldBy } from '../game/barter.js';
+import { heldBy, leftWith } from '../game/barter.js';
 import { WEAPONS, UNIQUES, DAMAGE_TYPES, gunModel, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
@@ -147,11 +147,11 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   const held = (slot, id, on) => { const n = !on && lentTo(rpg, slot, id); return n ? { note: `WITH ${n}`, say: ` ${cap(n)} has it now. Take it and ${cap(n)} rides without it.`, take: 'TAKE IT BACK' } : { say: '' }; };
   const rows = useMemo(() => {
     if (tab === 'bike') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
-      const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), who = own ? lentTo(rpg, 'bike', b.id) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), hunt = !own && w.known && w.left > 0;
-      return { id: b.id, bike: b, name: b.name, own, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'RIDING' : who ? `WITH ${who}` : 'YOURS') : tagOf(w), need: hunt ? b.id : null,
-        text: own ? `${b.tagline}${who ? ` You lent this one to ${cap(who)}. While you ride it, ${cap(who)} rides their own.` : ''}` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
+      const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), who = own ? lentTo(rpg, 'bike', b.id) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
+      return { id: b.id, bike: b, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'RIDING' : who ? `WITH ${who}` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
+        text: own ? `${b.tagline}${who ? ` You lent this one to ${cap(who)}. While you ride it, ${cap(who)} rides their own.` : ''}` : sold ? `${b.tagline} You sold it. ${cap(sold.who.name)} has it standing in ${cap(sold.town)}, and wants ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap to give it back.` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
           : `${b.tagline} ${!w.known ? `Sold in one town only. ${b.rider} rides one. ${b.clue}` : !w.parts.length ? `${seller} in ${cap(w.town)} has it ready made.` : `You have every part. ${seller} in ${cap(w.town)} is waiting.`}`,
-        acts: own ? [] : [{ label: w.known && !w.left ? 'GO AND GET IT' : 'GO AND LOOK FOR IT', test: 'go-look', go: () => { onWorld(); return true; } }] };
+        acts: own ? [] : [{ label: sold || (w.known && !w.left) ? 'GO AND GET IT' : 'GO AND LOOK FOR IT', test: 'go-look', go: () => { onWorld(); return true; } }] };
     }); }
     if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
       const lvl = career.upgrades[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
@@ -190,7 +190,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   const row = rows[Math.max(0, sel)] || rows[0], view = tier ?? Math.min(row.max || 1, Math.max(1, row.lvl || 1));
 
   // the machine page shows the one you look at; everywhere else, the one you ride
-  const shown = tab === 'bike' ? row.id : bikeId, secret = tab === 'bike' && !row.own;
+  const shown = tab === 'bike' ? row.id : bikeId, secret = tab === 'bike' && !row.own && !row.sold;
   useEffect(() => { if (sub) return; shop.current?.near(0); shop.current?.setBike(shown, career, arsenal, style, secret); }, [shown, secret, career, arsenal, style, sub]);
   const build = (as) => shop.current?.setBike(bikeId, career, arsenal, style, false, as);
 

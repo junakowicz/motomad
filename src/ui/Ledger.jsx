@@ -108,7 +108,7 @@ function Bag({ rpg, nav, ctx }) {
   const tally = useMemo(loadTally, []), box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
   nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
   const mineHere = (w) => +(w.known && w.town === rpg.location);
-  const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own).sort(([, a], [, b]) => mineHere(b) - mineHere(a)); // built in: gone from the bag
+  const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own && !w.sold).sort(([, a], [, b]) => mineHere(b) - mineHere(a)); // built in: gone from the bag
   const goods = hereFirst(bagged(rpg), ([id]) => market(id, rpg).dear.includes(rpg.location)), left = hereFirst(leftWith(rpg), (q) => q.town === rpg.location);
   const who = (slot, id) => { const q = stock(rpg, slot, ctx).find((x) => x.id === id); return q?.with === 'you' ? 'you' : q?.with ? cap(RECRUITS[q.with].name) : null; };
   const things = (slot, ids, name, mk, kind) => ids.map((id) => { const w = who(slot, id); return <li key={id} className={w ? 'used' : ''}>{kind && <img src={gunPic(kind(id), Math.max(1, mk(id)), 0.9)} alt="" draggable={false} />}<b>{name(id)}</b><small>{mk(id) ? `MK${mk(id)}` : ''}{w && <u>{w === 'you' ? 'in use' : `with ${w}`}</u>}</small></li>; });

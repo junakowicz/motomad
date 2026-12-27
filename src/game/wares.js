@@ -6,6 +6,7 @@ import { loadCareer } from './career.js';
 import { bikePrice } from './gear.js';
 import { PARTS, partsOf } from './parts.js';
 import { TOWNSFOLK } from './townTalk.js';
+import { heldBy } from './barter.js';
 
 const SELLS = { bike: 'ride', gun: 'gun', arm: 'arm' }; // the key a seller has in townTalk.js
 export const seller = (town, kind) => Object.values(TOWNSFOLK[town] || {}).find((p) => p[SELLS[kind]]);
@@ -13,10 +14,11 @@ export const folk = (id) => { for (const t of Object.values(TOWNSFOLK)) for (con
 
 // known: you have met whoever sells it, so you know the price and the parts
 // kind: bike, gun (bolted to the bike), arm (in the hand)
+// sold: a machine you had, and sold -> { who, town } it stands with now, or null
 export function wares(s, bikes = loadCareer().bikes, mounts = loadArsenal().mounts, owned = loadArsenal().owned) {
   const row = (kind, id, name, town, own, price) => {
     const who = seller(town, kind), parts = partsOf(id).map((p) => ({ id: p, got: !!s.parts?.[p] }));
-    return { kind, id, name, town, who, own, price, parts, left: parts.filter((p) => !p.got).length, known: !!s.met?.[who.id] };
+    return { kind, id, name, town, who, own, price, parts, left: parts.filter((p) => !p.got).length, known: !!s.met?.[who.id], sold: kind === 'bike' && !own ? heldBy(s, `bike:${id}`) : null };
   };
   return [
     ...BIKES.filter((b) => b.town).map((b) => row('bike', b.id, b.name, b.town, bikes.includes(b.id), bikePrice(b, s))),
@@ -25,4 +27,4 @@ export function wares(s, bikes = loadCareer().bikes, mounts = loadArsenal().moun
   ];
 }
 // the parts somebody has asked you for, that you do not have yet
-export const wanted = (list) => list.filter((w) => w.known && !w.own).flatMap((w) => w.parts.filter((p) => !p.got).map((p) => ({ ...p, ...PARTS[p.id], item: w })));
+export const wanted = (list) => list.filter((w) => w.known && !w.own && !w.sold).flatMap((w) => w.parts.filter((p) => !p.got).map((p) => ({ ...p, ...PARTS[p.id], item: w })));
