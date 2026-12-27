@@ -12,7 +12,8 @@
 //             trust          only for riders the town has vouched for
 //   job     the pay for one job posted in that town (rpg.js puts it up once
 //           somebody has asked you for the part, and until you have it)
-//   seen    nobody has it: it is lying about, and this is what you find
+//   seen    nobody has it: it is lying about, and this is what you find.
+//           Somebody keeps an eye on it and wants a job done first (keepers.js)
 // In the belt, everybody who does not sell a bike or a gun holds exactly one part.
 // ---------------------------------------------------------------------------
 export const PARTS = {
@@ -128,7 +129,7 @@ export const missing = (item, s) => partsOf(item).filter((id) => !s.parts?.[id])
 export function partDeal(id, s) {
   const p = PARTS[id], left = p.deed ? Math.max(0, p.deed[1] - (s.deeds?.[p.deed[0]] || 0)) : 0;
   const scrap = p.scrap || (left ? p.or : 0) || 0, off = s.vouch?.[p.town] ? 0.75 : 1;
-  return { own: !!s.parts?.[id], left, job: p.job || null, open: p.job ? false : p.trust ? !!s.vouch?.[p.town] : !left, cost: Math.round(scrap * off), full: scrap, fuel: p.fuel || 0 };
+  return { own: !!s.parts?.[id], left, job: p.job || null, open: p.seen ? !!s.favours?.[id] : p.job ? false : p.trust ? !!s.vouch?.[p.town] : !left, cost: Math.round(scrap * off), full: scrap, fuel: p.fuel || 0 };
 }
 export function takePart(s, id) { // -> new state, or null
   const d = partDeal(id, s);

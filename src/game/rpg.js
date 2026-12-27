@@ -461,7 +461,7 @@ const DEFAULTS = {
   scrap: 20, fuel: 34, fuelMax: 44,
   xp: 0, perks: [], pendingPerks: 0,
   location: 'ember', legsRidden: 0,
-  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, wear: [], // the settlements' side of things
+  gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, wear: [], // the settlements' side of things
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
   founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
   ended: 0, siege: null, fallen: {}, held: 0, // after the last page: siege.js

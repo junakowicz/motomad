@@ -18,6 +18,7 @@ import { getBike } from './bikes.js';
 import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
 import { loadCareer } from './career.js';
 import { PARTS, partDeal } from './parts.js';
+import { KEEPERS, jobOf } from './keepers.js';
 import { wares, folk } from './wares.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { TRACKS } from './tracks.js';
@@ -60,7 +61,7 @@ const pays = (s, cost) => Math.max(0, cost - s.scrap) * 1.2 + cost * 0.3, short 
 function partStep(id, s) {
   const p = PARTS[id], d = partDeal(id, s), T = cap(p.town), W = p.who ? cap(folk(p.who).name) : '', X = the(p.name), o = { key: id, town: p.town };
   if (d.own) return step(s, { ...o, done: true, text: `You have ${X}.` });
-  if (p.seen) return step(s, { ...o, text: `Find ${X}, lying about in ${T}.`, note: 'Walk round and look for the glint.', effort: 8 });
+  if (p.seen) return step(s, { ...o, text: d.open ? `Take ${X} from ${cap(KEEPERS[id].name)} in ${T}.` : `Do ${cap(KEEPERS[id].name)} in ${T} a favour for ${X}.`, note: d.open ? 'You have earned it.' : `Look for the glint. ${cap(jobOf(KEEPERS[id]).title.toLowerCase())}, without leaving the town.`, effort: d.open ? 4 : 10 });
   if (p.job) return step(s, { ...o, job: p.job, text: `Take the job in ${T} that pays with ${X}.`, note: JOB[p.job], effort: 34 });
   if (p.trust) return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: go hunting there and ${toHit(p.town)}.` });
   if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${d.cost} scrap.` : ''}` });

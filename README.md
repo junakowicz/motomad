@@ -151,7 +151,9 @@ whole scene draws in a few hundred calls.
 - **Hunting and trust** — every town has vermin (`quarry.js`, `hunt.js`). The
   first hunt after a ride pays scrap. Hit more than half of the animals, once,
   and the town trusts you: lower prices, and parts and riders that are only for
-  friends. For the trust you can go out as often as you like.
+  friends. For the trust you can go out as often as you like. Whoever
+  asks for the hunt also has another job to offer for the same trust (`WORDS`
+  in `keepers.js`).
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
@@ -166,8 +168,11 @@ whole scene draws in a few hundred calls.
 - **Machines and bike guns** are never sold for PTS. Each one has a single
   seller in a wasteland town. Four bikes are ready made and cost scrap; the
   others, and all the automatic guns, first need one to three parts
-  from other towns: bought, swapped, earned, given by friends or found
-  lying about (`parts.js`, `wares.js`).
+  from other towns: bought, swapped, earned, given by friends or won from
+  whoever guards them (`parts.js`, `wares.js`). A part that belongs to nobody
+  has a keeper (`keepers.js`) who wants a job done first, right there in the
+  town: find things, take something round, catch a thief, or hold off the
+  animals (`favour.js`). You end up back in front of them.
 - **Below Mothercap** — three towns live off BITOMER, works that mixed bits
   with polymers: Monomer, Marrow and Bitomer (`bitoTalk.js`). Six roads lead
   there and between them: The Drip, The Long Back, Live Wire, The Skin (from
@@ -184,7 +189,8 @@ whole scene draws in a few hundred calls.
   stunned carrier KEEPS it clutched — but while they're scrambled, any
   rider within ~3 m can snatch it out of their hands (so the play is:
   shoot the carrier, then close in for the steal). Every AI prioritises
-  shooting whoever holds it. Deliver it across the finish to win. The HUD
+  shooting whoever holds it. A carrier who is last for 10 seconds loses it to
+  the next rider ahead. Deliver it across the finish to win. The HUD
   tracks the carrier and the minimap marks the crate.
 - **Settings** — difficulty dials (main menu): missile fire rate and
   opponent gunfire, each OFF / LOW / NORMAL / HIGH, saved to localStorage.

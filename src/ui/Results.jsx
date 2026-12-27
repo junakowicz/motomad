@@ -138,7 +138,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
   const items = net ? [{ name: !v ? 'TO THE LOBBY' : v.over ? 'FINAL STANDINGS' : 'THE TABLE', line: v && !v.over ? `Next: ${v.next}` : null, go: net.onNext, test: 'net-next' }] : season ? [
     v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
     { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
-  ].filter(Boolean) : leg ? [{ name: 'BACK TO THE MAP', go: onExit, test: 'results-exit' }]
+  ].filter(Boolean) : leg ? [sum && leg.onTown && { name: `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
     : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: 'MAIN MENU', go: onExit, test: 'results-exit' }];
   return (
     <div className={`mm rr ${v ? `sn-res ${v.kind}` : ''}`} style={grunge().vars} data-testid="results">

@@ -16,8 +16,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Ma
 const turnTo = (a, b, k) => { let d = (b - a) % 6.28319; if (d > Math.PI) d -= 6.28319; if (d < -Math.PI) d += 6.28319; return a + d * k; };
 
 export class Hunt {
-  constructor(hub, kind) {
-    this.hub = hub; this.kind = kind; this.B = BODY[kind]; this.q = QUARRY[kind]; this.mat = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 0.6, dust: 0.04, scale: 1.1, bump: 0.0012, worn: true }); this.herd = new Herd(kind, this.mat); this.live = []; this.bits = [];
+  constructor(hub, kind, { mean = 0, n = 0 } = {}) { // mean: every one of them comes for you. n: how many
+    this.hub = hub; this.kind = kind; this.all = mean; this.B = BODY[kind]; this.q = n ? { ...QUARRY[kind], n } : QUARRY[kind]; this.mat = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 0.6, dust: 0.04, scale: 1.1, bump: 0.0012, worn: true }); this.herd = new Herd(kind, this.mat); this.live = []; this.bits = [];
     const w = (this.w = getEquippedWeapon()); this.cd = Math.min(0.6, w.cd); this.clip = CLIP[w.base] || 8;
     this.state = { phase: 'ready', left: this.q.n, hits: 0, out: 0, ammo: this.clip, clip: this.clip, reload: false, bitten: 0, hot: false, gun: w.name };
     this.aim = new THREE.Vector2(0, -0.1); this.mouse = false; this.trigger = false; this.cool = 0; this.wait = 0.5; this.kick = 0; this.sway = new THREE.Vector2(); this.t = 0; this.spent = 0; this.ray = new THREE.Raycaster(); this.hurt = 0;
@@ -94,7 +94,7 @@ export class Hunt {
       if (a.up) this.puff(a.pos, 5, this.featherMat, 0.25);
     } else {
       const p = this.paths[Math.floor(R() * this.paths.length)]; a.path = R() < 0.5 ? p : [...p].reverse(); a.pos = new THREE.Vector3(a.path[0][0], 0, a.path[0][1]); a.leg = 1; a.speed = this.B.v * (1 + R() * 0.22) + this.spent * 0.08; a.hp = this.B.hp; a.h = Math.atan2(a.path[1][0] - a.pos.x, a.path[1][1] - a.pos.z);
-      a.mean = this.B.mean > 0 && this.spent > 2 && this.spent % this.B.mean === 0;
+      a.mean = !!this.all || this.B.mean > 0 && this.spent > 2 && this.spent % this.B.mean === 0;
     }
     this.hub.scene.add(a.group); this.live.push(a); this.step(a, 0);
   }

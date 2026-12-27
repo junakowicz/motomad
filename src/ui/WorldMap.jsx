@@ -117,7 +117,7 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
 
 // The overworld: towns on a painted map, the stages as the roads between
 // them. Travel IS the race stage.
-export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onArena, onExit }) {
+export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onArena, onGarage, onExit }) {
   const board = useMemo(() => boardOf(rpg), [rpg.location, rpg.legsRidden, rpg.flags, rpg.parts]), { contracts, roads, jobs, fast } = board;
   const canRide = (road) => affords(rpg, road), goal = useMemo(() => goalOf(rpg), [rpg]), towards = goal?.way?.trackId;
   const [sel, setSel] = useState(() => firstRow(rpg, board, goal)), came = useRef(rpg.location), [trip, setTrip] = useState(null); // trip: on the way without a race
@@ -135,7 +135,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   const choose = (i) => { if (i !== sel) { play('move'); setSel(i); } };
   const leave = (fn, sound, ms) => { if (out) return; play(sound); setOut(true); setTimeout(fn, ms); };
   const ride = () => { if (!road) go(to); else if (ok) leave(() => onRide(road, c), 'launch', 420); else play('back'); };
-  const exit = () => leave(onExit, 'back', 240), town = () => leave(() => onVisit(rpg.location), 'pick', 240);
+  const exit = () => leave(onExit, 'back', 240), town = () => leave(() => onVisit(rpg.location), 'pick', 240), garage = () => leave(onGarage, 'pick', 240);
   const arena = arenaState(rpg, rpg.location), inside = onArena && arena.state !== 'shut', [pit, setPit] = useState(false), fight = () => leave(() => onArena(rpg.location), 'launch', 420), gate = () => { if (inside) { play('pick'); setPit(true); } };
   // between towns of ours: a second along the roads, and you are there. Any key or tap skips it
   const go = (dest2) => { if (out || trip || !fast.includes(dest2)) return; play('launch'); setTrip({ to: dest2, d: wayPath(wayTo(rpg.location, dest2, rpg.flags).roads) }); };
@@ -151,7 +151,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   useKeys((e) => {
     if (trip) { e.preventDefault(); if (!e.repeat) arrive(); return; }
     if (out || pending || ledger || paper || pit) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'g') go(fast.includes(to) ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
+    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'g') go(fast.includes(to) ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
   if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 })} />;
@@ -173,7 +173,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     if (gun) return 'Somebody here builds guns that aim themselves';
     if (arm) return 'Somebody here made a gun that nobody asked for';
     if (strangers) return `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met`;
-    if (litter && !rpg.parts[litter]) return 'Something is lying about in there';
+    if (litter && !rpg.parts[litter]) return 'Somebody in there is guarding something';
     return upgrades ? `${upgrades} ${upgrades > 1 ? 'upgrades' : 'upgrade'} sold only here` : 'See who is talking';
   })();
   const party = c?.type === 'duel' ? [] : [...(rpg.founded ? ready(rpg) : []).map((m) => RECRUITS[m.id].name), c?.guest?.name].filter(Boolean), lead = (t) => t && goal?.town === t && !goal.here;
@@ -247,6 +247,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
           <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${each} scrap` : 'free, it is our town'}</span></button>
           <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'back after your next ride' : trusts(rpg) ? `${prey.pay} scrap each` : paysHunt(rpg) ? `${prey.pay} scrap each, and trust` : 'for their trust'}</span></button>
           <button className="list" onClick={press(() => { play('pick'); setLedger('missions'); })} data-testid="ledger-open"><b>LEDGER</b><span>{hunt.length ? `${hunt.length} ${hunt.length > 1 ? 'parts' : 'part'} to find` : shop.some((w) => built(w) && !w.own) ? 'ready to build' : 'bag, crew, faction'}</span></button>
+          <button onClick={press(garage)} data-testid="map-garage"><b>GARAGE</b><span>bike, guns, clothes</span></button>
         </div>
       </div>
 
@@ -290,7 +291,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         </div>
       </aside>
 
-      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{(fast.includes(to) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
+      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{(fast.includes(to) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="MAP" onTab={setLedger} onClose={() => { play('back'); setLedger(null); }} onEnding={() => { setLedger(null); setPaper('ending'); }} />}
       {pit && <Arena rpg={rpg} town={rpg.location} onFight={() => { setPit(false); fight(); }} onClose={() => setPit(false)} />}
       {paper === 'letter' && <Letter onAnswer={answer} />}{paper === 'ending' && <Ending sheet={sheet} rpg={rpg} onClose={() => { play('launch'); setPaper(null); if (!rpg.ended) save({ ended: 1 }); }} />}

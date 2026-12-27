@@ -62,6 +62,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   useEffect(() => { onScreen(together ? 'together' : screen); }, [screen, together, onScreen]);
   const [bikeId, setBike] = useState(() => loadProfile().bike);
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
+  const [fromMap, setFromMap] = useState(false); // the garage was opened on the wasteland map, and goes back there
   const [hunting, setHunting] = useState(false); // into town with the gun already out
   const [trackId, setTrackId] = useState('riviera');
   const [season, setSeason] = useState(null); // the race of a championship that is on: nextRace in season.js
@@ -126,7 +127,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   }
 
   if (screen === 'garage') {
-    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setScreen('world'); }} onBack={() => setScreen(room.link ? 'lan' : 'menu')} />;
+    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap ? 'world' : room.link ? 'lan' : 'menu'); }} />;
   }
 
   if (screen === 'lan') {
@@ -155,6 +156,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
         lastLeg={lastLeg}
         onRide={startLeg}
         onArena={() => setScreen('arena')}
+        onGarage={() => { setFromMap(true); setScreen('garage'); }}
         onVisit={(_, hunt) => { setHunting(!!hunt); setScreen('townvisit'); }}
         onExit={() => { setRpgLeg(null); setScreen('menu'); }}
       />
@@ -222,7 +224,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       grid={rpgLeg?.grid || season?.grid || null}
       onFinished={rpgLeg ? finishLeg : null}
       brief={rpgLeg?.contract || null}
-      leg={rpgLeg ? { dest: SETTLEMENTS[rpgLeg.road.dest].name, summary: lastLeg?.seq === rpgLeg.seq ? lastLeg : null } : null}
+      leg={rpgLeg ? { dest: SETTLEMENTS[rpgLeg.road.dest].name, summary: lastLeg?.seq === rpgLeg.seq ? lastLeg : null, onTown: () => { setSeason(null); setRpgLeg(null); setHunting(false); setScreen('townvisit'); } } : null}
       season={season && { ...season, onNext: () => rideSeason(season.kind) }}
       onExit={() => { setSeason(null); setScreen(rpgLeg ? 'world' : 'menu'); setRpgLeg(null); }}
     />

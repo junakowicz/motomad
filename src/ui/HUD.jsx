@@ -80,7 +80,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
   const jobs = [], home = hud.net?.home && !hud.finished ? hud.net : null; // home: over the line or out, while others still ride
   if (hud.mode === 'race') {
     const p = hud.package, o = hud.objective, h = hud.hunt, k = hud.knockout, f = hud.job;
-    if (p) jobs.push(p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1] : p.carrier === 'YOU' ? ['YOU HAVE THE PACKAGE', 'DELIVER IT'] : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
+    if (p) jobs.push(p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1] : p.carrier === 'YOU' ? (p.last != null ? ['YOU ARE LAST', `PASS SOMEBODY: ${p.last} s`, 1] : ['YOU HAVE THE PACKAGE', 'DELIVER IT']) : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
     if (o) {
       const won = o.done && !(o.kind === 'hits' && hud.position !== 1);
       jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]

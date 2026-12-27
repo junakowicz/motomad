@@ -41,6 +41,7 @@ import { Livery } from './livery.js';
 import { NetRace } from './net/race.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
+const PKG_GRACE = 10; // s a carrier may be last before the package moves on
 const PHYS_DT = 1 / 120;
 export const AI_NAMES = RIVALS.map((r) => r.name);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -313,13 +314,12 @@ export class Game {
     if (this.mode === 'package') {
       const grp = new THREE.Group();
       const crate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.7, 0.7),
-        new THREE.MeshStandardMaterial({ color: 0xc98a20, emissive: 0xff8a10, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.3 }));
-      crate.rotation.y = 0.6;
+        new THREE.BoxGeometry(0.3, 0.26, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0xc98a20, emissive: 0xff8a10, emissiveIntensity: 0.12, roughness: 0.6, metalness: 0.3 }));
       grp.add(crate);
       const band = new THREE.Mesh(
-        new THREE.BoxGeometry(0.74, 0.16, 0.74),
-        new THREE.MeshBasicMaterial({ color: 0xfff0a0 }));
+        new THREE.BoxGeometry(0.315, 0.06, 0.315),
+        new THREE.MeshStandardMaterial({ color: 0xe8d890, emissive: 0xffd860, emissiveIntensity: 0.18, roughness: 0.6 }));
       grp.add(band);
       // sky beam so the package reads from hundreds of metres out
       const beam = new THREE.Mesh(
@@ -584,7 +584,7 @@ export class Game {
     if (this.stamps) this.stamps.reset(); // wipe last race's scorch marks
     if (this.skids) this.skids.reset();
     if (this.mode === 'package') {
-      this.pkg = { holder: null, s: 500, lateral: 0 }; // holder: 'player' | ai index
+      this.pkg = { holder: null, s: 500, lateral: 0, grace: PKG_GRACE }; // holder: 'player' | ai index
       this.hud.package = { carrier: null, distM: 500 };
       const sm = this.track.interpAt(500);
       this.pkgMesh.position.set(sm.x, sm.y + 1.0, sm.z);
@@ -1020,11 +1020,29 @@ export class Game {
   loosePackage(pkg) {
     const a = this.ais[pkg.holder], t = this.track, s = Math.min(a.s + clamp(pkg.v * 1.5, 12, 75), t.finishS - 12);
     const room = Math.min(t.halfWidth, t.interpAt(s).wallD || t.halfWidth) - 2;
-    pkg.fly = { t: 0, s: a.s, lat: a.lateral, up: a.pose().y + 1.55 - t.heightAt(a.s) };
+    pkg.fly = { t: 0, s: a.s, lat: a.lateral, up: a.pose().y + 1.0 - t.heightAt(a.s) };
     pkg.holder = null; pkg.s = s;
     pkg.lateral = this.pieces.lane(s) ?? clamp(a.lateral * 0.5, -room, room);
     this.flash(`${a.name} LOST THE PACKAGE — GRAB IT!`);
     this.audio.beep(760, 0.2);
+  }
+
+  // Nobody wins by hiding at the back: a carrier who is last has a few seconds
+  // to pass somebody, then the rider next up the road has it. Time comes back
+  // only as fast as it went, so one quick pass does not reset it. The wrecked
+  // do not count, nor does your own crew, who leave the crate to you.
+  packageLast(pkg, dt) {
+    if (pkg.held !== pkg.holder) { pkg.held = pkg.holder; pkg.grace = PKG_GRACE; pkg.last = false; }
+    if (pkg.holder === null) return;
+    const mine = pkg.holder === 'player', at = mine ? this.playerProgress : this.ais[pkg.holder].progress, rest = [];
+    this.ais.forEach((a, i) => { if (i !== pkg.holder && !a.eliminated && !a.friend) rest.push([i, a.progress]); });
+    if (!mine && !this.playerDowned) rest.push(['player', this.playerProgress]);
+    pkg.last = rest.length > 0 && rest.every((r) => r[1] > at);
+    pkg.grace = Math.min(PKG_GRACE, pkg.grace + (pkg.last ? -dt : dt)); if (pkg.grace > 0) return;
+    const to = rest.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+    this.flash(mine ? `LAST TOO LONG: ${this.ais[to].name} HAS THE PACKAGE` : to === 'player' ? 'THEY WERE LAST: THE PACKAGE IS YOURS' : `${this.ais[to].name} HAS THE PACKAGE!`);
+    this.audio.beep(to === 'player' ? 980 : 420, 0.2);
+    Object.assign(pkg, { holder: to, held: to, v: 0, grace: PKG_GRACE, last: false });
   }
 
   // capture-the-package: free crate waits (and bobs); first touch grabs it;
@@ -1039,6 +1057,7 @@ export class Game {
       if (a.eliminated) this.loosePackage(pkg);
       else pkg.v = Math.max(a.speed, (pkg.v || 0) - 12 * dt); // their pace before the blast stopped them
     }
+    if (racing) this.packageLast(pkg, dt);
     const carrierPose = () => pkg.holder === 'player'
       ? { x: this.player.x, y: this.player.y, z: this.player.z, s: this.player.info.s }
       : (() => { const a = this.ais[pkg.holder]; const p = a.pose(); return { x: p.x, y: p.y, z: p.z, s: a.s }; })();
@@ -1062,7 +1081,7 @@ export class Game {
       const sm = this.track.interpAt(s);
       const x = sm.x + sm.nx * lat, z = sm.z + sm.nz * lat;
       this.pkgMesh.position.set(x, sm.y + up, z);
-      this.pkgMesh.rotation.y += dt * 1.2;
+      this.pkgMesh.rotation.set(0, this.pkgMesh.rotation.y + dt * 1.2, 0); this.pkgBeam.visible = true; this.pkgBeam.quaternion.identity(); this.pkgBeam.position.set(0, 30, 0);
       this.pkgBeam.material.opacity = 0.12 + 0.07 * Math.sin(this.pkgClock * 3);
       if (!racing) return;
       // pickups: player first (ties go to the human), then AIs
@@ -1086,11 +1105,15 @@ export class Game {
         }
       }
     } else {
-      // carried: ride on the carrier's tail; beam follows dimly
-      const cp = carrierPose();
-      this.pkgMesh.position.set(cp.x, cp.y + 1.55, cp.z);
-      this.pkgMesh.rotation.y += dt * 3;
-      this.pkgBeam.material.opacity = 0.07;
+      // carried: strapped to the tail, leaning with the bike; the beam marks a
+      // rival who has it, but never stands in your own view
+      const cp = carrierPose(), bike = pkg.holder === 'player' ? this.playerMesh : this.aiMeshes[pkg.holder].group;
+      this.pkgMesh.quaternion.copy(bike.quaternion);
+      this.pkgMesh.position.set(0, 1.0, -0.72).applyQuaternion(bike.quaternion); this.pkgMesh.position.x += cp.x; this.pkgMesh.position.y += cp.y; this.pkgMesh.position.z += cp.z;
+      this.pkgBeam.visible = pkg.holder !== 'player';
+      this.pkgBeam.quaternion.copy(bike.quaternion).invert(); // the crate leans, the beam stands
+      this.pkgBeam.position.set(0, 30, 0).applyQuaternion(this.pkgBeam.quaternion);
+      this.pkgBeam.material.opacity = 0.14;
       // a stunned (or downed) carrier KEEPS the package — but it's loose in
       // their hands: any rider close enough can snatch it away
       const vulnerable = pkg.holder === 'player'
@@ -1136,6 +1159,7 @@ export class Game {
     const refS = pkg.holder === null ? pkg.s : carrierPose().s;
     this.hud.package = {
       carrier,
+      last: carrier && pkg.last ? Math.ceil(pkg.grace) : null, // s until it is taken off whoever is last
       distM: Math.round(refS - this.player.info.s), // below zero: it lies behind you
     };
   }

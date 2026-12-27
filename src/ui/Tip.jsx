@@ -21,12 +21,12 @@ export default function Tip({ tip }) {
 
 // A whole loading screen: a picture (the name of a plate), where you are going
 // and one rule. Put it on top and keep it mounted: it leaves by itself once the
-// place is ready and a new tip has had its time. onOpen: the place is in view.
-export function LoadTip({ at, ready, title, image, go = 'GO IN', onOpen }) {
+// place is ready and a new tip has had its time (hold false: at once). onOpen: the place is in view.
+export function LoadTip({ at, ready, title, image, go = 'GO IN', hold = true, onOpen }) {
   const tip = useTip(at), [up, setUp] = useState(2), open = useRef(onOpen), [bare, setBare] = useState(!image); open.current = onOpen; // 2 up, 1 fading, 0 gone
   useEffect(() => {
     if (!ready || up !== 2) return;
-    const leave = () => { setUp(1); open.current?.(); }, left = tipLeft(tip); if (!left) { leave(); return; }
+    const leave = () => { setUp(1); open.current?.(); }, left = hold ? tipLeft(tip) : 0; if (!left) { leave(); return; }
     const wake = performance.now() + 350, timer = setTimeout(leave, left);
     const key = (e) => { e.preventDefault?.(); e.stopImmediatePropagation(); if (!e.repeat && performance.now() > wake) leave(); }; // that key was for this page, not for the place behind it
     window.addEventListener('keydown', key, true); window.addEventListener('pointerdown', key, true);
@@ -36,7 +36,7 @@ export function LoadTip({ at, ready, title, image, go = 'GO IN', onOpen }) {
   return up > 0 && (
     <div className={`mm-load tip-load ${up === 1 ? 'gone' : ''}`} aria-hidden={up === 1} data-testid="load-tip">
       {!bare && <img src={plateFull(image)} alt="" onError={() => setBare(true)} />}<div className="mm-shade" />
-      <div className="mm-load-text"><h2 className="mm-title">{title}</h2><Tip tip={tip} /><div className={`go tip-go ${ready ? 'on' : ''}`}>{ready ? onward(go) : 'LOADING'}</div></div>
+      <div className="mm-load-text"><h2 className="mm-title">{title}</h2><Tip tip={tip} /><div className={`go tip-go ${ready && hold ? 'on' : ''}`}>{ready && hold ? onward(go) : 'LOADING'}</div></div>
     </div>
   );
 }

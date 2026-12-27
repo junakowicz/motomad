@@ -22,6 +22,8 @@ import { buildLoot, buildBlock } from './loot.js';
 import { fitTownGear } from './gear.js';
 import { loadSettings, fitPixels } from './settings.js';
 import { Hunt } from './hunt.js';
+import { Favour } from './favour.js';
+import { keeperId, keeperOf } from './keepers.js';
 import { raiseFlag } from './worlds/flag.js';
 import { now as lvl, useLevel, levelOf, learnTown, giveUp, Governor, sunTurn, sunLines } from './detail.js';
 import { lens, shadowGate } from './lod.js';
@@ -99,6 +101,13 @@ class TownBuilder {
   sign(text, w, h, x, y, z, { rx = 0, big = false } = {}) { this.signs.push({ text, w, h, big, m: this.K.M.clone().multiply(new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z)) }); this.K.box('kit', w + 0.08, h + 0.08, 0.05, { x, y: y - h / 2 - 0.04, z: z - 0.05, col: COL.dark, surf: S.rust }); }
 }
 
+// only the biggest piece of connected ground counts: a gap between two walls can
+// hold a free cell with no way out, and whoever stood in it could not be sent anywhere
+function mainland(a, N) {
+  const of = new Int32Array(N * N); let best = 0, most = 0, n = 0;
+  for (let i = 0; i < a.length; i++) { if (!a[i] || of[i]) continue; const todo = [i]; let size = 0; of[i] = ++n; while (todo.length) { const c = todo.pop(), x = c % N; size++; for (const q of [x ? c - 1 : -1, x < N - 1 ? c + 1 : -1, c - N, c + N]) if (q >= 0 && q < a.length && a[q] && !of[q]) { of[q] = n; todo.push(q); } } if (size > most) { most = size; best = n; } }
+  for (let i = 0; i < a.length; i++) if (of[i] !== best) a[i] = 0; return a;
+}
 function hit(c, x, z, pad) { // inside a collider grown by pad?
   const dx = x - c.x, dz = z - c.z; if (c.r) return dx * dx + dz * dz < (c.r + pad) ** 2;
   return Math.abs(dx * c.c - dz * c.s) < c.w + pad && Math.abs(dx * c.s + dz * c.c) < c.d + pad;
@@ -155,7 +164,7 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C); this.crowd(add, st, C, T.r); this.pins();
+    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.crowd(add, st, C, T.r); this.pins();
     this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); // one of ours
 
     // ---- lens
@@ -227,8 +236,8 @@ export class HubWorld {
     }
     const n = who(c, at[0], at[1], at[2] ?? Math.atan2(C.spawn[0] - at[0], C.spawn[1] - at[1])); this.npcs.push(n); this.colliders.push({ x: n.x, z: n.z, r: 0.28 });
   }
-  // something nobody has claimed, off to one side where a look round finds it
-  scatterLoot(id, parts, C) {
+  // something nobody has claimed, off to one side where a look round finds it, and whoever keeps an eye on it
+  scatterLoot(id, parts, C, who) {
     if (!id || parts[id]) return;
     const near = (x, z) => this.colliders.reduce((m, c) => { let p = 0; while (p < 3 && !hit(c, x, z, p)) p += 0.2; return Math.min(m, p); }, 3), clear = (x, z) => [0.8, 1.6, 2.4, 3.2, 4].every((t) => !this.colliders.some((c) => hit(c, x + t * 0.707, z + t * 0.707, 0.1))); // not behind a wall from the lens
     const spots = []; for (let x = -15; x <= 15; x += 0.75) for (let z = -15; z <= 15; z += 0.75) {
@@ -238,9 +247,22 @@ export class HubWorld {
     spots.sort((a, b) => a[0] - b[0]);
     const at = spots.slice(0, 40).find(([, x, z]) => { const r = this.route(x, z), e = r?.[r.length - 1]; return e && Math.hypot(e[0] - x, e[1] - z) < 0.8; }); this.grid = null; if (!at) return;
     const [, x, z] = at, mat = machineMat(), m = buildLoot(id, mat), y = this.floor(x, z); m.position.set(x, y, z); m.rotation.y = 0.5; m.scale.setScalar(1.25); this.scene.add(m); this.disp.push(mat, m.geometry);
-    const c = { x, z, r: 0.5 }; this.colliders.push(c); this.loot = { id, x, y, z, m, c };
+    const c = { x, z, r: 0.5 }; this.colliders.push(c); this.loot = { id, x, y, z, m, c }; this.keeper(id, x, z, who);
     for (const im of this.flora.meshes) { const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) if (Math.hypot(a[i + 12] - x, a[i + 14] - z) < 1.9 || Math.hypot(a[i + 12] - x - 1.3, a[i + 14] - z - 1.3) < 1.7) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } }
   }
+  clearAt(x, z, p) { return !this.colliders.some((c) => hit(c, x, z, p)); }
+  keeper(id, x, z, who) { // beside it, on the lens's side where there is room, looking at whoever comes
+    const c = keeperOf(keeperId(id)); if (!c) return; let best = null, bs = -1e9; const S = this.def.spawn;
+    for (let i = 0; i < 24; i++) for (const r of [1.15, 1.4, 1.7]) { const a = (i / 24) * 6.283, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (!this.walkable(X, Z) || !this.clearAt(X, Z, 0.4)) continue; const s = -Math.abs((X - x) * 0.707 + (Z - z) * 0.707) * 1.5 - Math.hypot(X - S[0], Z - S[1]) * 0.12 - r * 0.3; if (s > bs) { bs = s; best = [X, Z]; } }
+    if (!best) return; const [X, Z] = best, n = who(c, X, Z, Math.atan2(S[0] - X, S[1] - Z)); this.npcs.push(n); this.colliders.push({ x: X, z: Z, r: 0.28 }); this.grid = null;
+  }
+  // ---- a job for a keeper: on foot, or the hunt's sight with everything coming at you
+  startFavour(k, id) { // k: the job (keepers.js), id: who asked
+    this.stopFavour(); const n = this.npcs.find((q) => q.id === id); this.goal = null; this.keys = {}; this.intro = 1;
+    if (k.job === 'watch') { this.locked = true; const P = this.player; this.back = [P.x, P.z, P.h]; return (this.hunt = new Hunt(this, k.prey, { mean: 1, n: { rat: 8, scorpion: 7 }[k.prey] || 9 })); }
+    this.locked = false; return (this.favour = new Favour(this, k, n));
+  }
+  stopFavour() { this.stopHunt(); if (this.back) { [this.player.x, this.player.z, this.player.h] = this.back; this.back = null; } if (this.favour) { this.favour.dispose(); this.favour = null; } this.keys = {}; this.goal = null; this.focus.set(this.player.x, this.player.y + 1, this.player.z); }
   takeLoot() { const L = this.loot; if (!L) return; L.m.removeFromParent(); this.lootPin.visible = false; this.colliders = this.colliders.filter((c) => c !== L.c); this.loot = null; this.grid = null; }
 
   // sold: it goes where your old one stood
@@ -318,12 +340,12 @@ export class HubWorld {
   separate(P) { for (const c of this.colliders) { const pad = 0.3; if (!hit(c, P.x, P.z, pad)) continue; const dx = P.x - c.x, dz = P.z - c.z; if (c.r) { const d = Math.hypot(dx, dz) || 1e-3, k = (c.r + pad) / d; P.x = c.x + dx * k; P.z = c.z + dz * k; } else { let u = dx * c.c - dz * c.s, v = dx * c.s + dz * c.c; const eu = c.w + pad - Math.abs(u), ev = c.d + pad - Math.abs(v); if (eu < ev) u += Math.sign(u || 1) * eu; else v += Math.sign(v || 1) * ev; P.x = c.x + u * c.c + v * c.s; P.z = c.z - u * c.s + v * c.c; } } }
 
   // shortest way round: A* over a half-metre grid, then straightened
-  route(tx, tz) {
-    const G = 0.5, N = 86, at = (i) => (i - N / 2) * G, id = (x) => clamp(Math.round(x / G + N / 2), 0, N - 1); this.grid ||= (() => { const a = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = this.walkable(at(i), at(j)) && !this.colliders.some((c) => hit(c, at(i), at(j), 0.33)) ? 1 : 0; return a; })();
-    const A = this.grid, P = this.player, near = (i, j) => { for (let q = 0; q < 14; q++) { let best = -1, bd = 1e9; for (let y = -q; y <= q; y++) for (let x = -q; x <= q; x++) { const a = i + x, b = j + y; if (a < 0 || b < 0 || a >= N || b >= N || !A[b * N + a]) continue; const d = x * x + y * y; if (d < bd) { bd = d; best = b * N + a; } } if (best >= 0) return best; } return -1; };
+  route(tx, tz, P = this.player) {
+    const G = 0.5, N = 86, at = (i) => (i - N / 2) * G, id = (x) => clamp(Math.round(x / G + N / 2), 0, N - 1); this.grid ||= (() => { const a = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) a[j * N + i] = this.walkable(at(i), at(j)) && !this.colliders.some((c) => hit(c, at(i), at(j), 0.33)) ? 1 : 0; return mainland(a, N); })();
+    const A = this.grid, near = (i, j) => { for (let q = 0; q < 14; q++) { let best = -1, bd = 1e9; for (let y = -q; y <= q; y++) for (let x = -q; x <= q; x++) { const a = i + x, b = j + y; if (a < 0 || b < 0 || a >= N || b >= N || !A[b * N + a]) continue; const d = x * x + y * y; if (d < bd) { bd = d; best = b * N + a; } } if (best >= 0) return best; } return -1; };
     const s = near(id(P.x), id(P.z)), e = near(id(tx), id(tz)); if (s < 0 || e < 0) return null; const g = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), open = [s], F = new Float32Array(N * N), ex = e % N, ey = (e / N) | 0; g[s] = 0; let end = s, bestH = 1e9;
     for (let it = 0; open.length && it < 7400; it++) { let k = 0; for (let i = 1; i < open.length; i++) if (F[open[i]] < F[open[k]]) k = i; const c = open[k]; open[k] = open[open.length - 1]; open.pop(); const x = c % N, y = (c / N) | 0, hh = Math.hypot(x - ex, y - ey); if (hh < bestH) { bestH = hh; end = c; } if (c === e) break; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const i = x + a, j = y + b, n = j * N + i; if ((!a && !b) || i < 0 || j < 0 || i >= N || j >= N || !A[n] || (a && b && (!A[y * N + i] || !A[j * N + x]))) continue; const d = g[c] + Math.hypot(a, b); if (d < g[n] - 1e-4) { if (from[n] < 0 || g[n] === 1e9) open.push(n); else if (!open.includes(n)) open.push(n); g[n] = d; from[n] = c; F[n] = d + Math.hypot(i - ex, j - ey); } } }
-    const path = []; for (let c = end; c >= 0 && c !== s; c = from[c]) path.unshift([at(c % N), at((c / N) | 0)]); const see = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 0.25) if (!A[id(a[1] + (b[1] - a[1]) * d / l) * N + id(a[0] + (b[0] - a[0]) * d / l)]) return false; return true; }; const out = []; let c = [P.x, P.z]; while (path.length) { let k = path.length - 1; while (k > 0 && !see(c, path[k])) k--; c = path[k]; out.push(c); path.splice(0, k + 1); } return out;
+    const path = []; for (let c = end; c >= 0 && c !== s; c = from[c]) path.unshift([at(c % N), at((c / N) | 0)]); if (id(P.z) * N + id(P.x) !== s) path.unshift([at(s % N), at((s / N) | 0)]); const see = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 0.25) if (!A[id(a[1] + (b[1] - a[1]) * d / l) * N + id(a[0] + (b[0] - a[0]) * d / l)]) return false; return true; }; const out = []; let c = [P.x, P.z]; while (path.length) { let k = path.length - 1; while (k > 0 && !see(c, path[k])) k--; c = path[k]; out.push(c); path.splice(0, k + 1); } return out;
   }
 
   // the person, or your own bike, under a screen position
@@ -353,10 +375,14 @@ export class HubWorld {
     const raw = Math.max(0, (now - this._last) / 1000), dt = Math.min(0.05, raw), P = this.player, K = this.keys; this._last = now; this.clock += dt; shared.time.value += dt;
     let mx = 0, mz = 0; if (!this.locked) { const f = (K.w || K.arrowup ? 1 : 0) - (K.s || K.arrowdown ? 1 : 0), r = (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0); mx = r - f; mz = -f - r; if (!mx && !mz && this.goal) { const g = this.goal[0]; if (!g) { this.goal = null; if (this.meet) { this.onMeet?.(this.meet); this.meet = null; } } else { mx = g[0] - P.x; mz = g[1] - P.z; if (Math.hypot(mx, mz) < 0.16) { this.goal.shift(); } } } } else this.goal = null;
     const moving = !!(mx || mz), ox = P.x, oz = P.z; P.v += ((moving ? 1 : 0) - P.v) * (1 - Math.exp(-dt * 11));
-    if (moving) { const l = Math.hypot(mx, mz), s = SPEED * P.v * dt; P.h = turnTo(P.h, Math.atan2(mx, mz), 1 - Math.exp(-dt * 13)); let nx = P.x + (mx / l) * s, nz = P.z + (mz / l) * s; if (!this.walkable(nx, nz)) { if (this.walkable(nx, P.z)) nz = P.z; else if (this.walkable(P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } } P.x = nx; P.z = nz; this.separate(P); if (!this.walkable(P.x, P.z)) { P.x = ox; P.z = oz; } if (this.goal) { this.stuck = Math.hypot(P.x - ox, P.z - oz) < s * 0.2 ? (this.stuck || 0) + dt : 0; if (this.stuck > 0.5) { this.goal = this.meet === 'bike' && this.bikeGap() < REACH ? [] : null; this.stuck = 0; } } }
+    if (moving) { const l = Math.hypot(mx, mz), s = SPEED * P.v * dt; P.h = turnTo(P.h, Math.atan2(mx, mz), 1 - Math.exp(-dt * 13)); let nx = P.x + (mx / l) * s, nz = P.z + (mz / l) * s; if (!this.walkable(nx, nz)) { if (this.walkable(nx, P.z)) nz = P.z; else if (this.walkable(P.x, nz)) nx = P.x; else { nx = P.x; nz = P.z; } } P.x = nx; P.z = nz; this.separate(P); if (!this.walkable(P.x, P.z)) { P.x = ox; P.z = oz; }
+      if (this.goal && Math.hypot(P.x - ox, P.z - oz) < s * 0.35) { // caught on a corner: feel your way round it, one side and then the other
+        this.slid = (this.slid || 0) + dt; for (const k of this.slid % 1.4 < 0.7 ? [1, -1] : [-1, 1]) { const x = ox - (mz / l) * s * k, z = oz + (mx / l) * s * k; if (this.walkable(x, z) && this.clearAt(x, z, 0.299)) { P.x = x; P.z = z; break; } } if (this.slid > 2.8) { this.goal = null; this.slid = 0; }
+      } else this.slid = Math.max(0, (this.slid || 0) - dt * 0.5);
+      if (this.goal) { this.stuck = Math.hypot(P.x - ox, P.z - oz) < s * 0.2 ? (this.stuck || 0) + dt : 0; if (this.stuck > 0.5) { this.goal = this.meet === 'bike' && this.bikeGap() < REACH ? [] : null; this.stuck = 0; } } }
     const went = Math.hypot(P.x - ox, P.z - oz), stride = 0.4, go = clamp(went / Math.max(dt, 1e-3) / SPEED, 0, 1); P.go = (P.go || 0) + (go - (P.go || 0)) * (1 - Math.exp(-dt * 12)); P.phase += went / (4 * stride); P.y += (this.floor(P.x, P.z) - P.y) * (1 - Math.exp(-dt * 14)); P.g.position.set(P.x, P.y, P.z);
 
-    let near = null, bd = 2.4; for (const n of this.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); if (d < bd) { bd = d; near = n; } } this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null; this.state.bike = this.bikeGap() < REACH; this.state.loot = !near && this.lootGap() < 1.9 ? this.loot.id : null; if (this.loot) { const L = this.loot, k = 0.4 + Math.max(0, Math.sin(this.clock * 3.1)) * 0.22; this.lootPin.visible = !this.locked; this.lootPin.position.set(L.x, L.y + 1.25, L.z); this.lootPin.scale.setScalar(k); this.lootPin.material.rotation = Math.sin(this.clock * 1.3) * 0.2; } { const B = this.pm.group.position; this.bikePin.visible = !this.locked; this.bikePin.position.set(B.x, B.y + 1.75 + Math.sin(this.clock * 2.4) * 0.06, B.z); } this.state.walking = moving;
+    let near = null, bd = 2.65; for (const n of this.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); if (d < bd) { bd = d; near = n; } } this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null; this.state.bike = this.bikeGap() < REACH; this.state.loot = !near && this.lootGap() < 1.9 ? this.loot.id : null; if (this.loot) { const L = this.loot, k = 0.4 + Math.max(0, Math.sin(this.clock * 3.1)) * 0.22; this.lootPin.visible = !this.locked; this.lootPin.position.set(L.x, L.y + 1.25, L.z); this.lootPin.scale.setScalar(k); this.lootPin.material.rotation = Math.sin(this.clock * 1.3) * 0.2; } { const B = this.pm.group.position; this.bikePin.visible = !this.locked; this.bikePin.position.set(B.x, B.y + 1.75 + Math.sin(this.clock * 2.4) * 0.06, B.z); } this.state.walking = moving;
     if (this.locked && near) P.h = turnTo(P.h, Math.atan2(near.x - P.x, near.z - P.z), 1 - Math.exp(-dt * 6)); P.g.rotation.y = P.h;
     poseFolk(P.r, { phase: P.phase, go: P.go, stride, run: P.go * 0.75, t: this.clock, headY: near && !moving ? clamp(turnTo(0, Math.atan2(near.x - P.x, near.z - P.z) - P.h, 1), -0.9, 0.9) : 0 });
 
@@ -378,7 +404,7 @@ export class HubWorld {
     const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z);
     this.up4 = (this.up4 || 0) + ((talk ? this.lift || 0 : 0) - (this.up4 || 0)) * (1 - Math.exp(-dt * 4)); if (this.up4 > 1e-3) C.translateY(-this.up4 * 2 * D * Math.tan(THREE.MathUtils.degToRad(C.fov / 2))); // the lower part of the screen is taken: the two of you move up by that share of it
     C.updateMatrixWorld(); this.sky.dome.position.copy(C.position); this.U.hero.value.set(P.x, P.y + 1, P.z); this.U.lens.value.copy(C.position); this.dust.material.uniforms.uP.value.set(P.x, 0, P.z); lens.set(C, this.renderer.domElement.height); this.heap.view(C, lvl.kit); this.flora.update(C.position); sunTurn(this.renderer, this.n++);
-    this.hunt?.update(dt, C); // first person: takes the lens over
+    this.favour?.update(dt); this.hunt?.update(dt, C); // first person: takes the lens over
     const s = this.sun, tx = 72 / s.shadow.mapSize.x; s.target.position.set(Math.round((this.focus.x - 5) / tx) * tx, 0, Math.round((this.focus.z - 5) / tx) * tx); s.position.copy(s.target.position).addScaledVector(this.sky.sunDir, 130); s.target.updateMatrixWorld();
     this.livery.use(); this.fx.render(this.scene, C, dt);
     this.gov.frame(raw * 1000, this.clock < 2);
@@ -392,7 +418,7 @@ export class HubWorld {
   }
 
   dispose() {
-    if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopHunt(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
+    if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopFavour(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
     restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
     for (const o of [this.pm.group, this.sale?.pm.group, ...(this.sale?.bits || [])]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
