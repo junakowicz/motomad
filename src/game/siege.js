@@ -34,10 +34,10 @@ export const ridesLeft = (n) => `${n === 1 ? 'one ride' : `${['', '', 'two', 'th
 
 // after every ride, on applyLegResult's own copy of the save, once the winner is
 // known. won: somebody of ours came first. Returns what the results page should say
-export function afterSiege(s, road, won) {
+export function afterSiege(s, road, won, all = false) { // all: none of them got home either
   if (s.siege) {
     const { town, gang, track, left } = s.siege, news = { town, gang };
-    if (won && road.dest === town) { s.siege = null; s.held = (s.held || 0) + 1; s.calm = pause(s); return { ...news, what: 'held' }; }
+    if (won && road.dest === town) { s.siege = null; s.held = (s.held || 0) + 1; s.calm = pause(s) * (all ? 2 : 1); return { ...news, what: 'held', all }; }
     if (left > 1) { s.siege = { ...s.siege, left: left - 1 }; return { ...news, what: 'waits', left: left - 1 }; }
     s.siege = null; s.calm = pause(s); s.flags = { ...s.flags }; delete s.flags[town]; s.won = { ...s.won }; delete s.won[legKey(track, town)];
     s.fallen = { ...s.fallen, [town]: gang }; return { ...news, what: 'fell' };
@@ -56,6 +56,10 @@ const pause = (s) => { const [a, b] = s.ended ? PAUSE : EARLY; return a + (s.leg
 export function defence(s, loc) {
   const g = gangOf(s), road = g && roadsFrom(loc).find((r) => r.dest === s.siege.town); if (!road) return null; const to = SETTLEMENTS[road.dest].name;
   return { type: 'milkrun', pos: 1, defend: true, road, foes: [...g.foes], banner: POWERS[s.siege.gang] ? s.siege.gang : null, reward: 280, xp: 260, title: `DEFEND ${to}`,
-    desc: `${g.name} are on the way to ${to}. ${g.say} Five of them. You have ${ridesLeft(s.siege.left)}, and this would be one of them.`, goal: 'Come first, you or one of yours' };
+    desc: `${g.name} are on the way to ${to}. ${g.say} Five of them. You have ${ridesLeft(s.siege.left)}, and this would be one of them. ${SWEEP_TEXT}`, goal: 'Come first, you or one of yours' };
 }
+// Won, and not one of them got home: half as much again, and after an attack they need
+// twice as long before anybody comes back. However each of them came to grief
+export const SWEEP = 0.5, SWEEP_TEXT = 'Take all of them out as well, and it pays half as much again.';
+export const swept = (c, results) => { if (!c?.defend && !c?.team) return false; const them = results.filter((r) => r.side === 'foe'); return them.length > 0 && them.every((r) => r.out) && defended(results); };
 export const defended = (results) => { const f = results.find((r) => r.pos === 1 && !r.out); return !!f && (!!f.isPlayer || f.side === 'crew'); };

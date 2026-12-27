@@ -542,7 +542,7 @@ export class Game {
       } else if (c.type === 'vertibirds' || c.type === 'hunters' || c.type === 'drones' || c.type === 'kills') {
         this.hud.objective = { kind: c.type, need: c.n, have: 0, label: 'SHOOT THEM DOWN' };
       } else if (c.type === 'milkrun') {
-        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}` };
+        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}`, sweep: !!c.defend };
       } else if (c.type === 'delivery' && c.needHits) {
         // relic deliveries want the crate first AND blood on the road
         this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
@@ -888,7 +888,9 @@ export class Game {
         else if (o.kind === 'drones') o.have = this.statDrones;
         else if (o.kind === 'kills') o.have = this.statKills + this.statCrewKills;
         else if (o.kind === 'hits') o.have = this.statHits;
-        else if (o.kind === 'milkrun') o.have = this.hud.position;
+        else if (o.kind === 'milkrun') { // a bonus for whoever wins it with none of them left
+          o.have = this.hud.position; if (o.sweep) { let n = 0; for (const a of this.ais) if (a.side === 'foe' && !a.eliminated) n = a.finishTime === null ? n + 1 : NaN; if (n === 0 && o.foesLeft) { this.flash('ALL OF THEM ARE OUT, NOW WIN IT'); this.audio.beep(980, 0.3); } o.foesLeft = Number.isNaN(n) ? null : n; }
+        }
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
         if (o.done && o.kind === 'drones') this.drones.relief = false;
         if (o.done && !wasDone && o.kind !== 'milkrun') {

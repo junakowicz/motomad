@@ -93,6 +93,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
         : h.failed ? ['CONTRACT FAILED', `${h.name} FINISHED`, 1]
           : [`ELIMINATE ${h.name}`, h.dist != null ? `${Math.abs(h.dist)} m ${h.dist >= 0 ? 'AHEAD' : 'BEHIND'}` : '', 1]);
     }
+    if (o?.foesLeft != null) jobs.push(o.foesLeft ? ['ALL OF THEM OUT PAYS MORE', `${o.foesLeft} LEFT`] : ['NOT ONE OF THEM LEFT', 'NOW WIN IT']);
     if (hud.net?.limit != null && !home && !hud.finished) jobs.push(['SOMEBODY IS HOME', `${left(hud.net.limit)} LEFT TO FINISH`, hud.net.limit <= 30]);
     if ((season || net?.setup)?.kind === 'last' && !home && hud.time > 15 && hud.position === hud.racers) jobs.push(['YOU ARE LAST', 'LAST GOES HOME', 1]); // once somebody is wrecked, nobody can be
     if (f) {

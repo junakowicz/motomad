@@ -20,6 +20,7 @@
 // A town they took from us later is in `fallen` (siege.js), as with any gang.
 // The riders are in wildcards.js, under the same limits as everybody else.
 // ---------------------------------------------------------------------------
+import { SWEEP_TEXT } from './siege.js'; // each way round: only ever used inside functions
 import { SETTLEMENTS, ROADS, roadsFrom } from './rpg.js'; // each way round: only ever used inside functions
 import { flagState } from './faction.js';
 
@@ -194,14 +195,14 @@ export function questJob(s, id, at, { nameOf, guestOf }) {
 export function raid(s, town, road, at = s.location) {
   const id = heldBy(s, town), P = id && POWERS[id]; if (!P) return null; const T = SETTLEMENTS[town].name, who = team(P, s, 4); if (who.length < 4) who.push(P.boss);
   return { type: 'milkrun', pos: 1, team: true, road, foes: who, raid: town, banner: id, reward: 120, xp: 170, title: `${T}: THE BANNER RACE`, goal: 'Come first, you or one of yours',
-    desc: `${P.name} fly their banner over ${T}. ${at === town ? 'Four of them race you out of town.' : 'Four of them race you to the gate.'} If you or one of your riders comes first, they have to take it down.` };
+    desc: `${P.name} fly their banner over ${T}. ${at === town ? 'Four of them race you out of town.' : 'Four of them race you to the gate.'} If you or one of your riders comes first, they have to take it down. ${SWEEP_TEXT}` };
 }
 // and now and then they come looking for you
 export function challenge(s, roads) {
   const n = s.legsRidden || 0; if (!s.founded || n % 3 !== 1) return null; const near = IDS.filter((id) => !isGone(s, id) && roads.some((r) => POWERS[id].towns.includes(r.dest) || POWERS[id].towns.includes(s.location))), pool = near.length ? near : alive(s); if (!pool.length) return null;
   const id = pool[n % pool.length], P = POWERS[id], who = team(P, s, 3), road = roads[(n * 5 + s.location.length) % roads.length]; who.push(P.boss);
   return { type: 'milkrun', pos: 1, team: true, road, foes: who, banner: id, stake: Math.min(STAKE, s.scrap), reward: 220, xp: 200, title: `${P.name} CHALLENGE YOUR TEAM`, goal: 'Come first, you or one of yours',
-    desc: `They say your crew is slow, and they say it loudly. Four of them against you and yours. If one of your side comes first, they pay. If not, it costs you ${Math.min(STAKE, s.scrap)} scrap.` };
+    desc: `They say your crew is slow, and they say it loudly. Four of them against you and yours. If one of your side comes first, they pay. If not, it costs you ${Math.min(STAKE, s.scrap)} scrap. ${SWEEP_TEXT}` };
 }
 export function powerJobs(s, helpers) {
   const at = s.location, roads = roadsFrom(at), out = []; for (const id of IDS) { const c = questJob(s, id, at, helpers); if (c) out.push(c); }

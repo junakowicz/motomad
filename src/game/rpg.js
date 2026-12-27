@@ -14,7 +14,7 @@ import { roadJob } from './keepers.js';
 import { wares } from './wares.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
-import { afterSiege, defence, defended } from './siege.js';
+import { SWEEP, afterSiege, defence, defended, swept } from './siege.js';
 import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled } from './powers.js';
 import { wildName } from './wildcards.js';
 import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
@@ -558,6 +558,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
       xp += contract.xp;
     }
   }
+  const sweep = swept(contract, results) ? { scrap: Math.round(contract.reward * SWEEP * scrapMul), xp: Math.round(contract.xp * SWEEP) } : null; if (sweep) { scrap += sweep.scrap; xp += sweep.xp; }
   if (!wrecked) scrap += 3 * flagCount(s); // what our towns put aside for every ride you finish
   s.scrap += scrap;
   const d = (s.deeds = { ...s.deeds }), did = (k, n) => { if (n) d[k] = (d[k] || 0) + n; };
@@ -571,13 +572,13 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
   news.power = afterPower(s, contract, !!contractOk);
   news.echo = echo(s);
-  news.siege = afterSiege(s, road, !!news.won);
+  news.siege = afterSiege(s, road, !!news.won, !!sweep && !!contract.defend);
 
   saveRpg(s);
   return {
     state: s,
     summary: {
-      pos, scrap, xp, contractOk, defend: !!contract?.defend, relicWon, partWon, trustWon, told, news,
+      pos, scrap, xp, contractOk, defend: !!contract?.defend, sweep, relicWon, partWon, trustWon, told, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
       from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
       back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there
