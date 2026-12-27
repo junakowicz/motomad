@@ -173,7 +173,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
       const put = (want) => { const a = fitBikeGun(want); if (a) setArsenal({ ...a }); return !!a; };
       return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${!lvl && w.known && w.left ? '' : `${g.blurb} `}${g.does}.${lvl ? h.say || (lvl < 3 ? ` They can make it faster in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : w.left ? ` ${cap(w.who.name)} needs:` : ` You have every part. ${cap(w.who.name)} is waiting.`}`, need: !lvl && w.known && w.left > 0 ? id : null, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : h.note || (lvl ? 'OWNED' : town),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => [['TYPE', g.what.toUpperCase()], ['A SHOT EVERY', `${g.cd[v - 1]} s`], ['DAMAGE', g.dmg], ['REACH', `${g.range} m`]],
-        acts: !lvl && w.known && w.left ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: h.take ? 'TAKE IT BACK AND FIT IT' : 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
+        acts: !lvl && w.known && w.left ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: h.take || 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
     })];
     if (tab === 'relics') return Object.entries(UNIQUES).map(([id, u]) => {
       const own = !!arsenal.owned[id], on = own && arsenal.equipped === id, h = held('gun', id, on), dt = DAMAGE_TYPES[u.damageType], gone = !own && heldBy(rpg, `gun:${id}`), base = WEAPONS[u.base].name.toLowerCase();
@@ -232,7 +232,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
       </header>
       <div className="mm-pts" data-testid="points"><b>{(clothes ? rpg.scrap : career.points).toLocaleString('en-US')}</b><span>{clothes ? 'SCRAP' : 'PTS'}</span></div>
 
-      <div className={`gx-board at-${tab} ${tab === 'bike' || mounted ? 'long' : ''}`}>
+      <div className={`gx-board at-${tab} ${tab === 'bike' || mounted ? 'long' : ''} ${row.sec === 'lost' || mounted ? 'lean' : ''}`}>
         <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>
           {TABS.map(([id, name]) => <button key={id} className={`mm-pick ${tab === id ? 'on' : ''}`} data-testid={`tab-${id}`} onClick={press(() => { if (id !== tab) open(id); })}>{name}</button>)}
         </div>
@@ -281,8 +281,10 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
                 </div>
               )}
               {row.one && <img className="gx-one" src={gunPic(row.one, 3, 1.15)} alt="" draggable={false} />}
-              {row.stats && <dl>{row.stats(view).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
-              {row.acts.length > 0 && <div className="gx-acts">{row.acts.map((a, i) => <button key={a.label} data-testid={a.test} className={`gx-act ${i === 0 && !a.off ? 'hot' : ''} ${a.off || (a.cost != null && career.points < a.cost) ? 'no' : ''}`} onClick={press(() => act(a))}>{a.label}{a.cost != null && career.points < a.cost && <small>{a.cost - career.points} short</small>}</button>)}</div>}
+              <div className="gx-foot">
+                {row.stats && <dl>{row.stats(view).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+                {row.acts.length > 0 && <div className="gx-acts">{row.acts.map((a, i) => <button key={a.label} data-testid={a.test} className={`gx-act ${i === 0 && !a.off ? 'hot' : ''} ${a.off || (a.cost != null && career.points < a.cost) ? 'no' : ''}`} onClick={press(() => act(a))}>{a.label}{a.cost != null && career.points < a.cost && <small>{a.cost - career.points} short</small>}</button>)}</div>}
+              </div>
             </div>
           </>
         ) : (
