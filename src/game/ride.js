@@ -115,7 +115,7 @@ export class RideBody {
       this.pitch.go(intent, h, clamp(-this.axB, -12, 12) * 0.42 * (0.3 + 0.7 * free) + (i.airborne ? -2 : 0)); this.sway.go(0, h, clamp(this.lr, -2.5, 2.5) * (this.mx ? 1.5 : 4) + // the bike rolls under them, the chest is late
          noise(this.t * 1.1 + this.seed) * slow * 0.8);
       this.twist.go(0, h); this.seatZ.go((brk * 0.05 - acc * 0.02 - go * 0.06 - this.tuck.x * 0.04) * free, h);
-      this.headP.go(-chassisP * 0.8 + 0.05 + go * 0.07 + this.tuck.x * 0.05, h, // chin down, eyes through the top of the visor
+      this.headP.go(-chassisP * 0.8 + 0.05 + go * 0.07 + this.tuck.x * 0.05, h, // chin down, eyes at the top of the goggles
          clamp(-this.axB, -12, 12) * 0.35 + (dirt ? kick : 0)); this.headR.go(0, h);
       this.headY.go(clamp(i.look || 0, -0.85, 0.85), h);
       const slide = V < 34 && V > 2.5 && !i.airborne; this.outL.go(legs && slide && this.dirt ? sm(c, 0.24, 0.5) : 0, h); this.outR.go(legs && slide && this.dirt ? sm(-c, 0.24, 0.5) : 0, h);

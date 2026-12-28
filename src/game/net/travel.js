@@ -80,7 +80,7 @@ export function takeHash() {
 function sane(k, v) { // a save as the game itself could have written it
   if (typeof v !== 'string' || v.length > BIG) return false; if (k === 'motomad-view') return /^[a-z]{1,20}$/.test(v); let o; try { o = JSON.parse(v); } catch { return false; } if (!plain(o)) return false;
   if (k === 'motomad-rider') return !!cleanName(o.name).trim();
-  if (k === 'motomad-career') return Number.isFinite(o.points ?? 0) && (o.points ?? 0) >= 0 && (o.upgrades === undefined || (plain(o.upgrades) && Object.values(o.upgrades).every(Number.isFinite)));
+  if (k === 'motomad-career') return Number.isFinite(o.points ?? 0) && (o.points ?? 0) >= 0 && (o.upgrades === undefined || (plain(o.upgrades) && Object.values(o.upgrades).every(Number.isFinite))) && (o.tuned === undefined || (plain(o.tuned) && Object.values(o.tuned).every((t) => plain(t) && Object.values(t).every(Number.isFinite))));
   if (k === 'motomad-arsenal') return (o.owned === undefined || plain(o.owned)) && (o.mounts == null || plain(o.mounts));
   if (k === 'motomad-rpg') return ['perks', 'crew', 'gear', 'wear'].every((q) => o[q] === undefined || Array.isArray(o[q])) && ['scrap', 'fuel', 'xp'].every((q) => o[q] === undefined || Number.isFinite(o[q])) && ['bag', 'flags', 'won', 'met', 'parts'].every((q) => o[q] === undefined || plain(o[q]));
   return true;

@@ -6,9 +6,10 @@ import { h1, ss } from './fit.js';
 // What is on a head. Modelled round the helmet's middle: x left, y up, z to the
 // front, the skull inside 0.134 x 0.152 x 0.166. Every lid keeps clear of the
 // collar (y > -0.13) and of the bars.
-//   top   how much bigger than a race helmet its dome is, so that a crest still
+//   top   how much bigger than a plain half shell its dome is, so that a crest still
 //         sits on it; 0: nothing can be fixed to it
 //   face  whether something can go in front (a grille, a welder's plate)
+//   build (mold, the rider's colours, materials, the colour of their scarf if they have one)
 // ---------------------------------------------------------------------------
 const PI = Math.PI, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 const STEEL = fin(0x77746c, 0.45, 0.85, 0.45), IRON = fin(0x3c3a37, 0.55, 0.8, 0.6), RUST = fin(0x5a3a26, 0.7, 0.5, 0.85), RUBBER = fin(0x1d1b19, 0.9), LEATHER = fin(0x3e2a1a, 0.75), DARK = fin(0x0d0d0d, 0.9), BONE = fin(0xb9ab8a, 0.7);
@@ -29,10 +30,90 @@ const goggles = (H, { y = -0.004, z = 0.146, gap = 0.043, R = 0.035, glass = fin
   H.add(rod([-0.012, y + 0.004, z + 0.016], [0.012, y + 0.004, z + 0.016], 0.005, 6), rim); if (band) hoop(H, y, 0.024, r, band, 0.66, 2 * PI - 0.66, 28);
 };
 
+// ---- three old half shells -----------------------------------------------------
+// A pressed bowl that stops above the ears, goggles under its edge, cloth over the whole face and neck. `face` is that
+// cloth, `ring` the bowl: a round the head (0: straight ahead), y up, o metres off it. Straps, turns of cloth and
+// edges are a cross-section [up, out] carried round one of the two. d: what tells ten riders in the same lid apart.
+const face = (a, y, o = 0) => { const c = Math.cos(a), k = 0.93 * (1 - 0.3 * ss(0.01, 0.15, -y)) * (y > 0 ? Math.sqrt(1 - (y / 0.152) ** 2) : 1), nose = c > 0.3 ? 0.021 * Math.exp(-((a / 0.21) ** 2) - ((y + 0.046) / 0.024) ** 2) + 0.016 * Math.exp(-((a / 0.6) ** 2) - ((y + 0.1) / 0.028) ** 2) : 0; return [Math.sin(a) * (0.134 * k + o), y, c * (0.166 * k * (c < 0 ? 1.05 : 1) + o) + nose]; };
+const ring = (a, y, o = 0) => { const c = Math.cos(a), k = Math.sqrt(Math.max(0.04, 1 - (y / 0.152) ** 2)); return [Math.sin(a) * (0.134 * k + o), y, c * (0.166 * k * (c < 0 ? 1.05 : 1) + o)]; };
+const round = (H, at, prof, f, n = 36, a0 = -PI, a1 = PI) => H.add(sheet((u, v) => at(a0 + (a1 - a0) * u, ...prof[Math.round(v * (prof.length - 1))]), n, prof.length - 1), f);
+const strap = (w, t) => [[-w / 2, 0], [-w * 0.43, t], [w * 0.43, t], [w / 2, 0]];
+// a strap from point to point [a, y] of the cloth
+const lace = (H, P, w, f, { n = 9, o = 0.004, t = 0.003 } = {}) => { const at = (q) => { const s = Math.min(P.length - 1.001, q * (P.length - 1)), i = Math.floor(s), k = s - i, A = P[Math.max(0, i - 1)], B = P[i], C = P[i + 1], D = P[Math.min(P.length - 1, i + 2)]; return [0, 1].map((j) => 0.5 * (2 * B[j] + (C[j] - A[j]) * k + (2 * A[j] - 5 * B[j] + 4 * C[j] - D[j]) * k * k + (3 * B[j] - A[j] - 3 * C[j] + D[j]) * k * k * k)); }; H.add(sheet((u, v) => { const [a, y] = at(u), q = at(Math.min(1, u + 0.02)), r = at(Math.max(0, u - 0.02)), da = (q[0] - r[0]) * 0.13, dy = q[1] - r[1], l = Math.hypot(da, dy) || 1, [d, h] = strap(w, t)[Math.round(v * 3)]; return face(a - (dy / l) * d / 0.13, y + (da / l) * d, o + h); }, n, 3), f); };
+const DYED = new Map(), shades = (c, dark, a, b) => { const k = `${c} ${dark} ${a} ${b}`; if (!DYED.has(k)) { if (DYED.size > 400) DYED.clear(); const p = new THREE.Color(c), q = new THREE.Color(dark); DYED.set(k, Array.from({ length: 9 }, (_, i) => p.clone().lerp(q, a + (b - a) * i / 8))); } return DYED.get(k); }; // nine steps of a colour: worked out once, not at every corner
+const blot = (x, y, z) => 0.5 + 0.5 * Math.sin(x * 47 + z * 31) * Math.sin(y * 53 - z * 23 + x * 19 + 1); // 0..1, a hand's breadth across
+const differ = (C, rag, q = 0) => { const s = (C.body * 7 + C.accent * 3 + C.rider + C.helmet * 5 | 0) % 9973 + q * 31, of = (L, k) => L[Math.floor(h1(s, k) * L.length)], c = rag != null ? mix(rag, 0x40382c, 0.2) : mix(of([0x7a6a4a, 0x666a4f, 0x5a6670, 0x7a4633, 0x7f745f, 0x675a4a], 1), C.accent, 0.1); return { of, rag: c, hide: of([0x61422a, 0x513825, 0x48382b, 0x6a482a], 2) }; };
+const weave = (c, w) => { const T = shades(mix(c, 0x2a231a, 0.2), 0x15110c, 0, 0.42); return { ...fin(c, 0.97), c: (x, y, z, i) => T[Math.round((w && (i < w || i >= w * 3) ? 0.62 : 0.06) * 8 + 2.9 * blot(x * 1.7, y * 2.1, z * 1.7))] }; }; // w: corners across a turn of cloth, whose edges lie in shadow
+const hide = (c, r = 0.62) => { const T = shades(c, 0x120c08, 0, 0.36); return { ...fin(c, r), c: (x, y, z) => T[Math.round(8 * blot(x * 1.3, y * 1.6, z * 1.3))] }; };
+const enamel = (c) => { const T = shades(c, 0x33291d, 0.1, 0.36); return { ...fin(c, 0.36, 0.06, 0.42), c: (x, y, z) => T[Math.round(8 * blot(x, y, z))] }; };
+// flakes knocked out of the paint, most of them low down where it gets put on the ground: all in one piece
+const chips = (edge, seed, n = 18) => { const P = [], I = []; for (let i = 0; i < n; i++) { const a = h1(i, seed) * 2 * PI, e = i % 3 ? Math.asin((edge(a) + 0.012) / 0.152) + h1(i, seed + 1) ** 2 * 0.5 : 0.5 + h1(i, seed + 1) * 0.7, R = 0.002 + 0.0052 * h1(i, seed + 2) ** 3, b = P.length / 3; P.push(...shell(a, e, 1.0035)); for (let k = 0; k < 7; k++) { const g = k / 7 * 2 * PI, q = R * (0.45 + 0.9 * h1(k, i + seed)); P.push(...shell(a + Math.cos(g) * q * 1.6 / (0.15 * Math.cos(e)), e + Math.sin(g) * q / 0.15, 1.0022)); I.push(b, b + 1 + k, b + 1 + (k + 1) % 7); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
+// the bowl from its edge up, the edge bound in leather
+const bowl = (H, edge, C, bind, seed, nu = 44, nv = 12) => {
+  H.add(sheet((u, v) => { const a = (u * 2 - 1) * PI, e = Math.asin(edge(a) / 0.152); return shell(a, e + (PI / 2 - e) * v); }, nu, nv), enamel(C.helmet)); round(H, (a, d, o) => ring(a, edge(a) + d, o), [[0.001, -0.007], [-0.0045, -0.002], [-0.003, 0.0045], [0.006, 0.005], [0.0085, 0]], bind, nu);
+  round(H, (a, d) => { const w = 0.6 * Math.sin(a * 9 + seed) + 0.5 * Math.sin(a * 23 + seed * 3) + 0.4 * h1(Math.round(a * 14), seed) - 0.35; return ring(a, edge(a) + 0.006 + d * (0.0022 + 0.0055 * Math.max(0, w)), 0.0006); }, [[0], [1]], WORN, nu * 2); // rubbed to the metal along the edge
+  H.add(chips(edge, seed), WORN);
+};
+const OLD = new THREE.Color(0x43281b), BARE = new THREE.Color(0x57524a), WORN = { ...fin(0x5b5148, 0.55, 0.55, 0.62), c: (x, y, z) => (blot(x * 5, y * 5, z * 5) > 0.5 ? OLD : BARE) }, PALE = fin(0xb0a792, 0.55, 0, 0.2);
+const stripe = (H, x, w, f, t0 = 0.36, t1 = 2.92, n = 20) => H.add(sheet((u, v) => ridge(t0 + (t1 - t0) * v, 1.0045, x + (u - 0.5) * w), Math.ceil(w / 0.013), n), f);
+// all of it that is not lid or goggles: a cloth from under the bowl down into the collar, turned in at the bottom
+const wound = (H, f, nv = 9) => H.add(sheet((u, v) => { const a = (u * 2 - 1) * PI, y = -0.142 + 0.2 * Math.min(1, (v * nv - 1) / (nv - 1)), p = face(a, Math.max(-0.142, y), v > 0.95 ? 0.008 : 0.0012 * Math.sin(y * 210 + a * 2)); return v < 0.05 ? [p[0] * 0.55, -0.138, p[2] * 0.55] : p; }, 32, nv), f);
+const turnOf = (H, c, y, w, o, a1 = PI, k = 0, tuck = 9, slack = 1) => { const n = a1 > 3 ? 32 : 24; round(H, (a, d, h) => face(a, y(a) + d * (1 + 0.14 * Math.sin(a * 3 + k)), (o + h + (h > 0 ? slack * (0.0011 * Math.sin(a * 12 + k * 5) + 0.0008 * Math.sin(a * 23 + k)) : 0)) * (1 - ss(tuck, tuck + 0.12, Math.abs(a)))), [[-w / 2, -0.002], [-w * 0.4, 0.0042], [w * 0.28, 0.0034], [w / 2, -0.002]], weave(c, n + 1), n, -a1, a1); };
+// a pair of goggles is an outline (x from in to out, up by T and down by B), a pad behind it, a frame on it, glass in it
+const pow = (v, p) => Math.sign(v) * Math.abs(v) ** p;
+const eyes = (H, { x0, x1, T, B, z, y = 0.004, p = 3, n = 24, s = 1, pad, rim }) => { const at = (g, d, h) => { let c = Math.cos(g), i = Math.sin(g); const m = (Math.abs(c) ** p + Math.abs(i) ** p) ** (1 / p); c /= m; i /= m; const t = 0.5 + 0.5 * c, nx = pow(c, p - 1) / (x1 - x0), ny = pow(i, p - 1) / (2 * T(t)), l = Math.hypot(nx, ny), X = x0 + (x1 - x0) * t + nx / l * d; return [s * X, y + (i > 0 ? T(t) : B(t)) * i + ny / l * d, z(X) + h]; }; for (const [Q, f] of [[[[0.001, -0.036], [0.0068, -0.024], [0.0078, -0.007], [0.005, -0.001]], pad], [[[0.0052, -0.003], [0.0062, 0.002], [0.002, 0.0046], [-0.0022, 0.0015]], rim]]) round(H, at, Q, f, n); };
+const pane = (H, { x0, x1, T, B, z, y = 0.004, p = 3, s = 1 }, t0, t1, f, nu = 4, nv = 2) => H.add(sheet((u, v) => { const t = t0 + (t1 - t0) * u, q = (1 - Math.abs(t * 2 - 1) ** p) ** (1 / p), x = x0 + (x1 - x0) * t; return [s * x, y + q * (-B(t) + (T(t) + B(t)) * v), z(x) + 0.001]; }, nu, nv), f);
+const dusty = (c, y0, h, r = 0.13) => { const T = shades(c, 0x857350, 0.02, 0.6); return { ...fin(c, r, 0.62), c: (x, y) => T[Math.round(8 * Math.min(1, ss(0.35, 1, Math.abs(y - y0) / h)))] }; }; // wiped with a glove: clean in the middle
+const buckle = (H, a, y, w, h, o, f = STEEL, on = face) => H.add(sheet((u, v) => { const g = (u + 0.125) * 2 * PI, c = pow(Math.cos(g), 0.5), i = pow(Math.sin(g), 0.5), [d, q] = [[0.002, 0], [0.0015, 0.0025], [-0.0015, 0.0025], [-0.002, 0]][Math.round(v * 3)]; return on(a + c * (w / 2 + d) / 0.13, y + i * (h / 2 + d), o + q); }, 8, 3), f);
+
+const HALF = {
+  // a pudding basin, leather over the ears and the neck, a strip of cloth wound tight, split glass
+  road: (H, C, M, rag) => {
+    const D = differ(C, rag), L = hide(D.hide), Ld = hide(mix(D.hide, 0x120c08, 0.35)), edge = (a) => 0.017 + 0.03 * Math.cos(a), frame = D.of([fin(0x6f5835, 0.5, 0.75, 0.42), fin(0x77746c, 0.44, 0.85, 0.42), fin(0x55524b, 0.5, 0.8, 0.5)], 3);
+    bowl(H, edge, C, Ld, 3); stripe(H, 0, 0.038, { ...fin(mix(C.accent, 0x8a7a62, 0.2), 0.4, 0.05, 0.35) }); for (const s of [1, -1]) stripe(H, s * 0.0265, 0.005, PALE);
+    wound(H, weave(D.rag), 6); turnOf(H, D.rag, (a) => -0.1 - 0.004 * Math.sin(a), 0.038, 0.001, PI, 1); turnOf(H, D.rag, (a) => -0.06 - 0.008 * a, 0.04, 0.001, 1.4, 2, 0.98); turnOf(H, D.rag, (a) => -0.082 + 0.007 * a, 0.034, 0.0034, 1.4, 3, 0.98); turnOf(H, D.rag, (a) => -0.04 + 0.006 * a - 0.008 * Math.cos(a), 0.036, 0.0034, 1.4, 4, 0.98); turnOf(H, D.rag, (a) => -0.125 + 0.004 * Math.sin(a + 1), 0.028, 0.0034, PI, 5);
+    const low = (a) => -0.108 + 0.012 * ss(0.4, -0.9, Math.cos(a)), out = (y) => 0.0066 + 0.007 * ss(0, 0.09, -y), a0 = (v) => 0.9 + 0.13 * v; // the flaps in one piece from cheek to cheek
+    H.add(sheet((u, v) => { const g = a0(v), a = g + (2 * PI - 2 * g) * u, y = low(a) + (edge(a) + 0.002 - low(a)) * v; return face(a, y, out(y)); }, 34, 5), L); round(H, (a, d, o) => face(a, low(a) + d, out(low(a)) + o), [[-0.0015, -0.003], [-0.001, 0.0028], [0.0065, 0.0028], [0.0075, 0]], Ld, 34, 0.9, 2 * PI - 0.9);
+    for (const s of [1, -1]) { H.add(sheet((u, v) => { const y = low(0.9) + (edge(0.95) - low(0.9)) * v, a = 0.9 + 0.13 * v + [-0.012, -0.006, 0.05, 0.056][Math.round(u * 3)]; return face(s * a, y, out(y) + [-0.003, 0.0028, 0.0028, 0][Math.round(u * 3)]); }, 3, 5), Ld);
+      const E = (g, r, o) => { const y = -0.058 + Math.sin(g) * r; return face(s * (1.62 + Math.cos(g) * r / 0.13), y, out(y) + o); }; H.add(sheet((u, v) => E(u * 2 * PI, [0.0255, 0.0245, 0.0205, 0.001][Math.round(v * 3)], [0, 0.003, 0.0034, 0.0034][Math.round(v * 3)]), 14, 3), Ld); for (let i = 0; i < 5; i++) { const g = i / 5 * 2 * PI + 0.3, o = E(g, 0.0115, 0), q = E(g, 0.0115, 1); H.add(aim(turn([[0.0042, 0.0036], [0.0028, 0.0046], [0.0001, 0.0036]], 6, 'y'), o, [q[0] - o[0], q[1] - o[1], q[2] - o[2]]), DARK); }
+      lace(H, [[s * 0.98, -0.088], [s * 0.84, -0.116], [s * 0.5, -0.134], [0, -0.139]], 0.017, L, { o: 0.009, n: 7 }); bolt(H, ring(s * 1.25, edge(1.25) + 0.013, 0.001), frame, 0.006); bolt(H, ring(s * 2.5, edge(2.5) + 0.013, 0.001), frame, 0.006); }
+    buckle(H, 0.88, -0.11, 0.021, 0.022, 0.0125); lace(H, [[PI - 0.55, -0.078], [PI, -0.08], [PI + 0.55, -0.078]], 0.013, Ld, { o: 0.0125, n: 6 }); buckle(H, PI, -0.08, 0.016, 0.018, 0.0155);
+    const G = { x0: 0.011, x1: 0.085, T: (t) => 0.029 + 0.003 * t, B: (t) => 0.024 + 0.014 * Math.sin(Math.min(1, t * 1.25) * PI) ** 0.8, z: (x) => (x < 0.05 ? 0.1845 - (x - 0.011) * 0.14 : 0.179 - (x - 0.05) * 0.86), pad: Ld, rim: frame }, glass = dusty(D.of([0x2c332f, 0x6b4a1e, 0x34434a, 0x4a4f36], 4), 0.002, 0.036);
+    for (const s of [1, -1]) { const g = { ...G, s }; eyes(H, g); pane(H, g, 0.02, 0.527, glass, 3); pane(H, g, 0.527, 0.98, glass, 3); H.add(rod([s * 0.05, 0.036, 0.1805], [s * 0.05, -0.034, 0.1805], 0.0024, 5), frame); H.add(rod([-s * 0.001, 0.014 - s * 0.007, 0.187], [s * 0.016, 0.014 - s * 0.007, 0.186], 0.003, 5), frame); }
+    round(H, (a, d, o) => { const k = Math.min(a, 2 * PI - a), y = 0.004 - 0.036 * ss(0.8, 2.6, k); return face(a, y + d, out(y) + 0.0032 + 0.011 * ss(1.15, 0.66, k) + o); }, strap(0.02, 0.0028), fin(mix(D.hide, 0x14110e, 0.55), 0.85), 32, 0.655, 2 * PI - 0.655);
+  },
+  // the dirt one: no flaps, a short steel peak on three studs, one wide glass on a broad strap, a bandana tied behind
+  cross: (H, C, M, rag) => {
+    const D = differ(C, rag, 1), L = hide(D.hide), Ld = hide(mix(D.hide, 0x120c08, 0.4)), edge = (a) => 0.006 + 0.042 * Math.cos(a) + 0.006 * Math.cos(2 * a), paint = { ...fin(mix(C.accent, 0x8a7a62, 0.16), 0.42, 0.08, 0.45) }, studs = fin(0x77746c, 0.4, 0.85, 0.4), rubber = fin(0x23201d, 0.8);
+    bowl(H, edge, C, Ld, 8); for (const s of [1, -1]) stripe(H, s * 0.026, 0.015, paint, 0.62);
+    { const B = (u) => { const a = (u * 2 - 1) * 0.86, w = u * 2 - 1; return [ring(a, 0.073 - 0.027 * w * w, 0.0015), w]; }, at = (u, v, d = 0) => { const [p, w] = B(u); return [p[0] * (1 + 0.14 * v), p[1] + v * (0.012 - 0.013 * w * w) + 0.005 * Math.sin(v * PI) - d, p[2] + v * 0.052 * (1 - 0.42 * w * w - 0.2 * w ** 6)]; }; H.add(sheet((u, v) => at(1 - u, v), 14, 4), paint); H.add(sheet((u, v) => at(u, v, 0.0028), 14, 3), fin(mix(C.accent, 0x15110d, 0.7), 0.8, 0, 0.5)); H.add(tube(Array.from({ length: 13 }, (_, i) => at(i / 12, 1, 0.0014)), 0.0028, 22, 5), WORN); for (const u of [0.12, 0.5, 0.88]) { const p = at(u, 0.1); bolt(H, [p[0] * 1.01, p[1] + 0.002, p[2]], studs, 0.0062); } }
+    wound(H, weave(mix(D.rag, 0x1a1612, 0.42)));
+    // the bandana: folds that run together in a knot at the nape, a corner of it hanging under the chin
+    const N = 36, K = 11, T = shades(mix(D.rag, 0x2a231a, 0.12), 0x15110c, 0, 0.5), hem = new THREE.Color(mix(D.rag, 0xc8bda2, 0.5)), at = (a, s) => { const c = Math.cos(a), f = ss(-1.0, 0.9, c), top = -0.052 + 0.036 * f, end = -0.082 - 0.058 * f - 0.016 * Math.exp(-((a / 0.4) ** 2)), y = top + (end - top) * s, fold = Math.sin(s * 15 + 2.2 * Math.sin(a * 1.0 + 0.4) + 1.3 * Math.cos(a * 2)); return [y, 0.0042 + 0.0026 * fold * Math.sin(Math.min(1, s * 1.15) * PI) + (s > 0.8 ? (s - 0.8) * 0.02 * f : 0), fold]; };
+    H.add(sheet((u, v) => { const a = (u * 2 - 1) * PI, [y, o] = at(a, 1 - v); return face(a, Math.max(-0.15, y), v === 1 ? -0.001 : o); }, N, K), { ...fin(D.rag, 0.97), c: (x, y, z, i) => { const j = Math.floor(i / (N + 1)), a = ((i % (N + 1)) / N * 2 - 1) * PI; return j === 0 ? hem : T[Math.round(j === K ? 6 : 4 - 3.4 * at(a, 1 - j / K)[2])]; } });
+    { const q = weave(D.rag), z = -0.158, y = -0.066; for (const s of [1, -1]) H.add(sheet((u, v) => { const g = u * 2 * PI, k = Math.sin(v * PI) ** 0.7; return [s * 0.011 + (v - 0.5) * 0.036, y + s * 0.004 + Math.sin(g) * 0.0135 * k + s * (v - 0.5) * 0.02, z + Math.cos(g) * 0.012 * k - 0.004]; }, 8, 5), q); for (const s of [1, -1]) H.add(sheet((u, v) => [s * (0.012 + v * 0.034) + (u - 0.5) * (0.012 + 0.034 * Math.sin(Math.min(1, v * 1.25) * 1.9)), y - 0.004 - v * (s > 0 ? 0.082 : 0.066) + (u - 0.5) * s * 0.012, z - 0.004 - 0.02 * v + 0.004 * Math.sin(u * 7 + v * 4)], 4, 6), { ...q, c: (x, yy) => (yy < y - 0.066 ? hem : T[2 + Math.round(3 * blot(x * 4, yy * 3, 0))]) }); }
+    for (const s of [1, -1]) { lace(H, [[s * 1.2, 0.016], [s * 1.3, -0.03], [s * 1.36, -0.072]], 0.014, L, { o: 0.009, n: 5 }); lace(H, [[s * 1.95, 0.0], [s * 1.68, -0.035], [s * 1.36, -0.072]], 0.014, L, { o: 0.0095, n: 5 }); lace(H, [[s * 1.38, -0.066], [s * 1.15, -0.1], [s * 0.7, -0.127], [0, -0.135]], 0.016, L, { o: 0.0105, n: 7 }); bolt(H, face(s * 1.36, -0.07, 0.0135), studs, 0.008); bolt(H, ring(s * 1.2, edge(1.2) + 0.013, 0.001), studs, 0.006); bolt(H, ring(s * 1.95, edge(1.95) + 0.013, 0.001), studs, 0.006); }
+    buckle(H, 1.0, -0.114, 0.022, 0.022, 0.0135);
+    const G = { x0: -0.098, x1: 0.098, T: (t) => 0.033 - 0.003 * (t * 2 - 1) ** 2, B: (t) => 0.034 + 0.004 * Math.sin(t * 2 * PI) ** 2 - 0.021 * Math.exp(-(((t - 0.5) / 0.13) ** 2)), z: (x) => 0.183 - 3.7 * x * x, p: 3.6, n: 36, pad: rubber, rim: fin(mix(0x2b2825, C.accent, 0.18), 0.6) }; eyes(H, G); pane(H, G, 0.01, 0.99, dusty(D.of([0x7d4614, 0x6a4c1c, 0x4c3018, 0x4b513e], 4), 0.004, 0.036, 0.2), 16, 3);
+    for (const x of [-0.055, -0.02, 0.02, 0.055]) H.add(sheet((u, v) => [x + (u - 0.5) * 0.022, 0.0405 + v * 0.002, G.z(x) - 0.018 + v * 0.01], 1, 1), DARK); // air holes over the glass
+    const path = (a, d, o) => { const k = Math.min(a, 2 * PI - a), y = 0.004 + 0.012 * ss(1.0, 2.6, k); return ring(a, y + d, 0.0035 + 0.009 * ss(1.1, 0.72, k) + 0.0045 * ss(0.9, 1.3, k) * ss(2.3, 1.7, k) + o); }, web = mix(D.rag, 0x3a3228, 0.5); round(H, path, strap(0.034, 0.003), fin(web, 0.95), 34, 0.725, 2 * PI - 0.725); round(H, (a, d, o) => path(a, d, o + 0.0036), [[-0.005, 0], [0.005, 0]], fin(mix(C.accent, 0x2a231a, 0.25), 0.9), 34, 0.735, 2 * PI - 0.735);
+    buckle(H, 2.35, 0.0155, 0.026, 0.04, 0.0065, studs, (a, y, o) => path(a, y - 0.0155, o));
+  },
+  // the bowl goes down over the ears, two round glasses, a rag wound loosely with a thick turn round the neck
+  open: (H, C, M, rag) => {
+    const D = differ(C, rag, 2), q = rag != null ? D.rag : 0x5a4f3e, L = fin(0x2c2016, 0.85), edge = (a) => { const c = Math.cos(a); return 0.046 - 0.118 * ss(0.62, -0.1, c) - 0.014 * ss(-0.2, -1, c); };
+    bowl(H, edge, C, L, 5, 52, 12); stripe(H, 0, 0.052, { ...fin(mix(C.accent, 0x8a7a62, 0.3), 0.45, 0.05, 0.3) }, 0.34, 2.75);
+    wound(H, weave(q)); turnOf(H, q, (a) => -0.05 + 0.012 * Math.cos(a) - 0.005 * a, 0.05, 0.003, 1.7, 2, 9, 2); turnOf(H, q, (a) => -0.083 + 0.006 * a, 0.046, 0.005, 1.9, 4, 9, 2); turnOf(H, q, (a) => -0.121 - 0.006 * Math.cos(a), 0.044, 0.008, PI, 1, 9, 2.4);
+    const glass = fin(0, 0.12, 0.6), glow = shades(0x7a4416, 0x54452e, 0, 0.9); for (const s of [1, -1]) { const at = [s * 0.045, 0.0, 0.158], d = [s * 0.26, 0, 1]; H.add(aim(turn([[0.043, -0.034], [0.0425, -0.014], [0.037, -0.006]], 18, 'y'), at, d), L); H.add(aim(turn([[0.036, -0.008], [0.04, -0.002], [0.0395, 0.01], [0.036, 0.013], [0.0325, 0.011], [0.032, 0.006]], 18, 'y'), at, d), IRON); H.add(aim(turn([[0.0325, 0.007], [0.018, 0.0115], [0.001, 0.013]], 16, 'y'), at, d), { ...glass, c: (x, y) => glow[Math.round(8 * ss(0.3, 1, Math.hypot(x - at[0], y) / 0.034))] }); }
+    H.add(rod([-0.012, 0.006, 0.1735], [0.012, 0.006, 0.1735], 0.0042, 6), IRON);
+    round(H, (a, d, o) => { const k = Math.min(a, 2 * PI - a), y = 0.0 - 0.012 * ss(0.8, 2.6, k); return ring(a, y + d, 0.0015 + 0.013 * ss(1.0, 0.64, k) + 0.005 * ss(0.8, 1.0, k) * ss(1.5, 1.25, k) + o); }, strap(0.024, 0.0026), L, 34, 0.62, 2 * PI - 0.62);
+  },
+};
+
 export const LIDS = {
-  road: { name: 'FULL FACE', price: 0, towns: [], top: 1, face: true, text: 'Yours. It has done its job once already.' },
-  cross: { name: 'PEAK AND VISOR', price: 0, towns: [], top: 1, face: true, text: 'A dirt lid with a peak that keeps the sun off.' },
-  open: { name: 'HALF SHELL AND GOGGLES', price: 85, towns: ['ember', 'kampong', 'highcliff', 'lowwater'], top: 1, face: false, text: 'Half a helmet, round goggles, and a rag for the rest of your face.' },
+  road: { name: 'PUDDING BASIN', price: 0, towns: [], top: 1, face: true, text: 'An old half shell with leather over the ears, split goggles and a cloth wound round your face.', build: HALF.road },
+  cross: { name: 'PEAK AND BANDANA', price: 0, towns: [], top: 1, face: true, text: 'A half shell with a short steel peak, one wide pair of goggles and a bandana tied at the back.', build: HALF.cross },
+  open: { name: 'HALF SHELL AND GOGGLES', price: 85, towns: ['ember', 'kampong', 'highcliff', 'lowwater'], top: 1, face: false, text: 'Half a helmet, round goggles, and a rag for the rest of your face.', build: HALF.open },
 
   cap: { name: 'DUST CAP', price: 70, towns: ['lastlight', 'gullport', 'mothercap'], top: 0, face: false, text: 'Stitched from a saddle. The ears come down in winter.', build: (H, C) => {
     const q = mix(0x4a3120, C.helmet, 0.22), L = { ...fin(q, 0.66), c: (x, y, z) => mix(q, 0x1a120c, 0.12 + 0.2 * Math.abs(Math.sin(x * 40 + z * 30))) }, seam = fin(mix(q, 0x120c08, 0.5), 0.8);

@@ -16,6 +16,11 @@ export const UPGRADES = {
   focus: { name: 'FOCUS', desc: 'longer, faster-recharging bullet time per level', costs: [300, 600, 1000] },
 };
 
+// Bolted to one machine, so every bike starts with none of them and keeps its
+// own; the rest is on the rider and comes along on whatever you ride.
+export const ON_BIKE = ['engine', 'tires', 'brakes'];
+const BARE = { engine: 0, tires: 0, brakes: 0 };
+
 // championship points by finishing position (13 riders)
 export const RACE_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0];
 
@@ -30,7 +35,8 @@ function defaults() {
   return {
     points: 0,
     bikes: [...FREE],
-    upgrades: { engine: 0, tires: 0, brakes: 0, armour: 0, gun: 0, focus: 0 },
+    upgrades: { armour: 0, gun: 0, focus: 0 },
+    tuned: {}, // per machine: { engine, tires, brakes }
   };
 }
 
@@ -39,7 +45,10 @@ export function loadCareer() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults();
     const c = JSON.parse(raw);
-    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...(c.upgrades || {}) }, bikes: [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])] };
+    const bikes = [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])], { engine = 0, tires = 0, brakes = 0, ...own } = c.upgrades || {};
+    // a save from when all machines shared one set: each one you have by now keeps it
+    const tuned = c.tuned || Object.fromEntries(bikes.map((id) => [id, { engine, tires, brakes }]));
+    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...own }, tuned, bikes };
   } catch {
     return defaults();
   }
@@ -60,16 +69,20 @@ export function addPoints(n) {
   return c;
 }
 
+// everything that counts while you ride this machine
+export const upgradesOn = (bikeId, c = loadCareer()) => ({ ...c.upgrades, ...BARE, ...c.tuned?.[bikeId] });
+
 // returns the updated career, or null if unaffordable / maxed
-export function buyUpgrade(key) {
+export function buyUpgrade(key, bikeId) {
   const c = loadCareer();
-  const def = UPGRADES[key];
-  const lvl = c.upgrades[key] || 0;
+  const def = UPGRADES[key], fits = ON_BIKE.includes(key);
+  if (fits && !c.bikes.includes(bikeId)) return null;
+  const lvl = upgradesOn(bikeId, c)[key] || 0;
   if (!def || lvl >= def.costs.length) return null;
   const cost = def.costs[lvl];
   if (c.points < cost) return null;
   c.points -= cost;
-  c.upgrades[key] = lvl + 1;
+  if (fits) c.tuned = { ...c.tuned, [bikeId]: { ...BARE, ...c.tuned[bikeId], [key]: lvl + 1 } }; else c.upgrades[key] = lvl + 1;
   saveCareer(c);
   return c;
 }

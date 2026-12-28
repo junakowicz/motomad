@@ -1,5 +1,5 @@
 import { loadProfile, cleanName } from '../profile.js';
-import { applyUpgrades, loadCareer } from '../career.js';
+import { applyUpgrades, upgradesOn } from '../career.js';
 import { getBike } from '../bikes.js';
 import { tuneBike } from '../gear.js';
 import { loadStyle, playerLook, styledColors } from '../style.js';
@@ -20,7 +20,7 @@ const num = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) 
 const TINT = { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff };
 
 export function myCard() {
-  const p = loadProfile(), up = loadCareer().upgrades, st = loadStyle(), paint = loadPaint(), w = getEquippedWeapon();
+  const p = loadProfile(), up = upgradesOn(getBike(p.bike).id), st = loadStyle(), paint = loadPaint(), w = getEquippedWeapon();
   return { v: 1, name: p.name || 'RIDER', bike: p.bike, up, mods: addMods(addMods(PLAIN, wearMods(st)), tallyMods()), style: st, paint: { v: 1, logo: loadRpg().founded ? paint.logo : null, who: { me: artOf(paint, 'me') } }, gun: { id: w.id, lvl: w.lvl || 1 }, auto: fittedBikeGun() };
 }
 

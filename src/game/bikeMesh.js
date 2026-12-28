@@ -3,7 +3,8 @@ import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js'
 import { S as X, wrapped, ammoBox, loom, stud } from './scrap.js';
 import { maskMotion } from './materials.js';
 import { limber } from './give.js';
-import { suitArmour, suitOf } from './suits.js';
+import { over } from './fit.js';
+import { suitArmour, suitOf, suitShoulders } from './suits.js';
 import { worn } from './wear.js';
 import { buildRider } from './rider.js';
 import { lieOn } from './rest.js';
@@ -140,15 +141,15 @@ function brakeCaliper(K, M, L, s, x, cy, cz, Rd, t) { // t round the axle, 0 = u
 const DISC = [0, 0.158, 0.176, 0.192];
 // a salvaged scope over one eye -> a rangefinder on top of it -> a radio and whip aerial; helmet space
 function focusGear(K, M, L) {
-  const lens = fin(0x24170d, 0.12, 0.35, 0.1), tubeAt = (x, y, z, q, f) => { K.add(turn([[0.001, -0.05], [q * 0.8, -0.05], [q * 0.8, 0], [q, 0.004], [q, 0.045], [q * 0.82, 0.045], [q * 0.8, 0.036]], 18, 'z').translate(x, y, z), f); K.add(turn([[0.001, 0.038], [q * 0.8, 0.036]], 16, 'z').translate(x, y, z), lens); };
+  const lens = fin(0x24170d, 0.12, 0.35, 0.1), pad = fin(0x3e2a1a, 0.8) /* leather between it and the head */, tubeAt = (x, y, z, q, f) => { K.add(turn([[0.001, -0.05], [q * 0.8, -0.05], [q * 0.8, 0], [q, 0.004], [q, 0.045], [q * 0.82, 0.045], [q * 0.8, 0.036]], 18, 'z').translate(x, y, z), f); K.add(turn([[0.001, 0.038], [q * 0.8, 0.036]], 16, 'z').translate(x, y, z), lens); };
   if (L >= 1) {
-    K.add(rbox(0.014, 0.05, 0.08, 0.004, 0.139, 0.035, 0.05), X.plate); for (const z of [0.025, 0.075]) K.add(stud(0.006, 0.005).rotateY(HP).translate(0.146, 0.05, z), X.bolt);
+    K.add(rbox(0.014, 0.05, 0.08, 0.004, 0.139, 0.035, 0.05), X.plate); for (const z of [0.025, 0.075]) K.add(stud(0.006, 0.005).rotateY(HP).translate(0.146, 0.05, z), X.bolt); K.add(rbox(0.02, 0.036, 0.062, 0.004, 0.126, 0.036, 0.048), pad);
     K.add(rod([0.142, 0.03, 0.08], [0.132, 0.02, 0.16], 0.007, 8), M.steel); tubeAt(0.105, 0.015, 0.185, 0.026, M.cast);
     loom(K, [0.145, 0.02, 0.03], [0.09, -0.15, -0.08], 5, 2, 0.02);
   }
   if (L >= 2) { tubeAt(0.112, 0.066, 0.165, 0.018, X.rusty); K.add(rbox(0.012, 0.05, 0.02, 0.003, 0.118, 0.042, 0.165), X.bolt); K.add(rbox(0.03, 0.03, 0.1, 0.006, 0.148, 0.072, -0.02), M.cast); }
   if (L >= 3) {
-    K.add(rbox(0.036, 0.085, 0.06, 0.006, 0.15, -0.02, -0.05), fin(0x4f553f, 0.7, 0.1, 0.55)); K.add(rbox(0.004, 0.03, 0.036, 0.001, 0.17, -0.005, -0.05), M.dark);
+    K.add(rbox(0.036, 0.085, 0.06, 0.006, 0.15, -0.02, -0.05), fin(0x4f553f, 0.7, 0.1, 0.55)); K.add(rbox(0.004, 0.03, 0.036, 0.001, 0.17, -0.005, -0.05), M.dark); K.add(rbox(0.022, 0.05, 0.044, 0.004, 0.124, -0.02, -0.05), pad);
     K.add(tube([[0.15, 0.02, -0.065], [0.155, 0.12, -0.08], [0.15, 0.25, -0.12]], (t) => 0.0048 - t * 0.0025, 14, 6), X.bolt);
   }
 }
@@ -200,7 +201,14 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
     const g = (pm.rider.gun = buildGun(weaponId, pm.mat, weaponLvl, tint)); gm.userData.tag = tag; gm.add(g.group); pm.rider.muzzle.position.set(...g.muzzle);
   }
 
-  // ---- armour plate, one tier at a time, laid on the torso's own frame ----
+  // ---- armour plate, one tier at a time. The first lies on the shoulders and moves with them
+  const R = pm.rider, had = R.group.userData; if (R.shoulders && !!had.gearShoulders !== armourLvl >= 1) {
+    if (had.gearShoulders) { R.group.remove(had.gearShoulders); had.gearShoulders.geometry.dispose(); had.gearShoulders = null; } else {
+      const S = suitOf(R.look), F = [fin(0x767c82, 0.4, 0.85, 0.42), fin(0x4a5056, 0.45, 0.85, 0.5)], on = (n) => worn(R.look).some(([id]) => id === n), under = on('tyre'), thick = under ? -0.0075 : on('spikes') ? 0 : 0.018, wide = under ? 1.65 : 1.3, k = under ? 1.22 : 1; // under a slice of tyre the steel shows round the edge, through steel the spikes still stand
+      R.group.add(had.gearShoulders = R.shoulders((lay, m) => (S ? suitShoulders(lay, m, S) : lay((K) => { for (let i = 0; i < 3; i++) K.add(sheet((u, v) => over(m, (u * 2 - 1) * wide, -0.1 + (i * 0.44 + v * 0.56) * k, 0.11 - i * 0.004 + 0.008 * v), 12, 4), F[i % 2]); }, 0.1, thick))));
+    }
+  }
+  // the others are laid on the torso's own frame
   if (pm.rider.back) mount(pm.rider.back, 'gearArmor', (K) => {
     const steel = fin(0x767c82, 0.4, 0.85, 0.42), steelD = fin(0x4a5056, 0.45, 0.85, 0.5), amber = fin(0xff9a18, 0.5, 0, 0.05, 0.9), rivet = fin(0x9a968c, 0.4, 0.9, 0.2);
     const curved = (w, h, z0, bow, f, y0, s = -1) => K.add(sheet((u, v) => { const a = u * 2 - 1, k = 1 - Math.pow(Math.abs(v * 2 - 1), 4) * 0.12; return [a * w * k, y0 + (0.5 - v) * h, s * (z0 - a * a * bow)]; }, 12, 8), f);
@@ -213,9 +221,6 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
       K.add(tube(P, (t) => (0.031 - t * 0.011) * (0.78 + 0.3 * Math.abs(Math.sin(t * 26))) * (t > 0.97 ? 0.5 : 1), 64, 8), fin(hair, 0.85)); K.add(tube([P[4], P[4].map((v, i) => (v + P[5][i]) / 2)], 0.022, 4, 8), fin(0x5a2018, 0.8)); }
     }
     const suit = suitOf(pm.rider.look), deep = suit?.deep || 0; if (suit) { suitArmour(K, suit, armourLvl); armourLvl = -armourLvl; } // the same tiers, in that suit's own stuff
-    if (armourLvl >= 1) for (const s of [1, -1]) for (let i = 0; i < 3; i++) { // lapped pauldrons
-      K.add(sheet((u, v) => { const a = -1.25 + u * 2.5, r = 0.088 + i * 0.007; return [Math.sin(v * 1.1 + 0.05 + i * 0.32) * r, Math.cos(v * 1.1 + 0.05 + i * 0.32) * r * Math.cos(a * 0.75), Math.sin(a) * r]; }, 10, 5).scale(s, 1, 1).rotateZ(-s * 0.2).translate(s * 0.165, 0.15 - i * 0.012, 0), i % 2 ? steelD : steel);
-    }
     const shell = worn(pm.rider.look).some(([id]) => id === 'hump'); // a hard shell on the back takes the place of the plate there
     if (armourLvl >= 2) { if (!shell) curved(0.155, 0.34, 0.152, 0.035, steelD, 0.0); curved(0.15, 0.24, 0.142, 0.035, steel, 0.05, 1); for (const s of shell ? [] : [1, -1]) for (const y of [0.13, -0.13]) K.add(turn([[0.001, 0.006], [0.01, 0.003], [0.011, 0]], 8, 'z').rotateY(Math.PI).translate(s * 0.115, y, -0.142), rivet); }
     if (armourLvl >= 3) { if (!shell) for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }

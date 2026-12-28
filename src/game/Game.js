@@ -34,7 +34,7 @@ import { vergeY } from './terrain.js';
 import { Tumble, Spray, ALONG, OUT } from './fall.js';
 import { PostFX, RoadDust, ExplosionFX, Wreckage, AirStorm, BlastStorm, GroundStamps, softDotTexture,
   GroundDepth, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
-import { loadCareer, addPoints, applyUpgrades, racePayout, PAY } from './career.js';
+import { loadCareer, addPoints, applyUpgrades, upgradesOn, racePayout, PAY } from './career.js';
 import { tuneBike, fitTownGear } from './gear.js';
 import { loadSettings, fitPixels, lowRes, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 import { dotScale } from './fx.js';
@@ -62,7 +62,7 @@ export class Game {
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
     this.rivalLevel = diff.riding;
-    const up = this.career.upgrades;
+    const up = this.fitted = upgradesOn(getBike(bikeId).id, this.career); // engine, tyres and brakes belong to this one machine
     // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
     // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
     // before anything reads it, the player's grip included
@@ -109,7 +109,7 @@ export class Game {
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
     this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type); // what they have bought since you started (keepup.js)
+    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type, null, this.bikeDef.id); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -1474,8 +1474,8 @@ export class Game {
       ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
     applyGearVisuals(this.playerPM, {
       ...this.gunLook(),
-      armourLvl: this.career.upgrades.armour,
-      engineLvl: this.career.upgrades.engine, upgrades: this.career.upgrades,
+      armourLvl: this.fitted.armour,
+      engineLvl: this.fitted.engine, upgrades: this.fitted,
     });
     this.playerPM.double.follow(); this.net?.say('gun', { k: this.net.me, g: { id: this.weapon.id, lvl: this.weapon.lvl || 1 } });
     this.hud.message = this.hud.weaponName;

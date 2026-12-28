@@ -20,6 +20,9 @@ import { mountedGun } from './crewRide.js';
 //   - Whoever has to be brought through safely (escort) owns nothing, so the ones
 //     after them wear what they always wore.
 //
+//   - What makes a bike quicker is kept for each of your machines: a new one starts
+//     bare, they come down with you, and what you bolt on to it is news again.
+//
 // `Field` is made once per race. What the field has got to so far is kept in
 // the browser, as ratios to a rider who owns nothing.
 // ---------------------------------------------------------------------------
@@ -52,9 +55,13 @@ const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catc
 
 export class Field {
   // among: several people ride, and this is what they have between them (net/race.js)
-  constructor(up, mods, kind = null, among = null) {
+  constructor(up, mods, kind = null, among = null, bikeId = null) {
+    this.id = bikeId;
     this.kind = kind; this.shared = !!among; this.you = among || yours(up, mods); this.has = among || load();
-    if (!this.has || ALL.some((k) => !this.has[k])) save((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
+    if (!among && bikeId && this.has?.on) { // it has been counted per machine before; one they have not seen yet had nothing on it
+      const seen = this.has.on[bikeId] || yours({ ...up, engine: 0, tires: 0, brakes: 0 }, mods); this.has = { ...this.has, ...Object.fromEntries(DRIVE.map((k) => [k, Math.max(1, +seen[k] || 1)])) };
+    }
+    if (!this.has || ALL.some((k) => !this.has[k])) this.keep((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
     this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + RIDE * (at(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
@@ -63,6 +70,8 @@ export class Field {
     const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
     this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / 0.06), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
   }
+
+  keep(f) { if (this.id) f.on = { ...f.on, [this.id]: Object.fromEntries(DRIVE.map((k) => [k, f[k]])) }; save(f); }
 
   bike(b, dirt) { const o = { ...b }; for (const k of DRIVE) o[k] = b[k] * this.drive[k]; if (dirt) o.grip *= this.drive.dirt; return o; }
 
@@ -75,7 +84,7 @@ export class Field {
   }
 
   // a race is over, and there are shops everywhere
-  raceDone() { if (this.shared) return; const f = this.has; for (const k of ALL) { const d = this.you[k] - f[k]; if (d > 0) f[k] = d < 0.02 ? this.you[k] : f[k] + d * PACE; } save(f); }
+  raceDone() { if (this.shared) return; const f = this.has; for (const k of ALL) { const d = this.you[k] - f[k]; if (d > 0) f[k] = d < 0.02 ? this.you[k] : f[k] + d * PACE; } this.keep(f); }
 }
 
 // ---- the guns on their bikes -------------------------------------------------

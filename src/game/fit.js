@@ -11,6 +11,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), N = 40, PI = Math
 const TORSO = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
 const NEAR = { upperarm: ['clavicle', 'lowerarm'], lowerarm: ['upperarm', 'hand'], thigh: ['pelvis', 'calf'], calf: ['thigh', 'foot'] }, NEXT = { upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 export const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+// a point over a shoulder, `r` from its joint. m: 1 left, -1 right; a: to the back (-) and front (+); b: from the neck (0) down the outside (1.5).
+// Modelled with the arm out to the bars: the middle of a pad lies behind the top, so that it is on the outside of an arm that hangs down
+export const over = (m, a0, b0, r) => { const a = a0 - 0.72, b = b0 + 0.28, x = m * Math.sin(b), y = Math.cos(b) * Math.cos(a * 0.62), z = Math.sin(a), l = r / Math.hypot(x, y, z); return [x * l, y * l, z * l]; };
 export const h1 = (i, s = 0) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 let fit = null;
@@ -54,11 +57,36 @@ class Fit {
     if (s < 0 || s > 1) p.addScaledVector(A.n, (s < 0 ? s : s - 1) * L[0].c.distanceTo(L[L.length - 1].c)); p.addScaledVector(d, off); if (w) w.id = (fy < 0.5 ? A : B).id[fx < 0.5 ? k : k1]; return w ? Object.assign(w, { p, d, n: A.n }) : p;
   }
 
+  // A shoulder as its joint sees it: how far the body (P: or the suit round it) reaches
+  // that way, and whose bones it goes with there. F: the joint's own frame.
+  // => (direction, out) fills out.R and out.w, weights for out.own
+  dome(s, F, P = this.P) {
+    const all = (this.domes ||= new Map()); if (!all.has(P)) all.set(P, {}); const have = all.get(P); if (have[s]) return have[s];
+    const T = 14, H = 24, st = 0.16, bi = this.D.bi, sd = s > 0 ? 'l' : 'r', own = [bi[`clavicle_${sd}`], bi[`upperarm_${sd}`], bi.spine_03, bi.spine_02, bi.neck_01], K = own.length, slot = new Map(own.map((b, i) => [b, i]).concat([[bi[`lowerarm_${sd}`], 1]])), { I, SI, SW, dom } = this;
+    const inv = F.clone().invert(), q = V(), near = new Map(), tris = [], at = (i) => { if (!near.has(i)) near.set(i, q.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(inv).toArray()); return near.get(i); };
+    const ok = new Set([own[0], own[1], own[2]]), o = F.elements; for (let t = 0; t < I.length; t += 3) { const a = I[t]; if (!ok.has(dom[a]) || !ok.has(dom[I[t + 1]]) || !ok.has(dom[I[t + 2]]) || Math.abs(P[a * 3] - o[12]) > 0.19 || Math.abs(P[a * 3 + 1] - o[13]) > 0.19 || Math.abs(P[a * 3 + 2] - o[14]) > 0.19) continue; tris.push([a, I[t + 1], I[t + 2]]); }
+    const pole = V(0.56 * s, 0.83, 0).normalize(), u = V(0, 0, 1), v = V().crossVectors(pole, u), R = new Float32Array(T * H).fill(-1), W = new Float32Array(T * H * K), d = V();
+    for (let i = 0; i < T; i++) for (let j = 0; j < H; j++) {
+      const th = i * st, ph = (j / H) * 2 * PI; d.copy(pole).multiplyScalar(Math.cos(th)).addScaledVector(u, Math.sin(th) * Math.cos(ph)).addScaledVector(v, Math.sin(th) * Math.sin(ph)); let best = 0.15, hit = null;
+      for (const t of tris) { // the first way out of the body
+        const a = at(t[0]), b = at(t[1]), c = at(t[2]), e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2], px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-13) continue; // seen from inside
+        const f = 1 / det, y = -f * (a[0] * px + a[1] * py + a[2] * pz); if (y < 0 || y > 1) continue; const qx = -(a[1] * e1z - a[2] * e1y), qy = -(a[2] * e1x - a[0] * e1z), qz = -(a[0] * e1y - a[1] * e1x), z = f * (d.x * qx + d.y * qy + d.z * qz); if (z < 0 || y + z > 1) continue;
+        const l = f * (e2x * qx + e2y * qy + e2z * qz); if (l > 0.02 && l < best) { best = l; hit = [t, 1 - y - z, y, z]; }
+      }
+      if (!hit) continue; const n = i * H + j; R[n] = best; for (let c = 0; c < 3; c++) for (let k = 0; k < 4; k++) { const w = (SW[hit[0][c] * 4 + k] / 255) * hit[c + 1]; W[n * K + (slot.get(SI[hit[0][c] * 4 + k]) ?? 2)] += w; }
+    }
+    for (let go = 0; go < 9; go++) for (let i = 0; i < T; i++) for (let j = 0; j < H; j++) { const n = i * H + j; if (R[n] >= 0) continue; const N8 = [i ? n - H : -1, i < T - 1 ? n + H : -1, i * H + ((j + 1) % H), i * H + ((j + H - 1) % H)].filter((x) => x >= 0 && R[x] >= 0); if (!N8.length) continue; R[n] = N8.reduce((a, x) => a + R[x], 0) / N8.length; for (let k = 0; k < K; k++) W[n * K + k] = N8.reduce((a, x) => a + W[x * K + k], 0) / N8.length; }
+    const blur = (A, w, times) => { let B = A; for (let g = 0; g < times; g++) { const C = new Float32Array(A.length); for (let i = 0; i < T; i++) for (let j = 0; j < H; j++) for (let k = 0; k < w; k++) { let a = 0; for (const [di, x] of [[-1, 1], [0, 2], [1, 1]]) for (const [dj, y] of [[-1, 1], [0, 2], [1, 1]]) { let ii = i + di, jj = j + dj; if (ii < 0) { ii = -ii; jj += H / 2; } a += x * y * B[(Math.min(T - 1, ii) * H + ((jj + H) % H)) * w + k]; } C[(i * H + j) * w + k] = a / 16; } B = C; } return B; };
+    const S = blur(R, 1, 3), Z = blur(W, K, 4); for (let n = 0; n < S.length; n++) S[n] = Math.max(S[n], R[n]); const R2 = blur(S, 1, 1); // a hard thing lies on the high spots
+    return (have[s] = (p, out) => { const c = Math.min(1, Math.max(-1, p.dot(pole))), y = Math.min(T - 1.001, Math.acos(c) / st), x = ((Math.atan2(p.dot(v), p.dot(u)) / (2 * PI) + 1) % 1) * H, i = Math.floor(y), j = Math.floor(x) % H, fy = y - i, fx = x - Math.floor(x), j1 = (j + 1) % H; out.own = own; out.R = 0; out.w.fill(0);
+      for (const [n, m] of [[i * H + j, (1 - fy) * (1 - fx)], [i * H + j1, (1 - fy) * fx], [(i + 1) * H + j, fy * (1 - fx)], [(i + 1) * H + j1, fy * fx]]) { out.R += R2[n] * m; for (let k = 0; k < K; k++) out.w[k] += Z[n * K + k] * m; } return out; });
+  }
+
   // a piece of something laid on the body. off: thickness, or (u, v) => thickness; rim: how far its edges turn in; from here it is ready for Kit.push
   plate(part, s0, s1, a0, a1, off, { cols = 12, rows = 5, rim = 0.007, hem = null, round = false } = {}) {
-    const f = typeof off === 'function' ? off : () => off, pos = [], idx = [], si = [], sw = [], w = {}, us = [], vs = [], e = 0.012;
+    const f = typeof off === 'function' ? off : () => off, pos = [], idx = [], si = [], sw = [], w = {}, us = [], vs = [], e = 0.012, [, limb, side] = part.match(/^(lowerarm|calf)_(.)$/) || [], stiff = limb && s0 > 0.1, home = stiff ? this.D.bi[part] : -1, above = stiff ? this.D.bi[`${limb === 'calf' ? 'thigh' : 'upperarm'}_${side}`] : -1; // a guard on a forearm or a shin stays straight when the joint above it bends
     for (let i = 0; i <= cols; i++) us.push(i / cols); for (let j = 0; j <= rows; j++) vs.push(j / rows); if (rim) { if (!round) { us.unshift(-e); us.push(1 + e); } vs.unshift(-e); vs.push(1 + e); }
-    for (const v of vs) for (const u of us) { const out = u < 0 || u > 1 || v < 0 || v > 1, U = Math.min(1, Math.max(0, u)), T = Math.min(1, Math.max(0, v)), q = this.spot(part, s0 + (s1 - s0) * T + (hem ? hem(U, T) : 0), a0 + (a1 - a0) * U, f(U, T) - (out ? rim : 0), w); pos.push(q.p.x, q.p.y, q.p.z); for (let c = 0; c < 4; c++) { si.push(this.SI[q.id * 4 + c]); sw.push(this.SW[q.id * 4 + c]); } }
+    for (const v of vs) for (const u of us) { const out = u < 0 || u > 1 || v < 0 || v > 1, U = Math.min(1, Math.max(0, u)), T = Math.min(1, Math.max(0, v)), q = this.spot(part, s0 + (s1 - s0) * T + (hem ? hem(U, T) : 0), a0 + (a1 - a0) * U, f(U, T) - (out ? rim : 0), w); pos.push(q.p.x, q.p.y, q.p.z); for (let c = 0; c < 4; c++) { const b = this.SI[q.id * 4 + c]; si.push(b === above ? home : b); sw.push(this.SW[q.id * 4 + c]); } }
     const W = us.length; for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; idx.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     { const P = g.attributes.position, M = g.attributes.normal, m = Math.floor(vs.length / 2) * W + Math.floor(W / 2), q = this.spot(part, (s0 + s1) / 2, (a0 + a1) / 2, 0, w); if (V().fromBufferAttribute(M, m).dot(q.d) < 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = t; } for (let i = 0; i < M.array.length; i++) M.array[i] *= -1; } void P; }

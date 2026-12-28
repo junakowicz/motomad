@@ -11,6 +11,7 @@ import { PostFX } from './post.js';
 import { mulberry } from './districts.js';
 import { createBikeMesh, applyGearVisuals, poseBike } from './bikeMesh.js';
 import { getBike, bikesIn, offers } from './bikes.js';
+import { upgradesOn } from './career.js';
 import { styledColors, playerLook } from './style.js';
 import { TOWNS, dressTown, plate } from './towns.js';
 import { Livery } from './livery.js';
@@ -151,7 +152,7 @@ export class HubWorld {
     this.fireLights = T.fires.map((f) => { const p = new THREE.PointLight(0xff7a2c, 30, 17, 1.6); p.position.copy(f.p).y += 0.7; scene.add(p); return p; }); this.motes();
 
     // ---- the player: same leathers, same helmet, off the bike
-    this.livery = new Livery(); this.kitted = { weaponId: weapon, armourLvl: career?.upgrades?.armour || 0, engineLvl: career?.upgrades?.engine || 0, upgrades: career?.upgrades, auto }; this.worn = gear; const pm = this.park(bikeId, C.bike);
+    this.livery = new Livery(); this.kitted = { weaponId: weapon, auto }; this.worn = gear; const pm = this.park(bikeId, C.bike);
     this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g);
     for (const o of [-0.62, 0, 0.62]) this.colliders.push({ x: C.bike[0] + Math.sin(C.bike[2]) * o, z: C.bike[1] + Math.cos(C.bike[2]) * o, r: 0.42 });
 
@@ -194,7 +195,7 @@ export class HubWorld {
 
   // your own machine on its stand, with everything you have bolted to it
   park(id, at) {
-    const b = getBike(id || undefined), pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()); applyGearVisuals(pm, this.kitted); pm.stock = b.colors;
+    const b = getBike(id || undefined), pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()), up = upgradesOn(b.id); Object.assign(this.kitted, { armourLvl: up.armour, engineLvl: up.engine, upgrades: up }); applyGearVisuals(pm, this.kitted); pm.stock = b.colors;
     this.pm = pm; this.gear(this.worn); if (this.player) pm.rider.group.removeFromParent(); // once you are walking about, nobody is on it
     return this.stand(pm, at);
   }

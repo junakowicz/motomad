@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Ways of looking at the ride. C walks through them:
 //   chase   low and close behind, the game as it always was
 //   far     the same from further back
-//   eyes    through the rider's visor, over the bars
+//   eyes    through the rider's own eyes, over the bars
 //   road    just ahead of the front wheel, a hand above the ground
 //   high    from a roof behind you, looking down at the road ahead
 //   top     straight down. The road ahead always runs up the screen

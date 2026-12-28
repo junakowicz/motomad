@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { loadCareer, ownedBikes, buyUpgrade, UPGRADES } from '../game/career.js';
+import { loadCareer, ownedBikes, buyUpgrade, upgradesOn, ON_BIKE, UPGRADES } from '../game/career.js';
 import { heldBy, leftWith } from '../game/barter.js';
 import { WEAPONS, UNIQUES, DAMAGE_TYPES, gunModel, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -74,7 +74,7 @@ export class Workshop {
   setBike(bikeId, career, arsenal, style, secret = false, as = null) {
     this.drop(); this.secret = secret; const was = this.who; this.who = as?.who || 'me'; if (was !== this.who) this.livery?.dispose(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(as?.colors || styledColors(b.colors), as?.style || b.style, 7, as ? as.look : playerLook()));
     const id = arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol';
-    this.gear = { weaponId: gunModel(id), weaponLvl: arsenal.owned[id] || 1, armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) }; if (as?.colors) this.gear = { weaponId: 'pistol', weaponLvl: 1, armourLvl: as.armour, engineLvl: 1 };
+    const up = upgradesOn(b.id, career); this.gear = { weaponId: gunModel(id), weaponLvl: arsenal.owned[id] || 1, armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun(arsenal) }; if (as?.colors) this.gear = { weaponId: 'pistol', weaponLvl: 1, armourLvl: as.armour, engineLvl: 1 };
     this.dress();
     this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
     for (let i = 0; i < 90; i++) this.ride.update(1 / 60, STILL);
@@ -129,6 +129,8 @@ const RELIC_LEVEL = 3; // the board offers them from here (rpg.js)
 const tagOf = (w) => (!w.known ? 'OUT THERE' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : `${w.price} SCRAP`);
 
 // Choose a machine, and spend race earnings on it, the leathers and the hardware.
+const fittedTo = (id, career) => { const up = upgradesOn(id, career), l = ON_BIKE.filter((k) => up[k]).map((k) => `${UPGRADES[k].name.toLowerCase()} MK${up[k]}`); return l.length ? `Fitted: ${l.join(', ')}.` : 'No upgrades on it yet.'; };
+
 export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
   const [career, setCareer] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle);
@@ -149,14 +151,14 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
     if (tab === 'bike') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
       const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), who = own ? lentTo(rpg, 'bike', b.id) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
       return { id: b.id, bike: b, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'RIDING' : who ? `WITH ${who}` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
-        text: own ? `${b.tagline}${who ? ` You lent this one to ${cap(who)}. While you ride it, ${cap(who)} rides their own.` : ''}` : sold ? `${b.tagline} You sold it. ${cap(sold.who.name)} has it standing in ${cap(sold.town)}, and wants ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap to give it back.` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
+        text: own ? `${b.tagline} ${fittedTo(b.id, career)}${who ? ` You lent this one to ${cap(who)}. While you ride it, ${cap(who)} rides their own.` : ''}` : sold ? `${b.tagline} You sold it. ${cap(sold.who.name)} has it standing in ${cap(sold.town)}, and wants ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap to give it back.` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
           : `${b.tagline} ${!w.known ? `Sold in one town only. ${b.rider} rides one. ${b.clue}` : !w.parts.length ? `${seller} in ${cap(w.town)} has it ready made.` : `You have every part. ${seller} in ${cap(w.town)} is waiting.`}`,
         acts: own ? [] : [{ label: sold || (w.known && !w.left) ? 'GO AND GET IT' : 'GO AND LOOK FOR IT', test: 'go-look', go: () => { onWorld(); return true; } }] };
     }); }
     if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
-      const lvl = career.upgrades[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
-      return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + '.', kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
-        acts: [cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `UPGRADE, ${cost} PTS`, cost, test: `buy-${id}`, go: () => { const c = buyUpgrade(id); if (c) setCareer(c); return !!c; } }] };
+      const lvl = upgradesOn(bikeId, career)[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
+      return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + `. ${ON_BIKE.includes(id) ? `Only on the ${getBike(bikeId).name}.` : 'Yours on every bike.'}`, kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
+        acts: [cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `UPGRADE, ${cost} PTS`, cost, test: `buy-${id}`, go: () => { const c = buyUpgrade(id, bikeId); if (c) setCareer(c); return !!c; } }] };
     });
     if (tab === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) : null, on = lvl > 0 && arsenal.equipped === id;
@@ -247,6 +249,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
                 {[['hand', 'IN YOUR HAND', 'you aim'], ['lost', 'LOST AND FOUND', 'you aim, roughly'], ['bike', 'ON THE BIKE', 'aims by itself']].map(([id, name, how]) => <button key={id} className={row.sec === id ? 'on' : ''} data-testid={`sec-${id}`} onClick={press(() => { if (row.sec !== id) pick(rows.findIndex((r) => r.sec === id)); })}><b>{name}</b><span>{how}</span></button>)}
               </div>
             )}
+            {tab === 'parts' && <div className="gx-how" data-testid="parts-how"><p>Engine, tyres and brakes are for the <b>{getBike(bikeId).name}</b>, the bike you ride now. Every bike has its own. Armour, pistol and focus go with you.</p></div>}
             {tab === 'relics' && (
               <div className="gx-how" data-testid="relics-how">
                 <p>One of each, and no shop sells them. A relic is the pay for a hard job in the wasteland. You have {rows.filter((r) => r.one).length} of {rows.length}.</p>

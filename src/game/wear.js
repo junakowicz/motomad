@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { suitOf } from './suits.js';
 import { LIDS } from './lids.js';
+import { over } from './fit.js';
 
 // ---------------------------------------------------------------------------
 // What people out here wear over their leathers. Looks only: nothing in this
@@ -114,17 +115,17 @@ const BUILD = {
   }),
   weld: (w) => w.head((H) => { // a foundry's face plate, hinged at the ears
     H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.02, y = 0.088 - v * 0.222, k = 1 + 0.06 * Math.sin(v * PI); return [Math.sin(a) * 0.152 * k, y, Math.cos(a) * 0.182 * k + 0.02 + v * 0.016]; }, 20, 8), { ...fin(0x4a4a46, 0.5, 0.75, 0.7) }); H.add(sheet((u, v) => { const a = (u * 2 - 1) * 0.42, y = 0.05 - v * 0.05; return [Math.sin(a) * 0.162, y, Math.cos(a) * 0.194 + 0.026]; }, 10, 1), fin(0x0a0f0c, 0.12, 0.3)); for (const [y0, y1] of [[0.056, 0.05], [0, -0.006]]) H.add(sheet((u, v) => { const a = (u * 2 - 1) * 0.46; return [Math.sin(a) * 0.164, y0 + (y1 - y0) * v, Math.cos(a) * 0.196 + 0.027]; }, 10, 1), STEEL);
-    for (const s of [1, -1]) { H.add(turn([[0.001, 0.012], [0.022, 0.009], [0.024, 0]].map(([a, b]) => [a, b * s]), 12).translate(s * 0.142, 0.03, 0.05), RUST); H.add(turn([[0.001, 0.008], [0.007, 0.006], [0.008, 0]].map(([a, b]) => [a, b * s]), 7).translate(s * 0.15, 0.03, 0.05), STEEL); }
+    for (const s of [1, -1]) { H.add(turn([[0.001, 0.012], [0.022, 0.009], [0.024, 0]].map(([a, b]) => [a, b * s]), 12).translate(s * 0.142, 0.03, 0.05), RUST); H.add(turn([[0.001, 0.008], [0.007, 0.006], [0.008, 0]].map(([a, b]) => [a, b * s]), 7).translate(s * 0.15, 0.03, 0.05), STEEL); H.add(place(rbox(0.005, 0.022, 0.082, 0.002), s * 0.1395, 0.03, 0.084, 0, s * -0.06), IRON); }
   }),
-  grille: (w) => w.head((H) => { for (let i = 0; i < 7; i++) { const y = 0.062 - i * 0.026; H.add(tube(Array.from({ length: 7 }, (_, k) => { const a = (k / 6 * 2 - 1) * 0.86; return [Math.sin(a) * 0.153, y, Math.cos(a) * 0.186 + 0.016]; }), 0.0052, 12, 5), i % 3 === 1 ? RUST : STEEL); } for (const a of [-0.86, 0, 0.86]) H.add(rod([Math.sin(a) * 0.153, 0.076, Math.cos(a) * 0.186 + 0.014], [Math.sin(a) * 0.153, -0.108, Math.cos(a) * 0.186 + 0.014], 0.0072, 6), IRON); }),
+  grille: (w) => w.head((H) => { for (let i = 0; i < 7; i++) { const y = 0.062 - i * 0.026; H.add(tube(Array.from({ length: 7 }, (_, k) => { const a = (k / 6 * 2 - 1) * 0.86; return [Math.sin(a) * 0.153, y, Math.cos(a) * 0.186 + 0.016]; }), 0.0052, 12, 5), i % 3 === 1 ? RUST : STEEL); } for (const a of [-0.86, 0, 0.86]) H.add(rod([Math.sin(a) * 0.153, 0.076, Math.cos(a) * 0.186 + 0.014], [Math.sin(a) * 0.153, -0.108, Math.cos(a) * 0.186 + 0.014], 0.0072, 6), IRON); for (const s of [1, -1]) for (const y of [0.05, -0.05]) { H.add(tube([[s * 0.116, y, 0.137], [s * 0.127, y, 0.09], [s * 0.126, y - 0.002, 0.03]], 0.0045, 6, 5), LEATHER); H.add(aim(turn([[0.009, -0.004], [0.007, 0.004], [0.001, 0.005]], 7, 'y'), [s * 0.128, y - 0.002, 0.026], [s, 0, 0.1]), IRON); } }),
 
   // ---- on the shoulders
   tyre: (w) => { for (const s of [1, -1]) w.arm(s, (A) => { // a slice of an old crosser, tread out
-    const f = (u, v, k = 0) => { const a = -1.35 + u * 2.7, b = -0.35 + v * 1.62, r = 0.106 + k, rr = r + 0.012 * Math.cos(b * 1.6); return [s * Math.sin(b) * rr * 1.02 + s * 0.002, Math.cos(b) * rr * Math.cos(a * 0.62) - 0.012, Math.sin(a) * rr * 0.98]; };
+    const f = (u, v, k = 0) => over(s, -1.35 + u * 2.7, -0.3 + v * 1.75, 0.113 + k);
     A.add(sheet((u, v) => f(u, v), 16, 9), RUBBER); A.add(sheet((u, v) => f(u, v, -0.012), 10, 5), fin(0x2b2119, 0.95));
     for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) { const u = (i + (j % 2 ? 0.75 : 0.3)) / 7.4, v = 0.1 + j * 0.2, p = f(u, v, 0.004), q = f(u, v, 0.05); A.add(aim(new THREE.BoxGeometry(0.027, 0.017, 0.021), p, [q[0] - p[0], q[1] - p[1], q[2] - p[2]]), j % 2 ? RUBBER : fin(0x272320, 0.95)); }
-  }); },
-  spikes: (w) => { for (const s of [1, -1]) w.arm(s, (A) => { A.add(sheet((u, v) => { const a = -1.2 + u * 2.4, b = 0.0 + v * 1.25, r = 0.104; return [s * Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.66) - 0.008, Math.sin(a) * r * 0.95]; }, 12, 7), LEATHER); let k = 0; for (const [b, n] of [[0.28, 3], [0.72, 4], [1.12, 3]]) for (let i = 0; i < n; i++) { const a = (i / (n - 1) - 0.5) * 1.7, r = 0.103, p = [s * Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.66) - 0.008, Math.sin(a) * r * 0.95], h = 0.052 * (0.8 + 0.4 * h1(k, 6)); A.add(aim(cone(h, 0.009, 6), p, [p[0] * 1.15, p[1], p[2]]), k++ % 3 === 1 ? RUST : STEEL); } }); },
+  }, 0.1); for (const s of [1, -1]) w.sling(s, LEATHER); },
+  spikes: (w) => { for (const s of [1, -1]) w.arm(s, (A) => { A.add(sheet((u, v) => over(s, -1.2 + u * 2.4, -0.05 + v * 1.4, 0.106), 12, 7), LEATHER); let k = 0; for (const [b, n] of [[0.28, 3], [0.75, 4], [1.2, 3]]) for (let i = 0; i < n; i++) { const p = over(s, (i / (n - 1) - 0.5) * 1.7, b, 0.105), h = 0.052 * (0.8 + 0.4 * h1(k, 6)); A.add(aim(cone(h, 0.009, 6), p, [p[0] * 1.15, p[1], p[2]]), k++ % 3 === 1 ? RUST : STEEL); } }, 0.1); for (const s of [1, -1]) w.sling(s, LEATHER); },
   pelt: (w, c) => mantle(w, { rows: 5, cols: 17, make: (B, a, r, k) => { const d0 = 0.012 + r * 0.033, L = 0.085 + 0.03 * h1(k, 2), p = V(...yoke(a, d0, 0.016 - r * 0.001)), e = V(...yoke(a + (h1(k, 3) - 0.5) * 0.16, d0 + L * 0.9, 0.03 + 0.012 * h1(k, 5))), m = p.clone().lerp(e, 0.55).add(V(Math.sin(a) * 0.014, 0.006, -Math.cos(a) * 0.014)), f = hair(h1(k, 4) > 0.6 ? mix(c, 0xb8aa90, 0.35) : h1(k, 4) < 0.25 ? mix(c, 0x120e0a, 0.5) : c, 0.95); B.add(tube([p.toArray(), m.toArray(), e.toArray()], (t) => 0.021 * Math.pow(1 - t, 0.7) + 0.001, 4, 4), f); } }),
   ruff: (w, c) => mantle(w, { rows: 3, cols: 15, make: (B, a, r, k) => { const d0 = 0.004 + r * 0.045, p = flare(a, d0, 0.02), e = V(...flare(a, d0 + 0.13, 0.05 - r * 0.012 + 0.02 * h1(k, 2))), d = e.sub(V(...p)).normalize(); feather(B, p, d.toArray(), [Math.cos(a), 0, Math.sin(a)], 0.15 + 0.045 * h1(k, 1) + r * 0.014, 0.05, h1(k, 7) > 0.7 ? mix(c, 0x3a4450, 0.4) : c, r === 0 && k % 4 === 0 ? 0xb9ab90 : mix(c, 0x000000, 0.4), k); } }),
   plank: (w) => w.pack(0.075, (B) => { // off a barricade: red and white, somebody's boot print
@@ -181,33 +182,22 @@ const BUILD = {
     G.add(turn([[0.001, 0], [0.068, 0], [0.08, 0.03], [0.077, 0.03], [0.066, 0.004], [0.001, 0.004]], 20, 'z').rotateY(0.25).translate(-0.02, -0.12, -0.215), soot); G.add(rod([-0.02, -0.045, -0.205], [-0.012, 0.045, -0.15], 0.0065, 6), IRON); }); },
 };
 
-// ---- a lid without a front: half shell, goggles, and a rag against the dust -------
-export function openLid(H, colors, M, rag = 0x5a4f3e) {
-  const hc = colors.helmet, hcw = mix(hc, 0x3a3024, 0.22), cloth = fin(mix(rag, 0x2a231a, 0.2), 0.96), f = { c: () => hcw, r: 0.34, m: 0.05, rust: 0.35, e: 0 };
-  H.add(sheet((u, v) => shell((u * 2 - 1) * PI, 0.02 + v * (PI / 2 - 0.02), 1), 48, 16), f); H.add(sheet((u, v) => { const a = PI + (u * 2 - 1) * 1.75; return shell(a, 0.03 - v * (0.62 - 0.32 * Math.pow(Math.abs(u * 2 - 1), 3)), 1 - v * 0.02); }, 30, 8), f); // ears and neck stay covered
-  H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.38, p = shell(a, 0.05 - v * 0.05, 1.02 + 0.06 * v * Math.cos(a)); return p; }, 20, 2), fin(mix(hc, 0x14110e, 0.6), 0.6)); // the rim
-  H.add(sheet((u, v) => { const x = (u - 0.5) * 0.052, t = 0.35 + v * 2.2, k = Math.sqrt(Math.max(0, 1 - (x / 0.134) ** 2)) * 1.006; return [x, Math.sin(t) * 0.152 * k, Math.cos(t) * 0.166 * k * (Math.cos(t) < 0 ? 1.05 : 1)]; }, 2, 24), fin(mix(colors.accent, 0x8a7a62, 0.3), 0.45, 0.05, 0.3));
-  H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.5, e = -0.02 - v * 1.05, p = shell(a, e, 0.94 + 0.02 * Math.sin(v * 15 + a * 2)); return [p[0], Math.max(p[1], -0.13), p[2] + 0.018 * Math.sin(v * PI)]; }, 26, 14), { ...cloth, c: (x, y) => mix(cloth.c, 0x17120d, 0.12 + 0.24 * (0.5 + 0.5 * Math.sin(y * 170 + x * 25))) }); // wound round the face
-  H.add(tube(Array.from({ length: 11 }, (_, i) => { const a = (i / 10 * 2 - 1) * 1.1, p = shell(a, -0.1, 1.0); return [p[0], p[1] - 0.034 * Math.cos(a * 1.4), p[2] + 0.012]; }), 0.008, 20, 6), fin(0x2c2016, 0.85)); // goggle frame, two round eyes
-  for (const s of [1, -1]) { const at = [s * 0.046, -0.012, 0.142], d = [s * 0.24, 0, 1]; H.add(aim(turn([[0.034, -0.012], [0.039, 0.004], [0.037, 0.018], [0.031, 0.02], [0.03, 0.012]], 18, 'y'), at, d), IRON); H.add(aim(turn([[0.031, 0.013], [0.018, 0.018], [0.001, 0.0195]], 16, 'y'), at, d), fin(0xa85f1c, 0.1, 0.7)); }
-  H.add(sheet((u, v) => { const a = 0.62 + u * (2 * PI - 1.24), y = -0.012 + (v - 0.5) * 0.026, k = Math.sqrt(Math.max(0, 1 - (y / 0.152) ** 2)); return [Math.sin(a) * 0.134 * k * 1.012, y, Math.cos(a) * 0.166 * k * 1.012 * (Math.cos(a) < 0 ? 1.05 : 1)]; }, 34, 1), fin(0x2c2016, 0.85));
-  H.add(loft([[-0.135, 0, 0, 0.088, 0.1, 0.95], [-0.1, 0, 0, 0.1, 0.115, 0.95]], { axis: 'y', seg: 20, sub: 1 }), cloth);
-}
-
 // ---- putting it on ---------------------------------------------------------------
 const PART = { head: 'head', back: 'spine_03', neck: 'neck_01', hips: 'pelvis' };
 export const flyBones = (look) => worn(look).reduce((n, [id]) => n + (FLIES[id] || 0) * 2, (suitOf(look)?.fly || 0) * 2);
 const FLIES = { dreads: 1, tail: 1, feathers: 1, topknot: 1, cape: 1, coat: 1, scarf: 1, pots: 1 };
 
 // kit: the Kit of rider.js; frames: { head, back, neck, hips } as matrices into the bind pose
-export function bench({ kit, D, J, frames, section }) {
+export function bench({ kit, D, J, frames, section, cap }) {
   const chains = [], put = (part, fn) => kit.on(PART[part], frames[part], fn);
   const ring = (tilt) => { const up = J.neck_01.clone().sub(J.spine_03).normalize(); return section(J.spine_03.clone().addScaledVector(up, 0.07), up.clone().multiplyScalar(tilt).add(V(-0.69, 0, 0)).normalize(), ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01']); };
   return {
     // a back slopes away to the belt: what is carried on it leans with it
     pack: (sink, fn, y = 0.1, k = 0.2) => kit.on('spine_03', frames.back.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, sink)).multiply(new THREE.Matrix4().makeRotationX(-k)).multiply(new THREE.Matrix4().makeTranslation(0, -y, 0)), fn),
     chains, head: (fn) => put('head', fn), back: (fn) => put('back', fn), neck: (fn) => put('neck', fn), hips: (fn) => put('hips', fn),
-    arm: (s, fn) => { const F = frames.back.clone().setPosition(J[s > 0 ? 'upperarm_l' : 'upperarm_r']); kit.on(s > 0 ? 'clavicle_l' : 'clavicle_r', F, fn); },
+    arm: cap, // (s, fn, r, lift) => a pad on that shoulder, see Kit.cap
+    // the strap that holds it, round the arm. at: how far down it; gap: what is worn under it
+    sling: (s, f, at = 0.42, gap = 0.003) => { const q = s > 0 ? 'l' : 'r', a = J[`upperarm_${q}`], d = J[`lowerarm_${q}`].clone().sub(a); kit.strap(a.clone().addScaledVector(d, at), d, [`upperarm_${q}`, `clavicle_${q}`, `lowerarm_${q}`], 0.026, 0.005, f, gap); },
     fly: (spec, fn) => {
       const K = new Mold(); fn(K); const at = V(...spec.at), dir = V(...spec.dir).normalize(), F = frames[spec.part], bone = PART[spec.part], g = mergeGeometries(K.parts.map((p) => { if (!(p.index.array instanceof Uint32Array)) p.setIndex(new THREE.BufferAttribute(Uint32Array.from(p.index.array), 1)); return p; })), P = g.attributes.position, n = P.count, along = new Float32Array(n), p = V();
       for (let i = 0; i < n; i++) along[i] = p.fromBufferAttribute(P, i).sub(at).dot(dir) / spec.len; g.applyMatrix4(F);

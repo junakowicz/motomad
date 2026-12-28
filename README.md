@@ -140,8 +140,8 @@ whole scene draws in a few hundred calls.
 - **Clothes** — nine suits, thirteen helmets and 30 things to wear over
   them, sold for scrap by one dealer in every town (`rack.js`, `suits.js`,
   `lids.js`, `wear.js`). Every piece does something: metal stops bullets and
-  slows you into corners, goggles give more bullet time than a visor (`STATS`
-  in `rack.js`). GARAGE, RIDER, CLOTHES is where you and your riders change.
+  slows you into corners, a leather cap gives more bullet time than an iron
+  bucket (`STATS` in `rack.js`). GARAGE, RIDER, CLOTHES is where you and your riders change.
   The twelve regulars always wear the same, and only for the look of it.
 - **Barter** — everybody in a town has an inventory and a purse (`barter.js`,
   `goods.js`). BARTER, or T, puts both on the table: goods, clothes, guns, gear
@@ -163,7 +163,9 @@ whole scene draws in a few hundred calls.
 - **Career** — every race pays PTS (a purse for your place, and something for
   what you hit and destroy: `PAY` in `career.js`), banked to localStorage. Spend them in the
   GARAGE on six upgrade lines: engine, tyres, brakes, armour, pistol,
-  focus (three levels each).
+  focus (three levels each). Engine, tyres and brakes belong to one machine, so
+  every new bike starts from zero and keeps its own; the other three are yours
+  on any bike.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
   the hard ones) fills armour, gun and bullet time; the first, fifth and tenth

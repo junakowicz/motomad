@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
-import { h1, ss } from './fit.js';
+import { h1, over, ss } from './fit.js';
 
 // ---------------------------------------------------------------------------
 // Whole outfits. A suit is what the body itself is made of (stuff, loose, tint:
@@ -22,12 +22,12 @@ const dirt = (c, k = 0.2) => mix(c, 0x2a2118, k);
 // two dull tones so a flat sheet of leather or tin has a life behind it
 const mottled = (f, k = 0.16, s = 60) => ({ ...f, c: (x, y, z) => mix(f.c, 0x1c1610, k * (0.5 + 0.5 * Math.sin(x * s + Math.sin(y * s * 0.7) * 2 + z * s * 0.4))) });
 
-// price in scrap; towns: who sells it. fits: what else can be worn with it. deep: how far it stands off the back. sleeve: how thick round the upper arm
+// price in scrap; towns: who sells it. fits: what else can be worn with it. deep: how far it stands off the back. sleeve: how thick round the upper arm. pad: how thick what it has on the shoulders is
 export const SUITS = {
   race: { name: 'RACING LEATHERS', price: 0, towns: [], text: 'What you came in. They have been down the road before you.' },
 
   jacket: {
-    name: 'ONE GOOD SLEEVE', sleeve: 1.08, price: 320, towns: ['ember', 'highcliff', 'tomorrow'], text: 'A road jacket. The other sleeve is still on a fence near Pinehollow.',
+    pad: 0.03, name: 'ONE GOOD SLEEVE', sleeve: 1.08, price: 320, towns: ['ember', 'highcliff', 'tomorrow'], text: 'A road jacket. The other sleeve is still on a fence near Pinehollow.',
     loose: { spine_01: 0.014, spine_02: 0.016, spine_03: 0.012, clavicle: 0.01, upperarm_r: 0.016, lowerarm_r: 0.013, pelvis: 0.006, thigh: 0.008, calf: 0.006 }, folds: 0.55,
     tint: (b, t, s) => (s === '_l' && ((b === 'upperarm' && t > 0.1) || b === 'lowerarm') ? [1, 0, 0] : b === 'thigh' || b === 'calf' ? [0, 1, 0] : b === 'pelvis' ? [0, 0.9, 0] : null),
     look: (C) => ({ base: mix(0x3b2718, C.rider, 0.4), dark: 0x1d1510, acc: mix(0x4a3322, C.rider, 0.3), legs: 0x33363a, stuff: [0.58, 0, 0.75], mask: [0.35, 0.4, 0.1], patch: 0.25 }), boot: 0x2a1c12, trim: 0x4a3420,
@@ -47,7 +47,7 @@ export const SUITS = {
   },
 
   hide: {
-    name: 'RIVETED HIDE', sleeve: 1.06, price: 420, towns: ['gorge', 'pinehollow'], text: 'Four layers of harness leather, boiled in something nobody will name. It creaks before you do.',
+    pad: 0.026, name: 'RIVETED HIDE', sleeve: 1.06, price: 420, towns: ['gorge', 'pinehollow'], text: 'Four layers of harness leather, boiled in something nobody will name. It creaks before you do.',
     loose: { spine_01: 0.004, upperarm: 0.02, lowerarm: 0.016, thigh: 0.014, calf: 0.01, clavicle: 0.006, pelvis: 0.006 }, folds: 0.6,
     tint: (b) => (b === 'upperarm' || b === 'lowerarm' || b === 'clavicle' || b === 'neck_01' ? [0, 0, 1] : ['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : null),
     look: (C) => ({ base: 0x2c1d12, dark: 0x1c130c, acc: 0x2c1d12, shirt: mix(0x6f644e, C.rider, 0.18), legs: mix(0x3a3126, C.rider, 0.2), stuff: [0.7, 0, 0.55], mask: [0, 0.3, 0.05], patch: 0 }), boot: 0x2f1f13, trim: 0x54381f,
@@ -58,8 +58,8 @@ export const SUITS = {
       for (const s of [0.4, 0.52, 0.64]) for (const a of [0, 180]) { c.on('torso', s, s + 0.045, a - 34, a + 34, 0.026, STRAP, { cols: 7, rows: 1 }); c.on('torso', s - 0.005, s + 0.05, a - 7, a + 7, 0.032, STEEL, { cols: 1, rows: 1 }); }
       c.studs('torso', [...[36, 60, 90, 120, 144].map((a) => [0.33, a]), ...[45, 135].flatMap((a) => [[0.7, a], [0.8, a], [0.89, a]]), ...[215, 240, 300, 325].map((a) => [0.37, a]), [0.72, 222], [0.82, 228], [0.72, 318], [0.82, 312]], 0.0075, BRASS, 0.018);
       for (const [s, m] of SIDES) {
-        const n = m < 0 ? 4 : 3; for (let i = 0; i < n; i++) c.arm(m, (A) => A.add(sheet((u, v) => { const a = -1.35 + u * 2.7, b = -0.12 + i * 0.34 + v * 0.5, r = 0.098 + (n - i) * 0.006 + 0.012 * v; return [m * Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.62) - 0.006, Math.sin(a) * r * 0.98]; }, 12, 3), i % 2 ? D : H)); // lames, more of them on the gun side
-        c.arm(m, (A) => { for (let i = 0; i < n; i++) for (const a of [-0.8, 0, 0.8]) { const b = 0.2 + i * 0.34, r = 0.114 + (n - i) * 0.006; A.add(aim(turn([[0.008, 0], [0.006, 0.004], [0.001, 0.005]], 7, 'y'), [m * Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.62) - 0.006, Math.sin(a) * r * 0.95], [m * Math.sin(b), Math.cos(b), Math.sin(a) * 0.7]), BRASS); } });
+        const n = m < 0 ? 4 : 3; for (let i = 0; i < n; i++) c.arm(m, (A) => A.add(sheet((u, v) => { const a = -1.35 + u * 2.7, b = -0.12 + i * 0.34 + v * 0.5; return over(m, a, b, 0.1 + (n - i) * 0.005 + 0.009 * v); }, 12, 3), i % 2 ? D : H), 0.1); c.sling(m, STRAP, 0.5, 0.024); // lames, more of them on the gun side
+        c.arm(m, (A) => { for (let i = 0; i < n; i++) for (const a of [-0.8, 0, 0.8]) { const b = 0.2 + i * 0.34, q = over(m, a, b, 0.105 + (n - i) * 0.005); A.add(aim(turn([[0.008, 0], [0.006, 0.004], [0.001, 0.005]], 7, 'y'), q, q), BRASS); } }, 0.1);
         c.on(`lowerarm_${s}`, 0.2, 0.74, -150, 150, 0.018, H, { cols: 14, rows: 4 }); for (const t of [0.28, 0.46, 0.64]) c.on(`lowerarm_${s}`, t, t + 0.06, 0, 360, 0.0235, STRAP, { cols: 14, rows: 1, round: true });
         for (const [k, a] of [[0, -40], [1, 8], [2, 56]]) c.on(`thigh_${s}`, -0.04, 0.34 - 0.04 * (k % 2), a - 20, a + 21, (u, v) => 0.02 + 0.008 * v + 0.003 * k, k % 2 ? D : H, { cols: 4, rows: 4 }); // tassets
         c.on(`calf_${s}`, -0.08, 0.2, 30, 150, (u, v) => 0.017 + 0.012 * Math.sin(v * PI), H, { cols: 9, rows: 4 });
@@ -69,7 +69,7 @@ export const SUITS = {
   },
 
   scrap: {
-    name: 'DOORS AND SIGNS', sleeve: 1.12, price: 540, towns: ['ember', 'gullport'], text: 'The back was a car door. The front told people to slow down.',
+    pad: 0.02, name: 'DOORS AND SIGNS', sleeve: 1.12, price: 540, towns: ['ember', 'gullport'], text: 'The back was a car door. The front told people to slow down.',
     loose: { spine_01: 0.006, upperarm: 0.018, lowerarm: 0.012, thigh: 0.012, calf: 0.008, pelvis: 0.006, clavicle: 0.006 }, folds: 0.6,
     tint: (b) => (['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : [0, 0, 1]), fits: { shoulders: false }, deep: 0.022,
     look: (C) => ({ base: 0x3a352c, dark: 0x201c17, acc: 0x3a352c, shirt: mix(0x4a4438, C.rider, 0.2), legs: 0x3b3a35, stuff: [0.88, 0, 0.45], mask: [0, 0.4, 0.05], patch: 0.6 }), boot: 0x221a14, trim: 0x4a4640,
@@ -87,8 +87,12 @@ export const SUITS = {
         for (const [x0, y0, x1, y1, w] of [[0, -0.07, 0, 0.09, 0.022], [0, 0.1, -0.05, 0.045, 0.02], [0, 0.1, 0.05, 0.045, 0.02]]) B.add(sheet((u, v) => { const x = x0 + (x1 - x0) * v + (u - 0.5) * w, y = y0 + (y1 - y0) * v; return [x, y, z(x, y) + 0.0022]; }, 2, 6), fin(0x1c1814, 0.7));
       });
       for (const s of [0.42, 0.66]) for (const a of [0, 180]) c.on('torso', s, s + 0.05, a - 62, a + 62, 0.02, STRAP, { cols: 12, rows: 1 });
-      c.arm(1, (A) => { A.add(aim(turn([[0.001, 0.03], [0.03, 0.03], [0.034, 0.022], [0.062, 0.02], [0.088, 0.012], [0.104, -0.004], [0.108, -0.012], [0.1, -0.01]], 26, 'y'), [0.05, 0.062, 0.0], [0.72, 0.68, -0.05]), { ...tin, c: (x, y, z) => (Math.sin(Math.atan2(z, x - y) * 10) > 0.72 ? 0x4c4a45 : 0x85827a) }); for (let i = 0; i < 5; i++) { const a = (i / 5) * 2 * PI; const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(0.72, 0.68, -0.05).normalize()), p = V(Math.cos(a) * 0.02, 0.031, Math.sin(a) * 0.02).applyQuaternion(q); A.add(aim(turn([[0.005, 0], [0.004, 0.005], [0.001, 0.006]], 6, 'y'), [0.05 + p.x, 0.062 + p.y, p.z], [0.72, 0.68, -0.05]), IRON); } }); // a hub cap
-      for (let i = 0; i < 3; i++) c.arm(-1, (A) => A.add(sheet((u, v) => { const a = -1.05 + u * 2.1, b = 0.02 + i * 0.4 + v * 0.55, r = 0.112 - i * 0.003 + 0.014 * v; return [-Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.6) - 0.004, Math.sin(a) * r * 0.92]; }, 8, 3), { ...fin([0x9a9684, 0x39506a, 0x8f8b7c][i], 0.5, 0.4, 0.6) })); // number plates, folded
+      c.arm(1, (A) => { // a hub cap, beaten to the shape of the shoulder
+        const at = (t, w, h) => { const x = Math.sin(t) * Math.cos(w), z = Math.sin(t) * Math.sin(w), y = Math.cos(t), r = 0.1 + h; return [(y * 0.72 + x * 0.69) * r, (y * 0.69 - x * 0.72) * r, z * r]; }, P = [[0, 0.02], [0.24, 0.02], [0.28, 0.012], [0.5, 0.014], [0.72, 0.011], [0.86, 0.004], [0.93, 0.009], [0.97, 0.001]];
+        const up = (v) => { const k = v * (P.length - 1), i = Math.min(P.length - 2, Math.floor(k)), f = k - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; };
+        A.add(sheet((u, v) => { const [t, h] = up(v); return at(t, u * 2 * PI, h); }, 30, 14), { ...tin, c: (x, y, z) => (Math.sin(Math.atan2(z, x - y) * 10) > 0.72 ? 0x4c4a45 : 0x85827a) }); for (let i = 0; i < 5; i++) { const q = at(0.17, (i / 5) * 2 * PI, 0.0205); A.add(aim(turn([[0.005, 0], [0.004, 0.005], [0.001, 0.006]], 6, 'y'), q, q), IRON); }
+      }, 0.1);
+      for (let i = 0; i < 3; i++) c.arm(-1, (A) => A.add(sheet((u, v) => over(-1, -1.05 + u * 2.1, 0.02 + i * 0.4 + v * 0.55, 0.108 - i * 0.003 + 0.009 * v), 8, 3), { ...fin([0x9a9684, 0x39506a, 0x8f8b7c][i], 0.5, 0.4, 0.6) }), 0.1); for (const m of [1, -1]) c.sling(m, STRAP, 0.44, 0.021); // number plates, folded
       for (const [s, m] of SIDES) {
         c.on(`lowerarm_${s}`, 0.14, 0.72, -75, 95, 0.02, m > 0 ? tin : door, { cols: 8, rows: 3 }); for (const t of [0.24, 0.56]) c.on(`lowerarm_${s}`, t, t + 0.05, 0, 360, 0.026, STRAP, { cols: 14, rows: 1, round: true });
         c.on(`thigh_${s}`, 0.06, 0.58, -38, 74, 0.02, m > 0 ? door : tin, { cols: 8, rows: 4, hem: (u, v) => 0.05 * (u - 0.5) * (v - 0.5) }); c.studs(`thigh_${s}`, [[0.12, -28], [0.12, 64], [0.52, -28], [0.52, 64]], 0.0075, W, 0.02); for (const t of [0.2, 0.44]) c.on(`thigh_${s}`, t, t + 0.05, 74, 322, 0.012, STRAP, { cols: 12, rows: 1 });
@@ -100,7 +104,7 @@ export const SUITS = {
   },
 
   combat: {
-    name: 'GARRISON PLATE', sleeve: 1.14, price: 680, towns: ['oracle', 'gorge', 'gantry'], text: 'Issued, returned, issued again. The last name inside the collar has been scratched out twice.',
+    pad: 0.02, name: 'GARRISON PLATE', sleeve: 1.14, price: 680, towns: ['oracle', 'gorge', 'gantry'], text: 'Issued, returned, issued again. The last name inside the collar has been scratched out twice.',
     loose: { upperarm: 0.012, lowerarm: 0.01, thigh: 0.012, calf: 0.006, spine_01: 0.008, pelvis: 0.006 }, folds: 0.55, tint: () => [0, 1, 0], fits: {},
     look: (C) => ({ base: 0x2f3128, dark: 0x1c1d19, acc: 0x2f3128, legs: mix(0x3a3c30, C.rider, 0.3), stuff: [0.9, 0, 0.5], mask: [0, 0.35, 0], patch: 0 }), boot: 0x1b1a17, trim: 0x34362c,
     build: (c, C) => {
@@ -112,7 +116,7 @@ export const SUITS = {
       c.on('torso', 0.82, 0.835, 40, 140, 0.0335, G, { cols: 10, rows: 1, rim: 0.004 });
       for (const [x, y] of [[0.1, 0], [-0.1, 0], [0.155, -0.02], [-0.155, -0.02]]) c.hips((B) => { const r = x > 0 ? 0.55 : -0.55; B.add(place(rbox(0.05, 0.062, 0.03, 0.007), x, y, -0.128 + Math.abs(x) * 0.42, 0, PI - r * Math.abs(x) * 6, 0), A2); });
       for (const [s, m] of SIDES) {
-        c.arm(m, (A) => { const D = (r0, b0, b1, f, z = 0) => A.add(sheet((u, v) => { const a = -1.45 + u * 2.9, b = b0 + (b1 - b0) * v, r = r0 + 0.006 * Math.sin(v * PI); return [m * Math.sin(b) * r * 1.04, Math.cos(b) * r * Math.cos(a * 0.6) - 0.004 + z, Math.sin(a) * r]; }, 14, 6), f); D(0.108, -0.32, 1.02, A1); D(0.103, 1.0, 1.52, A2); A.add(place(rbox(0.05, 0.008, 0.075, 0.003), m * 0.052, 0.103, 0, 0, 0, -m * 0.5), G); });
+        c.arm(m, (A) => { const D = (r0, b0, b1, f) => A.add(sheet((u, v) => { const e = Math.max(0, Math.abs(u * 2 - 1) - 0.86, Math.abs(v * 2 - 1) - 0.86) / 0.14; return over(m, -1.45 + u * 2.9, b0 + (b1 - b0) * v, r0 - 0.01 * e * e); }, 16, 9), f); D(0.114, -0.28, 1.06, A1); D(0.109, 1.0, 1.6, A2); A.add(sheet((u, v) => over(m, -0.36 + u * 0.72, 0.22 + v * 0.46, 0.1165), 5, 3), G); }, 0.1);
         c.on(`upperarm_${s}`, 0.42, 0.76, -100, 100, 0.018, A1, { cols: 9, rows: 3 }); c.on(`lowerarm_${s}`, -0.08, 0.14, -60, 60, (u, v) => 0.016 + 0.01 * Math.sin(v * PI), A2, { cols: 7, rows: 3 }); c.on(`lowerarm_${s}`, 0.18, 0.76, -105, 105, 0.018, A1, { cols: 10, rows: 3 });
         c.on(`thigh_${s}`, 0.08, 0.66, -52, 96, 0.018, A1, { cols: 10, rows: 4 }); c.on(`thigh_${s}`, 0.24, 0.27, -50, 94, 0.0215, G, { cols: 8, rows: 1, rim: 0.004 }); c.on(`calf_${s}`, -0.1, 0.13, 32, 148, (u, v) => 0.018 + 0.016 * Math.sin(v * PI), A2, { cols: 8, rows: 4 }); c.on(`calf_${s}`, 0.17, 0.4, 24, 156, 0.02, A1, { cols: 8, rows: 2 });
       }
@@ -121,7 +125,7 @@ export const SUITS = {
   },
 
   robe: {
-    name: 'LONG WALKER', sleeve: 1.22, price: 380, towns: ['lastlight', 'kampong', 'mothercap', 'noon'], text: 'Tent canvas, mostly. Whoever wore it first crossed the salt on foot and never said why.', fly: 1, tails: ['robe'],
+    pad: 0.036, name: 'LONG WALKER', sleeve: 1.22, price: 380, towns: ['lastlight', 'kampong', 'mothercap', 'noon'], text: 'Tent canvas, mostly. Whoever wore it first crossed the salt on foot and never said why.', fly: 1, tails: ['robe'],
     loose: { spine_01: 0.02, spine_02: 0.022, spine_03: 0.014, clavicle: 0.012, upperarm: 0.026, lowerarm: 0.03, pelvis: 0.014, thigh: 0.02, calf: 0.012 }, folds: 0.62, tint: (b) => (b === 'thigh' || b === 'calf' ? [0, 1, 0] : null), fits: { back: ['spine', 'bottles', 'spanner', 'hump'] },
     look: (C) => ({ base: mix(0x7b6a4c, C.rider, 0.3), dark: mix(0x5a4c36, C.rider, 0.3), acc: mix(0x7b6a4c, C.rider, 0.3), legs: 0x4a4134, stuff: [0.94, 0, 0.3], mask: [0, 0.25, 0], patch: 0.12 }), boot: 0x3a281a, trim: 0x6a5a40,
     build: (c, C) => {
@@ -139,7 +143,7 @@ export const SUITS = {
   },
 
   rags: {
-    name: 'PIT RAGS', sleeve: 1.06, price: 260, towns: ['neon', 'gorge'], text: 'Tyre, wire, fur, spite. Nobody has ever asked who the tailor was.',
+    pad: 0.028, name: 'PIT RAGS', sleeve: 1.06, price: 260, towns: ['neon', 'gorge'], text: 'Tyre, wire, fur, spite. Nobody has ever asked who the tailor was.',
     loose: { thigh: 0.016, calf: 0.012, pelvis: 0.01, spine_03: 0.004 }, folds: 0.65, tint: (b, t) => (b === 'upperarm' || b === 'lowerarm' || b === 'clavicle' || b === 'spine_01' || (b === 'spine_02' && t < 0.55) || b === 'neck_01' ? [1, 0, 0] : ['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : null),
     look: (C) => ({ base: 0x3b3227, dark: 0x1f1a15, acc: 0x3b3227, legs: mix(0x4b3f30, C.rider, 0.35), stuff: [0.86, 0, 0.7], mask: [0, 0.4, 0], patch: 1 }), boot: 0x2b2018, trim: 0x4b3a28, fits: { shoulders: ['spikes', 'pelt', 'ruff'] },
     build: (c, C) => {
@@ -148,8 +152,8 @@ export const SUITS = {
       c.on('torso', 0.52, 0.96, 22, 158, 0.012, F, { cols: 22, rows: 5, hem: torn(21, 0.13, 3) }); c.on('torso', 0.54, 0.9, 206, 334, 0.012, F, { cols: 20, rows: 5, hem: torn(19, 0.11, 8) });
       for (const [a, b, m] of [[0.92, 0.3, 1], [0.92, 0.36, -1]]) { const n = 14, seg = (o, w, f) => c.line('torso', Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [a + (b - a) * t, 90 + m * (-52 + 104 * t), o]; }), w, f, 26, 0.36); seg(0.021, 0.016, STRAP); } // crossed behind
       c.line('torso', Array.from({ length: 13 }, (_, i) => [0.9 - i * 0.046, 232 + i * 7, 0.021]), 0.016, STRAP, 26, 0.36);
-      c.arm(-1, (A) => { const f = (u, v, k = 0) => { const a = -1.3 + u * 2.6, b = -0.25 + v * 1.6, r = 0.104 + k; return [-Math.sin(b) * r, Math.cos(b) * r * Math.cos(a * 0.62) - 0.008, Math.sin(a) * r * 0.98]; }; A.add(sheet((u, v) => f(u, v), 14, 8), RUBBER); for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const p = f((i + (j % 2 ? 0.75 : 0.3)) / 7.4, 0.14 + j * 0.23, 0.004), z = f((i + (j % 2 ? 0.75 : 0.3)) / 7.4, 0.14 + j * 0.23, 0.05); A.add(aim(new THREE.BoxGeometry(0.026, 0.015, 0.022), p, [z[0] - p[0], z[1] - p[1], z[2] - p[2]]), RUBBER); } }); // a slice of tyre
-      c.arm(1, (A) => { for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { const k = i + r * 9, a = -1.25 + ((i + (r % 2) * 0.5) / 8.5) * 2.5, b = -0.1 + r * 0.34, R = 0.09, p = [Math.sin(b) * R, Math.cos(b) * R * Math.cos(a * 0.62), Math.sin(a) * R], e = [Math.sin(b + 0.62) * (R + 0.034), Math.cos(b + 0.62) * (R + 0.03) * Math.cos(a * 0.62), Math.sin(a) * (R + 0.012)]; A.add(tube([p, [(p[0] + e[0]) / 2 + 0.012, (p[1] + e[1]) / 2 + 0.014, (p[2] + e[2]) / 2], e], (t) => 0.018 * (1 - 0.8 * t), 4, 5), fin(h1(k, 4) > 0.5 ? 0x5a4a36 : 0x3a2f24, 0.97)); } }); // and somebody's dog
+      c.arm(-1, (A) => { const f = (u, v, k = 0) => over(-1, -1.3 + u * 2.6, -0.25 + v * 1.7, 0.106 + k); A.add(sheet((u, v) => f(u, v), 14, 8), RUBBER); for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const p = f((i + (j % 2 ? 0.75 : 0.3)) / 7.4, 0.14 + j * 0.23, 0.004), z = f((i + (j % 2 ? 0.75 : 0.3)) / 7.4, 0.14 + j * 0.23, 0.05); A.add(aim(new THREE.BoxGeometry(0.026, 0.015, 0.022), p, [z[0] - p[0], z[1] - p[1], z[2] - p[2]]), RUBBER); } }, 0.1); // a slice of tyre
+      c.arm(1, (A) => { for (let r = 0; r < 4; r++) for (let i = 0; i < 9; i++) { const k = i + r * 9, a = -1.25 + ((i + (r % 2) * 0.5) / 8.5) * 2.5, b = -0.1 + r * 0.36, R = 0.1, p = over(1, a, b, R), e = over(1, a * 1.06, b + 0.62, R + 0.026); A.add(tube([p, [(p[0] + e[0]) / 2 + 0.012, (p[1] + e[1]) / 2 + 0.014, (p[2] + e[2]) / 2], e], (t) => 0.018 * (1 - 0.8 * t), 4, 5), fin(h1(k, 4) > 0.5 ? 0x5a4a36 : 0x3a2f24, 0.97)); } }, 0.1); // and somebody's dog
       for (const [s, m] of SIDES) {
         for (let i = 0; i < (m > 0 ? 7 : 4); i++) c.on(`lowerarm_${s}`, 0.12 + i * 0.09, 0.22 + i * 0.09, 0, 360, 0.0045, fin(i % 3 ? 0x5d5140 : 0x40362a, 0.96), { cols: 14, rows: 1, round: true, rim: 0.003, hem: (u) => 0.035 * Math.sin(u * 2 * PI + i * 1.3) });
         c.on(`upperarm_${s}`, 0.5, 0.58, 0, 360, 0.007, STRAP, { cols: 14, rows: 1, round: true }); c.on(`calf_${s}`, -0.1, 0.16, 28, 152, (u, v) => 0.02 + 0.014 * Math.sin(v * PI), RUBBER, { cols: 8, rows: 4 }); for (let i = 0; i < 3; i++) c.on(`calf_${s}`, 0.17 + i * 0.07, 0.25 + i * 0.07, 0, 360, 0.016, D, { cols: 14, rows: 1, round: true, rim: 0.004 });
@@ -160,7 +164,7 @@ export const SUITS = {
   },
 
   hazard: {
-    name: 'YELLOW SKIN', sleeve: 1.14, price: 600, towns: ['brine', 'verde', 'lowwater'], text: 'Made for one afternoon near something that leaked. Taped shut from the inside by somebody careful.', deep: 0.03,
+    pad: 0.008, name: 'YELLOW SKIN', sleeve: 1.14, price: 600, towns: ['brine', 'verde', 'lowwater'], text: 'Made for one afternoon near something that leaked. Taped shut from the inside by somebody careful.', deep: 0.03,
     loose: { spine_01: 0.03, spine_02: 0.03, spine_03: 0.02, clavicle: 0.012, upperarm: 0.026, lowerarm: 0.024, pelvis: 0.024, thigh: 0.03, calf: 0.024 }, folds: 0.42, tint: () => null, fits: { shoulders: ['tyre', 'pelt', 'ruff'], back: ['bottles', 'cape', 'spanner'] },
     look: (C) => ({ base: mix(0x94762c, C.rider, 0.18), dark: mix(0x7a6126, C.rider, 0.18), acc: mix(0x94762c, C.rider, 0.18), stuff: [0.5, 0, 0.16], mask: [0, 0.25, 0], patch: 0.12 }), boot: 0x23291f, trim: 0x23291f,
     build: (c, C) => {
@@ -181,7 +185,7 @@ export const SUITS = {
   },
 
   power: {
-    name: 'THE LAST SHIFT', sleeve: 1.42, price: 1900, towns: ['oracle'], text: 'It was built to lift engines, not people. It hums when nobody is in it.', deep: 0.05,
+    pad: 0.062, name: 'THE LAST SHIFT', sleeve: 1.42, price: 1900, towns: ['oracle'], text: 'It was built to lift engines, not people. It hums when nobody is in it.', deep: 0.05,
     loose: { spine_01: 0.004 }, folds: 0, tint: () => null, fits: { shoulders: false, neck: ['chain'], back: ['spanner', 'cape', 'spine'] },
     look: () => ({ base: 0x1d1c1a, dark: 0x121110, acc: 0x26241f, stuff: [0.85, 0, 1], mask: [0.3, 1, 0], patch: 0 }), boot: 0x2c2b28, trim: 0x55534a, heavy: true,
     build: (c, C) => {
@@ -199,9 +203,9 @@ export const SUITS = {
       });
       for (const [s, m] of SIDES) {
         c.arm(m, (A) => { // shoulders you could stand on
-          const D = (r, b0, b1, f, k = 0.012) => A.add(sheet((u, v) => { const a = -1.5 + u * 3.0, b = b0 + (b1 - b0) * v, R = r + k * Math.sin(v * PI); return [m * (Math.sin(b) * R * 1.06 + 0.012), Math.cos(b) * R * Math.cos(a * 0.58) - 0.004, Math.sin(a) * R * 1.02]; }, 16, 7), f); D(0.13, -0.42, 1.12, A1, 0.014); D(0.122, 1.02, 1.72, A2, 0.006);
-          A.add(tube(Array.from({ length: 9 }, (_, i) => { const a = -1.5 + (i / 8) * 3.0, b = 1.12, R = 0.131; return [m * (Math.sin(b) * R * 1.06 + 0.012), Math.cos(b) * R * Math.cos(a * 0.58) - 0.004, Math.sin(a) * R * 1.02]; }), 0.0068, 18, 6), A2); for (const a of [-0.9, 0, 0.9]) { const b = 0.35, R = 0.145; A.add(aim(turn([[0.0115, -0.004], [0.0115, 0.004], [0.008, 0.007], [0.001, 0.0075]], 8, 'y'), [m * (Math.sin(b) * R * 1.06 + 0.01), Math.cos(b) * R * Math.cos(a * 0.58) - 0.004, Math.sin(a) * R], [m * Math.sin(b), Math.cos(b), Math.sin(a) * 0.8]), H); }
-        });
+          const D = (r, b0, b1, f, k = 0.012) => A.add(sheet((u, v) => { const e = Math.max(0, Math.abs(u * 2 - 1) - 0.84, Math.abs(v * 2 - 1) - 0.84) / 0.16; return over(m, -1.5 + u * 3.0, b0 + (b1 - b0) * v, 0.1 + (r + k * Math.sin(v * PI)) * (1 - 0.8 * e * e)); }, 18, 10), f); D(0.036, -0.34, 1.2, A1, 0.022); D(0.022, 1.1, 1.95, A2, 0.008);
+          A.add(tube(Array.from({ length: 9 }, (_, i) => over(m, -1.36 + (i / 8) * 2.72, 1.12, 0.139)), 0.0068, 18, 6), A2); for (const a of [-0.9, 0, 0.9]) { const q = over(m, a, 0.4, 0.157); A.add(aim(turn([[0.0115, -0.004], [0.0115, 0.004], [0.008, 0.007], [0.001, 0.0075]], 8, 'y'), q, q), H); }
+        }, 0.1);
         c.on(`upperarm_${s}`, 0.4, 0.8, 0, 360, 0.02, A2, { cols: 16, rows: 3, round: true, rim: 0.012 }); c.on(`lowerarm_${s}`, -0.12, 0.13, -62, 62, (u, v) => 0.026 + 0.018 * Math.sin(v * PI), A1, { cols: 8, rows: 4, rim: 0.014 }); c.on(`lowerarm_${s}`, 0.16, 0.84, 0, 360, (u, v) => 0.027 + 0.012 * Math.sin(v * PI), A1, { cols: 18, rows: 5, round: true, rim: 0.016 }); c.on(`lowerarm_${s}`, 0.74, 0.8, 0, 360, 0.04, A2, { cols: 18, rows: 1, round: true, rim: 0.01 });
         c.limb(`upperarm_${s}`, (A) => A.add(rod([m * 0.03, -0.09, -0.062], [m * 0.02, -0.24, -0.056], 0.008, 7), H)); c.limb(`thigh_${s}`, (A) => { A.add(rod([m * 0.085, -0.12, -0.03], [m * 0.075, -0.36, -0.03], 0.0105, 7), H); A.add(rod([m * 0.086, -0.08, -0.03], [m * 0.082, -0.22, -0.03], 0.016, 8), G); }); // rams
         c.on(`thigh_${s}`, 0.0, 0.7, -66, 118, round(0.024, 0.016), A1, { cols: 12, rows: 5, rim: 0.016 }); c.on(`calf_${s}`, -0.13, 0.12, 24, 156, (u, v) => 0.026 + 0.022 * Math.sin(v * PI), A2, { cols: 9, rows: 4, rim: 0.014 }); c.on(`calf_${s}`, 0.15, 0.9, 0, 360, (u, v) => 0.03 + 0.008 * Math.sin(v * PI), A1, { cols: 18, rows: 5, round: true, rim: 0.014 }); c.on(`calf_${s}`, 0.42, 0.47, 0, 360, 0.042, A2, { cols: 18, rows: 1, round: true, rim: 0.008 });
@@ -230,12 +234,17 @@ export const suitOf = (look) => (look?.suit && look.suit !== 'race' && SUITS[loo
 // Drawn in the frame the race's armour hangs in (bikeMesh.js). One more pair of
 // shoulders, then a back and a front, then a spine and a collar: a tier can be
 // counted from behind on whatever somebody wears.
+// The first tier, over whatever is on the shoulder already (S.pad: how thick that is).
+// cap(fn, r, lift): lay it on, see Kit.cap; m: 1 left, -1 right
+export function suitShoulders(cap, m, S) {
+  const { f, g, way } = S.plate, dark = { ...f, c: mix(typeof f.c === 'function' ? 0x4a3a2a : f.c, 0x100e0c, 0.4) };
+  cap((K) => { for (let i = 0; i < 3; i++) {
+    const b0 = -0.1 + i * 0.44, r = 0.11 - i * 0.004; K.add(sheet((u, v) => over(m, -1.3 + u * 2.6, b0 + v * 0.56, r + 0.008 * v), 12, 3), i % 2 ? dark : f);
+    if (way !== 'tread') for (const a of [-0.95, 0.95]) { const q = over(m, a, b0 + 0.4, r + 0.006); K.add(aim(turn([[0.008, 0], [0.006, 0.005], [0.001, 0.006]], 6, 'y'), q, q), g); } else for (let k = 0; k < 6; k++) for (const v of [0.14, 0.4]) { const q = over(m, -1.15 + (k + (v > 0.3 ? 0.5 : 0)) * 0.42, b0 + v, r + 0.007); K.add(aim(new THREE.BoxGeometry(0.03, 0.013, 0.02), q, q), RUBBER); }
+  } }, 0.1, S.pad ?? 0.006);
+}
 export function suitArmour(K, S, lvl) {
-  if (!lvl) return; const { f, g, way } = S.plate, d = S.deep || 0, z0 = -0.156 - d, r0 = S.heavy ? 0.158 : 0.125, dark = { ...f, c: mix(typeof f.c === 'function' ? 0x4a3a2a : f.c, 0x100e0c, 0.4) };
-  for (const m of [1, -1]) for (let i = 0; i < 3; i++) { // lvl 1: lames standing over the shoulder
-    const r = r0 + 0.013 - i * 0.003, b0 = 0.05 + i * 0.33; K.add(sheet((u, v) => { const a = -0.94 + u * 1.88, b = b0 + v * 0.42, R = r + 0.018 * v; return [m * (0.165 + Math.sin(b) * R - 0.02), 0.13 + Math.cos(b) * R * Math.cos(a * 0.6) - 0.02, Math.sin(a) * R * 0.95]; }, 10, 3), i % 2 ? dark : f);
-    if (way !== 'tread') for (const a of [-0.75, 0.75]) { const b = b0 + 0.3, R = r + 0.014; K.add(aim(turn([[0.008, 0], [0.006, 0.005], [0.001, 0.006]], 6, 'y'), [m * (0.145 + Math.sin(b) * R), 0.11 + Math.cos(b) * R * Math.cos(a * 0.6), Math.sin(a) * R * 0.95], [m * Math.sin(b), Math.cos(b), Math.sin(a) * 0.6]), g); }
-  }
+  if (!lvl) return; const { f, g, way } = S.plate, d = S.deep || 0, z0 = -0.156 - d, dark = { ...f, c: mix(typeof f.c === 'function' ? 0x4a3a2a : f.c, 0x100e0c, 0.4) };
   if (lvl >= 2) {
     const zf = (x, y) => z0 + x * x * (S.heavy ? 1.4 : 2.0) + (way === 'bolted' ? 0.004 * Math.sin(x * 40 + y * 31) : 0), H = 0.33, W = S.heavy ? 0.165 : 0.142, bite = way === 'tied' || way === 'bolted';
     const slab = (y0, y1, w, off, m) => { const n = 12; K.add(sheet((u, v) => { const x = (u * 2 - 1) * w * (1 - 0.12 * Math.pow(Math.abs(v * 2 - 1), 4)), y = y0 + v * (y1 - y0) + (bite && u > 0.75 && v > 0.8 ? -0.02 : 0); return [x, y, zf(x, y) + off]; }, n, 6), m); for (const [ya, yb, s] of [[y0, y0, 0], [y1, y1, 0], [y0, y1, 1], [y0, y1, -1]]) K.add(sheet((u, v) => { const x = s ? s * w * (1 - 0.12 * Math.pow(Math.abs(u * 2 - 1), 4)) : (u * 2 - 1) * w * 0.88, y = ya + (yb - ya) * u; return [x, y, zf(x, y) + off + v * 0.012]; }, 8, 1), m); };
