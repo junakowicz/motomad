@@ -34,7 +34,7 @@ export function fbm(x, z, o = 4) {
 }
 
 // the roadside strip: height at sample s, d metres from the centre line
-const vergeAt = (s, d, side, hw) => { const x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, e = d - hw; return s.y - 0.05 - 0.23 * sstep(0.1, 2.6, e) + (fbm(x / 2.7, z / 2.7, 3) - 0.5) * 0.34 * sstep(0.3, 2.5, e); };
+export const vergeAt = (s, d, side, hw) => { const x = s.x + s.nx * d * side, z = s.z + s.nz * d * side, e = d - hw; return s.y - 0.05 - 0.23 * sstep(0.1, 2.6, e) + (fbm(x / 2.7, z / 2.7, 3) - 0.5) * 0.34 * sstep(0.3, 2.5, e); };
 const vergeOffs = (hw, wd) => [hw - 0.7, hw + 0.15, hw + 0.7, hw + 1.6, hw + 3, hw + 4.8, wd - 0.6, wd + 1.4, wd + 4.5];
 // the same surface between its vertices, for tyres and their tracks
 export function vergeY(T, s, lateral) {

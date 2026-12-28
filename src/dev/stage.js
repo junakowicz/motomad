@@ -77,7 +77,7 @@ export class Stage {
   _dress(q, keepView) {
     const o = outfit(q), sit = q.pose === 'sit', pm = createBikeMesh(o.colors, o.bike.style, o.number, o.look, !sit), r = pm.rider; applyGearVisuals(pm, { armourLvl: o.plate, rank: o.rank }); if (o.cast?.friend) dressFriend(pm, o.cast); this.man = r;
     if (sit) { this.pm = pm; this.ride = new RideBody(pm, { dirt: o.bike.style === 'cross' }); this.root.add(pm.group); this.top = o.bike.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05, true); }
-    else { r.group.removeFromParent(); r.gunMount.visible = false; this.root.add(r.group); poseFolk(r); r.fly?.afoot(r); }
+    else { r.group.removeFromParent(); r.gunMount.visible = false; this.root.add(r.group); r.afoot(); poseFolk(r); r.fly?.afoot(r); }
     r.group.traverse((m) => { if (m.isMesh) m.receiveShadow = true; }); this.root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
     r.fly?.L.forEach((l) => { l.a.name = `${l.c.part} ${l.c.soft} a`; l.b.name = `${l.c.part} ${l.c.soft} b`; }); // a name for every bone, the same whatever else is on
     const F = this._frame(); this.root.updateMatrixWorld(true); const up = F.matrixWorld.clone().invert(); this.bones = new Map(r.skel.bones.map((b) => [b.name, b])); this.rest = new Map(r.skel.bones.map((b) => [b.name, up.clone().multiply(b.matrixWorld)]));

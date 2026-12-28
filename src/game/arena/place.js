@@ -3,7 +3,7 @@ import { World } from '../world.js'; // its flames, and its shader patches
 import { SurfaceBakery } from '../surfaces.js';
 import { Sky } from '../sky.js';
 import { getLook } from '../looks.js';
-import { shared, installFog, restoreFog, grunge, skin } from '../materials.js';
+import { shared, installFog, restoreFog, grunge, skin, meetsShadows } from '../materials.js';
 import { Terrain, fbm } from '../terrain.js';
 import { Kit, S, COL, hex } from '../kit.js';
 import * as B from '../structures.js';
@@ -92,7 +92,7 @@ export class Place {
     const kind = sp.floor || 'asphalt', dirt = kind === 'dirt', agg = bk.get(dirt ? 'gravel' : 'aggregate', { relief: dirt ? 0.09 : 0.02, metres: dirt ? 4 : 1.2 }), soil = dirt ? bk.get('soil', { relief: 0.09, metres: 4 }) : null;
     const base = new THREE.Color(sp.floorCol ?? { asphalt: this.look.road.tar, slab: 0x8f897e, dirt: this.look.road.dirt, steel: 0x5d5852 }[kind]), joint = { slab: 6, steel: 4 }[kind] || 0;
     const mat = new THREE.MeshStandardMaterial({ color: base, map: t, roughness: 0.93, metalness: 0 }); mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { tAg: { value: (soil || agg).map }, tAn: { value: (soil || agg).normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust });
+      meetsShadows(sh); Object.assign(sh.uniforms, { tAg: { value: (soil || agg).map }, tAn: { value: (soil || agg).normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW; uniform sampler2D tAg,tAn,tGrime; uniform float uWetK; uniform vec3 uDustC; float rPud,rNear,rJ; vec4 rAg;')
         .replace('#include <map_fragment>', `{ vec2 p=vRW.xz; float d=length(vViewPosition); rNear=clamp(1.0-d/${dirt ? '60.0' : '26.0'},0.0,1.0); rAg=texture2D(tAg,p*${dirt ? '0.25' : '1.7'}); vec4 g1=texture2D(tGrime,p*0.031), g2=texture2D(tGrime,p*0.0071+0.4), g3=texture2D(tGrime,p*0.13+0.7);
@@ -107,6 +107,7 @@ export class Place {
     mat.customProgramCacheKey = () => `arena|${kind}|${joint}`; this.disp.push(mat);
     const n = this.q > 0 ? 110 : 60, geo = new THREE.PlaneGeometry(A, A, n, n).rotateX(-Q), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, f.edge(x, z).d < -2.2 ? -4 : f.base(x, z) + 0.02); } geo.computeVertexNormals();
     const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; me.layers.enable(1); this.scene.add(me); this.disp.push(geo); this.floorMesh = me; this.pic = { g, t, m };
+    shared.bounce.value.copy(base).multiply(new THREE.Color(this.look.sun)).multiplyScalar(this.look.sunK * Math.max(0.15, this.sky.sunDir.y)); // and up again onto who rides there
   }
 
   // the land outside, from the foot of the wall to where the haze takes it
@@ -229,7 +230,7 @@ export class Place {
   view(camera) { this.kit.heap.view(camera, lvl.kit); sunTurn(this.gl, this.n++); }
   setSun() { const s = this.sun.shadow, m = Math.min(s.mapSize.x, sunLines()); if (m === s.mapSize.x) return; s.map?.dispose(); s.map = null; s.mapSize.set(m, m); this.kit.heap.texel = (this.shR * 2 / m) * 1.2; }
 
-  dispose() { restoreFog(); this.bakery.dispose(); this.sky.dispose(); this.sun.shadow.map?.dispose(); this.scene.environment = null; }
+  dispose() { restoreFog(); shared.bounce.value.set(0); this.bakery.dispose(); this.sky.dispose(); this.sun.shadow.map?.dispose(); this.scene.environment = null; }
 }
 
 function land(x, z, d) { return -0.3 + 5 * sst(18, 60, d) + (fbm(x / 60 + 3, z / 60) - 0.45) * 22 * sst(30, 130, d) + 26 * sst(150, 520, d); }

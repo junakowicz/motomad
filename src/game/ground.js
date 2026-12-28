@@ -12,4 +12,7 @@ const AT = {
   drip: ['dirt', 'hide'], // what ran down there and set
   spine: ['asphalt', 'hide'], pulse: ['asphalt', 'gravel'], skin: ['hide', 'sand'], draft: ['concrete', 'gravel'], pipe: ['metal', 'gravel'],
 };
+// How far the edge of the road wanders to either side of where it was laid, metres. Cast slabs, steel and pavements keep their line
+const FRAY = { dirt: 1.05, sand: 1.15, salt: 1, asphalt: 0.42 };
+export function frayOf(def) { const g = groundOf(def); return g.verge === 'concrete' ? 0 : FRAY[g.road] || 0; }
 export function groundOf(def) { const [road, verge] = AT[def?.id] || (def?.surface === 'dirt' ? ['dirt', 'dirt'] : ['asphalt', 'gravel']); return { road, verge }; } // the yards of the arenas have no name here

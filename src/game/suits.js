@@ -58,10 +58,10 @@ export const SUITS = {
       for (const s of [0.4, 0.52, 0.64]) for (const a of [0, 180]) { c.on('torso', s, s + 0.045, a - 34, a + 34, 0.026, STRAP, { cols: 7, rows: 1 }); c.on('torso', s - 0.005, s + 0.05, a - 7, a + 7, 0.032, STEEL, { cols: 1, rows: 1 }); }
       c.studs('torso', [...[36, 60, 90, 120, 144].map((a) => [0.33, a]), ...[45, 135].flatMap((a) => [[0.7, a], [0.8, a], [0.89, a]]), ...[215, 240, 300, 325].map((a) => [0.37, a]), [0.72, 222], [0.82, 228], [0.72, 318], [0.82, 312]], 0.0075, BRASS, 0.018);
       for (const [s, m] of SIDES) {
-        const n = m < 0 ? 4 : 3; for (let i = 0; i < n; i++) c.arm(m, (A) => A.add(sheet((u, v) => { const a = -1.35 + u * 2.7, b = -0.12 + i * 0.34 + v * 0.5; return over(m, a, b, 0.1 + (n - i) * 0.005 + 0.009 * v); }, 12, 3), i % 2 ? D : H), 0.1); c.sling(m, STRAP, 0.5, 0.024); // lames, more of them on the gun side
+        const n = m < 0 ? 4 : 3; for (let i = 0; i < n; i++) c.arm(m, (A) => A.add(sheet((u, v) => { const a = -1.35 + u * 2.7, b = -0.12 + i * 0.34 + v * 0.5; return over(m, a, b, 0.1 + (n - i) * 0.005 + 0.009 * v); }, 12, 3), i % 2 ? D : H), 0.1); c.sling(m, STRAP, 0.5, 0.007); // lames, more of them on the gun side
         c.arm(m, (A) => { for (let i = 0; i < n; i++) for (const a of [-0.8, 0, 0.8]) { const b = 0.2 + i * 0.34, q = over(m, a, b, 0.105 + (n - i) * 0.005); A.add(aim(turn([[0.008, 0], [0.006, 0.004], [0.001, 0.005]], 7, 'y'), q, q), BRASS); } }, 0.1);
         c.on(`lowerarm_${s}`, 0.2, 0.74, -150, 150, 0.018, H, { cols: 14, rows: 4 }); for (const t of [0.28, 0.46, 0.64]) c.on(`lowerarm_${s}`, t, t + 0.06, 0, 360, 0.0235, STRAP, { cols: 14, rows: 1, round: true });
-        for (const [k, a] of [[0, -40], [1, 8], [2, 56]]) c.on(`thigh_${s}`, -0.04, 0.34 - 0.04 * (k % 2), a - 20, a + 21, (u, v) => 0.02 + 0.008 * v + 0.003 * k, k % 2 ? D : H, { cols: 4, rows: 4 }); // tassets
+        for (const [k, a] of [[0, -40], [1, 8], [2, 56]]) c.on(`thigh_${s}`, -0.04, 0.34 - 0.04 * (k % 2), a - 20, a + 21, (u, v) => 0.021 + 0.008 * v + 0.003 * k, k % 2 ? D : H, { cols: 4, rows: 7 }); // tassets
         c.on(`calf_${s}`, -0.08, 0.2, 30, 150, (u, v) => 0.017 + 0.012 * Math.sin(v * PI), H, { cols: 9, rows: 4 });
       }
     },
@@ -92,10 +92,10 @@ export const SUITS = {
         const up = (v) => { const k = v * (P.length - 1), i = Math.min(P.length - 2, Math.floor(k)), f = k - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * f, P[i][1] + (P[i + 1][1] - P[i][1]) * f]; };
         A.add(sheet((u, v) => { const [t, h] = up(v); return at(t, u * 2 * PI, h); }, 30, 14), { ...tin, c: (x, y, z) => (Math.sin(Math.atan2(z, x - y) * 10) > 0.72 ? 0x4c4a45 : 0x85827a) }); for (let i = 0; i < 5; i++) { const q = at(0.17, (i / 5) * 2 * PI, 0.0205); A.add(aim(turn([[0.005, 0], [0.004, 0.005], [0.001, 0.006]], 6, 'y'), q, q), IRON); }
       }, 0.1);
-      for (let i = 0; i < 3; i++) c.arm(-1, (A) => A.add(sheet((u, v) => over(-1, -1.05 + u * 2.1, 0.02 + i * 0.4 + v * 0.55, 0.108 - i * 0.003 + 0.009 * v), 8, 3), { ...fin([0x9a9684, 0x39506a, 0x8f8b7c][i], 0.5, 0.4, 0.6) }), 0.1); for (const m of [1, -1]) c.sling(m, STRAP, 0.44, 0.021); // number plates, folded
+      for (let i = 0; i < 3; i++) c.arm(-1, (A) => A.add(sheet((u, v) => over(-1, -1.05 + u * 2.1, 0.02 + i * 0.4 + v * 0.55, 0.108 - i * 0.003 + 0.009 * v), 8, 3), { ...fin([0x9a9684, 0x39506a, 0x8f8b7c][i], 0.5, 0.4, 0.6) }), 0.1); for (const m of [1, -1]) c.sling(m, STRAP, 0.44, 0.006); // number plates, folded
       for (const [s, m] of SIDES) {
         c.on(`lowerarm_${s}`, 0.14, 0.72, -75, 95, 0.02, m > 0 ? tin : door, { cols: 8, rows: 3 }); for (const t of [0.24, 0.56]) c.on(`lowerarm_${s}`, t, t + 0.05, 0, 360, 0.026, STRAP, { cols: 14, rows: 1, round: true });
-        c.on(`thigh_${s}`, 0.06, 0.58, -38, 74, 0.02, m > 0 ? door : tin, { cols: 8, rows: 4, hem: (u, v) => 0.05 * (u - 0.5) * (v - 0.5) }); c.studs(`thigh_${s}`, [[0.12, -28], [0.12, 64], [0.52, -28], [0.52, 64]], 0.0075, W, 0.02); for (const t of [0.2, 0.44]) c.on(`thigh_${s}`, t, t + 0.05, 74, 322, 0.012, STRAP, { cols: 12, rows: 1 });
+        c.on(`thigh_${s}`, 0.06, 0.58, -38, 74, 0.021, m > 0 ? door : tin, { cols: 8, rows: 8, hem: (u, v) => 0.05 * (u - 0.5) * (v - 0.5) }); c.studs(`thigh_${s}`, [[0.12, -28], [0.12, 64], [0.52, -28], [0.52, 64]], 0.0075, W, 0.02); for (const t of [0.2, 0.44]) c.on(`thigh_${s}`, t, t + 0.05, 74, 322, 0.012, STRAP, { cols: 12, rows: 1 });
         c.on(`calf_${s}`, -0.08, 0.18, 22, 150, (u, v) => 0.018 + 0.016 * Math.sin(v * PI), tin, { cols: 8, rows: 4 });
       }
       c.line('torso', [[0.98, 30, 0.02], [0.99, 0, 0.022], [0.96, 330, 0.024], [0.88, 312, 0.026]], 0.007, STRAP); c.line('torso', [[0.98, 150, 0.02], [0.99, 180, 0.022], [0.96, 210, 0.024], [0.88, 228, 0.026]], 0.007, STRAP);
@@ -118,7 +118,7 @@ export const SUITS = {
       for (const [s, m] of SIDES) {
         c.arm(m, (A) => { const D = (r0, b0, b1, f) => A.add(sheet((u, v) => { const e = Math.max(0, Math.abs(u * 2 - 1) - 0.86, Math.abs(v * 2 - 1) - 0.86) / 0.14; return over(m, -1.45 + u * 2.9, b0 + (b1 - b0) * v, r0 - 0.01 * e * e); }, 16, 9), f); D(0.114, -0.28, 1.06, A1); D(0.109, 1.0, 1.6, A2); A.add(sheet((u, v) => over(m, -0.36 + u * 0.72, 0.22 + v * 0.46, 0.1165), 5, 3), G); }, 0.1);
         c.on(`upperarm_${s}`, 0.42, 0.76, -100, 100, 0.018, A1, { cols: 9, rows: 3 }); c.on(`lowerarm_${s}`, -0.08, 0.14, -60, 60, (u, v) => 0.016 + 0.01 * Math.sin(v * PI), A2, { cols: 7, rows: 3 }); c.on(`lowerarm_${s}`, 0.18, 0.76, -105, 105, 0.018, A1, { cols: 10, rows: 3 });
-        c.on(`thigh_${s}`, 0.08, 0.66, -52, 96, 0.018, A1, { cols: 10, rows: 4 }); c.on(`thigh_${s}`, 0.24, 0.27, -50, 94, 0.0215, G, { cols: 8, rows: 1, rim: 0.004 }); c.on(`calf_${s}`, -0.1, 0.13, 32, 148, (u, v) => 0.018 + 0.016 * Math.sin(v * PI), A2, { cols: 8, rows: 4 }); c.on(`calf_${s}`, 0.17, 0.4, 24, 156, 0.02, A1, { cols: 8, rows: 2 });
+        c.on(`thigh_${s}`, 0.08, 0.66, -52, 96, 0.022, A1, { cols: 11, rows: 9 }); c.on(`thigh_${s}`, 0.24, 0.27, -50, 94, 0.0255, G, { cols: 8, rows: 1, rim: 0.004 }); c.on(`calf_${s}`, -0.1, 0.13, 32, 148, (u, v) => 0.018 + 0.016 * Math.sin(v * PI), A2, { cols: 8, rows: 4 }); c.on(`calf_${s}`, 0.17, 0.4, 24, 156, 0.02, A1, { cols: 8, rows: 2 });
       }
     },
     plate: { f: fin(0x5b5e4e, 0.62, 0.15, 0.2), g: fin(0x1d1d1a, 0.8), way: 'carrier' },
@@ -157,7 +157,7 @@ export const SUITS = {
       for (const [s, m] of SIDES) {
         for (let i = 0; i < (m > 0 ? 7 : 4); i++) c.on(`lowerarm_${s}`, 0.12 + i * 0.09, 0.22 + i * 0.09, 0, 360, 0.0045, fin(i % 3 ? 0x5d5140 : 0x40362a, 0.96), { cols: 14, rows: 1, round: true, rim: 0.003, hem: (u) => 0.035 * Math.sin(u * 2 * PI + i * 1.3) });
         c.on(`upperarm_${s}`, 0.5, 0.58, 0, 360, 0.007, STRAP, { cols: 14, rows: 1, round: true }); c.on(`calf_${s}`, -0.1, 0.16, 28, 152, (u, v) => 0.02 + 0.014 * Math.sin(v * PI), RUBBER, { cols: 8, rows: 4 }); for (let i = 0; i < 3; i++) c.on(`calf_${s}`, 0.17 + i * 0.07, 0.25 + i * 0.07, 0, 360, 0.016, D, { cols: 14, rows: 1, round: true, rim: 0.004 });
-        c.on(`thigh_${s}`, 0.0, 0.4, -46, 60, 0.024, F, { cols: 12, rows: 4, hem: (u, v) => (v > 0.6 ? 0.12 * (h1(Math.floor(u * 11), 5 + m) - 0.5) * (v - 0.6) * 2.5 : 0) });
+        c.on(`thigh_${s}`, 0.0, 0.4, -46, 60, 0.022, F, { cols: 12, rows: 7, hem: (u, v) => (v > 0.6 ? 0.12 * (h1(Math.floor(u * 11), 5 + m) - 0.5) * (v - 0.6) * 2.5 : 0) });
       }
     },
     plate: { f: RUBBER, g: STEEL, way: 'tread' },

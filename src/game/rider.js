@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Mold, fin, loft, tube, turn, sheet, rbox } from './mold.js';
 import { grunge } from './materials.js';
 import { thick } from './scrap.js';
-import { figure } from './physique.js';
+import { figure, upright } from './physique.js';
 import { bench, dress, Fly, flyBones, worn } from './wear.js';
-import { cutBody, tailor } from './fit.js';
+import { cutBody, over, tailor } from './fit.js';
 import { suitOf, workbench } from './suits.js';
 import { LIDS, lidOf } from './lids.js';
 
@@ -43,24 +43,14 @@ export async function loadRider() {
     g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf.slice(o + l.ix, o + l.ix + l.i * 2)), 1));
     return g;
   });
-  for (const g of lods) slim(g, h.bones, J);
+  // the same mesh as other people, and as somebody standing: what each adds to it, corner by corner
+  const more = {}, people = {}; for (const n of Object.keys(h.lods[0].more)) more[n] = h.lods.map((l) => { const [at, k] = l.more[n], q = new Int16Array(buf.slice(o + at, o + at + l.n * 6)), f = new Float32Array(l.n * 3); for (let i = 0; i < f.length; i++) f[i] = (q[i] / 32767) * k; return f; });
+  for (const n in h.people) { people[n] = {}; for (const k in h.people[n]) people[n][k] = V(...h.people[n][k]); }
   // the head is its own bone here, after the exported ones
-  D = { bones: [...h.bones, 'head'], J, lods, nrm, mask, bi: {} };
+  const up = {}; for (const n of ['m', 'f']) up[n] = h.lods.map((l) => new Int8Array(buf.slice(o + l.up[n], o + l.up[n] + l.n * 4))); // how the standing ones are shaded
+  D = { bones: [...h.bones, 'head'], J, lods, more, people, up, nrm, mask, bi: {} };
   D.bones.forEach((b, i) => { D.bi[b] = i; });
   return D;
-}
-
-// take the padding off: limbs closer to the bone, a waist under the ribs
-const TRIM = { upperarm: 0.15, lowerarm: 0.13, thigh: 0.1, calf: 0.05, spine_01: 0.17, spine_02: 0.13, spine_03: 0.05, clavicle: 0.05 };
-const NEXT = { upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01' };
-function slim(g, bones, J) {
-  const P = g.attributes.position, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, p = V(), d = V(), q = V();
-  const T = bones.map((n) => { const m = n.match(/^(.*?)(_[lr])?$/), k = TRIM[m[1]]; if (!k) return null; const to = J[NEXT[m[1]] + (m[2] || '')] || J[`upperarm${m[2] || ''}`]; return to ? { k, a: J[n], u: to.clone().sub(J[n]).normalize() } : null; });
-  for (let i = 0; i < P.count; i++) {
-    p.fromBufferAttribute(P, i); d.set(0, 0, 0);
-    for (let c = 0; c < 4; c++) { const t = T[SI[i * 4 + c]], w = SW[i * 4 + c] / 255; if (!t || !w) continue; q.subVectors(p, t.a); q.addScaledVector(t.u, -q.dot(t.u)); d.addScaledVector(q, -t.k * w); }
-    P.setXYZ(i, p.x + d.x, p.y + d.y, p.z + d.z);
-  }
 }
 
 // ---- materials ---------------------------------------------------------------
@@ -70,16 +60,16 @@ function slim(g, bones, J) {
 const LEATHERS = { stuff: [0.46, 0, 1], mask: [1, 1, 1], patch: 0 };
 function suitMat(base, acc, dark, L = LEATHERS) {
   const m = grunge(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, normalMap: D.nrm }), { amt: 0.7, rust: 0, dust: 0.3, scale: 1.3, bump: 0.0008, local: 'bind', art: true });
-  const prev = m.onBeforeCompile, U = { tMask: { value: D.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 } };
+  const prev = m.onBeforeCompile, U = { tMask: { value: D.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 }, uUp: { value: 0 } };
   m.onBeforeCompile = (sh) => {
     prev(sh); Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint.xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch; varying vec3 vTint;
+        uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch,uUp; varying vec3 vTint;
         vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
         vec3 mended(vec2 p){ vec2 c=floor(p),f=p-c; float a=9.0,b=9.0,id=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=h2(c+g),r=g+o-f; float d=max(abs(r.x),abs(r.y))*0.6+0.4*length(r); if(d<a){ b=a; a=d; id=o.x*0.7+o.y*0.3; } else if(d<b) b=d; } return vec3(id,b-a,a); }`)
-      .replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv); nt.b=max(nt.b,0.34); // the shade in a fold was baked crouching: a leg that stretches must not show a hole
+      .replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv); nt.b=mix(max(nt.b,0.3),1.0,uUp*0.45); // folds are deepest in the crouch: standing, they are open
         mk*=uMk; diffuseColor.rgb=mix(mix(mix(uBase,uDark,mk.g),uAcc,mk.r),vec3(0.42,0.39,0.33),mk.b*0.75);
         float seam=0.0; diffuseColor.rgb=mix(diffuseColor.rgb,uShirt,vTint.z); diffuseColor.rgb=mix(diffuseColor.rgb,uLegs*(1.0-0.35*mk.g),vTint.y);
         if(uPatch>0.01){ vec3 q=mended(vNormalMapUv*vec2(17.0,15.0)); float k=uPatch*(1.0-vTint.x); seam=(1.0-smoothstep(0.03,0.09,q.y))*k; diffuseColor.rgb*=1.0+k*(q.x-0.5)*0.85; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.18,0.98,0.78),k*step(0.62,q.x)); diffuseColor.rgb*=1.0-0.55*seam; }
@@ -88,6 +78,7 @@ function suitMat(base, acc, dark, L = LEATHERS) {
       .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15*uStuff.z*(1.0-0.75*bare); mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`)
       .replace('#include <aomap_fragment>', '{ float ao=nt.b; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=0.45+0.55*ao; }');
   };
+  m.shadowSide = THREE.FrontSide; // the skin nearest the sun casts the shadow: from the far side a low sun would leak into the fold of the hip
   m.customProgramCacheKey = () => 'suit'; m.userData.paint = U;
   return m;
 }
@@ -105,14 +96,14 @@ export const kitMat = () => grunge(new THREE.MeshStandardMaterial({ vertexColors
 // a limb's own frame: origin at the joint, -y down the bone, +z to the front
 const M4 = (o, dn, front) => { const y = dn.clone().normalize().negate(), z = front.clone().addScaledVector(y, -front.dot(y)).normalize(), x = V().crossVectors(y, z); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(o); };
 class Kit {
-  constructor() { this.list = []; }
+  constructor(fig = null, body = undefined) { this.list = []; this.fig = fig; this.body = body; } // fig: whose body it is for (physique.js); all but the straps is made on the standard one and moved. body: what they have on, the straps go round that
 
   // rigid on one bone, modelled in a local frame
-  on(bone, F, build) {
+  on(bone, F, build, own = false) { // own: F is on this rider's body already
     const K = new Mold(); build(K); if (!K.parts.length) return;
     const g = mergeAll(K.parts); if (F) g.applyMatrix4(F);
     const n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { si[i * 4] = D.bi[bone]; sw[i * 4] = 255; }
-    this.push(g, si, sw);
+    g.userData.cut = own; this.push(g, si, sw);
   }
 
   // something over a shoulder, modelled round its joint for a body that reaches `r` from
@@ -134,11 +125,12 @@ class Kit {
   // a strap cut from the leathers' true cross-section, so it always fits:
   // slice the body with a plane, push the loop out, give it width
   strap(o, nrm, bones, w, t, f, gap = 0.002, own = false) { // own: goes with these bones and no other, however the limb below it swings
-    const L = section(o, nrm.clone().normalize(), bones); if (!L) return null;
+    const f0 = this.fig, body = this.body || f0?.lods[0]; if (f0) { const m = f0.map[bones[0]]; o = o.clone().sub(D.J[bones[0]]).applyMatrix4(m.A).add(m.j); } // a strap is pulled tight round whoever wears it
+    const L = section(o, nrm.clone().normalize(), bones, null, body); if (!L) return null;
     let edge = null; // how far the body falls away under the lower and the upper rim
     if (own) {
       const ok = new Set(bones.map((b) => D.bi[b])), home = D.bi[bones[0]], n = nrm.clone().normalize(); L.si = L.si.map((r) => r.map((b) => (ok.has(b) ? b : home)));
-      edge = [-1, 1].map((s) => { const m = L.c.clone().addScaledVector(n, s * w / 2), E = section(m, n, bones, m), k = L.R.length, d = L.R.map((R, i) => (E ? Math.max(-0.03, Math.min(0.006, E.R[i] - R)) : 0)); return d.map((_, i) => (d[(i + k - 2) % k] + d[(i + k - 1) % k] + d[i] * 2 + d[(i + 1) % k] + d[(i + 2) % k]) / 6); });
+      edge = [-1, 1].map((s) => { const m = L.c.clone().addScaledVector(n, s * w / 2), E = section(m, n, bones, m, body), k = L.R.length, d = L.R.map((R, i) => (E ? Math.max(-0.03, Math.min(0.006, E.R[i] - R)) : 0)); return d.map((_, i) => (d[(i + k - 2) % k] + d[(i + k - 1) % k] + d[i] * 2 + d[(i + 1) % k] + d[(i + 2) % k]) / 6); });
     }
     const N = L.pts.length, pos = [], idx = [], si = new Uint8Array(N * 16), sw = new Uint8Array(N * 16), ax = nrm.clone().normalize();
     for (let i = 0; i < N; i++) {
@@ -147,7 +139,7 @@ class Kit {
       for (let k = 0; k < 3; k++) { const a = i * 4 + k, b = ((i + 1) % N) * 4 + k; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const K = new Mold(); K.add(g, f); this.push(K.parts[0], si, sw); return L;
+    const K = new Mold(); K.add(g, f); this.push(K.parts[0], si, sw); K.parts[0].userData.cut = !!f0; return L;
   }
 
   // hair or cloth lying from the helmet down the back: neck at the top, chest at the end
@@ -159,13 +151,14 @@ class Kit {
   }
 
   mesh(mat, skel) {
-    const g = mergeAll(this.list), m = new THREE.SkinnedMesh(g, mat); m.castShadow = m.receiveShadow = true; m.bind(skel, new THREE.Matrix4()); return m;
+    const g = mergeAll(this.list), done = []; let n = 0; for (const p of this.list) { const c = p.attributes.position.count; if (p.userData.cut) done.push([n, n + c]); n += c; } if (this.fig) this.fig.wear(g, -1, done);
+    const m = new THREE.SkinnedMesh(g, mat); m.castShadow = m.receiveShadow = true; m.bind(skel, new THREE.Matrix4()); return m;
   }
 }
 const mergeAll = (parts) => mergeGeometries(parts.map((p) => { if (!(p.index.array instanceof Uint32Array)) p.setIndex(new THREE.BufferAttribute(Uint32Array.from(p.index.array), 1)); return p; }));
 
-function section(o, n, bones, mid = null) { // mid: measure from here, to lay one cut over another
-  const g = D.lods[0], P = g.attributes.position, I = g.index.array, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ok = new Set(bones.map((b) => D.bi[b])), S = [];
+function section(o, n, bones, mid = null, g = D.lods[0]) { // mid: measure from here, to lay one cut over another
+  const P = g.attributes.position, I = g.index.array, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ok = new Set(bones.map((b) => D.bi[b])), S = [];
   const dom = (i) => { let b = 0; for (let k = 1; k < 4; k++) if (SW.array[i * 4 + k] > SW.array[i * 4 + b]) b = k; return SI.array[i * 4 + b]; };
   const p = [V(), V(), V()], c = V();
   for (let t = 0; t < I.length; t += 3) {
@@ -197,7 +190,7 @@ const SEAT = {
   akira: { hip: V(0, 0.852, -0.375), pel: -0.08, chest: 0, rest: V(0.235, 0.288, -0.03), sole: 0, at: 0.06, grip: V(0.308, 0.928, 0.295), knee: V(0.34, 0.4, 1), elbow: V(0.7, -0.7, -0.2), crouch: 0.46, down: V(0.42, 0.09, -0.12), wrist: 0.02 },
   // customs.js. Feet forward and hands high on the cruisers, folded up on the racers
   rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, rest: V(0.255, 0.379, 0.334), sole: 0.5, at: 0.03, grip: V(0.375, 1.17, 0.23), sweep: 0.2, knee: V(0.46, 0.85, 0.6), elbow: V(0.3, -0.95, -0.1), crouch: -0.14, down: V(0.42, 0.09, -0.08), wrist: -0.42 }, // sits up and hangs on
-  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, rest: V(0.258, 0.345, 0.06), sole: 0.1, at: 0.05, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
+  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, rest: V(0.258, 0.345, 0.06), sole: 0.1, at: 0.05, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.38, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
   fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, rest: V(0.29, 0.288, 0.12), sole: 0.06, at: 0.03, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
   motard: { hip: V(0, 0.795, -0.355), pel: 0.04, chest: 0.06, rest: V(0.226, 0.3405, -0.402), sole: -0.14, at: 0.1, grip: V(0.25, 0.746, 0.4345), knee: V(0.42, 0.2, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.54, down: V(0.42, 0.09, -0.26), wrist: 0.05 },
   board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, rest: V(0.2, 0.412, -0.17), sole: -0.14, at: 0.11, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
@@ -233,14 +226,17 @@ export function buildRider(colors, M, style, look = null) {
   const sphere = new THREE.Sphere(V(0, 0.9, 0), 1.5), Lk = cut ? { ...cut.look(colors), skin: look.skin ?? undefined } : LEATHERS, suitC = Lk.base ?? mix(colors.rider, 0x4a3f34, 0.35), acc = Lk.acc ?? mix(colors.body, 0x3a3228, 0.34), dk = Lk.dark ?? mix(colors.rider, 0x0a0a0b, look?.dark ?? 0.72);
   const suit = new THREE.SkinnedMesh(lods[0], suitMat(suitC, acc, dk, Lk)); suit.castShadow = suit.receiveShadow = true; suit.bind(skel, new THREE.Matrix4());
 
-  const edge = {}, limbs = {};
+  const edge = {}, limbs = {}, T0 = tailor(D);
+  // how far the body reaches from a limb's own axis, `y` along it: k 0 sideways, 2 to the front
+  const reach = (F, y, names, k = 2, sd = 1) => { const E = F.clone().invert(), P = D.lods[0].attributes.position, ok = new Set(names.map((n) => D.bi[n])), q = V(); let m = 0; for (let i = 0; i < P.count; i++) { if (!ok.has(T0.dom[i])) continue; q.fromBufferAttribute(P, i).applyMatrix4(E); if (Math.abs(q.y - y) < 0.024 && Math.abs(k ? q.x : q.z) < 0.026) m = Math.max(m, k ? q.z : q.x * sd); } return m; };
   const strapF = fin(0x4a3420, 0.72), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05), dark = fin(dk, 0.62), boot = cut ? fin(cut.boot, cut.heavy ? 0.5 : 0.72, cut.heavy ? 0.6 : 0, 0.2) : fin(0x17171a, 0.5, 0.05, 0.05), stripe = cut ? fin(cut.trim, 0.7, 0, 0.15) : fin(mix(colors.body, 0x2a2420, 0.25), 0.45, 0, 0.15), scuff = fin(0x6e6a62, 0.5, 0.3, 0.25);
-  const K = new Kit(), kit = kitMat();
+  const K = new Kit(fig, lods[0]), kit = kitMat(), stout = fig ? fig.flesh.fat + fig.flesh.mus * 0.5 : 0;
   K.on('head', new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), (H) => LIDS[lidOf(look, style)].build(H, colors, M, look?.scarf ?? undefined));
-  { const d = J.head.clone().sub(J.neck_01), F = M4(J.neck_01.clone(), d.clone().negate(), V(0, -0.5, 1)); K.on('neck_01', F, (T) => { T.add(loft(seat.wall ? [[-0.02, 0, 0.028, 0.066, 0.058, 1], [0.02, 0, 0.018, 0.064, 0.061, 1], [0.1, 0, 0.008, 0.062, 0.062, 1]] : [[-0.035, 0, 0.0, 0.088, 0.09, 1], [0.01, 0, 0, 0.076, 0.078, 1], [0.1, 0, 0.005, 0.062, 0.066, 1]], { axis: 'y', seg: 20, sub: 3 }), fin(0x111113, 0.9)); }); }
+  if (!cut) { const d = J.head.clone().sub(J.neck_01); K.strap(J.neck_01.clone().addScaledVector(d, 0.12 + 0.3 * stout), d.clone().add(V(0, 0.02, 0)), stout > 0.3 ? ['neck_01', 'spine_03'] : ['neck_01', 'spine_03', 'clavicle_l', 'clavicle_r'], 0.034, 0.005, fin(0x141416, 0.85), 0.003); } // the collar, cut to the neck in it
   // torso: spine protector over the hump, chest strap, belt
   const up = J.neck_01.clone().sub(J.spine_03).normalize(), FB = M4(J.spine_03.clone(), up.clone().negate(), V(0, -1, 0.6)); // y along the spine, z out of the chest
   const probe = (y, zs) => { const F1 = FB.clone().invert(), P = D.lods[0].attributes.position, q = V(); let z = 0; for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i).applyMatrix4(F1); if (Math.abs(q.x) < 0.045 && Math.abs(q.y - y) < 0.025 && Math.abs(q.z) < 0.3) z = zs > 0 ? Math.max(z, q.z) : Math.min(z, q.z); } return z; };
+  const round = cut ? cutBody(D, null, look.suit, cut)[0].attributes.position.array : undefined, armF = (s) => FB.clone().setPosition(J[s > 0 ? 'upperarm_l' : 'upperarm_r']), cap = (kit2, s, fn, r, lift) => kit2.cap(tailor(D).dome(s, armF(s), round), armF(s), r, fn, lift);
   const zb = [0.27, 0.2, 0.13, 0.06, -0.01, -0.08].map((y) => [y, probe(y, -1)]);
   if (!cut) K.on('spine_03', FB, (T) => {
     zb.slice(1, 4).forEach(([y, z], i) => T.add(rbox(0.1 - i * 0.008, 0.058, 0.024, 0.01, 0, y, z - 0.004, (zb[Math.max(0, i)][1] - zb[i + 2][1]) / 0.14), plate));
@@ -248,27 +244,26 @@ export function buildRider(colors, M, style, look = null) {
   });
   const TB = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
   if (!cut) K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), 0.012), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02'], 0.055, 0.006, strapF, 0.002, true);
-  const bd = !cut && K.strap(J.spine_03.clone().addScaledVector(up, 0.1), up.clone().multiplyScalar(0.72).add(V(0.69, 0, 0)), TB, 0.036, 0.006, strapF);
-  if (bd) for (let i = 0; i < bd.pts.length; i++) if (bd.out[i].dot(FB.getPosition ? V(0, -1, 0.6).normalize() : V(0, -1, 0)) > 0.35 && i % 2 === 0) { const p = bd.pts[i].clone().addScaledVector(bd.out[i], 0.016), z = bd.out[i], y = up; K.on('spine_03', new THREE.Matrix4().makeBasis(V().crossVectors(y, z).normalize(), y, z).setPosition(p), (T) => T.add(rbox(0.022, 0.05, 0.02, 0.006), i % 4 ? buckle : strapF)); }
+  const bd = !cut && K.strap(J.spine_03.clone().addScaledVector(up, 0.1), up.clone().multiplyScalar(0.72).add(V(0.69 - 0.25 * stout, 0, 0)), TB, 0.036, 0.006, strapF);
+  if (bd) for (let i = 0; i < bd.pts.length; i++) if (bd.out[i].dot(FB.getPosition ? V(0, -1, 0.6).normalize() : V(0, -1, 0)) > 0.35 && i % 2 === 0) { const p = bd.pts[i].clone().addScaledVector(bd.out[i], 0.016), z = bd.out[i], y = up; K.on('spine_03', new THREE.Matrix4().makeBasis(V().crossVectors(y, z).normalize(), y, z).setPosition(p), (T) => T.add(rbox(0.022, 0.05, 0.02, 0.006), i % 4 ? buckle : strapF), true); }
 
   for (const [sd, s] of [['l', 1], ['r', -1]]) {
     const j = (n) => J[`${n}_${sd}`], b = (n) => `${n}_${sd}`, dir = (a, c) => j(c).clone().sub(j(a));
     const elbowOut = V(0.75 * s, -0.6, -0.1), kneeF = V(0.25 * s, 0.25, 1);
     // shoulder cup, elbow slider, forearm guard
     const FU = M4(j('upperarm'), dir('upperarm', 'lowerarm'), V(0.4 * s, 0.7, -0.2)).scale(V(0.85, 0.95, 0.82)), FL = M4(j('lowerarm'), dir('lowerarm', 'hand'), elbowOut).scale(V(0.86, 1, 0.84));
-    if (!cut && !worn(look).some(([id]) => id === 'tyre' || id === 'spikes')) K.on(b('upperarm'), FU, (A) => { A.add(loft([[0.05, 0, 0.038, 0.034, 0.024, 0.9], [0.0, 0, 0.052, 0.056, 0.03, 0.85], [-0.07, 0, 0.05, 0.05, 0.024, 0.85], [-0.115, 0, 0.042, 0.03, 0.016, 0.9]], { axis: 'y', seg: 18, sub: 3 }), plate); A.add(loft([[0.01, 0, 0.066, 0.03, 0.022, 0.85], [-0.06, 0, 0.062, 0.028, 0.018, 0.85]], { axis: 'y', seg: 12, sub: 2 }), scuff); });
-    if (!cut) K.on(b('lowerarm'), FL, (A) => { A.add(loft([[0.045, 0, 0.022, 0.026, 0.018, 0.85], [0.0, 0, 0.034, 0.042, 0.026, 0.8], [-0.06, 0, 0.034, 0.038, 0.02, 0.8], [-0.15, 0, 0.026, 0.028, 0.014, 0.85]], { axis: 'y', seg: 16, sub: 3 }), plate); A.add(rbox(0.036, 0.05, 0.014, 0.006, 0, -0.004, 0.058), scuff); });
+    if (!cut && !worn(look).some(([id]) => id === 'tyre' || id === 'spikes')) cap(K, s, (A) => { A.add(sheet((u, v) => { const x = u * 2 - 1, e = Math.max(Math.abs(x), Math.abs(v * 2 - 1)); return over(s, x * (1.25 - 0.35 * v * v), -0.02 + v * 1.45, 0.114 - 0.013 * e ** 6); }, 14, 10), plate); A.add(sheet((u, v) => over(s, (u * 2 - 1) * (0.42 - 0.12 * v), 0.4 + v * 0.6, 0.117), 5, 4), scuff); }, 0.1);
+    if (!cut) { const own = [b('upperarm'), b('lowerarm')], z = [0.05, 0, -0.06, -0.14].map((y) => reach(FL, y, own)), top = Math.max(...z); K.on(b('lowerarm'), FL, (A) => { A.add(loft([[0.05, 0, z[0] - 0.014, 0.026, 0.018, 0.85], [0.0, 0, z[1] - 0.014, 0.04, 0.026, 0.8], [-0.06, 0, z[2] - 0.011, 0.037, 0.021, 0.8], [-0.14, 0, z[3] - 0.01, 0.026, 0.014, 0.85]], { axis: 'y', seg: 16, sub: 3 }), plate); A.add(rbox(0.034, 0.05, 0.014, 0.006, 0, -0.006, top + 0.009), scuff); }); }
     // gauntlet: flared cuff, velcro, knuckle armour
     const LA = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'].filter((q) => q.endsWith(sd)), wd = dir('lowerarm', 'hand');
     K.strap(j('lowerarm').clone().addScaledVector(wd, 0.78), wd, LA, 0.075, 0.007, dark, 0.004); K.strap(j('lowerarm').clone().addScaledVector(wd, 0.9), wd, LA, 0.028, 0.012, stripe, 0.003);
     const fw = J[`knuckle_${sd}`].clone().sub(j('hand')).normalize(), FH = M4(J[`knuckle_${sd}`].clone(), fw.clone().negate(), V(0, 1, 0.25));
     K.on(b('hand'), FH, (A) => { A.add(rbox(0.086, 0.034, 0.016, 0.007, 0, -0.004, 0.017), plate); for (let i = 0; i < 4; i++) A.add(rbox(0.017, 0.02, 0.012, 0.005, -0.031 + i * 0.0207, 0.022, 0.012, -0.5), scuff); });
-    // knee: puck outside, shin guard down the front, then the boot
+    // knee: cup over the front, slider outside, ground flat, then the boot
     const FT = M4(j('thigh'), dir('thigh', 'calf'), kneeF), cd = dir('calf', 'foot'), FC = M4(j('calf'), cd, kneeF), L = cd.length();
     limbs[b('upperarm')] = M4(j('upperarm'), dir('upperarm', 'lowerarm'), V(0.4 * s, 0.7, -0.2)); limbs[b('thigh')] = FT;
     K.on(b('calf'), FC, (A) => {
-      if (!cut) A.add(loft([[0.05, 0, 0.038, 0.034, 0.018, 0.8], [0.0, 0, 0.056, 0.054, 0.028, 0.75], [-0.07, 0, 0.05, 0.05, 0.024, 0.75], [-0.13, 0, 0.038, 0.038, 0.018, 0.8]], { axis: 'y', seg: 18, sub: 3 }), plate);
-      if (!cut) A.add(rbox(0.024, 0.085, 0.062, 0.011, s * 0.072, -0.03, 0.022, 0, 0, s * 0.08), scuff); // knee slider, ground flat
+      if (!cut) { const own = [b('calf'), b('thigh')], z = [0.045, 0, -0.07, -0.13].map((y) => reach(FC, y, own)), x = reach(FC, -0.03, own, 0, s); A.add(loft([[0.045, 0, z[0] - 0.012, 0.034, 0.017, 0.8], [0.0, 0, z[1] - 0.014, 0.05, 0.027, 0.75], [-0.07, 0, z[2] - 0.011, 0.046, 0.023, 0.75], [-0.13, 0, z[3] - 0.012, 0.035, 0.016, 0.8]], { axis: 'y', seg: 18, sub: 3 }), plate); A.add(rbox(0.024, 0.085, 0.056, 0.011, s * (x + 0.005), -0.03, 0.012, 0, 0, s * 0.06), scuff); }
       // boot shaft with a hinged ankle and buckles
       A.add(loft([[-L * 0.42, 0, -0.016, 0.066, 0.073, 0.92], [-L * 0.5, 0, -0.014, 0.066, 0.073, 0.92], [-L * 0.7, 0, -0.008, 0.055, 0.062, 0.92], [-L * 0.88, 0, 0, 0.047, 0.056, 0.95], [-L * 1.0, 0, 0.0, 0.044, 0.056, 0.95]], { axis: 'y', seg: 22, sub: 3 }), boot);
       { // shin plate: a thin shell bent round the front of the boot, rounded off at the top and narrow at the ankle
@@ -299,16 +294,15 @@ export function buildRider(colors, M, style, look = null) {
     K.trail([[-0.05, 1.352, 0.04], [-0.075, 1.36, -0.01], [-0.085, 1.325, -0.075], [-0.095, 1.262, -0.135]], (t) => 0.02 + t * 0.012, 0.4, rag);
   }
   let fly = null;
-  const round = cut ? cutBody(D, null, look.suit, cut)[0].attributes.position.array : undefined, armF = (s) => FB.clone().setPosition(J[s > 0 ? 'upperarm_l' : 'upperarm_r']), cap = (kit2, s, fn, r, lift) => kit2.cap(tailor(D).dome(s, armF(s), round), armF(s), r, fn, lift);
   const tools = { kit: K, D, J, section, colors, cap: (...a) => cap(K, ...a), frames: { head: new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), back: FB, neck: M4(J.neck_01.clone(), J.neck_01.clone().sub(J.head), V(0, -0.5, 1)), hips: M4(J.pelvis.clone(), V(0, -0.86, -0.5), V(0, -0.5, 0.86)) } }, starts = [], hung = dress(look, tools);
   if (cut) { const c = workbench(bench(tools), { kit: K, D, fit: tailor(D), limbs }); cut.build(c, colors); hung.push(...c.chains); }
   K.list.reduce((n, g) => { starts.push(n); return n + g.attributes.position.count; }, 0);
-  const kitMesh = K.mesh(kit, skel); if (fig) fig.wear(kitMesh.geometry); group.add(suit, kitMesh);
+  const kitMesh = K.mesh(kit, skel); group.add(suit, kitMesh);
   if (hung.length) { const off = V().setFromMatrixColumn(FB, 2).negate().normalize(), small = V(1, 0, 0).cross(J.spine_02.clone().sub(J.pelvis)).normalize(); if (small.dot(off) < 0) small.negate(); fly = new Fly(hung, loose, J, fig?.map, off, small); fly.bind(kitMesh.geometry, D.bones.length, starts); fly.L.forEach((l, i) => { skel.boneInverses[D.bones.length + i * 2].makeTranslation(-l.at.x, -l.at.y, -l.at.z); skel.boneInverses[D.bones.length + i * 2 + 1].makeTranslation(-l.mid.x, -l.mid.y, -l.mid.z); }); }
   for (const m of [suit, kitMesh]) m.boundingSphere = sphere;
 
   // the torso frame armour and chevrons bolt to: back plate surface at z = -0.118
-  const back = new THREE.Object3D(); { const z = (probe(0.13, -1) + probe(0.2, -1)) / 2; const F = FB.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.13, z + 0.118)); F.premultiply(new THREE.Matrix4().makeTranslation(-J.spine_03.x, -J.spine_03.y, -J.spine_03.z)); F.decompose(back.position, back.quaternion, back.scale); if (fig) { const m = fig.map.spine_03; back.position.applyMatrix4(m.A); back.scale.set(Math.max(m.g[1], look.build.shoulder), m.g[0] * (look.build.bust ? 0.8 : 1), m.g[2]); if (look.build.bust) back.position.addScaledVector(up, 0.03); // plate stops short of the waist
+  const back = new THREE.Object3D(); { const z = (probe(0.13, -1) + probe(0.2, -1)) / 2; const F = FB.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.13, z + 0.118)); F.premultiply(new THREE.Matrix4().makeTranslation(-J.spine_03.x, -J.spine_03.y, -J.spine_03.z)); F.decompose(back.position, back.quaternion, back.scale); if (fig) { fig.map.spine_03.put(back.position.add(J.spine_03)).sub(Jf.spine_03); back.scale.set(fig.wide, look.build.tall * (look.build.bust ? 0.86 : 1), fig.wide); if (look.build.bust) back.position.addScaledVector(up, 0.02); // plate stops short of the waist
       } bones.spine_03.add(back); }
   const head = new THREE.Group(); head.position.set(0, 1.432, 0.224).sub(J.head); head.scale.setScalar(0.93); if (fig) { head.position.multiplyScalar(look.build.head); head.scale.multiplyScalar(look.build.head); } bones.head.add(head);
   // the weapon hangs in the right fist: +z down the barrel, +y sights
@@ -322,15 +316,21 @@ export function buildRider(colors, M, style, look = null) {
     group, bones, skel, suit, kitMesh, back, head, gunMount, muzzle, gun: null, style, seat, bind, edge, J: Jf, lods, look, lod: 0, mats: [suit.material, kit],
     gunUp: 0, aim: V(0, 0, 1), pts: null, fly,
     // plates for both shoulders, bought later than the suit: build(lay, m), lay(fn, r, lift) as in Kit.cap
-    shoulders(build) { const k = new Kit(); for (const m of [1, -1]) build((fn, r, lift) => cap(k, m, fn, r, lift), m); const o = k.mesh(kit, skel); if (fig) fig.wear(o.geometry); o.boundingSphere = sphere; return o; },
+    shoulders(build) { const k = new Kit(fig, lods[0]); for (const m of [1, -1]) build((fn, r, lift) => cap(k, m, fn, r, lift), m); const o = k.mesh(kit, skel); o.boundingSphere = sphere; return o; },
+    // off the bike and on their feet: the body as it is standing, with everything worn on it (physique.js)
+    afoot() {
+      if (this.standing) return; this.standing = true; const up = upright(D, look?.build, this.lods, kitMesh.geometry); for (const g of this.lods) if (g.userData.own) g.dispose(); kitMesh.geometry.dispose();
+      group.traverse((o) => { if (o.isSkinnedMesh && o !== suit && o !== kitMesh && o.skeleton === skel) o.geometry = upright(D, look?.build, this.lods, o.geometry).kit; });
+      this.lods = up.body; suit.geometry = up.body[this.lod]; kitMesh.geometry = up.kit; suit.material.userData.paint.uUp.value = 1;
+    },
     dispose() { for (const g of this.lods) if (g.userData.own) g.dispose(); kitMesh.geometry.dispose(); kit.dispose(); suit.material.dispose(); skel.dispose(); },
   };
   if (fig) settle(rider, seat, fig); else if (fly) poseRider(rider, {});
   return rider;
 }
 // same machine, other body: lean until the elbows are as bent as everyone else's
-function settle(r, seat, { lift, slide }) {
-  const at = seat.hip.clone(); at.y += lift; at.z += slide; // short riders sit up against the tank
+function settle(r, seat, { lift, slide, rear }) {
+  const at = seat.hip.clone(); at.y += lift; at.z += seat.wall ? Math.max(slide, 0) + rear : slide; // short riders sit up against the tank
   if (seat.wall) at.z = Math.max(at.z, seat.foot.z - Math.sqrt(Math.max(0, (0.965 * (r.bind.gl.L1 + r.bind.gl.L2)) ** 2 - (seat.foot.x - r.J.thigh_l.x) ** 2 - (seat.foot.y - at.y) ** 2))); // or, lying back, as far forward as it takes to reach the pedals
   const J = D.J, B = r.bones, own = r.J, arm = r.bind.al.L1 + r.bind.al.L2, arm0 = J.upperarm_l.distanceTo(J.lowerarm_l) + J.lowerarm_l.distanceTo(J.hand_l);
   r.J = J; poseRider(r, {}); const W = V(seat.grip.x, seat.grip.y, seat.grip.z).sub(V(HOLD.x, HOLD.y, HOLD.z).sub(J.hand_l)), want = B.upperarm_l.position.distanceTo(W) / arm0; r.J = own;

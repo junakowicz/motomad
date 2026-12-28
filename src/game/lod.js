@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import './still.js';
 import { grunge, maskMotion } from './materials.js';
 import { suitPaint } from './rider.js';
-import { createBlobShadow } from './bikeMesh.js';
 
 // ---------------------------------------------------------------------------
 // Fewer triangles for things that are small on the screen.
@@ -134,18 +133,6 @@ export class Double {
   shade(on) { const m = this.mesh; if (on) { this._v = m.visible; this._g = m.geometry; m.visible = m.castShadow = this.casts && this.pm.group.visible; m.geometry = this.lods[this.dark]; } else { m.visible = this._v; m.geometry = this._g; } }
 
   dispose() { this.show(0); this.mesh.removeFromParent(); for (const g of this.lods) g.dispose(); this.skel.dispose(); this.mesh.material.dispose(); } // the paint is shared by all races: without this it would hold on to every renderer it was ever seen by
-}
-
-// Round shadows for a whole pack in one draw call, for when the sun draws none:
-// without one a bike seems to float.
-export class Blobs {
-  constructor(scene, n) {
-    const one = createBlobShadow(0.66); this.m = new THREE.InstancedMesh(one.geometry.rotateX(-Math.PI / 2), one.material, n); this.m.frustumCulled = false; this.m.renderOrder = 1; this.m.visible = false; this.n = 0; scene.add(this.m); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.q = new THREE.Quaternion(); this.p = new THREE.Vector3(); this.s = new THREE.Vector3();
-  }
-  begin() { this.n = 0; }
-  // on the road at x, y, z, along the bike and up the hill with it; up: metres off the ground
-  put(x, y, z, yaw, pitch, up) { const k = Math.max(0.3, 1 - up * 0.16); this.m.setMatrixAt(this.n++, _m.compose(this.p.set(x, y + 0.04, z), this.q.setFromEuler(this.e.set(pitch, yaw, 0)), this.s.set(k, 1, k))); }
-  end() { this.m.visible = (this.m.count = this.n) > 0; if (this.n) this.m.instanceMatrix.needsUpdate = true; }
 }
 
 // how small a thing may be before nobody misses it: pixels a metre covers at 1 m

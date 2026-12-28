@@ -407,7 +407,7 @@ export class HubWorld {
 
     let near = null, bd = 2.65; for (const n of this.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); if (d < bd) { bd = d; near = n; } } this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null; this.state.bike = this.bikeGap() < REACH; this.state.loot = !near && this.lootGap() < 1.9 ? this.loot.id : null; if (this.loot) { const L = this.loot, k = 0.4 + Math.max(0, Math.sin(this.clock * 3.1)) * 0.22; this.lootPin.visible = !this.locked; this.lootPin.position.set(L.x, L.y + 1.25, L.z); this.lootPin.scale.setScalar(k); this.lootPin.material.rotation = Math.sin(this.clock * 1.3) * 0.2; } { const B = this.pm.group.position; this.bikePin.visible = !this.locked; this.bikePin.position.set(B.x, B.y + 1.75 + Math.sin(this.clock * 2.4) * 0.06, B.z); } this.state.walking = moving;
     if (this.locked && near) P.h = turnTo(P.h, Math.atan2(near.x - P.x, near.z - P.z), 1 - Math.exp(-dt * 6)); P.g.rotation.y = P.h;
-    poseFolk(P.r, { phase: P.phase, go: P.go, stride, run: P.go * 0.75, t: this.clock, headY: near && !moving ? clamp(turnTo(0, Math.atan2(near.x - P.x, near.z - P.z) - P.h, 1), -0.9, 0.9) : 0 });
+    P.r.afoot(); poseFolk(P.r, { phase: P.phase, go: P.go, stride, run: P.go * 0.75, t: this.clock, headY: near && !moving ? clamp(turnTo(0, Math.atan2(near.x - P.x, near.z - P.z) - P.h, 1), -0.9, 0.9) : 0 });
     const hang = P.r.fly; if (hang) { if (P.hung !== hang) { P.hung = hang; hang.afoot(P.r); } hang.step(P.r, dt, P.go * SPEED * 1.6); hang.place(P.r); } // a cape, a coat, pots on a string
 
     for (const f of this.folk) {

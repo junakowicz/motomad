@@ -29,7 +29,8 @@
 .wl-route path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .wl-route .glow { stroke: rgba(30,8,2,.85); stroke-width: 2; }
 .wl-route .line { stroke: #ff5a26; stroke-width: 1.1; stroke-dasharray: 100; animation: wl-draw .6s cubic-bezier(.3,.1,.2,1); } @keyframes wl-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 .wl-rider-shape { fill: #fff3d6; stroke: #2a0e04; stroke-width: .35; offset-rotate: auto; transform: rotate(90deg); animation: wl-go 3.6s linear infinite; } @keyframes wl-go { 0% { offset-distance: 0%; opacity: 0; } 8%, 88% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
-.wl-node text { font-family: var(--heavy); font-size: 3.7px; text-anchor: middle; letter-spacing: .06px; fill: #f6e8c8; stroke: #211007; stroke-width: .95px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.wl-node text { font-family: var(--heavy); font-size: 3.7px; text-anchor: middle; letter-spacing: .06px; fill: #f6e8c8; stroke: #211007; stroke-width: .95px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.wl-node.reach > text, .wl-node.fast > text, .wl-node.here > text { pointer-events: all; cursor: pointer; }
 .wl-node .hit { fill: transparent; } .wl-node .ring { fill: #211007; stroke: #e8d2a4; stroke-width: .45; } .wl-node .dot { fill: #e8d2a4; }
 .wl-node.far text { font-size: 3.3px; fill: #dcc79e; } .wl-node.far .ring { r: 1.35px; stroke: #a08a62; } .wl-node.far .dot { r: .55px; fill: #a08a62; }
 .wl-node.reach { cursor: pointer; } .wl-node.reach:hover .ring { fill: #7a2c0e; } .wl-node.reach:hover text { fill: #fff; }

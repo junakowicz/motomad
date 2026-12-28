@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { NECK, limb, neckUp, suitMat, SkinKit, M4, riderModel, kitMat } from './rider.js';
+import { NECK, limb, suitMat, SkinKit, M4, riderModel, kitMat } from './rider.js';
 import { fin, loft, turn, sheet, rbox } from './mold.js';
+import { upright } from './physique.js';
 
 // ---------------------------------------------------------------------------
 // People off their bikes. Same body as the riders, stood up straight: the
@@ -24,11 +25,11 @@ const HEADS = {
   weld: (H) => { H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.25; return [Math.sin(a) * 0.125, 0.17 + v * 0.05 - Math.abs(a) * 0.02, 0.03 + Math.cos(a) * 0.09 * (1 - v * 0.2) + v * 0.09]; }, 16, 6), fin(0x33383a, 0.45, 0.6, 0.6)); H.add(rbox(0.09, 0.012, 0.045, 0.003, 0, 0.21, 0.155), fin(0x0b0d0c, 0.12)); H.add(turn([[0.112, 0.06], [0.112, 0.088]], 24, 'y'), fin(0x1a1613, 0.8)); },
 };
 
-export function buildFolk({ suit = 0x4a4034, trim = 0x5c4630, dark = 0x1d1915, cloth = 0x6b5a42, hat = 0x3a2c1e, skin = 0x9a7452, head = 'hood', mask = 'scarf', poncho = false, apron = false, pack = false, grey = false, coat = false, build = [1, 1], lod = 1, machine = skin === 0xdfe2e0 } = {}) { // machine: a face from a mould, lit eyes, a seam where it was joined
+export function buildFolk({ suit = 0x4a4034, trim = 0x5c4630, dark = 0x1d1915, cloth = 0x6b5a42, hat = 0x3a2c1e, skin = 0x9a7452, head = 'hood', mask = 'scarf', poncho = false, apron = false, pack = false, grey = false, coat = false, build = [1, 1], lod = 1, seated = false, machine = skin === 0xdfe2e0 } = {}) { // machine: a face from a mould, lit eyes, a seam where it was joined
   const D = riderModel(), J = D.J, group = new THREE.Group(), bones = {}, c = { cloth, hat };
   for (const b of D.bones) { const o = new THREE.Bone(); o.position.copy(J[b]); bones[b] = o; group.add(o); }
   const skel = new THREE.Skeleton(D.bones.map((b) => bones[b]), D.bones.map((b) => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)));
-  const sphere = new THREE.Sphere(V(0, 0.9, 0), 1.6), body = new THREE.SkinnedMesh(D.lods[Math.min(lod, D.lods.length - 1)], suitMat(suit, trim, dark)); body.material.roughness = 0.9; body.bind(skel, new THREE.Matrix4());
+  const sphere = new THREE.Sphere(V(0, 0.9, 0), 1.6), stands = !seated, lods = stands ? (D.stood ||= upright(D, null, D.lods).body) : D.lods, body = new THREE.SkinnedMesh(lods[Math.min(lod, D.lods.length - 1)], suitMat(suit, trim, dark)); body.material.userData.paint.uUp.value = +stands; body.material.roughness = 0.9; body.bind(skel, new THREE.Matrix4());
   const K = new SkinKit(), mat = kitMat(), leather = fin(0x3b2a1b, 0.8), cl = fin(cloth, 0.97), boot = machine ? fin(0xc4caca, 0.3) : fin(0x1c1814, 0.75), sk = machine ? fin(skin, 0.2, 0.05) : fin(skin, 0.72);
   // a face worth hiding: brow, nose and jaw, then goggles, scarf or filter
   K.on('head', new THREE.Matrix4().makeTranslation(0, 1.432, 0.224), (H) => {
@@ -60,7 +61,7 @@ export function buildFolk({ suit = 0x4a4034, trim = 0x5c4630, dark = 0x1d1915, c
     const toe = J[`ball_${sd}`].clone().sub(J[`foot_${sd}`]).normalize(), xx = V(1, 0, 0).addScaledVector(toe, -toe.x).normalize(), F2 = new THREE.Matrix4().makeBasis(xx, V().crossVectors(toe, xx), toe).setPosition(J[`foot_${sd}`]);
     K.on(`foot_${sd}`, F2, (A) => A.add(loft([[-0.075, 0, -0.035, 0.033, 0.045, 0.85], [0, 0, -0.018, 0.043, 0.066, 0.86], [0.08, 0, -0.045, 0.046, 0.042, 0.82], [0.16, 0, -0.058, 0.047, 0.032, 0.8], [0.212, 0, -0.064, 0.03, 0.02, 0.85]], { seg: 18, sub: 3 }), boot));
   }
-  const kit = K.mesh(mat, skel); group.add(body, kit); for (const m of [body, kit]) { m.castShadow = m.receiveShadow = true; m.boundingSphere = sphere; }
+  const kit = K.mesh(mat, skel); if (stands) { const g = kit.geometry; kit.geometry = upright(D, null, D.lods, g, true).kit; g.dispose(); } group.add(body, kit); for (const m of [body, kit]) { m.castShadow = m.receiveShadow = true; m.boundingSphere = sphere; }
   group.scale.set(build[1], build[0], build[1]); // tall, short, broad, thin
   return { group, bones, dispose() { kit.geometry.dispose(); mat.dispose(); body.material.dispose(); skel.dispose(); } };
 }
@@ -71,14 +72,15 @@ const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Q
 export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
   const J = r.J || riderModel().J, B = r.bones, W = Math.PI * 2, w = phase * W, still = 1 - go, br = Math.sin(t * 1.7) * 0.012;
   r.walkBind ||= Object.fromEntries([['l'], ['r']].flatMap(([d]) => [['a' + d, limbBind(J[`upperarm_${d}`], J[`lowerarm_${d}`], J[`hand_${d}`])], ['g' + d, limbBind(J[`thigh_${d}`], J[`calf_${d}`], J[`foot_${d}`])]]));
-  const reach = (A) => A.L1 + A.L2; r.size ||= r.J && r.J !== riderModel().J ? [reach(r.walkBind.gl) / 0.8583, reach(r.walkBind.al) / 0.5166] : [1, 1]; const [kl, ka] = r.size; // legs and arms against the standard body
+  const reach = (A) => A.L1 + A.L2; r.size ||= r.J && r.J !== riderModel().J ? reach(r.walkBind.al) / 0.5166 : 1; const ka = r.size; // arms against the standard body
   const lean = go * (0.04 + run * 0.13) + (sit ? 0.22 : 0) + (arms === 'work' ? 0.4 : 0), yaw = Math.sin(w) * 0.16 * go, sway = Math.sin(t * 0.7) * 0.02 * still;
-  E3(-0.2 + lean * 0.35 - (sit ? 0.25 : 0), yaw, sway * 0.5, qP); E3(-0.86 + lean + br, -yaw * 1.2, -sway, qC); E3(headP + br, headY, 0, qH);
-  hip.set(sway * 0.6, sit ? sit + 0.1 : 0.09 + 0.815 * kl - run * go * 0.045 + Math.cos(w * 2) * (0.014 + 0.016 * run) * go, 0);
+  // the bones are bound in the riding crouch, hips tipped 30 degrees and ribs 53: undo exactly that and they stand as they were modelled
+  if (sit) E3(-0.45 + lean * 0.35, yaw, sway * 0.5, qP); else E3(-0.524 + lean * 0.35, yaw, sway * 0.5, qP); E3((sit ? -0.86 : -0.925) + lean + br, -yaw * 1.2, -sway, qC); E3(headP + br, headY, 0, qH);
+  const L = r.walkBind.gl.L1 + r.walkBind.gl.L2; hip.set(sway * 0.6, sit ? sit + 0.1 : 0.09 + L * (0.99 - 0.036 * go) - run * go * 0.045 + Math.cos(w * 2) * (0.014 + 0.016 * run) * go, 0);
   off.set(0, J.thigh_l.y, J.thigh_l.z).sub(J.pelvis).applyQuaternion(qP); B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
-  let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.22], ['spine_02', 0.55], ['spine_03', 1], ['neck_01', 1]]) {
+  let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]]) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
-    if (b === 'neck_01') { B[b].quaternion.slerpQuaternions(qC, qH, 0.5); neckUp(J, B[b].quaternion, qC); } else B[b].quaternion.slerpQuaternions(qP, qC, k); prev = b;
+    if (b === 'neck_01') B[b].quaternion.slerpQuaternions(qC, qH, 0.415); else B[b].quaternion.slerpQuaternions(qP, qC, k); prev = b;
   }
   B.head.position.subVectors(J.head, J.neck_01).multiplyScalar(NECK).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qH);
   for (const [sd, s] of [['l', 1], ['r', -1]]) {
@@ -88,10 +90,10 @@ export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0,
     if (sit) foot.set(s * 0.17, 0.09, 0.42 + s * 0.04); else foot.set(s * (0.125 - 0.04 * go), 0.09 + lift, z - 0.02 + (s > 0 ? 0.05 : -0.05) * still);
     pole.set(s * 0.22, 0.1, 1); limb(r, `thigh_${sd}`, `calf_${sd}`, r.walkBind['g' + sd], hip, foot, pole, k_, e_);
     E3(-0.46 + (sw < 0 ? 0 : (0.75 - sw * 1.1) * go * (0.5 + run * 0.5)), s * 0.12, 0, qF); B[`foot_${sd}`].position.copy(e_); B[`foot_${sd}`].quaternion.copy(qF);
-    const cl = B[`clavicle_${sd}`]; cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position); cl.quaternion.copy(qC);
+    const cl = B[`clavicle_${sd}`]; cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position); cl.quaternion.copy(qC).multiply(E3(0, s * 0.244, 0, qF)).premultiply(E3(0, s * 0.122, 0, qF)); // shoulders back from the bars
     sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position);
     const a = -z / Math.max(stride, 0.01) * go; // arms answer the legs
-    hand.set(s * (0.1 - run * go * 0.06), -0.485 + run * go * 0.2 + Math.abs(a) * 0.03, 0.05 + a * (0.17 + run * 0.08) + run * go * 0.16); pole.set(s * 0.35, -0.1, -1);
+    hand.set(s * (0.085 - run * go * 0.06), -0.497 + run * go * 0.2 + Math.abs(a) * 0.03, 0.05 + a * (0.17 + run * 0.08) + run * go * 0.16); pole.set(s * 0.35, -0.1, -1);
     if (arms === 'warm') hand.set(-s * 0.06, -0.24 + Math.sin(t * 1.3 + s) * 0.015, 0.36); else if (arms === 'gun') { hand.set(s > 0 ? -0.1 : 0.03, s > 0 ? -0.2 : -0.36, s > 0 ? 0.3 : 0.22); pole.set(s, -0.4, -0.3); } else if (arms === 'work') hand.set(-s * 0.05 + Math.sin(t * 5 + s) * 0.035, -0.3 + Math.sin(t * 7) * 0.02, 0.42); else if (sit) hand.set(-s * 0.03, -0.36, 0.26);
     if (talk && s < 0) hand.lerp(off.set(0.02 + Math.sin(t * 2.3) * 0.05, -0.2 + Math.sin(t * 3.1) * 0.05, 0.33), talk);
     hand.multiplyScalar(ka).add(sh); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, r.walkBind['a' + sd], sh, hand, pole, k_, e_);

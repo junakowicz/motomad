@@ -15,6 +15,7 @@ export const shared = { keepAlpha: { value: 0 }, // 1 outside the race: vehicles
   grime: { value: null },
   dust: { value: new THREE.Color(0x9a8464) },
   wet: { value: 0 },
+  bounce: { value: new THREE.Color(0) }, // light the ground throws back up at whoever rides over it (world.js); none indoors
   decals: { value: null }, // every painted back and bike of a scene on one sheet (decals.js)
   // a hole torn in the ground (disasters.js): centre + road direction, half size + on, and its ragged outline
   holeA: { value: new THREE.Vector4(0, 0, 0, 1) }, holeB: { value: new THREE.Vector4(1, 1, 0, 0) }, holeT: { value: null },
@@ -129,11 +130,12 @@ const DEC = /* glsl */ `
 
 export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false, fine = false } = {}) {
   fine &&= worn && attr && lvl.rank > 1; // the grain of things costs up to three more looks at a picture: not on a small machine
+  const rides = worn || local === 'bind'; // a machine, or somebody on one
   if (art) mat.userData.tile = { value: new THREE.Vector2(-1, -1) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime;
     sh.uniforms.uDust = shared.dust;
-    sh.uniforms.uWetK = shared.wet; if (art) { sh.uniforms.tDec = shared.decals; sh.uniforms.uTile = mat.userData.tile; }
+    sh.uniforms.uWetK = shared.wet; if (rides) sh.uniforms.uBounce = shared.bounce; if (art) { sh.uniforms.tDec = shared.decals; sh.uniforms.uTile = mat.userData.tile; }
     if (fine) sh.uniforms.tFine = tiles();
     sh.uniforms.uGr = { value: new THREE.Vector4(amt, rust, dust, scale) };
     sh.vertexShader = sh.vertexShader
@@ -177,6 +179,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${attr ? 'totalEmissiveRadiance+=vColor.rgb*vSurf.w;' : ''}
         ${lit ? `{ vec2 wc=vMapUv*vec2(${lit[0]}.0,${lit[1]}.0); vec2 id=floor(wc); vec3 q=fract(vec3(id.xyx+floor(vGW.xzx*0.02)*7.0)*0.1031); q+=dot(q,q.yzx+33.33); float hw=fract((q.x+q.y)*q.z); float gl=smoothstep(0.42,0.2,texture2D(roughnessMap,vRoughnessMapUv).g); float on=step(0.80,hw)*gl; vec3 lc=hw>0.95?vec3(0.35,0.75,1.0):hw>0.92?vec3(1.0,0.25,0.4):vec3(1.0,0.62,0.28); totalEmissiveRadiance+=lc*on*(0.25+1.5*fract(hw*57.0)); }` : ''}`);
+    if (rides) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBounce;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float dn=0.5-0.5*inverseTransformDirection(normal,viewMatrix).y; reflectedLight.indirectDiffuse+=uBounce*dn*BRDF_Lambert(material.diffuseColor); }');
     if (fine) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=fA; reflectedLight.indirectSpecular*=fA*fA; reflectedLight.directSpecular*=mix(1.0,fA,0.6);');
   };
   const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}`;
@@ -205,6 +208,13 @@ export function skin(set, p = {}, g = {}) {
     aoMap: set.orm, metalness: 1, roughness: 1, ...p }), { amt: 0.6, rust: 0, dust: 0.5, bump: 0.006, ...g });
   if (m.metalnessMap === set.orm && m.roughnessMap === set.orm && m.aoMap === set.orm) { const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh) => { was(sh); oneLook(sh); }; m.customProgramCacheKey = () => key + '|orm'; }
   return m;
+}
+
+// The tolerance that keeps walls and hills free of false stripes also cuts off the first hand's breadths of every
+// shadow: the wheels of a bike stood in the sun with their shade a step beside them. A road is flat and casts none itself.
+export function meetsShadows(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', 'directionalLightShadows[ i ].shadowNormalBias * 0.1'));
+  sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('directionalLightShadow.shadowBias', 'directionalLightShadow.shadowBias * 0.12'));
 }
 
 // shade, roughness and metalness lie in one picture: look at it once, not three times

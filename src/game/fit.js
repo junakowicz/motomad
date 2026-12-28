@@ -84,7 +84,7 @@ class Fit {
 
   // a piece of something laid on the body. off: thickness, or (u, v) => thickness; rim: how far its edges turn in; from here it is ready for Kit.push
   plate(part, s0, s1, a0, a1, off, { cols = 12, rows = 5, rim = 0.007, hem = null, round = false } = {}) {
-    const f = typeof off === 'function' ? off : () => off, pos = [], idx = [], si = [], sw = [], w = {}, us = [], vs = [], e = 0.012, [, limb, side] = part.match(/^(lowerarm|calf)_(.)$/) || [], stiff = limb && s0 > 0.1, home = stiff ? this.D.bi[part] : -1, above = stiff ? this.D.bi[`${limb === 'calf' ? 'thigh' : 'upperarm'}_${side}`] : -1; // a guard on a forearm or a shin stays straight when the joint above it bends
+    const f = typeof off === 'function' ? off : () => off, pos = [], idx = [], si = [], sw = [], w = {}, us = [], vs = [], e = 0.012, [, limb, side] = part.match(/^(lowerarm|calf)_(.)$/) || [], stiff = limb && (s0 > 0.1 || (s0 < 0 && s1 < 0.3)), home = stiff ? this.D.bi[part] : -1, above = stiff ? this.D.bi[`${limb === 'calf' ? 'thigh' : 'upperarm'}_${side}`] : -1; // a guard on a forearm or a shin stays straight when the joint above it bends, and a cup over a knee or an elbow is hung from below it
     for (let i = 0; i <= cols; i++) us.push(i / cols); for (let j = 0; j <= rows; j++) vs.push(j / rows); if (rim) { if (!round) { us.unshift(-e); us.push(1 + e); } vs.unshift(-e); vs.push(1 + e); }
     for (const v of vs) for (const u of us) { const out = u < 0 || u > 1 || v < 0 || v > 1, U = Math.min(1, Math.max(0, u)), T = Math.min(1, Math.max(0, v)), q = this.spot(part, s0 + (s1 - s0) * T + (hem ? hem(U, T) : 0), a0 + (a1 - a0) * U, f(U, T) - (out ? rim : 0), w); pos.push(q.p.x, q.p.y, q.p.z); for (let c = 0; c < 4; c++) { const b = this.SI[q.id * 4 + c]; si.push(b === above ? home : b); sw.push(this.SW[q.id * 4 + c]); } }
     const W = us.length; for (let j = 0; j < vs.length - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; idx.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
@@ -101,7 +101,7 @@ class Fit {
 const bodies = new WeakMap(), LEN = { upperarm: 0.27, lowerarm: 0.25, thigh: 0.42, calf: 0.4 };
 export function cutBody(D, fig, id, suit) {
   const home = fig || D; if (!bodies.has(home)) bodies.set(home, {}); const have = bodies.get(home); if (have[id]) return have[id];
-  if (fig) return (have[id] = cutBody(D, null, id, suit).map((g) => { const c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, k === 'position' || k === 'normal' ? g.attributes[k].clone() : g.attributes[k]); c.setIndex(g.index); return fig.wear(c); }));
+  if (fig) return (have[id] = cutBody(D, null, id, suit).map((g, l) => { const c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, k === 'position' || k === 'normal' ? g.attributes[k].clone() : g.attributes[k]); c.setIndex(g.index); return fig.wear(c, l); }));
   const T = D.bones.map((n) => { const m = n.match(/^(.*?)(_[lr])?$/), nx = NEXT[m[1]], a = D.J[n]; return { n: m[1], s: m[2] || '', k: suit.loose?.[m[1] + (m[2] || '')] ?? suit.loose?.[m[1]] ?? 0, a, u: nx ? D.J[nx + m[2]].clone().sub(a) : null }; });
   const p = V(), n = V(), q = V();
   return (have[id] = D.lods.map((g0) => { // normals are made anew below: the body's own are shared, never write into them

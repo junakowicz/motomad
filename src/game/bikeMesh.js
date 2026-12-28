@@ -6,6 +6,7 @@ import { limber } from './give.js';
 import { over } from './fit.js';
 import { suitArmour, suitOf, suitShoulders } from './suits.js';
 import { worn } from './wear.js';
+import { reshade, shades } from './physique.js';
 import { buildRider } from './rider.js';
 import { lieOn } from './rest.js';
 import { buildGun } from './guns.js';
@@ -67,22 +68,6 @@ export function poseBike(pm, angle, cf, cr) {
   pm.live?.pose(angle, cf, cr, r.turn ?? 0.16); // what stretches between the frame and the wheels
 }
 
-export function createBlobShadow(dark = 0.34) {
-  const cv = document.createElement('canvas');
-  cv.width = 64; cv.height = 64;
-  const g = cv.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, `rgba(0,0,0,${dark})`); if (dark > 0.4) grad.addColorStop(0.45, `rgba(0,0,0,${dark * 0.8})`);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  const tex = new THREE.CanvasTexture(cv);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.3), mat);
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-}
-
 // ---------------------------------------------------------------------------
 // applyGearVisuals — the loadout you bought is the loadout you SEE. Bolts
 // weapon furniture onto the gun arm, armour plate onto the rider, and
@@ -91,6 +76,23 @@ export function createBlobShadow(dark = 0.34) {
 // Shared by the race (player mesh) and the garage viewer.
 // ---------------------------------------------------------------------------
 
+// Plate is drawn over one flat-backed torso and beaten to the one it is for. What each side of
+// this rider's trunk is like, as one smooth curve a sheet of steel could take, in the frame plates hang in
+const TRUNK = ['spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'pelvis'], FLAT = { back: (x) => -(0.137 - 1.46 * x * x), front: (x) => 0.127 - 1.56 * x * x };
+function trunkOf(R) {
+  if (R.back.userData.trunk) return R.back.userData.trunk;
+  R.back.updateMatrix(); const to = new THREE.Matrix4().makeTranslation(R.J.spine_03.x, R.J.spine_03.y, R.J.spine_03.z).multiply(R.back.matrix).invert(), g = R.lods[0], P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex.array, ok = new Set(TRUNK.map((b) => R.skel.bones.indexOf(R.bones[b]))), p = new THREE.Vector3(), n = new THREE.Vector3();
+  const base = (x, y) => [1, y, y * y, x * x, x * x * y], side = (s, w, y0, y1) => {
+    const A = Array.from({ length: 5 }, () => new Float64Array(6)), pts = []; for (let i = 0; i < P.count; i++) { if (!ok.has(SI[i * 4])) continue; p.fromBufferAttribute(P, i).applyMatrix4(to); if (Math.abs(p.x) > w || p.y < y0 || p.y > y1 || p.z * s < 0) continue; if (n.fromBufferAttribute(N, i).transformDirection(to).z * s < 0.35) continue; const b = base(p.x, p.y); for (let r = 0; r < 5; r++) { for (let c = 0; c < 5; c++) A[r][c] += b[r] * b[c]; A[r][5] += b[r] * p.z; } pts.push([p.x, p.y, p.z]); }
+    if (pts.length < 12) return null; for (let c = 0; c < 5; c++) { A[c][c] += 1e-9; for (let r = 0; r < 5; r++) if (r !== c) { const k = A[r][c] / A[c][c]; for (let q = c; q < 6; q++) A[r][q] -= k * A[c][q]; } }
+    const k = A.map((r, i) => r[5] / r[i]), at = (x, y) => { const X = Math.max(-w, Math.min(w, x)), Y = Math.max(y0, Math.min(y1, y)); return base(X, Y).reduce((t, b, i) => t + b * k[i], 0); }, off = pts.map(([x, y, z]) => (z - at(x, y)) * s).sort((a, b) => a - b)[Math.floor(pts.length * 0.88)]; return (x, y) => at(x, y) + s * off; };
+  return (R.back.userData.trunk = { back: side(-1, 0.15, -0.18, 0.19), front: side(1, 0.13, -0.09, 0.17) });
+}
+function beat(R, mesh) {
+  const T = trunkOf(R), g = mesh?.geometry; if (!g) return; const P = g.attributes.position, before = shades(g), ss = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), s = z < 0 ? 'back' : 'front', w = (1 - ss(y, 0.18, 0.25)) * ss(Math.abs(z), 0.02, 0.07); if (w && T[s]) P.setZ(i, z + w * (T[s](x, y) - FLAT[s](Math.max(-0.16, Math.min(0.16, x))))); }
+  P.needsUpdate = true; reshade(g, before); before.dispose(); g.computeBoundingSphere();
+}
 function mount(host, key, build, mat) {
   const old = host.userData[key];
   if (old) { host.remove(old); old.geometry?.dispose(); host.userData[key] = null; }
@@ -228,6 +230,7 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
     // 30 m. Bare back = nothing to chew through but flesh.
     for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, (shell ? [-0.226, -0.213, -0.182][k] ?? -0.16 : Math.abs(armourLvl) >= 3 ? -0.185 : -0.163) - deep, 0, 0, s * 0.55), amber);
   }, pm.mat);
+  if (pm.rider.back) beat(pm.rider, pm.rider.back.userData.gearArmor);
 
   // ---- engine hardware by level -----------------------------------------
   mount(pm.chassis, 'gearEngine', (K) => (CUSTOMS[pm.style]?.engine || engineGear)(K, engineLvl), pm.mat);
@@ -248,7 +251,7 @@ export function markBounty(pm) {
   const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.chassis.add(g);
   if (pm.rider.back) { // red X — the part you stare at while chasing
     const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19 - (suitOf(pm.rider.look)?.deep || 0), 0, 0, r), red);
-    const m = X.mesh(pm.mat); pm.rider.back.userData.bountyX = m; pm.rider.back.add(m);
+    const m = X.mesh(pm.mat); beat(pm.rider, m); pm.rider.back.userData.bountyX = m; pm.rider.back.add(m);
   }
   if (pm.rider.head) { const W = new Mold(); for (const s of [1, -1]) W.add(sheet((u, v) => { const x = s * 0.05 + (u - 0.5) * 0.032, z = 0.1 - v * 0.22; return [x, 0.004 + 0.152 * Math.sqrt(Math.max(0, 1 - (x / 0.134) ** 2 - (z / 0.168) ** 2)), z]; }, 3, 14), red); pm.rider.head.add(W.mesh(pm.mat)); }
 }

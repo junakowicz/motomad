@@ -5,6 +5,7 @@ import { Field, yours } from '../keepup.js';
 import { noBetter, packSpec } from '../bikes.js';
 import { AIRider } from '../ai.js';
 import { Ragdoll } from '../rider.js';
+import { crown, restOn } from '../contact.js';
 import { RIVALS } from '../rivals.js';
 import { applyGearVisuals } from '../bikeMesh.js';
 import { formatTime } from '../Game.js';
@@ -331,7 +332,7 @@ export class NetRace {
   // somebody lies on the road: true while rider and machine go their own ways
   spill(i, dt) {
     const a = this.G.ais[i]; if (!a.human || a.fall || a.gone) return false; let q = this.spills[i]; if (a.down && !q) q = this.spills[i] = new Spill(this.G, i);
-    if (!q) return false; if (!a.down) { q.end(); delete this.spills[i]; return false; } q.step(dt); return true;
+    if (!q) return false; if (!a.down) { q.end(); delete this.spills[i]; return false; } q.step(dt); if (q.w.gy !== undefined) this.G.contact.lying(this.G.aiMeshes[i].group, q.w, q.rd, q.y ?? q.w.gy); return true;
   }
   // a name over a person's head. Only over theirs: everybody else is known by the look
   tag(i) {
@@ -363,18 +364,18 @@ export class NetRace {
 class Spill {
   constructor(G, i) {
     const a = G.ais[i], pm = (this.pm = G.aiMeshes[i]), m = pm.group, r = pm.rider, v = clamp(a.crashV || 0, 4, 60), h = m.rotation.y, side = Math.sign(a.lean) || (Math.random() < 0.5 ? 1 : -1); this.G = G; this.i = i; this.t = 0; this.hint = null;
-    this.w = { x: m.position.x, z: m.position.z, v: v * 0.78, dir: h, yaw: h, w: -side * (1.4 + Math.random() * 2), roll: -m.rotation.z, rv: side * 2.5, side, hint: null }; pm.double.show(0); pm.loose = true; m.updateWorldMatrix(true, true); G.aiRides[i].wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
+    this.w = { x: m.position.x, z: m.position.z, v: v * 0.78, dir: h, yaw: h, w: -side * (1.4 + Math.random() * 2), roll: -m.rotation.z, rv: side * 2.5, side, hint: null }; pm.double.show(0); pm.loose = true; m.updateWorldMatrix(true, true); this.w.rest = restOn(m, r.group, side * -1.36); G.aiRides[i].wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
     G.scene.attach(r.group); r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); const s = Math.sin(h), c = Math.cos(h);
     this.rd = new Ragdoll(r, new THREE.Vector3(s * v * 0.86, 2.2 + Math.min(2.6, v * 0.07), c * v * 0.86), new THREE.Vector3(c, 0, -s).multiplyScalar(2 + v * 0.09).add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, side * -2))); G.audio.say('hurt', a.voice, 0.08);
   }
   step(dt) {
     const G = this.G, T = G.track, w = this.w, m = this.pm.group; if ((this.t += dt) > 9) return; this.pm.double.awake = true; let y = null, px = 0, pz = 0;
-    this.rd.step(dt, (x, z) => { if (y !== null && Math.abs(x - px) < 0.6 && Math.abs(z - pz) < 0.6) return y; const q = T.nearest(x, z, this.hint); this.hint = q.index; px = x; pz = z; return (y = T.heightAt(q.s) - G.pieces.sag(x, z)); });
+    this.rd.step(dt, (x, z) => { if (y !== null && Math.abs(x - px) < 0.6 && Math.abs(z - pz) < 0.6) return y; const q = T.nearest(x, z, this.hint); this.hint = q.index; px = x; pz = z; return (y = this.y = T.heightAt(q.s) - G.pieces.sag(x, z)); });
     if (this.rd.hit > 3.5) { const p = this.rd.p.pelvis; G.dust.spawn({ x: p.x, y: p.y, z: p.z }, 0.8); } this.rd.hit = 0;
     w.v = Math.max(0, w.v - (G.trackDef.surface === 'dirt' ? 8.5 : 6.2) * dt); w.x += Math.sin(w.dir) * w.v * dt; w.z += Math.cos(w.dir) * w.v * dt; const q = T.nearest(w.x, w.z, w.hint), sm = q.sample, lim = ((q.lateral >= 0 ? sm.wallL : sm.wallR) ?? (sm.wallD || T.wallDist)) - 0.4; w.hint = q.index;
     if (Math.abs(q.lateral) > lim) { const over = q.lateral - Math.sign(q.lateral) * lim; w.x -= sm.nx * over; w.z -= sm.nz * over; const rel = wrap(w.dir - sm.angle); if (rel * q.lateral > 0) { w.dir = sm.angle - rel * 0.4; w.v *= 0.72; w.w *= -0.8; G.sparks.burst({ x: w.x, y: sm.y + 0.4, z: w.z }, 12, 5); } }
     w.yaw += w.w * dt; w.w *= Math.exp(-dt * (0.5 + 5 / (1 + w.v))); w.rv += w.side * Math.cos(w.roll) * 9 * dt + w.side * 6 * dt; w.roll += w.rv * dt; const flat = 1.36; if (Math.abs(w.roll) > flat) { w.roll = w.side * flat; w.rv *= -0.24; }
-    const low = Math.abs(w.roll) / flat; m.position.set(w.x, T.heightAt(q.s) - G.pieces.sag(w.x, w.z) + 0.24 * Math.min(1, low), w.z); m.rotation.set(0, w.yaw, -w.roll); if (low > 0.9 && w.v > 3 && Math.random() < dt * (14 + w.v)) G.sparks.burst({ x: w.x, y: m.position.y - 0.12, z: w.z }, 5, 2 + w.v * 0.12);
+    const low = Math.abs(w.roll) / flat; w.gy = T.heightAt(q.s) + crown(T, clamp(q.lateral, -T.halfWidth, T.halfWidth)) - G.pieces.sag(w.x, w.z); m.position.set(w.x, w.gy + w.rest * Math.min(1, low), w.z); m.rotation.set(0, w.yaw, -w.roll); if (low > 0.9 && w.v > 3 && Math.random() < dt * (14 + w.v)) G.sparks.burst({ x: w.x, y: m.position.y - 0.12, z: w.z }, 5, 2 + w.v * 0.12);
   }
   end() { const g = this.pm.rider.group; this.pm.chassis.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.set(1, 1, 1); g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; }); this.pm.loose = false; this.pm.double.awake = true; this.G.aiRides[this.i].reset(); }
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SmokePlumes } from './fx.js';
 import { vergeY } from './terrain.js';
+import { now as lvl } from './detail.js';
+import { HARD } from './ground.js';
 
 // ---------------------------------------------------------------------------
 // What tyres do when they let go. One reading of slip per bike drives all of
@@ -10,6 +12,9 @@ import { vergeY } from './terrain.js';
 // ---------------------------------------------------------------------------
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sm = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// What a turning tyre lifts off the ground and lets go of again, puffs a second at full speed. Swept tar, steel and skin give nothing
+const LIFTS = { sand: 26, dirt: 21, ash: 21, salt: 17, gravel: 14, litter: 9, grass: 9, mud: 5 };
 
 const VERT = /* glsl */ `
   attribute vec4 aS; // across -1..1, metres along, strength, half width (minus: loose ground)
@@ -120,6 +125,15 @@ export class TyreFX {
     const [rx, ry, rz] = at(rig.wr), [fx, fy, fz] = at(rig.wf), press = 1 - 0.3 * Math.min(1, Math.abs(i.lean || 0)); // on its shoulder a tyre writes a thinner line
     this.marks.draw(B.r, rx, ry, rz, B.rear, (loose ? 0.095 : 0.078) * press + yaw * 0.09, v, loose);
     this.marks.draw(B.f, fx, fy, fz, B.front, (loose ? 0.06 : 0.048) * press + yaw * 0.04, v, loose);
+    // ---- the road dust or the water that every tyre trails: low, thin, gone in a moment
+    const road = this.ground ? (i.onRoad ? this.ground.road : this.ground.verge) : loose ? 'dirt' : 'asphalt', soft = !HARD[road], many = down ? (this.wet ? (soft ? 5 : 20) : LIFTS[road] || 0) * [0, 0.35, 0.75, 1][lvl.rank] : 0;
+    if (many && v > 7 && (id || !soft || this.wet) && !this.track.isInTunnel?.(i.s) && g.position.distanceToSquared(this.cam.position) < 4200) { // under the player's own wheel soft ground is Game's business
+      B.wake = (B.wake || 0) + many * sm(v, soft ? 5 : 12, 42) * dt;
+      while (B.wake >= 1) {
+        B.wake -= 1; const R = () => Math.random() - 0.5, drag = i.v * (this.wet ? 0.45 : 0.3) * (0.6 + Math.random() * 0.5), P = this.wet ? this.smoke : this.dust.p;
+        P._emit(rx + R() * 0.14 - sh * 0.25, ry + 0.06, rz + R() * 0.14 - ch * 0.25, sh * drag + R() * 0.9, (this.wet ? 0.9 : 0.35) + Math.random() * 0.7, ch * drag + R() * 0.9, (soft ? 0.8 : 0.45) + Math.random() * 0.6, (soft ? 0.7 : 0.36) + Math.random() * (soft ? 0.8 : 0.4), soft && !this.wet ? 1 : 2.3, 2);
+      }
+    }
     // ---- smoke: a tyre has to be cooked for it, so it lags and it is rare
     const hot = loose ? B.rear : Math.max(B.lock, slide * 0.9, over * 0.75, spin * 0.8, brake * 0.42) * sm(v, 1, 9);
     B.acc += hot * hot * dt * (loose ? 26 : 62) * (id === 0 ? 1 : 0.6);

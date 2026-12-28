@@ -645,9 +645,10 @@ const SMOKE_FRAG = /* glsl */ `
     vec3 N = normalize(vec3(uv * 2.0, sqrt(max(0.02, 1.0 - min(1.0, dot(uv * 2.0, uv * 2.0))))));
     float ndl = clamp(dot(N, uSunView) * 0.62 + 0.6, 0.0, 1.35);
     ndl *= 0.5 + 0.95 * n;
-    vec3 col = mix(mix(uDark, uLit, ndl), mix(uDustDark, uDustLit, ndl), vKind);
-    col += vec3(1.0, 0.36, 0.07) * vGlow * (0.10 + 0.22 * n) * (0.35 + vKind); // firelight
-    alpha *= 1.0 - vKind * 0.28; // haze is thinner than smoke
+    float dusty = min(vKind, 1.0);
+    vec3 col = mix(mix(uDark, uLit, ndl), mix(uDustDark, uDustLit, ndl), dusty);
+    col += vec3(1.0, 0.36, 0.07) * vGlow * (0.10 + 0.22 * n) * (0.35 + dusty); // firelight
+    alpha *= 1.0 - vKind * 0.28; // haze is thinner than smoke, and over 1 thinner still
     // soft particles: melt into the ground instead of slicing it
     float sd = texture2D(tGDepth, gl_FragCoord.xy / uScreen).x;
     float soft = clamp((sdViewZ(gl_FragCoord.z, uSoftP.x, uSoftP.y)
@@ -659,9 +660,9 @@ const SMOKE_FRAG = /* glsl */ `
 // RoadDust — what tyres kick up: the same lit, noise-eroded puffs as the blast
 // smoke, but in the colour of the ground, small, low and quick to thin out.
 export class RoadDust {
-  constructor(scene, gdepth, camera, { color, sunDir, glow, count = 240 }) {
+  constructor(scene, gdepth, camera, { color, sunDir, glow, count = 380 }) {
     const c = new THREE.Color(color), d = c.clone().multiplyScalar(0.42);
-    this.p = new SmokePlumes(scene, gdepth, camera, { count, size: 0.8, opacity: 0.34, dustLit: c, dustDark: d, sunDir, glow, softDist: 0.6 });
+    this.p = new SmokePlumes(scene, gdepth, camera, { count, size: 0.8, opacity: 0.34, dustLit: c, dustDark: d, sunDir, glow, softDist: 0.45 });
     this.p.points.renderOrder = 4; this.cam = camera; this.acc = 0;
   }
   spawn(at, k) {

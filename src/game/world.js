@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { SurfaceBakery } from './surfaces.js';
 import { Sky } from './sky.js';
 import { getLook, ZONE_MOODS } from './looks.js';
-import { shared, installFog, restoreFog, lam, HOLE, oneLook } from './materials.js';
+import { shared, installFog, restoreFog, lam, HOLE, oneLook, meetsShadows } from './materials.js';
 import { canSink } from './events.js';
-import { Terrain } from './terrain.js';
+import { Terrain, vergeAt } from './terrain.js';
+import { frayOf } from './ground.js';
 import { Kit, S, COL, hex } from './kit.js';
 import { Flora } from './flora.js';
 import { Dresser, planDistricts, mulberry } from './districts.js';
@@ -115,25 +116,27 @@ export class World {
 
     this.mood = { k: 0, dense: 1, sun: 1, amb: 1, fog: new THREE.Color() };
     this.dim = 0;
+    // what the sunlit road and the ground beside it give back, for one unit of sun
+    this.floor = new THREE.Color(look.road[def.surface === 'dirt' ? 'dirt' : 'tar']).lerp(new THREE.Color(look.ground.soil), 0.5).multiply(new THREE.Color(look.sun)).multiplyScalar(Math.max(0.15, sky.sunDir.y));
     this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._c = new THREE.Color();
     this.update(new THREE.Vector3(a.x, a.y + 3, a.z), a, 10, 0);
   }
 
   // ------------------------------------------------------------------- road
   road(scene, bk, wet) {
-    const t = this.t, def = t.def, L = this.look, dirt = def.surface === 'dirt', W = def.width;
+    const t = this.t, def = t.def, L = this.look, dirt = def.surface === 'dirt', W = def.width, fray = frayOf(def);
     const set = bk.road(dirt ? 'dirt' : 'asphalt', { width: W, length: 40, seed: 3, wet: this.wetness, roadColor: L.road.tar, dirtColor: L.road.dirt });
     const agg = bk.get(dirt ? 'gravel' : 'aggregate', { relief: dirt ? 0.09 : 0.02, metres: dirt ? 4 : 1.2 });
     const NEW = def.newRoad; // zones where the road never broke: clean tar and fresh paint instead of forty years of patches
     const mat = new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normal, roughnessMap: set.orm, aoMap: set.orm, roughness: 1, metalness: 0 });
     mat.normalScale.setScalar(dirt ? 1.25 : 1.0);
     mat.onBeforeCompile = (sh) => {
-      oneLook(sh); Object.assign(sh.uniforms, { tAg: { value: agg.map }, tAn: { value: agg.normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust, uHW: { value: W / 2 }, uTar: { value: new THREE.Color(L.road.tar) } });
+      oneLook(sh); meetsShadows(sh); Object.assign(sh.uniforms, { tAg: { value: agg.map }, tAn: { value: agg.normal }, tGrime: shared.grime, uWetK: shared.wet, uDustC: shared.dust, uHW: { value: W / 2 }, uFray: { value: fray }, uTar: { value: new THREE.Color(L.road.tar) } });
       const hole = canSink(def.id); if (hole) HOLE.uniforms(sh);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRW;${NEW ? ' attribute float aNew; varying float vNew;' : ''}`)
-        .replace('#include <fog_vertex>', `#include <fog_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz;${NEW ? ' vNew=aNew;' : ''}`);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vRW; attribute vec2 aEdge; varying vec2 vEdge;${NEW ? ' attribute float aNew; varying float vNew;' : ''}`)
+        .replace('#include <fog_vertex>', `#include <fog_vertex>\nvRW=(modelMatrix*vec4(transformed,1.0)).xyz; vEdge=aEdge;${NEW ? ' vNew=aNew;' : ''}`);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (hole ? HOLE.decl : '') + (NEW ? '\nvarying float vNew; uniform vec3 uTar;' : '') + '\nvarying vec3 vRW; uniform sampler2D tAg,tAn,tGrime; uniform float uWetK,uHW; uniform vec3 uDustC; float rPud; float rNear; vec4 rAg;')
+        .replace('#include <common>', '#include <common>\n' + (hole ? HOLE.decl : '') + (NEW ? '\nvarying float vNew; uniform vec3 uTar;' : '') + '\nvarying vec3 vRW; varying vec2 vEdge; uniform sampler2D tAg,tAn,tGrime; uniform float uWetK,uHW,uFray; uniform vec3 uDustC; float rPud; float rNear; vec4 rAg;')
         .replace('#include <map_fragment>', `${hole ? HOLE.cut('vRW') : ''}
           #include <map_fragment>
           ${NEW ? `{ float X=(vMapUv.x-0.5)*2.0*uHW, A=abs(X), w=max(fwidth(X),0.012), dash=step(fract(vMapUv.y*40.0/9.0),0.5);
@@ -141,7 +144,12 @@ export class World {
           { vec2 p=vRW.xz; float d=length(vViewPosition); rNear=clamp(1.0-d/26.0,0.0,1.0); rAg=texture2D(tAg,p*${dirt ? '0.31' : '0.83'}); vec4 g1=texture2D(tGrime,p*0.031), g2=texture2D(tGrime,p*0.0071+0.4), g3=texture2D(tGrime,p*0.13+0.7);
             float ag=dot(rAg.rgb,vec3(0.333)); diffuseColor.rgb*=mix(1.0,0.62+ag*${dirt ? '1.5' : '1.9'},0.55*rNear+0.12);
             diffuseColor.rgb*=0.74+0.40*g2.a; diffuseColor.rgb*=1.0-0.34*smoothstep(0.35,0.75,g1.r)*g3.a; diffuseColor.rgb*=0.88+0.24*g3.a;
-            float e=min(vMapUv.x,1.0-vMapUv.x)*2.0*uHW; float du=smoothstep(2.4,0.1,e+(g3.r-0.5)*2.2)*0.75+smoothstep(0.55,0.8,g2.r*0.6+g1.a*0.45)*0.35; diffuseColor.rgb=mix(diffuseColor.rgb,uDustC*(0.7+0.5*g3.a),clamp(du,0.0,0.85)*(1.0-uWetK*0.6)${NEW ? '*(1.0-0.92*vNew)' : ''});
+            float e=min(vMapUv.x,1.0-vMapUv.x)*2.0*uHW;
+            if(vEdge.x<-0.001&&vEdge.y<=0.0) discard;
+            if(vEdge.y>0.0&&vEdge.x<2.2){ vec4 g4=texture2D(tGrime,p*0.41+0.2); // the edge: long bays, bites, and stone by stone at the lip
+              e=vEdge.x+uFray*vEdge.y*((g3.r-0.5)*2.4+(g4.a-0.5)*${dirt ? '1.5' : '1.9'}+(ag-0.45)*${dirt ? '1.3' : '0.35'})${dirt ? '; { vec2 gr=floor(p*55.0); e-=0.42*fract(sin(dot(gr,vec2(12.98,78.23)))*43758.5)*rNear; }' : ';'} if(e<0.0) discard;
+              ${dirt ? '' : 'diffuseColor.rgb*=mix(1.0,0.45+0.55*smoothstep(0.0,0.07,e),rNear);'} }
+            float du=smoothstep(2.4,0.1,e+(g3.r-0.5)*2.2)*0.75+smoothstep(0.55,0.8,g2.r*0.6+g1.a*0.45)*0.35; diffuseColor.rgb=mix(diffuseColor.rgb,uDustC*(0.7+0.5*g3.a),clamp(du,0.0,0.85)*(1.0-uWetK*0.6)${NEW ? '*(1.0-0.92*vNew)' : ''});
             rPud=uWetK*smoothstep(0.50,0.38,g1.a*0.55+g2.a*0.3+(1.0-g1.r)*0.18); diffuseColor.rgb*=1.0-0.42*uWetK-0.25*rPud; }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           ${NEW ? 'roughnessFactor=mix(roughnessFactor,0.72,vNew);' : ''} roughnessFactor=clamp(roughnessFactor+(rAg.a-0.5)*0.22*rNear,0.0,1.0); roughnessFactor=mix(roughnessFactor,0.24,uWetK*0.85); roughnessFactor=mix(roughnessFactor,0.03,rPud);`)
@@ -150,17 +158,31 @@ export class World {
           ${NEW ? 'normal=normalize(mix(normal,rN0,vNew));' : ''}
           { vec2 an=(texture2D(tAn,vRW.xz*${dirt ? '0.31' : '0.83'}).xy*2.0-1.0)*${dirt ? '0.7' : '0.55'}*rNear; normal=normalize(normal+(viewMatrix*vec4(an.x,0.0,-an.y,0.0)).xyz); normal=normalize(mix(normal,rN0,rPud*0.96+uWetK*0.25)); }`);
     };
-    this.roadMat = mat; t.disposables.push(mat);
-    const N = t.N, CH = 60, hw = t.halfWidth, X = [-1, -0.5, 0, 0.5, 1];
+    mat.customProgramCacheKey = () => `road|${dirt}|${!!NEW}|${!!canSink(def.id)}`; this.roadMat = mat; t.disposables.push(mat);
+    const N = t.N, CH = 60, hw = t.halfWidth, X = [-1, -0.5, 0, 0.5, 1], out = [0.15, 0.7, 1.6];
+    // past the laid edge the surface runs on, draped over the verge, and the shader decides where it gives up
+    const firm = (i) => t.isOnBridge(i * t.ds) || t.isInTunnel(i * t.ds) || (NEW && fresh(i / (N - 1))), torn = new Float32Array(N).fill(1);
     const fresh = (f) => (NEW.includes(def.zones.find((z) => f >= z.from && f <= z.to)?.kind) ? 1 : 0);
+    for (let i = 0; i < N; i++) if (firm(i)) for (let j = -8; j <= 8; j++) if (torn[i + j] !== undefined) torn[i + j] = Math.min(torn[i + j], Math.max(0, Math.abs(j) - 1) / 7);
     for (let c0 = 0; c0 < N - 1; c0 += CH) {
-      const c1 = Math.min(c0 + CH, N - 1), P = [], U = [], I = [], Nn = [], F = [];
+      const c1 = Math.min(c0 + CH, N - 1), P = [], U = [], I = [], Nn = [], F = [], E = [];
       for (let i = c0; i <= c1; i++) {
         const s = t.samples[i], p = t.samples[Math.max(0, i - 1)], n = t.samples[Math.min(N - 1, i + 1)], sl = (n.y - p.y) / (2 * t.ds), il = 1 / Math.hypot(1, sl);
-        for (const x of X) { P.push(s.x - s.nx * hw * x, s.y + 0.02 - 0.05 * x * x, s.z - s.nz * hw * x); U.push((x + 1) / 2, (i * t.ds) / 40); Nn.push(-sl * s.tx * il, il, -sl * s.tz * il); if (NEW) F.push(fresh(i / (N - 1))); }
+        for (const x of X) { P.push(s.x - s.nx * hw * x, s.y + 0.02 - 0.05 * x * x, s.z - s.nz * hw * x); U.push((x + 1) / 2, (i * t.ds) / 40); Nn.push(-sl * s.tx * il, il, -sl * s.tz * il); if (NEW) F.push(fresh(i / (N - 1))); E.push(hw * (1 - Math.abs(x)), torn[i]); }
         if (i > c0) for (let k = 0; k < 4; k++) { const o = (i - c0) * 5 + k, q = o - 5; I.push(q, q + 1, o, q + 1, o + 1, o); }
       }
-      const g = new THREE.BufferGeometry();
+      if (fray) for (const side of [1, -1]) {
+        const v0 = P.length / 3;
+        for (let i = c0; i <= c1; i++) {
+          const s = t.samples[i], o = ((i - c0) * 5 + (side > 0 ? 0 : 4)) * 3; // X runs the other way round than the sides do
+          for (const e of [0, ...out]) {
+            const d = hw + e; P.push(s.x + s.nx * d * side, e ? vergeAt(s, d, side, hw) + 0.018 : s.y - 0.03, s.z + s.nz * d * side); Nn.push(Nn[o], Nn[o + 1], Nn[o + 2]); if (NEW) F.push(fresh(i / (N - 1)));
+            U.push(side > 0 ? e / W : 1 - e / W, (i * t.ds) / 40); E.push(-e, torn[i]);
+          }
+          if (i > c0 && torn[i] + torn[i - 1] > 0) for (let k = 1; k < 4; k++) { const v = v0 + (i - c0) * 4 + k, a = v - 5, b = v - 4, c = v - 1; if (side > 0) I.push(a, c, b, b, c, v); else I.push(a, b, c, b, v, c); }
+        }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('aEdge', new THREE.Float32BufferAttribute(E, 2));
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); if (NEW) g.setAttribute('aNew', new THREE.Float32BufferAttribute(F, 1));
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.layers.enable(1); scene.add(m); t.disposables.push(g);
     }
@@ -355,7 +377,7 @@ export class World {
     if (z) { this._c.set(z.fog); if (night) this._c.multiplyScalar(0.1); if (M.k < 0.02) M.fog.copy(this._c); else M.fog.lerp(this._c, k); }
     this.scene.fog.near = 60 * M.dense * Math.min(1, 0.3 + 0.7 * lvl.far); this.scene.fog.color.copy(this.fog0).lerp(M.fog, M.k);
     const u = this.sky.mat.uniforms; u.uFogC.value.copy(this.scene.fog.color); u.uMix.value = Math.min(1, M.k * 1.4 + (M.dense - 1) * 0.4); 
-    const d = this.dim; this.sun.intensity = L.sunK * M.sun * (1 - 0.9 * d); this.scene.environmentIntensity = L.env * M.amb * (1 - 0.7 * d);
+    const d = this.dim; this.sun.intensity = L.sunK * M.sun * (1 - 0.9 * d); shared.bounce.value.copy(this.floor).multiplyScalar(this.sun.intensity); this.scene.environmentIntensity = L.env * M.amb * (1 - 0.7 * d);
     if (this.head) this.head.intensity = night ? 520 : 420 * d;
     // shadow frustum rides ahead of the bike, snapped to whole texels
     const sun = this.sun, R = this.shR, sm = this.R.shadowMap; this._f.set(focus.tx ?? 0, 0, focus.tz ?? 1); this._v.set(focus.x, focus.y, focus.z).addScaledVector(this._f, R * 0.62);
@@ -386,6 +408,6 @@ export class World {
 
   headlight(x, y, z, heading) { if (!this.head) return; const sx = Math.sin(heading), cz = Math.cos(heading); this.head.position.set(x + sx * 0.9, y + 1.0, z + cz * 0.9); this.head.target.position.set(x + sx * 24, y - 0.4, z + cz * 24); this.head.target.updateMatrixWorld(); }
 
-  dispose() { restoreFog(); this.bakery.dispose(); this.sky.dispose(); this.flora.dispose(); this.sun.shadow.map?.dispose(); this.scene.environment = null; }
+  dispose() { restoreFog(); shared.bounce.value.set(0); this.bakery.dispose(); this.sky.dispose(); this.flora.dispose(); this.sun.shadow.map?.dispose(); this.scene.environment = null; }
 }
 const tone = (c, k) => [c[0] * k, c[1] * k, c[2] * k];

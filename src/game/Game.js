@@ -3,10 +3,11 @@ import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
 import { barrelGeo, ironMat } from './hardware.js';
-import { createBikeMesh, createBlobShadow, applyGearVisuals, markBounty } from './bikeMesh.js';
+import { createBikeMesh, applyGearVisuals, markBounty } from './bikeMesh.js';
 import { RideBody, Casings, MuzzleFX } from './ride.js';
 import { Ragdoll, setRiderLod } from './rider.js';
-import { Double, Blobs, shadowGate, lens, doubleFor } from './lod.js';
+import { Double, shadowGate, lens, doubleFor } from './lod.js';
+import { Contact, crown, halfTyre, restOn, SQUASH } from './contact.js';
 import { now as lvl, useLevel, levelOf, sight, learn, linesLearnt, Governor, giveUp } from './detail.js';
 import { voiceOf } from './physique.js';
 import { Input } from './input.js';
@@ -187,9 +188,7 @@ export class Game {
     this.myVoice = { id: 'me', own: true, ...voiceOf(pm.rider.look?.build), at: () => { const g = this.ragdoll ? this.ragdoll.p.pelvis : this.playerMesh.position; return { x: g.x, y: g.y + (this.ragdoll ? 0 : 1.2), z: g.z }; } };
     this.playerTailOff = pm.tailOffset;
     this.scene.add(this.playerMesh);
-    this.playerShadow = createBlobShadow();
-    this.scene.add(this.playerShadow);
-    this.sunSees = shadowGate(this.renderer); if (world.kit?.heap) this.sunSees.add(world.kit.heap); if (world.shade) this.sunSees.add(world); this.blobs = new Blobs(this.scene, this.cast.length + 1);
+    this.sunSees = shadowGate(this.renderer); if (world.kit?.heap) this.sunSees.add(world.kit.heap); if (world.shade) this.sunSees.add(world); this.contact = new Contact(this.scene, this.cast.length + 3, { sun: clamp(world.sun.intensity / 6, 0, 1), wet: world.wetness > 0 }); this.playerShadow = this.contact.mesh; pm.rig.tw = halfTyre(pm.wheels[1]);
     pm.double = new Double(pm, { gun: false, scene: this.scene }); this.sunSees.add(pm.double);
 
     // AI pack: one and the same machine for everybody, measured against the
@@ -241,7 +240,7 @@ export class Game {
         if (m && m.emissive && !mats.includes(m)) mats.push(m);
       });
       this.aiMatLists.push(mats);
-      mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); // people change guns on the road
+      mesh.rig.tw = halfTyre(mesh.wheels[1]); mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); // people change guns on the road
       this.sunSees.add(mesh.double);
       const p = ai.pose();
       mesh.group.position.set(p.x, p.y, p.z);
@@ -2572,20 +2571,16 @@ export class Game {
     }
     this.sparks.update(dt);
 
-    this.playerShadow.position.set(P.x, this.groundYAt(P) + 0.03 + (this._sink || 0), P.z);
-    this.playerShadow.rotation.z = P.heading;
-    const air = clamp((P.y - this.groundYAt(P)) / 4, 0, 1);
-    this.playerShadow.scale.setScalar(1 - air * 0.5);
-    this.playerShadow.material.opacity = this.fall ? 0 : 1 - air * 0.6;
-
-    this.camera.getWorldDirection(this._look ||= new THREE.Vector3()); this.blobs.begin(); this.playerShadow.visible = lvl.rank > 1; // where the sun draws no riders the round one has to do
-    if (lvl.rank < 2 && !this.fall && !this.ragdoll) { const y = this.groundYAt(P); this.blobs.put(P.x, y, P.z, P.heading, m.rotation.x, Math.max(0, P.y - y)); }
+    this.camera.getWorldDirection(this._look ||= new THREE.Vector3());
+    const C = this.contact, glow = this.trackDef.night ? 0.026 : 0.006; C.begin(); // what everybody takes from the light on the road under them (contact.js)
+    if (this.ragdoll && !this.fall) { const p = this.ragdoll.p.pelvis; C.lying(m, this.wreck, this.ragdoll, this.roadY(p.x, p.z, this.ragdoll)); }
+    else if (!this.fall) C.bike(this.track, m, this.playerPM.rig, P.info.s, P.info.lateral, P.info.onRoad, { lamp: this.input.state.brake > 0.3 ? glow * 2.6 : glow });
     for (let i = 0; i < this.ais.length; i++) {
       if (this.net?.spill(i, dt)) { this.aiTrails[i].update(this.trailClock); continue; }
       const p = this.ais[i].pose();
       const g = this.aiMeshes[i].group;
-      g.position.set(p.x, p.y, p.z);
       const ai = this.ais[i], ride = this.aiRides[i];
+      g.position.set(p.x, p.y + crown(this.track, ai.lateral) - SQUASH, p.z);
       g.rotation.y = p.heading;
       g.rotation.x = this.roadPitch(ai.s, ai.airborne ? -Math.atan2(ai.vy, Math.max(ai.speed, 8)) * 0.6 : null, ride, dt) - (ai.human && !ai.airborne ? ai.wheelie : 0);
       g.rotation.z = -p.lean - ride.rock.x - ride.staticTilt;
@@ -2619,9 +2614,9 @@ export class Game {
           want: this.leanAhead(ai.s, ai.speed), look: this.lookAhead(ai.s, ai.speed) });
         ride.skip = 0; D.awake = true;
       }
-      if (!D.casts && !behind && cd < 90 && lvl.rank < 3 && g.visible && !ai.eliminated && !ai.fall) { const y = this.track.heightAt(ai.s); this.blobs.put(p.x, y, p.z, p.heading, ride.rp || 0, Math.max(0, p.y - y)); }
+      if (!behind && cd < C.far && g.visible && !ai.fall) C.bike(this.track, g, mesh.rig, ai.s, ai.lateral, true, { lamp: glow });
     }
-    this.blobs.end(); this.trails.send();
+    C.end(); this.trails.send();
     { const D = this.playerPM.double, l = this.ragdoll ? 0 : Math.min(1, doubleFor(m.position.distanceTo(this.camera.position), lvl.px, D.level)); D.show(l); D.mesh.frustumCulled = !this.ragdoll; }
 
     this.muzzleFx.update(dt); // after every gun has moved
@@ -2723,8 +2718,8 @@ export class Game {
     this._keep = (this._keep ?? keep) + (keep - (this._keep ?? keep)) * Math.min(1, dt * 5);
     const travel = P.heading - P.slip + Math.atan2(P.shove, Math.max(P.speed, 7)) + P.snapYaw, slip = P.slip * this._keep, nose = travel + slip;
     const fz = this.playerPM.rig.wf, ox = fz * (Math.sin(travel) - Math.sin(nose)), oz = fz * (Math.cos(travel) - Math.cos(nose));
-    // the verge lies a hand's breadth under the road: settle onto it (drawing only)
-    const low = P.info.onRoad || P.airborne ? 0 : clamp(vergeY(this.track, P.info.s, P.info.lateral) - P.y, -0.4, 0.15);
+    // the road is a little higher in the middle, the verge lies a hand's breadth under it: settle onto them (drawing only)
+    const low = P.airborne ? 0 : (P.info.onRoad ? crown(this.track, P.info.lateral) : clamp(vergeY(this.track, P.info.s, P.info.lateral) - P.y, -0.4, 0.15)) - SQUASH;
     this._sink = (this._sink || 0) + (low - (this._sink || 0)) * (1 - Math.exp(-dt * 11));
     // a wheelie turns about the rear tyre's contact, not the middle of the bike
     m.position.set(P.x + ox, P.y + this._sink + (this._buzz || 0) + (P.airborne ? 0 : -this.playerPM.rig.wr * Math.sin(P.wheelie)), P.z + oz);
@@ -2756,6 +2751,7 @@ export class Game {
     this.wreck = { x: m.position.x, y: P.y, z: m.position.z, v: v0 * 0.78, dir: go, yaw: m.rotation.y, w: -side * (1.4 + Math.random() * 2), roll: -m.rotation.z, rv: side * 2.5, side, hint: P.hintIdx, pitch: m.rotation.x, hop: 1.4, y0: 0, t: 0 };
     if (F) F.bike = new Tumble(m.position, F.v, m.rotation, -F.v.side);
     m.updateWorldMatrix(true, true); // don't detach off a stale matrix
+    this.wreck.rest = restOn(m, r.group, this.wreck.side * -1.36);
     this.playerRide.wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
     this.scene.attach(r.group); // keep world transform, leave the bike
     r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -2802,7 +2798,7 @@ export class Game {
     w.rv += w.side * Math.cos(w.roll) * 9 * dt + w.side * 6 * dt; w.roll += w.rv * dt; const flat = 1.36; if (Math.abs(w.roll) > flat) { w.roll = w.side * flat; if (Math.abs(w.rv) > 2) this.sparks.burst({ x: w.x, y: q.sample.y + 0.2, z: w.z }, 18, 5); w.rv *= -0.24; }
     w.pitch *= Math.exp(-dt * 4); const down = Math.abs(w.roll) / flat;
     const hole = this.pieces.sag(w.x, w.z); w.sink = (w.sink || 0) + clamp(hole - (w.sink || 0), -9 * dt, (3 + 9 * w.t) * dt); // drops, does not jump
-    m.position.set(w.x, this.track.heightAt(q.s) - w.sink + 0.24 * Math.min(1, down), w.z); m.rotation.set(w.pitch, w.yaw, -w.roll);
+    w.gy = this.track.heightAt(q.s) + crown(this.track, clamp(q.lateral, -this.track.halfWidth, this.track.halfWidth)) - w.sink; m.position.set(w.x, w.gy + w.rest * Math.min(1, down), w.z); m.rotation.set(w.pitch, w.yaw, -w.roll);
     if (down > 0.9 && w.v > 3 && Math.random() < dt * (14 + w.v)) { const a = w.yaw, e = (Math.random() - 0.4) * 1.2; this.sparks.burst({ x: w.x + Math.sin(a) * e, y: m.position.y - 0.12, z: w.z + Math.cos(a) * e }, 5, 2 + w.v * 0.12); }
     if (down > 0.9 && w.v > 4) this.dust.spawn({ x: w.x, y: m.position.y, z: w.z }, 0.35);
   }

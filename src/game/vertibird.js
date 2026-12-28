@@ -78,7 +78,7 @@ function vertibird() {
   gun.add(G.mesh(m)); const muzzle = new THREE.Object3D(); muzzle.position.z = 1.28; gun.add(muzzle); mount.add(gun);
   const flash = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flash.position.z = 1.3; flash.visible = false; gun.add(flash);
 
-  const man = buildFolk({ suit: 0x5d6038, trim: 0x33301f, dark: 0x1c1b14, hat: 0x7d3420, cloth: 0x8a6a34, skin: 0x8a6444, head: 'cap', mask: 'scarf', apron: true, pack: true, lod: 1 });
+  const man = buildFolk({ suit: 0x5d6038, trim: 0x33301f, dark: 0x1c1b14, hat: 0x7d3420, cloth: 0x8a6a34, skin: 0x8a6444, head: 'cap', mask: 'scarf', apron: true, pack: true, lod: 1, seated: true });
   man.group.traverse((o) => { if (o.material?.emissive) { o.material.emissive.setHex(0xff9a50); o.material.emissiveIntensity = 0.03; } }); // the cabin lamp finds him
   man.group.position.z = -0.74; mount.add(man.group);
   grp.scale.setScalar(SCALE); maskMotion(grp);
