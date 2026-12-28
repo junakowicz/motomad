@@ -149,6 +149,18 @@ const BUILD = {
     w.back((B) => { B.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.5, p = yoke(a, 0.004 + Math.min(1, v * 1.12) * 0.15, 0.006 + 0.018 * Math.sin(Math.min(1, v * 1.12) * 2.4)), k = Math.max(0, v - 0.62) / 0.38; return [p[0] * (1 - 0.1 * k), p[1] - 0.012 * k, p[2] + 0.052 * k * k * Math.cos(a)]; }, 26, 9), f); // the hem lies down on the back, so nobody looks in under it
       for (const s of [1, -1]) B.add(sheet((u, v) => { const a = s * (0.12 + u * 1.75), p = yoke(a, 0.0, 0.004 + v * 0.012); return [p[0], p[1] + v * 0.044 - 0.006, p[2]]; }, 10, 3), f); }); // storm flap and a turned-up collar
     w.fly({ part: 'hips', at: [0, 0.055, -0.115], dir: [0, -0.42, -0.9], len: 0.56, soft: 20, most: 1.8, droop: 0.35, w: 6, clear: null, floor: -0.3 }, (G) => { for (const s of [1, -1]) G.add(sheet((u, v) => { const x = s * (0.05 * v + u * (0.19 + v * 0.1)), L = 0.56 * (0.88 + 0.12 * h1(Math.floor(u * 6), s + 2)), side = Math.max(0, u - 0.55) / 0.45, d = u * u * 0.2 * v; return [x, 0.075 - v * L * 0.42 - side * side * 0.05 * (1 - v) + 0.012 * Math.sin(u * 11 + v * 3) - d * 0.86, -0.105 - v * L * 0.9 + side * side * 0.09 * (1 - v) + d * 0.5]; }, 13, 12), { ...f, c: (x, y, z) => (z < -0.5 ? mix(c, 0x1c1712, 0.5) : mix(c, 0x241c14, 0.12 + 0.16 * h1(Math.round(x * 24), Math.round(z * 12)))) }); }); },
+  hump: (w, c) => w.back((B) => { // a shell off a racing sidecar, cut down: blunt behind the helmet, thin at the belt. A beaded rim, a rib down the middle, louvres, and four straps
+    const Y0 = 0.304, Y1 = -0.045, base = -0.064, f = fin(c, 0.5, 0.12, 0.62), tall = (v) => 0.112 * Math.min(1, 0.6 + 3.2 * v) ** 0.8 * (1 - ss(0.16, 1.02, v)) ** 0.85 + 0.004, wide = (v) => 0.036 + 0.054 * (1 - ss(0.25, 1.05, v)) * (0.86 + 0.14 * ss(0, 0.16, v));
+    const at = (u, v, h = 0) => { const a = u * 2 - 1, q = Math.sign(a) * Math.abs(a) ** 0.9 * (PI / 2), e = Math.cos(q) ** 0.78, W = wide(v) + h; return [Math.sin(q) * W, Y0 + (Y1 - Y0) * v + 0.016 * e * (1 - Math.min(1, v * 8)), base - (tall(v) + h) * e]; };
+    B.add(sheet((u, v) => at(u, v), 26, 26), { ...f, c: (x, y, z) => mix(c, 0x2a201a, 0.1 + 0.3 * h1(Math.round(x * 60), Math.round(y * 45)) * ss(0.1, -0.05, y)) }); for (const s of [1, -1]) B.add(sheet((u, v) => at(0.5 + s * (0.125 + (u - 0.5) * 0.052), 0.02 + v * 0.94, 0.0022), 2, 24), { ...fin(0xb3a98c, 0.6, 0, 0.6) });
+    B.add(sheet((u, v) => { const p = at(1 - u, 0); return [p[0] * (1 - v * 0.98), p[1] - v * v * 0.012, base + (p[2] - base) * (1 - v * 0.98)]; }, 22, 5), { ...f, c: mix(c, 0x14110e, 0.35) }); // its nose, dished to clear the helmet
+    B.add(sheet((u, v) => { const y = 0.02 + v * 0.93, p = at(0.5, y), k = 0.006 * Math.sin(u * PI) ** 0.7 * Math.min(1, v * 12, (1 - v) * 9); return [(u - 0.5) * 0.015, p[1], p[2] - k + 0.0004]; }, 6, 22), { ...f, c: mix(c, 0x14110e, 0.2) });
+    B.add(tube(Array.from({ length: 41 }, (_, i) => { const t = i / 40, v = Math.abs(t * 2 - 1), p = at(t < 0.5 ? 0 : 1, 1 - v); return [p[0] * (t === 0.5 ? 0 : 1), p[1], base + 0.001]; }).reverse(), 0.0036, 60, 5), IRON);
+    for (const s of [1, -1]) { for (let i = 0; i < 6; i++) { const v = 0.09 + i * 0.155, p = at(s > 0 ? 0.985 : 0.015, v, 0.0004); B.add(turn([[0.0004, 0.0022], [0.003, 0.0014], [0.0038, 0]], 6, 'z').rotateY(s * 1.35).translate(...p), STEEL); }
+      for (let i = 0; i < 3; i++) { const v = 0.3 + i * 0.075, a = [0.8, 0.86, 0.92].map((q) => at(s > 0 ? q : 1 - q, v, 0.0012)), b = [0.8, 0.86, 0.92].map((q) => at(s > 0 ? q : 1 - q, v + 0.034, 0.0012)); B.add(sheet((u, q) => { const j = Math.round((s > 0 ? u : 1 - u) * 2), k = j === 1 ? q : 0.12 + q * 0.76; return a[j].map((m, d) => m + (b[j][d] - m) * k); }, 2, 1), DARK); } } // louvres, to let the heat out
+    for (const v of [0.2, 0.72]) B.add(sheet((u, q) => { const p = at(u, v + (q - 0.5) * 0.048, 0.0022); return p; }, 22, 1), LEATHER); B.add(place(rbox(0.03, 0.026, 0.006, 0.003), 0.052, at(0.79, 0.2)[1], at(0.79, 0.2)[2] - 0.004, 0, 0.72), STEEL);
+    for (const s of [1, -1]) { const p = at(s > 0 ? 1 : 0, 0.72); B.add(tube([[p[0], p[1], base + 0.004], [s * 0.1, p[1] + 0.01, base + 0.016], [s * 0.138, p[1] + 0.026, base + 0.058]], 0.0055, 8, 5), LEATHER); }
+  }),
   spine: (w) => { w.pack(0.06, (B) => { for (let i = 0; i < 7; i++) { const y = 0.215 - i * 0.052, z = -0.146 - 0.022 * Math.sin(i / 6 * PI), h = 0.05 + 0.045 * Math.sin((i + 0.8) / 7 * PI); B.add(place(loft([[-0.02, 0, 0, 0.026, 0.014, 0.8], [0, 0, 0, 0.034, 0.02, 0.8], [0.02, 0, 0, 0.026, 0.014, 0.8]], { axis: 'y', seg: 10, sub: 1 }), 0, y, z + 0.006), BONE); B.add(aim(cone(h, 0.0145, 7).scale(0.62, 1, 1.35), [0, y, z - 0.008], [0, -0.42, -1]), { ...BONE, c: (a, b, q) => (q < z - 0.05 ? 0xd2c6a8 : 0x9c8c6a) }); for (const s of [1, -1]) B.add(tube([[s * 0.022, y, z + 0.004], [s * 0.062, y + 0.004, z + 0.002], [s * 0.082, y - 0.016, z + 0.018]], (t) => 0.0078 * (1 - 0.6 * t), 6, 5), BONE); } }); },
 
   // ---- round the neck and across the chest
@@ -242,6 +254,9 @@ export class Fly {
   // tell the kit's corners which of the bones they hang on: base = index of the first
   bind(g, base, starts) { const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; this.L.forEach((l, i) => { const s0 = starts[l.c.list]; l.c.along.forEach((t, n) => { const v = s0 + n, w0 = 1 - ss(0, 0.14, t), wb = ss(0.3, 0.72, t), a = Math.round(w0 * 255), b = Math.round((1 - w0) * wb * 255); SI.setXYZW(v, SI.getX(v), base + i * 2, base + i * 2 + 1, 0); SW.array.set([a, 255 - a - b, b, 0], v * 4); }); delete l.c.along; }); SI.needsUpdate = SW.needsUpdate = true; }
 
+  // off the machine: there is no saddle under a coat, so it may hang straight down. Whoever walks steps and places it himself
+  afoot(r) { for (const l of this.L) if (l.c.floor != null) l.c = { ...l.c, floor: null, clear: 0.05 }; for (let i = 0; i < 60; i++) this.step(r, 0.05, 0); this.place(r); }
+
   // V speed, lean and its rate (rad/s), + left
   step(r, dt, speed, lean = 0, rate = 0) {
     this.t += Math.min(dt, 0.1) * (0.6 + Math.min(1.6, speed / 22)); const h = Math.min(dt, 0.05), n = Math.max(1, Math.ceil(h / 0.012)), q = h / n, back = r.bones.spine_03.quaternion, low = r.bones.spine_01.quaternion; // the tips fall over the lower back
@@ -266,17 +281,17 @@ const HAIR = [0x8a2f1c, 0x15110e, 0x5a3a1e, 0xa88a55, 0x3f5a4a, 0x7a7468], CLOTH
 export const SLOTS = [['lid', 'ON THE LID'], ['face', 'FACE'], ['shoulders', 'SHOULDERS'], ['back', 'BACK'], ['neck', 'NECK'], ['belt', 'BELT']];
 const W = (slot, name, price, towns, text, colours) => ({ slot, name, price, towns, text, colours, colour: colours?.[0] });
 export const WEAR = {
-  crest: W('lid', 'BRISTLE CREST', 120, ['ember', 'neon'], 'The head of a street broom, dyed and bolted down the middle.', [0xb4481c, 0x15110e, 0x8a1f1a, 0x4a6a3a, 0xb8952e, 0x6a6a68]),
-  nails: W('lid', 'NAIL CROWN', 90, ['gorge'], 'Railway nails, points up. Nobody pats your head twice.'),
-  saw: W('lid', 'SAW BLADE', 160, ['pinehollow'], 'Half a mill saw on two brackets. It still has all its teeth.'),
-  dreads: W('lid', 'ROPE LOCKS', 130, ['kampong', 'mothercap'], 'Tarred rope and real hair, with brass rings. It takes a day to tie.', HAIR),
-  tail: W('lid', 'HORSE TAIL', 110, ['brine', 'highcliff', 'lowwater'], 'The horse is fine. It was glad to be rid of it.', [0x15110e, 0x5a3a1e, 0x8a8478, 0x8a2f1c, 0xa88a55]),
-  feathers: W('lid', 'GULL FEATHERS', 60, ['gullport', 'lastlight', 'mothercap'], 'Four long ones, tied over the left ear. The gull threw them.', [0x8d8a82, 0x1a1816, 0x5a3a22, 0x3c4a52]),
-  topknot: W('lid', 'TOPKNOT AND PINS', 100, ['verde'], 'Wound up tight and held with two steel pins.', HAIR),
-  antlers: W('lid', 'ANTLERS', 150, ['pinehollow'], 'Dropped in the wood last winter. The owner has new ones.'),
-  lamp: W('lid', 'PIT LAMP', 80, ['gorge', 'oracle', 'tomorrow'], 'A miner’s lamp and its battery. It lights your hands, not the road.'),
-  aerials: W('lid', 'WHIP AERIALS', 70, ['oracle', 'neon', 'gantry', 'tomorrow'], 'A field radio with two whips. It mostly picks up weather.'),
-  hood: W('lid', 'SCALE HOOD', 190, ['brine'], 'Forty scales cut out of truck tyres. It keeps stones off your neck.', [0x2c2a26, 0x3e4a34, 0x4a3524, 0x59544a]),
+  crest: W('lid', 'BRISTLE CREST', 120, ['ember', 'neon', 'gorge', 'gullport', 'verde', 'gantry', 'tomorrow'], 'The head of a street broom, dyed and bolted down the middle.', [0xb4481c, 0x15110e, 0x8a1f1a, 0x4a6a3a, 0xb8952e, 0x6a6a68]),
+  nails: W('lid', 'NAIL CROWN', 90, ['gorge', 'pinehollow', 'ember', 'lowwater', 'oracle', 'monomer'], 'Railway nails, points up. Nobody pats your head twice.'),
+  saw: W('lid', 'SAW BLADE', 160, ['pinehollow', 'gorge', 'gantry', 'lowwater', 'monomer'], 'Half a mill saw on two brackets. It still has all its teeth.'),
+  dreads: W('lid', 'ROPE LOCKS', 130, ['kampong', 'mothercap', 'verde', 'lastlight', 'noon', 'neon', 'marrow'], 'Tarred rope and real hair, with brass rings. It takes a day to tie.', HAIR),
+  tail: W('lid', 'HORSE TAIL', 110, ['brine', 'highcliff', 'lowwater', 'ember', 'noon', 'kampong', 'bitomer'], 'The horse is fine. It was glad to be rid of it.', [0x15110e, 0x5a3a1e, 0x8a8478, 0x8a2f1c, 0xa88a55]),
+  feathers: W('lid', 'GULL FEATHERS', 60, ['gullport', 'lastlight', 'mothercap', 'brine', 'highcliff', 'ember', 'bitomer'], 'Four long ones, tied over the left ear. The gull threw them.', [0x8d8a82, 0x1a1816, 0x5a3a22, 0x3c4a52]),
+  topknot: W('lid', 'TOPKNOT AND PINS', 100, ['verde', 'kampong', 'oracle', 'neon', 'brine', 'mothercap', 'tomorrow', 'marrow'], 'Wound up tight and held with two steel pins.', HAIR),
+  antlers: W('lid', 'ANTLERS', 150, ['pinehollow', 'highcliff', 'mothercap', 'verde', 'marrow'], 'Dropped in the wood last winter. The owner has new ones.'),
+  lamp: W('lid', 'PIT LAMP', 80, ['gorge', 'oracle', 'tomorrow', 'lowwater', 'lastlight', 'pinehollow', 'noon', 'monomer', 'bitomer'], 'A miner’s lamp and its battery. It lights your hands, not the road.'),
+  aerials: W('lid', 'WHIP AERIALS', 70, ['oracle', 'neon', 'gantry', 'tomorrow', 'gullport', 'lastlight', 'monomer', 'bitomer'], 'A field radio with two whips. It mostly picks up weather.'),
+  hood: W('lid', 'SCALE HOOD', 190, ['brine', 'gullport', 'kampong', 'gantry', 'noon', 'highcliff', 'marrow'], 'Forty scales cut out of truck tyres. It keeps stones off your neck.', [0x2c2a26, 0x3e4a34, 0x4a3524, 0x59544a]),
   gas: W('face', 'GAS MASK', 95, ['brine', 'verde', 'tomorrow'], 'Two filters. One was changed this year.'),
   weld: W('face', 'WELDER’S PLATE', 110, ['ember', 'gorge', 'gantry'], 'A foundry mask with a slot to look out of.'),
   grille: W('face', 'TRUCK GRILLE', 75, ['gullport', 'tomorrow'], 'Seven bars off the front of a lorry. Bugs hate it.'),
@@ -289,6 +304,7 @@ export const WEAR = {
   bottles: W('back', 'GAS BOTTLES', 135, ['verde', 'lowwater'], 'Two bottles and a brass tap. Empty, they say.', [0x2f5a78, 0x8a2a1c, 0x4f553f, 0x8a8478]),
   cape: W('back', 'TORN CAPE', 95, ['oracle', 'brine', 'noon'], 'It was a tent, then a sail. Now it is yours.', CLOTH),
   coat: W('back', 'DUSTER COAT', 145, ['gorge', 'mothercap'], 'Long tails, turned-up collar, sand in every pocket.', [0x8a7350, 0x4a3828, 0x2c2a28, 0x5c5a44]),
+  hump: W('back', 'AIRFLOW HUMP', 180, ['ember', 'gullport', 'highcliff', 'neon', 'gantry', 'tomorrow'], 'It fills the gap behind your helmet, so the air slides over you instead of pulling you back.', [0x6e2a1e, 0x1d1b19, 0x9a7a2c, 0x8a8478, 0x2f4a5e, 0x4a5638]),
   spine: W('back', 'BONE SPINE', 200, ['kampong'], 'Seven bones down your back. Nobody has said of what.'),
   chain: W('neck', 'TOW CHAIN', 65, ['gorge', 'gullport', 'noon'], 'From one shoulder to the other hip. You will hear yourself coming.'),
   rope: W('neck', 'ROPE COIL', 50, ['highcliff', 'gullport', 'lowwater'], 'Three turns of good rope. Somebody always needs a rope.'),

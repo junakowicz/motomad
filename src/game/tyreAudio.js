@@ -19,7 +19,7 @@ export const band = (sr, f, q) => { const w = 6.283 * f / sr, al = Math.sin(w) /
 
 // ---- tyres. cry: how readily it screams, note: how high, scrub: how wide it lies, lug: knobs
 const TYRE = { race: { cry: 1, note: 0.94, scrub: 1, lug: 0 }, old: { cry: 0.8, note: 1.42, scrub: 0.6, lug: 0 }, block: { cry: 0.85, note: 0.8, scrub: 1.2, lug: 0.12 }, knob: { cry: 0, note: 1, scrub: 0.5, lug: 1 } };
-const WEARS = { cross: 'knob', rat: 'old', board: 'old', regent: 'old', saint: 'old', bob: 'block', fat: 'block', nature: 'block', volt: 'block' }; // the rest: wide road rubber
+const WEARS = { cross: 'knob', stroke: 'old', rat: 'old', board: 'old', regent: 'old', saint: 'old', bob: 'block', fat: 'block', nature: 'block', volt: 'block' }; // the rest: wide road rubber
 export const tyreOf = (style) => TYRE[WEARS[style] || 'race'];
 
 // ---- grounds. own: how loud its pack is set; rough: how much of it the fork gets to feel; hit: stones a second; fall: what comes down again; wet: what is left of the highs in the rain

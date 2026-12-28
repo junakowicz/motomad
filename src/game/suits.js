@@ -122,7 +122,7 @@ export const SUITS = {
 
   robe: {
     name: 'LONG WALKER', sleeve: 1.22, price: 380, towns: ['lastlight', 'kampong', 'mothercap', 'noon'], text: 'Tent canvas, mostly. Whoever wore it first crossed the salt on foot and never said why.', fly: 1, tails: ['robe'],
-    loose: { spine_01: 0.02, spine_02: 0.022, spine_03: 0.014, clavicle: 0.012, upperarm: 0.026, lowerarm: 0.03, pelvis: 0.014, thigh: 0.02, calf: 0.012 }, folds: 0.62, tint: (b) => (b === 'thigh' || b === 'calf' ? [0, 1, 0] : null), fits: { back: ['spine', 'bottles', 'spanner'] },
+    loose: { spine_01: 0.02, spine_02: 0.022, spine_03: 0.014, clavicle: 0.012, upperarm: 0.026, lowerarm: 0.03, pelvis: 0.014, thigh: 0.02, calf: 0.012 }, folds: 0.62, tint: (b) => (b === 'thigh' || b === 'calf' ? [0, 1, 0] : null), fits: { back: ['spine', 'bottles', 'spanner', 'hump'] },
     look: (C) => ({ base: mix(0x7b6a4c, C.rider, 0.3), dark: mix(0x5a4c36, C.rider, 0.3), acc: mix(0x7b6a4c, C.rider, 0.3), legs: 0x4a4134, stuff: [0.94, 0, 0.3], mask: [0, 0.25, 0], patch: 0.12 }), boot: 0x3a281a, trim: 0x6a5a40,
     build: (c, C) => {
       const q = mix(0x7b6a4c, C.rider, 0.3), F = { ...fin(q, 0.95), c: (x, y, z) => mix(q, 0x2a2116, 0.08 + 0.22 * h1(Math.round(x * 26), Math.round(z * 12 + y * 9))) }, D = fin(mix(q, 0x2a2116, 0.35), 0.95);

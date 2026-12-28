@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { limb, suitMat, SkinKit, M4, riderModel, kitMat } from './rider.js';
+import { NECK, limb, neckUp, suitMat, SkinKit, M4, riderModel, kitMat } from './rider.js';
 import { fin, loft, turn, sheet, rbox } from './mold.js';
 
 // ---------------------------------------------------------------------------
@@ -78,9 +78,9 @@ export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0,
   off.set(0, J.thigh_l.y, J.thigh_l.z).sub(J.pelvis).applyQuaternion(qP); B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
   let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.22], ['spine_02', 0.55], ['spine_03', 1], ['neck_01', 1]]) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
-    if (b === 'neck_01') B[b].quaternion.slerpQuaternions(qC, qH, 0.5); else B[b].quaternion.slerpQuaternions(qP, qC, k); prev = b;
+    if (b === 'neck_01') { B[b].quaternion.slerpQuaternions(qC, qH, 0.5); neckUp(J, B[b].quaternion, qC); } else B[b].quaternion.slerpQuaternions(qP, qC, k); prev = b;
   }
-  B.head.position.subVectors(J.head, J.neck_01).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qH);
+  B.head.position.subVectors(J.head, J.neck_01).multiplyScalar(NECK).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qH);
   for (const [sd, s] of [['l', 1], ['r', -1]]) {
     const u = (((phase + (s > 0 ? 0 : 0.5)) % 1) + 1) % 1, sw = u > 0.5 ? (u - 0.5) * 2 : -1; // stance, then swing
     const z = (sw < 0 ? 1 - u * 4 : -Math.cos(sw * Math.PI)) * stride * go, lift = sw < 0 ? 0 : Math.sin(sw * Math.PI) * (0.09 + run * 0.16) * go;

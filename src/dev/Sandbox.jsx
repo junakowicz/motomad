@@ -1,43 +1,46 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Bench, BIKES, WEAPONS, LOST, BIKE_GUNS } from './soundBench.js';
 import { Stage, LIGHTS, LOOKS } from './stage.js';
+import { WEARS, RIDERS, FIT, BODY, css, dyes, how, myBody, nameIn, noRoom } from './fitting.js';
 import { UNIQUES } from '../game/weapons.js';
 import { GROUNDS } from '../game/ground.js';
 import './sandbox.css';
 
 const KEEP = 'motomad-sandbox-notes', VIEW = 'motomad-sandbox-view', read = (store, k) => { try { return JSON.parse(store.getItem(k)) || {}; } catch { return {}; } }, write = (store, k, v) => { try { store.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const KIND = { // what the engine is, so that you know what to listen for
-  mx250: 'Old two-stroke, one iron cylinder, 250', rat: 'Old V-twin, rusty open pipes', bob: 'Old V-twin, 750, short pipes', fat: 'Big V-twin, long mufflers', motard: 'V-twin across the frame, 650, two open pipes', board: '1910s V-twin, no silencer at all', saint: 'One enormous cylinder',
-  gp500: 'Superbike, four in line', regent: 'Big flat twin, 1800', akira: 'Rotary, with motors in the wheels', volt: 'Electric', fever: 'Electric, two motors', milk: 'Electric, four old muscles', tissue: 'Electric, a muscle', nature: 'Electric, two that never agree', ten: 'Electric, stepper',
+  mx250: 'Two-stroke, one cylinder, 250', senior: 'Old two-stroke, one iron cylinder, 250', rat: 'Old V-twin, rusty open pipes', bob: 'Old V-twin, 750, short pipes', fat: 'Big V-twin, long mufflers', motard: 'V-twin across the frame, 650, two open pipes', board: '1910s V-twin, no silencer at all', saint: 'One enormous cylinder',
+  gp500: 'Big flat twin, 750, both pipes into one', regent: 'Big flat twin, 1800', akira: 'Rotary, with motors in the wheels', volt: 'Electric', fever: 'Electric, two motors', milk: 'Electric, four old muscles', tissue: 'Electric, a muscle', nature: 'Electric, two that never agree', ten: 'Electric, stepper',
 };
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike' };
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders' }, WORN = ['wear', 'rider'];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
-const nameOf = (q) => (q.kind === 'bike' ? BIKES.find((b) => b.id === q.id) : q.kind === 'mount' ? BIKE_GUNS[q.id] : WEAPONS[q.id] || UNIQUES[q.id] || LOST[q.id])?.name;
+const nameOf = (q) => (WORN.includes(q.kind) ? { name: nameIn(q.kind, q.id) } : q.kind === 'bike' ? BIKES.find((b) => b.id === q.id) : q.kind === 'mount' ? BIKE_GUNS[q.id] : WEAPONS[q.id] || UNIQUES[q.id] || LOST[q.id])?.name;
+const cap = (t) => t[0] + t.slice(1).toLowerCase();
 const hold = (go, end) => ({ onPointerDown: (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); go(); }, onPointerUp: end, onPointerCancel: end });
 
 export default function Sandbox() {
-  const bench = useMemo(() => new Bench(), []), kept = useMemo(() => read(sessionStorage, VIEW), []), [, again] = useReducer((n) => n + 1, 0), [notes, setNotes] = useState(() => read(localStorage, KEEP)), [copied, setCopied] = useState(false);
+  const kept = useMemo(() => read(sessionStorage, VIEW), []), bench = useMemo(() => Object.assign(new Bench(), { bike: BIKES.find((q) => q.id === (kept.bike || kept.sel?.id)) || BIKES[0] }), [kept]), [, again] = useReducer((n) => n + 1, 0), [notes, setNotes] = useState(() => read(localStorage, KEEP)), [copied, setCopied] = useState(false);
   const [tab, setTab] = useState(kept.tab || 'bikes'), [sel, setSel] = useState(kept.sel || { kind: 'bike', id: BIKES[0].id }), [lvl, setLvl] = useState(kept.lvl || 1);
   const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [lean, setLean] = useState(0);
+  const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
   const meter = useRef(null), mount = useRef(null), stage = useRef(null), pinEls = useRef({}), b = bench.bike;
   const set = (id, f) => setNotes((n) => { const q = f(n[id] || {}), all = { ...n, [id]: q }; if (!q.is && !q.say && !q.marks?.length) delete all[id]; return all; });
   const lookId = `look ${sel.kind} ${sel.id}`, look = notes[lookId] || {}, marks = look.marks || [];
+  const wears = clothes ? { ...sel, bike: b.id, ...fit, dye: fit.dye[sel.id] ?? null } : null, posed = clothes ? how(wears) : '', tight = clothes ? noRoom(wears) : '', tints = sel.kind === 'wear' ? dyes(wears) : [];
   useEffect(() => write(localStorage, KEEP, notes), [notes]);
 
   // ---- the stage. What you look at stays put when the page reloads after a change to a model
-  const latest = useRef(); latest.current = { lookId, set };
+  const latest = useRef(); latest.current = { lookId, set, posed };
   useEffect(() => {
-    if (kept.sel?.kind === 'bike') bench.bike = BIKES.find((q) => q.id === kept.sel.id) || BIKES[0];
-    const s = (stage.current = new Stage(mount.current, { bench, onMark: (p) => latest.current.set(latest.current.lookId, (n) => ({ ...n, marks: [...(n.marks || []), { p, say: '' }] })) })); let first = kept.view; s.onReady = () => { if (first) s.setView(first); first = null; }; if (import.meta.env.DEV) window.__stage = s;
+    const s = (stage.current = new Stage(mount.current, { bench, onMark: (m) => latest.current.set(latest.current.lookId, (n) => ({ ...n, marks: [...(n.marks || []), { ...m, ...(latest.current.posed && { how: latest.current.posed }), say: '' }] })) })); let first = kept.view; s.onReady = () => { if (first) s.setView(first); first = null; }; if (import.meta.env.DEV) window.__stage = s;
     const save = () => { const o = latest.current.view; write(sessionStorage, VIEW, { ...o, view: s.view() }); }; window.addEventListener('pagehide', save); return () => { save(); window.removeEventListener('pagehide', save); s.dispose(); };
   }, [bench, kept]);
-  latest.current.view = { tab, sel, lvl, rider, parts, worn, light };
-  useEffect(() => { stage.current.show(sel.kind === 'bike' ? { ...sel, rider, parts } : { ...sel, lvl, worn, bike: b.id }, true); }, [sel, lvl, rider, parts, worn, b.id]);
+  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit };
+  useEffect(() => { stage.current.show(wears || (sel.kind === 'bike' ? { ...sel, rider, parts } : { ...sel, lvl, worn, bike: b.id }), true); }, [sel, lvl, rider, parts, worn, b.id, fit]);
   useEffect(() => { stage.current.light(light); }, [light]); useEffect(() => { stage.current.turn(turn); }, [turn]); useEffect(() => { stage.current.lean = (lean * Math.PI) / 180; }, [lean]);
-  useEffect(() => { stage.current.pins = marks.map((m, i) => [pinEls.current[i], m.p]); });
+  useEffect(() => { stage.current.pins = marks.map((m, i) => [pinEls.current[i], m.how && !m.on && m.how !== posed ? null : m]); }); // a spot on the machine under a rider is only there while he sits on it
 
   useEffect(() => { // the needle, without asking React sixty times a second
     let id; const f = () => { id = requestAnimationFrame(f); const m = meter.current; if (!m) return; m.style.setProperty('--revs', bench.engineOn ? bench.revs : 0); m.querySelector('i').textContent = Math.round(bench.v * 3.6); m.querySelector('em').textContent = bench.engineOn ? (bench.road || bench.ride ? bench.gear : 'N') : '-'; }; f();
@@ -49,11 +52,11 @@ export default function Sandbox() {
   const see = (kind, id) => { if (sel.kind !== kind || sel.id !== id) setSel({ kind, id }); if (kind === 'bike') { if (bench.bike.id !== id) { bench.stop(); bench.bike = BIKES.find((q) => q.id === id); } again(); } };
   const burst = useRef(0), hush = () => clearInterval(burst.current), one = (id, d) => { see('gun', id); bench.shot(id, lvl, d); if (!d) stage.current.fire(); }, fire = (id, cd) => { hush(); one(id); burst.current = setInterval(() => { bench.shot(id, lvl); stage.current.fire(); }, cd * 1000); };
   const say = () => {
-    const out = Object.entries(notes).map(([id, n]) => { const L = id.startsWith('look '), at = (n.marks || []).map((m, i) => `\n  mark ${i + 1} at ${m.p.join(', ')}: ${m.say || '(no words)'}`).join(''); return `${L ? '' : 'sound '}${id}: ${[n.is, n.say].filter(Boolean).join(', ')}${at}`; }).join('\n') || 'no notes yet';
+    const out = Object.entries(notes).map(([id, n]) => { const L = id.startsWith('look '), at = (n.marks || []).map((m, i) => `\n  mark ${i + 1} at ${m.p.join(', ')}${m.how ? ` (${m.how})` : ''}: ${m.say || '(no words)'}`).join(''); return `${L ? '' : 'sound '}${id}: ${[n.is, n.say].filter(Boolean).join(', ')}${at}`; }).join('\n') || 'no notes yet';
     navigator.clipboard?.writeText(out).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   };
   const verdict = (id, ask) => (
-    <span className="sb-mark">{['GOOD', 'NOT RIGHT'].map((v) => <button key={v} className={notes[id]?.is === v ? 'on' : ''} aria-pressed={notes[id]?.is === v} onClick={() => set(id, (n) => ({ ...n, is: n.is === v ? '' : v }))}>{v}</button>)}<input key={id} type="text" defaultValue={notes[id]?.say || ''} placeholder={ask} aria-label={ask} onBlur={(e) => { const v = e.target.value.trim(); set(id, (n) => ({ ...n, say: v })); }} /></span>
+    <span className="sb-mark">{['GOOD', 'NOT RIGHT'].map((v) => <button key={v} className={notes[id]?.is === v ? 'on' : ''} aria-pressed={notes[id]?.is === v} onClick={() => set(id, (n) => ({ ...n, is: n.is === v ? '' : v }))}>{v}</button>)}{ask && <input key={id} type="text" defaultValue={notes[id]?.say || ''} placeholder={ask} aria-label={ask} onBlur={(e) => { const v = e.target.value.trim(); set(id, (n) => ({ ...n, say: v })); }} />}</span>
   );
   const mood = (id) => (notes[id]?.is === 'GOOD' ? 'is-good' : notes[id]?.is ? 'is-bad' : '');
 
@@ -63,6 +66,13 @@ export default function Sandbox() {
       <span className="sb-play">{children}</span>{verdict(id, 'what is wrong with the sound?')}
     </li>
   );
+  const worns = (kind, sections) => sections.map(([head, list]) => <React.Fragment key={head}><h2>{head}</h2><ul>{list.map((q) => { const id = `${kind} ${q.id}`, note = `look ${id}`; return ( // there is nothing to hear here, so the row and the stage share one note
+    <li key={id} className={`sb-row ${mood(note)} ${sel.kind === kind && sel.id === q.id ? 'is-shown' : ''}`} data-testid={`row-${id}`}>
+      <button className="sb-name" style={{ '--tint': q.tint == null ? undefined : css(q.tint) }} onClick={() => see(kind, q.id)} aria-pressed={sel.kind === kind && sel.id === q.id}><b>{q.name}</b><small>{q.what}</small></button>
+      <span className="sb-play" onClickCapture={() => see(kind, q.id)}>{verdict(note)}</span>
+    </li>); })}</ul></React.Fragment>);
+  const pick = (label, opts, on, go) => <span className="sb-pick" role="group" aria-label={label}>{opts.map(([v, n]) => <button key={String(v)} className={on === v ? 'on' : ''} aria-pressed={on === v} onClick={() => go(v)}>{n}</button>)}</span>;
+  const pose = pick('Pose', [['stand', 'Standing'], ['sit', sel.kind === 'rider' ? 'On their own machine' : `Sitting on ${b.name}`]], fit.pose, (v) => dress({ pose: v }));
   const gun = ([id, w], what) => { const cd = w.levels?.[Math.min(lvl, w.levels.length) - 1]?.cd ?? WEAPONS[w.base]?.levels[1].cd ?? 0.5; return row({ id: `gun ${id}`, name: w.name, what, tint: w.color, on: sel.kind === 'gun' && sel.id === id, onSee: () => see('gun', id), children: <>
     <button onClick={() => one(id)}>SHOT</button><button {...hold(() => fire(id, cd), hush)}>HOLD TO FIRE</button>
     {LOST[id] ? HAS[id].map((p) => <button key={p} className="low" onClick={() => { see('gun', id); bench.lost(id, p); }}>{PART[p]}</button>) : <><button className="low" onClick={() => one(id, 15)}>RIVAL, 15 M</button><button className="low" onClick={() => one(id, 60)}>60 M</button></>}</> }); };
@@ -93,6 +103,8 @@ export default function Sandbox() {
             <ul>{SLIPS.map(([k, n, v]) => row({ id: `skid ${k}`, name: n, what: `on ${GROUNDS[bench.ground]?.toLowerCase()}${bench.wet ? ', wet' : ''}`, children: <button {...hold(() => bench.slide(k, v), () => bench.slide(null))}>HOLD</button> }))}</ul></>}
           {tab === 'hand' && <><p>{mk}The last eight are relics: one of a kind, built on the frame of a shop gun.</p><ul>{Object.entries(WEAPONS).map((g) => gun(g, 'from the shop'))}{Object.entries(UNIQUES).map((g) => gun(g, `relic, ${g[1].damageType}`))}</ul></>}
           {tab === 'lost' && <><p>{mk}</p><ul>{Object.entries(LOST).map((g) => gun(g, g[1].does))}</ul></>}
+          {tab === 'wear' && <><p>Everything a rider can wear. Click a name to see it on somebody.</p>{worns('wear', WEARS)}</>}
+          {tab === 'riders' && <><p>Everybody with a look of their own, as you meet them on the road.</p>{worns('rider', RIDERS)}</>}
           {tab === 'mounts' && <><p>{mk}</p><ul>{Object.entries(BIKE_GUNS).map(([id, w]) => row({ id: `mount ${id}`, name: w.name, what: `${w.what}. ${w.does}`, tint: w.color, on: sel.kind === 'mount' && sel.id === id, onSee: () => see('mount', id), children: <>
             <button onClick={() => { see('mount', id); bench.mount(id, ''); }}>SHOT</button>{(HAS[id] || ['!']).map((p) => <button key={p} className="low" onClick={() => { see('mount', id); bench.mount(id, p); }}>{BACK[p]}</button>)}</> }))}</ul></>}
         </section>
@@ -103,8 +115,17 @@ export default function Sandbox() {
             <span className="sb-pick" role="group" aria-label="Look from">{Object.keys(LOOKS).map((k) => <button key={k} onClick={() => stage.current.look(k)}>{ANGLE[k]}</button>)}</span>
             <span className="sb-pick" role="group" aria-label="Light">{Object.entries(LIGHTS).map(([k, [n]]) => <button key={k} className={light === k ? 'on' : ''} aria-pressed={light === k} onClick={() => setLight(k)}>{n}</button>)}</span>
           </div>
+          {sel.kind === 'wear' && <div className="sb-bar">
+            {pose}{pick('Outfit', [[false, 'Only this'], [true, 'With my outfit']], fit.mine, (mine) => dress({ mine, ...(mine && myBody()) }))}
+            <span className="sb-pick">Armour{pick('Armour', [0, 1, 2, 3].map((n) => [n, n || 'none']), fit.plate, (plate) => dress({ plate }))}</span>
+            {[['sex', 'Body'], ['frame', 'Build'], ['height', 'Height']].map(([k, label]) => <React.Fragment key={k}>{pick(label, BODY[k].map(([v, n]) => [v, cap(n)]), fit[k], (v) => dress({ [k]: v }))}</React.Fragment>)}
+          </div>}
           <div className="sb-bar">
-            {sel.kind === 'bike' ? <>
+            {clothes ? <>
+              {sel.kind === 'rider' && pose}
+              {tints.length > 1 && <span className="sb-pick" role="group" aria-label="Colour">{tints.map(([c, hue]) => <button key={hue + c} className={`sb-dye ${(wears.dye ?? tints[0][0]) === c ? 'on' : ''}`} style={{ '--c': hue }} aria-pressed={(wears.dye ?? tints[0][0]) === c} title={c == null ? 'As the machine' : hue} aria-label={c == null ? 'As the machine' : hue} onClick={() => dress({ dye: { ...fit.dye, [sel.id]: c } })} />)}</span>}
+              {fit.pose === 'sit' && <label>Lean<input type="range" min="-50" max="50" value={lean} onChange={(e) => setLean(Math.abs(+e.target.value) < 4 ? 0 : +e.target.value)} /></label>}</>
+              : sel.kind === 'bike' ? <>
               <label><input type="checkbox" checked={rider} onChange={(e) => setRider(e.target.checked)} />Rider</label>
               <span className="sb-pick" role="group" aria-label="Upgrades">Upgrades{[0, 1, 2, 3].map((n) => <button key={n} className={parts === n ? 'on' : ''} aria-pressed={parts === n} onClick={() => setParts(n)}>{n || 'none'}</button>)}</span>
               <label>Lean<input type="range" min="-50" max="50" value={lean} onChange={(e) => setLean(Math.abs(+e.target.value) < 4 ? 0 : +e.target.value)} /></label></>
@@ -112,9 +133,9 @@ export default function Sandbox() {
             <label><input type="checkbox" checked={turn} onChange={(e) => setTurn(e.target.checked)} />Turn by itself</label>
           </div>
           <div className={`sb-look ${mood(lookId)}`}>
-            <h2>{nameOf(sel)} <small>Drag to turn, scroll to come closer, right drag to move. Click a spot on the model to mark it.</small></h2>
+            <h2>{nameOf(sel)} <small>{tight && <em>There is no room for it with {tight} on. </em>}Drag to turn, scroll to come closer, right drag to move. Click a spot on the model to mark it.</small></h2>
             {verdict(lookId, 'what is wrong with the look?')}
-            {marks.map((m, i) => <div className="sb-spot" key={m.p.join()}><b>{i + 1}</b><input type="text" autoFocus={!m.say && i === marks.length - 1} defaultValue={m.say} placeholder="what is wrong here?" aria-label={`Mark ${i + 1}`} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); set(lookId, (n) => ({ ...n, marks: n.marks.map((x, j) => (j === i ? { ...x, say: v } : x)) })); }} /><button onClick={() => set(lookId, (n) => ({ ...n, marks: n.marks.filter((_, j) => j !== i) }))}>REMOVE</button></div>)}
+            {marks.map((m, i) => <div className="sb-spot" key={m.p.join()}><b>{i + 1}</b><input type="text" autoFocus={!m.say && i === marks.length - 1} defaultValue={m.say} placeholder="what is wrong here?" aria-label={`Mark ${i + 1}`} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); set(lookId, (n) => ({ ...n, marks: n.marks.map((x, j) => (j === i ? { ...x, say: v } : x)) })); }} />{m.how && m.how !== posed && <small>{m.how}</small>}<button onClick={() => set(lookId, (n) => ({ ...n, marks: n.marks.filter((_, j) => j !== i) }))}>REMOVE</button></div>)}
           </div>
         </section>
       </main>

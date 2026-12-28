@@ -130,8 +130,12 @@ export function mixdown(E, r, IR) {
 // ---- the machines. rpm: idle, limiter. fires: crank degrees. cam: exhaust opens, shuts, intake opens, shuts (after the bang). Lengths in metres, widths in millimetres, off the bikes themselves
 const V45 = [0, 315], FOUR = [134, 392, 338, 596];
 export const ENGINES = {
+  // a 250 two-stroke: fires every turn, one fat chamber in dented steel. Below the pipe it four-strokes and blubbers
+  cross: { kind: 'two', cc: 250, cr: 8.5, square: 0.93, rpm: [1750, 9400], fires: [0], cam: [84, 0, 114, 0], exA: 0.34, inA: 0.34, inD: 36, inL: 0.2, c: 520, steep: 1.1, band: [8000, 1900], jitter: 0.012, lump: 0.25, squash: 0.25,
+    pipes: [{ of: [0], to: 0, shape: [[0, 38], [0.27, 42]] }], outs: [{ shape: [[0, 42], [0.2, 70], [0.34, 116], [0.47, 118], [0.68, 25], [0.95, 23], [0.96, 52], [1.2, 52], [1.21, 25], [1.26, 25]], back: 0.8, loss: 0.014 }],
+    idle: { cov: 0.35, miss: 0.1, four: 0.8 }, pull: { cov: 0.14, four: 0.75 }, over: { cov: 0.5, miss: 0.55 }, mix: { suck: -9, jet: -9, mech: -20, knock: -15 }, eq: [['lowshelf', 250, 0.7, 4.5], ['peak', 230, 0.8, 5.5], ['peak', 650, 0.75, -4], ['peak', 3000, 0.8, 5]], spit: 1500, bang: 0.0006, top: 11000, burn: 42 },
   // a small iron two-stroke from before all this: soft squeeze, a long bent header and a slim silencer full of baffles that ends in a fishtail. Off the gas it fires when it feels like it
-  cross: { kind: 'two', cc: 250, cr: 6.6, square: 0.95, rpm: [1050, 6400], fires: [0], cam: [98, 0, 122, 0], exA: 0.28, inA: 0.28, inD: 24, inL: 0.16, c: 490, steep: 0.75, band: [4600, 1700], jitter: 0.014, lump: 0.3, squash: 0.3,
+  stroke: { kind: 'two', cc: 250, cr: 6.6, square: 0.95, rpm: [1050, 6400], fires: [0], cam: [98, 0, 122, 0], exA: 0.28, inA: 0.28, inD: 24, inL: 0.16, c: 490, steep: 0.75, band: [4600, 1700], jitter: 0.014, lump: 0.3, squash: 0.3,
     pipes: [{ of: [0], to: 0, shape: [[0, 32], [0.55, 34]] }], outs: [{ shape: [[0, 34], [0.1, 60], [0.34, 62], [0.35, 24], [0.42, 24], [0.43, 62], [0.66, 60], [0.67, 26], [0.8, 34]], back: 0.84, loss: 0.012 }],
     idle: { cov: 0.32, miss: 0.08, four: 0.8 }, pull: { cov: 0.13, four: 0.5 }, over: { cov: 0.5, miss: 0.55 }, clack: 0.9, mech: { loose: 1, slap: 0.8, gear: [23, 1900, 0.7] }, mix: { suck: -11, jet: -9, mech: -13, knock: -15 }, drown: 4, eq: [['lowshelf', 170, 0.7, -2], ['peak', 380, 0.8, -1.5], ['peak', 1350, 0.8, 6], ['peak', 3300, 0.8, 4]], spit: 1700, bang: 0.0007, top: 9500, burn: 46 },
   // four dead bikes: a slack old 1450 twin, open pipes sawn off by eye, a joint that blows, tappets nobody ever set

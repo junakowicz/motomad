@@ -5,9 +5,9 @@ import { Lump, graded, outline, of, FIN, poly, seal, rgb, mul, mixc, mix, clamp,
 // ---------------------------------------------------------------------------
 // VERSION TEN: the third machine out of the works below Mothercap (bitoBikes.js). A motor in
 // each hub and one long low hull hung between them, from the steering head back over the
-// saddle to a tail that comes down over the back wheel. The hull is folded and cut like a
-// stone: flat planes with sharp edges between them, long ones along the body, small ones
-// where the wheels are.
+// saddle to a hump behind it, and cut off there: the back wheel stands free, with a short
+// guard on its arms. The hull is folded and cut like a stone: flat planes with sharp edges
+// between them, long ones along the body, small ones where the wheels are.
 //   facets()   a skin given by its corners and the planes between them; knows which edges
 //              are folds in one sheet, which are gaps between two panels, which are open
 //   lay()      puts it into a heap: edges broken and worn, a lip, the screws of each panel
@@ -23,7 +23,7 @@ const newell = (P) => { const n = [0, 0, 0]; P.forEach((a, i) => { const b = P[(
 // Four corners that do not lie in one plane are folded from the first to the third
 function facets(V, list, from) {
   const F = [], E = new Map(), C = new Map(), key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`), zero = (a) => Math.abs(V[a][0]) < 1e-6;
-  const add = (ids, panel, o) => { let p = ids.map((a) => V[a]), n = newell(p), m = mid(p); if (vec.dot(n, vec.sub(m, from(m))) * (o.o || 1) < 0) { ids = [ids[0], ...ids.slice(1).reverse()]; p = ids.map((a) => V[a]); n = newell(p); } F.push({ ids, p, n: vec.unit(n), m, area: vec.len(n) / 2, panel, o }); };
+  const add = (ids, panel, o) => { let p = ids.map((a) => V[a]), n = newell(p), m = mid(p); if (vec.dot(n, vec.sub(m, o.from || from(m))) < 0) { ids = [ids[0], ...ids.slice(1).reverse()]; p = ids.map((a) => V[a]); n = newell(p); } F.push({ ids, p, n: vec.unit(n), m, area: vec.len(n) / 2, panel, o }); };
   for (const [s, panel, o = {}] of list) { const q = s.split(' '); if (q.length === 4) { const p = q.map((a) => V[a]), n = vec.unit(newell(p)), m = mid(p); if (Math.max(...p.map((a) => Math.abs(vec.dot(vec.sub(a, m), n)))) > 0.0012) { add([q[0], q[1], q[2]], panel, o); add([q[0], q[2], q[3]], panel, o); continue; } } add(q, panel, o); }
   F.forEach((f, i) => f.ids.forEach((a, k) => { const e = key(a, f.ids[(k + 1) % f.ids.length]), c = `${a}#${f.panel}`; if (!E.has(e)) E.set(e, []); E.get(e).push(i); C.set(c, vec.add(C.get(c) || [0, 0, 0], f.n)); }));
   for (const f of F) { // every edge: 0 a fold, 1 a gap, 2 open; hollow: dust lies in it
@@ -75,47 +75,49 @@ function prism(rows, panel = 'p', caps = [true, true]) {
 }
 
 // ---- the hull, left side ---------------------------------------------------------------
-// Seven heights, front to back: the lid 0.832, its lower edge 0.757, the belt 0.640 (from the steering head to the tail), the sill 0.480, the joint of the dark pan 0.300, the floor 0.115; behind, deck 0.780 and tail 0.400.
-// An edge lies in one of them or is steep, nothing in between. S the middle of the back, A the edge beside it, B P G W the belt, P M E the sill, C the joint, K the floor, E the arch over the back wheel;
-// Q is the stem, F the edge beside it: below the sill it follows the front tyre down to a point under it. Edges of one plane in two heights run parallel seen from above, so it is flat: move one corner and the planes beside it fold
+// Seven heights, front to back: the lid 0.832, its lower edge 0.757, the belt 0.640 (from the steering head to the cut), the sill 0.480, the joint of the dark pan 0.300, the floor 0.115; behind, the deck 0.780.
+// An edge lies in one of them or is steep, nothing in between. S the middle of the back, A the edge beside it, B P G W the belt, P M E the sill, C the joint, K the floor, E the edge under the hump;
+// Q is the stem, F the edge beside it: below the sill it follows the front tyre down to a point under it. Edges of one plane in two heights run parallel seen from above, so it is flat: move one corner and the planes beside it fold.
+// The cut (A6 B5 E2, D the opening for the wheel): one plane through 0.169, 0.682, -0.704 where the player put his mark, as steep as the crease A5 B4 in front of it. U: the housing round the tyre, closed; it clears the thickest tyre all the way up
 const HULL = {
   A1: [0.1124, 0.832, 0.25], A0: [0.0757, 0.832, 0.406], B1: [0.165, 0.757, 0.25], B0: [0.1238, 0.757, 0.425], F0: [0.0409, 0.832, 0.4273], F1: [0.0486, 0.757, 0.471], S0: [0, 0.832, 0.4273],
   Q0: [0, 0.757, 0.471], S1: [0, 0.832, 0.25], P1: [0.168, 0.64, 0.25], G0: [0.1327, 0.64, 0.4], F2: [0.0525, 0.64, 0.4491], Q1: [0, 0.64, 0.4491], A3: [0.113, 0.686, -0.045], S3: [0, 0.686, -0.045],
   P2: [0.1654, 0.64, 0.0135], W: [0.1563, 0.64, -0.26], Aw: [0.1055, 0.686, -0.27], B4: [0.1993, 0.64, -0.475], A4: [0.1315, 0.686, -0.4], S4: [0, 0.686, -0.4], A5: [0.096, 0.78, -0.53], S5: [0, 0.78, -0.53],
-  A6: [0.096, 0.78, -0.79], S6: [0, 0.78, -0.79], B5: [0.1993, 0.64, -0.8], A8: [0.07, 0.5, -1.3], S8: [0, 0.5, -1.3], T0: [0.136, 0.64, -1.045], E4: [0.0716, 0.4, -1.294], X4: [0, 0.4, -1.294],
-  E3: [0.1644, 0.4, -0.935], P4: [0.178, 0.48, 0.13], P3: [0.1754, 0.48, -0.115], M2: [0.1665, 0.48, -0.38], E1: [0.1993, 0.48, -0.544], E2: [0.1993, 0.48, -0.8], C1: [0.15, 0.3, 0.1],
+  A6: [0.096, 0.78, -0.7425], S6: [0, 0.78, -0.7425], B5: [0.1993, 0.64, -0.6875], D0: [0, 0.736, -0.7252], D1: [0.078, 0.736, -0.7252], D2: [0.125, 0.69, -0.7071], D3: [0.125, 0.64, -0.6875], D4: [0.125, 0.48, -0.6246],
+  U0: [0, 0.7, -0.5], U1: [0.078, 0.7, -0.5], U2: [0.125, 0.66, -0.485], U3: [0.125, 0.48, -0.395], U4: [0, 0.48, -0.395], P4: [0.178, 0.48, 0.13], P3: [0.1754, 0.48, -0.115], M2: [0.1665, 0.48, -0.38], E1: [0.1993, 0.48, -0.544], E2: [0.1993, 0.48, -0.6246], C1: [0.15, 0.3, 0.1],
   C2: [0.1467, 0.3, -0.21], C3: [0.1397, 0.3, -0.42], Q3: [0, 0.48, 0.3984], Q4: [0, 0.39, 0.3855], Q5: [0, 0.3, 0.3908], Q6: [0, 0.21, 0.4207], Q7: [0, 0.115, 0.4813], F3: [0.02, 0.48, 0.3864],
   F5: [0.02, 0.3, 0.3788], F7: [0.01, 0.115, 0.4693], F4: [0.0256, 0.39, 0.3735], F6: [0.0222, 0.21, 0.4077], P0: [0.0523, 0.48, 0.334], Q2: [0, 0.48, 0.334], K1: [0.076, 0.115, 0.06],
   K2: [0.0728, 0.115, -0.24], K3: [0.0664, 0.115, -0.43], Z3: [0, 0.115, -0.43] };
-const PLANES = [
+const CUT = { from: [0.06, 0.6, -0.4] }, POD = { from: [0.16, 0.65, -0.55] }, PLANES = [
   ['S0 S1 A1 A0 F0', 'cap'], ['S1 S3 A3 A1', 'cap'], ['A1 A3 P2 B1', 'cap'], ['A0 A1 B1 B0', 'lid'], ['B0 B1 P1 G0', 'cheek'], ['B1 P2 P1', 'cheek'], ['G0 P1 P0', 'flank'], ['P1 P4 P0', 'flank'],
   ['P1 P2 P3 P4', 'shutter'], ['P4 P0 F3 F4 F5', 'bow'], ['P4 F5 C1', 'bow'], ['P4 P3 C2 C1', 'flank'], ['A3 Aw W P2', 'thigh'], ['Aw A4 B4 W', 'thigh'], ['P2 W M2 P3', 'thigh'], ['W B4 E1 M2', 'thigh'],
-  ['P3 M2 C3 C2', 'thigh'], ['M2 E1 C3', 'thigh'], ['A4 A5 B4', 'haunch'], ['A5 A6 B5 B4', 'haunch'], ['B4 B5 E2 E1', 'haunch'], ['A6 T0 B5', 'tail'], ['B5 T0 A8 E4 E3 E2', 'side'], ['S3 S4 A4 Aw A3', 'pan'],
-  ['S4 S5 A5 A4', 'pan'], ['S5 S6 A6 A5', 'deck'], ['S6 S8 A8 T0 A6', 'deck'], ['S8 X4 E4 A8', 'end'], ['C1 F5 F6 F7', 'keel'], ['C1 F7 K1', 'keel'], ['C1 C2 K2 K1', 'keel'], ['C2 C3 K3 K2', 'keel'],
-  ['Q7 F7 K1 K2 K3 Z3', 'keel'], ['F0 F1 Q0 S0', 'front'], ['F1 F2 Q1 Q0', 'front'], ['F0 A0 B0 F1', 'intake', { o: 1 }], ['F1 B0 G0 F2', 'intake', { o: 1 }], ['F2 G0 P0', 'front'], ['F2 P0 Q2 Q1', 'front'],
+  ['P3 M2 C3 C2', 'thigh'], ['M2 E1 C3', 'thigh'], ['A4 A5 B4', 'haunch'], ['A5 A6 B5 B4', 'haunch'], ['B4 B5 E2 E1', 'haunch'], ['S3 S4 A4 Aw A3', 'pan'],
+  ['S4 S5 A5 A4', 'pan'], ['S5 S6 A6 A5', 'deck'], ['S6 A6 D1 D0', 'end', CUT], ['D2 D1 A6 B5 D3', 'end1', CUT], ['B5 E2 D4 D3', 'end2', CUT],
+  ['E1 E2 D4 U3', 'floor', POD], ['D4 D3 D2 U2 U3', 'well', POD], ['D2 D1 U1 U2', 'well', POD], ['D0 D1 U1 U0', 'well', { from: [0, 0.8, -0.6] }], ['U0 U1 U2 U3 U4', 'well', { from: [0, 0.6, -0.3] }], ['C1 F5 F6 F7', 'keel'], ['C1 F7 K1', 'keel'], ['C1 C2 K2 K1', 'keel'], ['C2 C3 K3 K2', 'keel'],
+  ['Q7 F7 K1 K2 K3 Z3', 'keel'], ['F0 F1 Q0 S0', 'front'], ['F1 F2 Q1 Q0', 'front'], ['F0 A0 B0 F1', 'intake'], ['F1 B0 G0 F2', 'intake'], ['F2 G0 P0', 'front'], ['F2 P0 Q2 Q1', 'front'],
   ['P0 F3 Q3 Q2', 'front'], ['F3 F4 Q4 Q3', 'stem'], ['F4 F5 Q5 Q4', 'stem'], ['F5 F6 Q6 Q5', 'stem'], ['F6 F7 Q7 Q6', 'stem']];
 const hullFrom = (m) => [0, m[2] > 0.29 && m[1] < 0.82 ? m[1] - 0.02 : clamp(m[1], 0.40, 0.55), clamp(m[2], -1.0, 0.18)];
 
 // which planes have dents: the walls beside the rider's legs and round the back wheel. Not where something is bolted on, opens, or is painted
-const WALLS = ['cheek', 'flank', 'bow', 'thigh', 'haunch', 'side'], clear = (p) => Math.hypot(p[1] - 0.565, p[2] + 0.644) < 0.086 || (p[1] > 0.63 && p[2] < -0.51) || Math.hypot(p[1] - 0.334, p[2] + 0.122) < 0.062;
+const WALLS = ['cheek', 'flank', 'bow', 'thigh', 'haunch', 'side'], clear = (p) => Math.hypot(p[1] - 0.564, p[2] + 0.573) < 0.076 || (p[1] > 0.63 && p[2] < -0.51) || Math.hypot(p[1] - 0.334, p[2] + 0.122) < 0.062;
 const dress = (S) => { for (const f of S.F) if (WALLS.includes(f.panel) || (f.panel === 'cap' && f.n[0] > 0.6)) dent(f, f.panel === 'haunch' || f.panel === 'cap' ? 0.0230 : 0.0180, clear); return S; };
 
 export function versionTen({ raked, numbers, dzus, grip, peg, plateHolder, gilded, cast, done, into }) {
   const RIG = raked({ wf: 0.765, wr: -0.75, rf: 0.325, rr: 0.33, rake: 0.42, armP: [0, 0.405, -0.225], sag: 0.022, maxF: 0.055, maxR: 0.042, maxSteer: 0.46, rest: 0.092 }), polar = (y, z, r, a) => [y + Math.cos(a) * r, z + Math.sin(a) * r]; // 0 up, + forward
   RIG.turn = RIG.maxSteer; // the cables between the bars and the hull follow all the way
-  let hull = null; const hullOf = () => (hull ||= dress(facets(HULL, PLANES, hullFrom))), screw = (T, p, n) => T.bolt(p, n, 0.0028, HEAD), quarter = (T, p, n) => dzus(T, p, n);
+  let hull = null; const hullOf = () => (hull ||= dress(facets(HULL, PLANES, hullFrom))), screw = (T, p, n) => T.bolt(p, n, 0.0028, HEAD), low = (T, p, n) => p[1] < 0.67 && screw(T, p, n), quarter = (T, p, n) => dzus(T, p, n);
 
   function build(R, grp, mat, M, number) {
     const { K, S, L, A } = R, G = RIG, tan = Math.tan(G.rake), d = (y) => G.wf - (y - G.rf) * tan, az = (y) => d(y) - 0.02, ax = [0, Math.cos(G.rake), -Math.sin(G.rake)], fw = [0, Math.sin(G.rake), Math.cos(G.rake)];
     poly(mat, { hub: [0, 0, az(0.82)], glow: 0xd8a860, grease: [[G.rr, G.wr, 0.02, 0], [G.rf, G.wf, 0.27, 1], [G.rr, G.wr, 0.27, 1]], rub: [[0.66, 0.02, 0.12, 0.14], [0.42, -0.16, 0.10, 0.10]] });
-    const B = new Lump(), gun = gilded(M, GUN), coal = gilded(M, COAL), skin = hullOf(), PART = { stem: SHEET, front: COAL, intake: COAL, pan: COAL, end: COAL, keel: coal, deck: gun };
-    lay(B, { F: skin.F.filter((f) => f.panel !== 'shutter') }, (f, s, id) => { const g = PART[f.panel] || gun; return { f: !M.gilt && s > 0 && f.panel === 'lid' ? SAND : !M.gilt && s < 0 && f.panel === 'side' ? SHEET : g, wear: f.panel === 'front' || f.panel === 'intake' ? 0.8 : 1, pin: ['front', 'stem', 'intake', 'pan', 'end'].includes(f.panel) ? 0 : f.panel === 'haunch' || f.panel === 'cap' ? quarter : screw, lot: f.panel === 'stem' ? 0.08 + 0.2 * H(id, 5) : H(id, 5) }; });
+    const B = new Lump(), gun = gilded(M, GUN), coal = gilded(M, COAL), skin = hullOf(), PART = { stem: SHEET, front: COAL, intake: COAL, pan: COAL, end: COAL, end1: coal, end2: coal, well: COAL, floor: COAL, keel: coal, deck: gun };
+    lay(B, { F: skin.F.filter((f) => f.panel !== 'shutter') }, (f, s, id) => { const g = PART[f.panel] || gun; return { f: !M.gilt && s > 0 && f.panel === 'lid' ? SAND : !M.gilt && s < 0 && f.panel === 'end2' ? SHEET : g, wear: f.panel === 'front' || f.panel === 'intake' ? 0.8 : 1, pin: ['front', 'stem', 'intake', 'pan', 'well', 'floor'].includes(f.panel) ? 0 : f.panel === 'haunch' || f.panel === 'cap' ? quarter : f.panel === 'end' ? 0 : f.panel === 'end1' ? low : screw, lot: f.panel === 'stem' ? 0.08 + 0.2 * H(id, 5) : H(id, 5) }; });
     B.into(K);
 
     front(R, M, gun, coal, fw, ax, d, az); back(R, M, gun, coal); trim(R, grp, M, number, gun, coal); seal(K, S, L, A);
   }
-  // ---- a blade beside a wheel: five edges, the outer one a ridge. rows: [y, z, half width, half thickness], s: side, x: its middle, dir: along it
-  const blade = (rows, x, dir, s = 1, level = false) => { const a = level ? [0, 0, 1 / dir[1]] : [0, -dir[2], dir[1]]; return prism(rows.map(([y, z, w, t]) => [[x + t, 0], [x + t * 0.35, w], [x - t, w], [x - t, -w], [x + t * 0.35, -w]].map(([u, v]) => [s * u, y + a[1] * v, z + a[2] * v]))); };
+  // ---- a blade beside a wheel: five edges, the outer one a ridge. rows: [y, z, half width, half thickness, how far it leans out], s: side, x: its middle, dir: along it
+  const blade = (rows, x, dir, s = 1, level = false) => { const a = level ? [0, 0, 1 / dir[1]] : [0, -dir[2], dir[1]]; return prism(rows.map(([y, z, w, t, dx = 0]) => [[x + t, 0], [x + t * 0.35, w], [x - t, w], [x - t, -w], [x + t * 0.35, -w]].map(([u, v]) => [s * (u + dx), y + a[1] * v, z + a[2] * v]))); };
   // a hub motor: its cover turns with the wheel, cut like a stone: planes round a flat table, between them slots that stir the air over the windings. x0: the table, x1: the edge
   function hub(T, R, r0, rm, x0, x1, xw, gun, M) {
     const n = 8, V = {}, P = [], at = (r, a, x) => [x, Math.cos(a) * r, Math.sin(a) * r], xm = x0 + ((x1 - x0) * (rm * Math.cos(Math.PI / n) - r0)) / (R - r0);
@@ -174,6 +176,13 @@ export function versionTen({ raked, numbers, dzus, grip, peg, plateHolder, gilde
     for (const s of [1, -1]) { lay(Q, blade([[...at(-0.03), 0.020, 0.008], [...at(0.02), 0.036, 0.0100], [...at(0.26), 0.038, 0.0105], [...at(l - 0.075), 0.030, 0.0105], [...at(l - 0.045), 0.046, 0.0105], [...at(l + 0.040), 0.044, 0.0100], [...at(l + 0.062), 0.022, 0.0070]], 0.1240, dir, s), () => ({ f: gun, wear: 1 }), { sides: [1], lined: false }); stator(Q, s, G.rr, G.wr, 0.1010, 0.1135, 0.054, coal); nut(Q, s, 0.1335, G.rr, G.wr); link(Q, s, 0.1100, [G.rr - 0.046, G.wr - 0.012], [at(l - 0.185)[0] - 0.066, at(l - 0.185)[1]]); Q.tile([s * 0.121, at(l - 0.185)[0] - 0.048, at(l - 0.185)[1]], out(s), UPv, [0.026, 0.054, 0.028], 0.004, FIN.dark, { n: 1, b: 0.0018 }); }
     Q.pipe([[0.108, G.rr + 0.030, G.wr + 0.036], [0.112, G.rr + 0.058, G.wr + 0.072], [0.120, at(l - 0.17)[0] + 0.046, at(l - 0.17)[1]], [0.120, at(l - 0.28)[0] + 0.047, at(l - 0.28)[1]], [0.112, at(0.12)[0] + 0.045, at(0.12)[1]], [0.090, at(0.04)[0] + 0.03, at(0.04)[1]]], 0.0086, ORANGE, { seg: 24, n: 9 }); Q.lathe([[0.0088, -0.010], [0.0128, -0.008], [0.0128, 0.010], [0.0102, 0.014]], [0.108, G.rr + 0.034, G.wr + 0.040], [0.1, 0.7, 0.7], FIN.zinc, 8); for (const t of [l - 0.18, l - 0.27]) Q.tile([0.120, at(t)[0] + 0.040, at(t)[1]], out(1), UPv, [0.026, 0.032, 0.012], 0.003, FIN.plastic, { n: 1, b: 0.001 });
     Q.hose([[0.080, 0.262, -0.560], [0.098, 0.285, -0.500], [0.106, 0.330, -0.430], [0.100, 0.385, -0.330], [0.080, 0.405, -0.240]], 0.0044, { braid: true, seg: 16 });
+    // a flat bar bent into a hoop goes from the arms over the thickest tyre there is; on it a short, narrow guard, and on the end of that, folded out of one sheet, what holds the number
+    { const A0 = [-34, -52, -70].map((v) => (v * Math.PI) / 180), V = {}, P = [], pt = (r, a, x) => [x, ...polar(G.rr, G.wr, r, a)], up1 = (a) => [0, Math.cos(a), Math.sin(a)]; A0.forEach((a, i) => { V[`R${i}`] = pt(0.383, a, 0); V[`H${i}`] = pt(0.3755, a, i === 1 ? 0.058 : 0.046); V[`T${i}`] = pt(0.3665, a + [-0.04, 0, 0.04][i], 0.084); }); for (let i = 0; i < 2; i++) P.push([`R${i} R${i + 1} H${i + 1} H${i}`, 'guard'], [`H${i} H${i + 1} T${i + 1} T${i}`, 'guard']);
+      lay(Q, facets(V, P, (m) => [0, G.rr + (m[1] - G.rr) * 0.8, G.wr + (m[2] - G.wr) * 0.8]), () => ({ f: gun, wear: 1, pin: screw }), { lip: 0.0035 });
+      const a = A0[1], u = up1(a), bar = [[0.1385, 0.026, 0.017], [0.1385, 0.170, 0.014], [0.1345, 0.300, 0.012], [0.1290, 0.336, 0.012], [0.1060, 0.3540, 0.012], [0.0600, 0.3630, 0.012]], B0 = [...bar, ...bar.map(([x, r, w]) => [-x, r, w]).reverse()], h = 0.0030;
+      lay(Q, prism(B0.map(([x, r, w], i) => { const p = B0[Math.max(0, i - 1)], q = B0[Math.min(B0.length - 1, i + 1)], d = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / d, nr = -(q[0] - p[0]) / d; return [[h, w], [h, -w], [-h, -w], [-h, w]].map(([e, v]) => { const [y, z] = polar(G.rr, G.wr, r + nr * e, a); return [x + nx * e, y - u[2] * v, z + u[1] * v]; }); })), () => ({ f: FIN.dark, wear: 1 }), { sides: [1], lined: false, soft: 0.0016 });
+      for (const s of [1, -1]) { Q.bolt([s * 0.1415, ...polar(G.rr, G.wr, 0.042, a)], out(s), 0.0052, FIN.zinc, true); Q.bolt(pt(0.3790, a, s * 0.032), u, 0.0040, FIN.zinc, true); }
+      const o = [0, 0.404, -1.133], t = [0, Math.cos(-0.16), Math.sin(-0.16)], on = (x, v, e = 0.0035) => [x, o[1] + t[1] * v, o[2] + t[2] * v + e]; lay(Q, facets(Object.fromEntries([pt(0.3850, -1.09, 0.028), pt(0.3850, -1.20, 0.028), on(0.040, 0.050), on(0.034, -0.028)].flatMap((p, i) => [[`l${i}`, p], [`r${i}`, [-p[0], p[1], p[2]]]])), [0, 1, 2].map((i) => [`l${i} r${i} r${i + 1} l${i + 1}`, 'x']), () => [0, G.rr, G.wr]), () => ({ f: FIN.dark, wear: 1 }), { sides: [1], lip: 0.0030 }); for (const x of [0.016, -0.016]) Q.bolt(pt(0.3858, -1.145, x), up1(-1.145), 0.0040, FIN.zinc, true); plateHolder(Q, o, -0.16, 0.13, 0.085); }
     stops(Q, 0, 'rear caliper'); Q.into(A);
   }
   function trim({ K }, grp, M, number, gun, coal) {
@@ -188,20 +197,17 @@ export function versionTen({ raked, numbers, dzus, grip, peg, plateHolder, gilde
     // the pad on the pan: three pieces of hide over foam, sewn, held by a strap at the back
     { const V = { a0: [0, 0.706, -0.072], a1: [0, 0.716, -0.205], a2: [0, 0.713, -0.365], a3: [0, 0.752, -0.462], a4: [0, 0.774, -0.494], b0: [0.062, 0.704, -0.076], b1: [0.092, 0.717, -0.205], b2: [0.100, 0.716, -0.372], b3: [0.078, 0.753, -0.474], b4: [0.062, 0.772, -0.500], c0: [0.078, 0.686, -0.074], c1: [0.110, 0.688, -0.205], c2: [0.120, 0.688, -0.388], c3: [0.096, 0.742, -0.492], c4: [0.074, 0.762, -0.512], d0: [0, 0.688, -0.064], d4: [0, 0.766, -0.506] };
       lay(B, facets(V, [['a0 a1 b1 b0', 'x'], ['b0 b1 c1 c0', 'x'], ['a1 a2 b2 b1', 'y'], ['b1 b2 c2 c1', 'y'], ['a2 a3 b3 b2', 'z'], ['b2 b3 c3 c2', 'z'], ['a3 a4 b4 b3', 'z'], ['b3 b4 c4 c3', 'z'], ['d0 a0 b0 c0', 'x'], ['a4 d4 c4 b4', 'z']], (m) => [0, 0.60, clamp(m[2], -0.42, -0.2)]), () => ({ f: PAD, wear: 0.7, lot: 0.5 }), { soft: 0.0075, lined: false, gap: 0.0016 }); }
-    // brakes in the wind: two flaps in the slope of the tail, hinged at the front edge
-    B.both(() => { const f = face('S6', 'S8', 'A8', 'T0', 'A6'), at = (u, x, h) => vec.add([x, ...vec.lerp(P('S6'), P('S8'), u).slice(1)], f.n, h), u0 = 0.21, u1 = 0.56, x0 = 0.010, x1 = 0.086, back = vec.unit(vec.sub(at(u1, 0.05, 0), at(u0, 0.05, 0))), l = vec.len(vec.sub(at(u1, 0.05, 0), at(u0, 0.05, 0))), o = at(u0, 0.05, 0);
-      const q = [[u0, x0], [u1, x0], [u1, x1], [u0, x1]].map(([u, x]) => B.v(...at(u, x, 0.0006), ...f.n, FIN.hole.c, FIN.hole)); B.i.push(q[0], q[2], q[1], q[0], q[3], q[2]);
-      B.moving((x, y, z) => { const k = 0.060 * clamp(vec.dot(vec.sub([x, y, z], o), back) / l, 0, 1); return [f.n[0] * k, f.n[1] * k, f.n[2] * k, FLAP]; }, () => { const R = (u) => [at(u, x0 + 0.002, 0.0010), at(u, x0 + 0.002, 0.0050), at(u, x1 - 0.002, 0.0050), at(u, x1 - 0.002, 0.0010)]; lay(B, prism([R(u0 + 0.01), R((u0 + u1) / 2), R(u1 - 0.004)]), () => ({ f: gun, wear: 1, lot: 0.8 }), { sides: [1], lined: false, soft: 0.0014 }); });
-      for (const x of [0.026, 0.070]) B.bar(at(u0, x - 0.006, 0.0036), at(u0, x + 0.006, 0.0036), 0.0042, FIN.steel, 8); });
+    // brakes in the wind: two flaps in the deck behind the saddle, hinged at the front edge
+    B.both(() => { const y = P('S5')[1], z0 = -0.566, z1 = -0.712, x0 = 0.008, x1 = 0.084, l = z0 - z1, q = [[z0, x0], [z1, x0], [z1, x1], [z0, x1]].map(([z, x]) => B.v(x, y + 0.0006, z, ...UPv, FIN.hole.c, FIN.hole)); B.i.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+      B.moving((x, h, z) => [0, 0.060 * clamp((z0 - z) / l, 0, 1), 0, FLAP], () => { const R = (z) => [[x0 + 0.002, y + 0.0010, z], [x0 + 0.002, y + 0.0050, z], [x1 - 0.002, y + 0.0050, z], [x1 - 0.002, y + 0.0010, z]]; lay(B, prism([R(z0 - 0.003), R((z0 + z1) / 2), R(z1 + 0.002)]), () => ({ f: gun, wear: 1, lot: 0.8 }), { sides: [1], lined: false, soft: 0.0014 }); });
+      for (const x of [0.024, 0.068]) B.bar([x - 0.006, y + 0.0036, z0], [x + 0.006, y + 0.0036, z0], 0.0042, FIN.steel, 8); });
     // footrests on plates that are bolted through the hull; the brake pedal on the right
     const [fp, fn] = skin.side(0.330, -0.122); for (const s of [1, -1]) { const g = [fn[0] * s, fn[1], fn[2]]; B.plate('rest10', () => outline([[-0.036, 0.040, 0.004], [0.022, 0.040, 0.004], [0.040, 0.010, 0.004], [0.022, -0.030, 0.004], [-0.022, -0.030, 0.004], [-0.040, 0.006, 0.004]]), 0.011, vec.add([s * fp[0], fp[1], fp[2]], g, 0.005), g, UPv, FIN.dark, { bevel: 0.0022 }); for (const [y, z] of [[0.356, -0.098], [0.356, -0.146], [0.311, -0.106], [0.311, -0.138]]) { const [p] = skin.side(y, z, 0.0105); B.bolt([p[0] * s, p[1], p[2]], g, 0.0040, FIN.zinc, true); } B.bar([s * (fp[0] - 0.01), 0.330, -0.122], [s * (fp[0] + 0.030), 0.330, -0.122], 0.0125, FIN.cast, 10); peg(B, s, [fp[0] + 0.026, 0.330, -0.122], 0.100); }
     { const x = fp[0] + 0.012; B.pipe([[-x, 0.354, -0.072], [-x - 0.014, 0.352, -0.050], [-x - 0.032, 0.344, -0.024], [-0.200, 0.340, -0.018]], 0.0060, FIN.steel, { seg: 10, n: 8, cap: true }); B.tile([-0.208, 0.340, -0.018], out(1), UPv, [0.042, 0.016, 0.022], 0.003, FIN.rubber, { n: 1 }); B.lathe([[0.0001, 0.010], [0.010, 0.010], [0.012, 0.006], [0.012, -0.010]], [-x + 0.002, 0.354, -0.072], out(-1), FIN.steel, 12); }
-    // the tail: a slit of red round the end of it, the number under it on two flats
-    { const RED = of(CLS.NONE, [0.62, 0.030, 0.018], 0.2, { e: 1.6 });
-      B.both(() => { const f = face('S8', 'X4', 'E4'), y0 = 0.458, a = vec.lerp(P('S8'), P('X4'), (P('S8')[1] - y0) / (P('S8')[1] - P('X4')[1])), w = vec.lerp(P('A8'), P('E4'), (P('A8')[1] - y0) / (P('A8')[1] - P('E4')[1])), d = vec.unit(vec.sub(w, a)), l = vec.len(vec.sub(w, a)), up = vec.cross(d, f.n), at = (t, h) => vec.add(vec.add(a, d, l * t), f.n, h); B.tile(at(0.47, 0.0002), f.n, up, [0.004, 0.017, l * 0.93], 0.001, FIN.hole, { n: 1, b: 0 }); B.tile(at(0.455, 0.0014), f.n, up, [0.004, 0.0085, l * 0.86], 0.001, RED, { n: 1, b: 0 }); });
-      B.both(() => { const y = 0.458, [a, n] = skin.side(y, -1.284), [b] = skin.side(y, -1.170), m = vec.lerp(a, b, 0.5), d = vec.unit(vec.sub(b, a)), l = vec.len(vec.sub(b, a)); B.tile(vec.add(m, n, 0.0002), n, UPv, [0.004, 0.015, l], 0.001, FIN.hole, { n: 1, b: 0 }); B.tile(vec.add(vec.add(m, d, -l * 0.14), n, 0.0014), n, UPv, [0.004, 0.0068, l * 0.68], 0.001, RED, { n: 1, b: 0 }); B.tile(vec.add(vec.add(m, d, l * 0.36), n, 0.0014), n, UPv, [0.004, 0.0068, l * 0.22], 0.001, of(CLS.NONE, 0x8a4a12, 0.2, { e: 0.35 }), { n: 1, b: 0 });
-        B.plate('flat10', () => outline([[-0.007, -0.075, 0.002], [0.007, -0.075, 0.002], [0.007, 0.03, 0.002], [-0.007, 0.03, 0.002]]), 0.004, [0.026, 0.368, -1.2635], [0, Math.sin(-0.16), -Math.cos(-0.16)], [0, Math.cos(-0.16), Math.sin(-0.16)], FIN.dark, { bevel: 0.0008 }); });
-      B.plate('tray10', () => outline([[-0.030, -0.055, 0.002], [0.030, -0.055, 0.002], [0.060, 0.060, 0.002], [-0.060, 0.060, 0.002]]), 0.004, [0, 0.401, -1.218], [0, -1, 0.1], [0, 0.1, 1], FIN.plastic, { bevel: 0 }); plateHolder(B, [0, 0.326, -1.261], -0.16, 0.14, 0.092); }
+    // the light in the cut: a slit of red straight across it, and a wing of it down each shoulder with the indicator at its end, drawn like the slit in front
+    B.both(() => { const RED = of(CLS.NONE, [0.62, 0.030, 0.018], 0.2, { e: 1.6 }), AMBER = of(CLS.NONE, 0x8a4a12, 0.2, { e: 0.35 }), n = face('D0', 'D1', 'A6').n, o = P('S6'), on = (x, y, h) => [x, y + n[1] * h, o[2] + ((o[1] - y) * n[1]) / n[2] + n[2] * h];
+      const slit = (a, b, w, f, u0 = 0, u1 = 1, h = 0) => { const p = on(...a, h), d = vec.sub(on(...b, h), p), l = vec.len(d), up = vec.unit(vec.cross(n, d)); B.tile(vec.add(p, d, (u0 + u1) / 2), n, up, [0.004, w, l * (u1 - u0)], 0.001, f, { n: 1, b: 0 }); };
+      for (const [a, b, c] of [[[0, 0.7580], [0.0690, 0.7580], 1], [[0.1040, 0.7465], [0.1600, 0.6706], 0.66]]) { slit(a, b, 0.016, FIN.hole, 0, 1, 0.0002); slit(a, b, 0.0082, RED, c < 1 ? 0.05 : 0, c < 1 ? c : 0.94, 0.0014); if (c < 1) slit(a, b, 0.0082, AMBER, c + 0.05, 0.95, 0.0014); } screw(B, on(0.0785, 0.7580, 0), n); });
     // the steering head: a tube with a bearing in each end, forged in one with a neck that goes back into the hull, where two ears a side are bolted through its corner. t runs up along the tube from the lower clamp, f ahead of it.
     // The clamps, the stem and the legs turn round it (front()); at full lock the legs swing back to f = -0.063, x = 0.068
     { const ax = [0, Math.cos(RIG.rake), -Math.sin(RIG.rake)], fw = [0, -ax[2], ax[1]], O = [0, YL, RIG.wf - (YL - RIG.rf) * Math.tan(RIG.rake) - 0.02], at = (x, t, f) => vec.add(vec.add([x, O[1], O[2]], ax, t), fw, f), row = (w, t0, t1, f0, f1) => [[w * 0.55, t1, f1], [w, (t0 + t1) / 2 + 0.006, (f0 + f1) / 2], [w * 0.55, t0, f0], [-w * 0.55, t0, f0], [-w, (t0 + t1) / 2 + 0.006, (f0 + f1) / 2], [-w * 0.55, t1, f1]].map((q) => at(...q));
@@ -240,5 +246,5 @@ export function versionTen({ raked, numbers, dzus, grip, peg, plateHolder, gilde
     const g = cast(mat, M, { r, w, spokes: 0, hub: 0, f: FIN.black, lip: FIN.dark, sz: 52, rim: r - 0.268 }), T = g.userData.T; T.moving(WHEEL, () => { hub(T, R, r0, rm, x0, x1, xw, gun, M);
       T.lathe([[R - 0.004, -xw], [R + 0.004, -xw + 0.004], [0.238, -xw * 0.78], [0.244, -xw * 0.70], [0.244, xw * 0.70], [0.238, xw * 0.78], [R + 0.004, xw - 0.004], [R - 0.004, xw]], [0, 0, 0], [1, 0, 0], FIN.black, 48); });
     stops(T, 0, what); return done(g, mat); }); };
-  return { rig: RIG, build, wheels, tail: [0, 0.50, -1.262], whip: { x: 0.141, y: 0.700, z: -0.836 }, rack: [0.905, -0.72, [0.068, 0.780, -0.650]], discs: [0.0625, 0.079, 1], electric: true, clean: true, coat: true, room: 1.17, lamps: [[0, 0.82, 0.72]], brakes: (K, lvl, what) => into(K, (T) => stops(T, lvl, what)), engine };
+  return { rig: RIG, build, wheels, tail: [0, 0.758, -0.742], mark: [0.738, -0.755], whip: { x: 0.112, y: 0.750, z: -0.790 }, rack: [0.935, -0.74, [0.113, 0.757, -0.600]], discs: [0.0625, 0.079, 1], electric: true, clean: true, coat: true, room: 1.10, lamps: [[0, 0.82, 0.72]], brakes: (K, lvl, what) => into(K, (T) => stops(T, lvl, what)), engine };
 }

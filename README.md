@@ -110,7 +110,7 @@ frustum culling, and forests/cities/posts are instanced — mid-stage the
 whole scene draws in a few hundred calls.
 
 - **Bikes** — `FALCON GP500` (superbike: 280 km/h, needs grip),
-  `VIPERA MX250` (a small old two-stroke: slower, agile, barely loses pace on dirt)
+  `VIPERA MX250` (motocrosser: slower, agile, barely loses pace on dirt)
   and `CYCLONE 2019` (a Neo-City prototype: 295 km/h, one long blue steel
   body from wheel to wheel, both wheels driven, and a rotary engine that
   buzzes instead of barking — born for the night highway). Per-track surface modifiers make each bike king of
@@ -137,7 +137,7 @@ whole scene draws in a few hundred calls.
 - **Taillight streaks** — every bike drags an additive red light trail
   (long and bright at night, subtle by day, flaring under braking). In
   bullet time the streaks hang in the air.
-- **Clothes** — nine suits, thirteen helmets and 29 things to wear over
+- **Clothes** — nine suits, thirteen helmets and 30 things to wear over
   them, sold for scrap by one dealer in every town (`rack.js`, `suits.js`,
   `lids.js`, `wear.js`). Every piece does something: metal stops bullets and
   slows you into corners, goggles give more bullet time than a visor (`STATS`
@@ -169,7 +169,8 @@ whole scene draws in a few hundred calls.
   the hard ones) fills armour, gun and bullet time; the first, fifth and tenth
   of those bring a small perk that stays. The count is in the ledger, under BAG.
 - **Machines and bike guns** are never sold for PTS. Each one has a single
-  seller in a wasteland town. Four bikes are ready made and cost scrap; the
+  seller in a wasteland town, and a town may sell more than one. Five bikes
+  are ready made and cost scrap; the
   others, and all the automatic guns, first need one to three parts
   from other towns: bought, swapped, earned, given by friends or won from
   whoever guards them (`parts.js`, `wares.js`). A part that belongs to nobody

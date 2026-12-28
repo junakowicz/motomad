@@ -7,7 +7,7 @@ import { give } from './give.js';
 import { CLS } from './finish.js';
 
 // ---------------------------------------------------------------------------
-// The little black two-stroke (style 'cross'), the one everybody starts on. Ninety
+// The little black two-stroke (style 'stroke'), the first step up from VIPERA. Ninety
 // years old, a hundredweight and a half, and it goes anywhere: two thin wire wheels
 // far apart and hardly anything between them. One pressed strut goes down from the
 // steering head, round under the motor and back to the axle, another falls straight
@@ -18,7 +18,7 @@ import { CLS } from './finish.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, I = (x, a, b) => [x, a, b];
 let T = null, BIKE = null; // coil, forged, nut ... from customs.js; and this machine, further down
 
-const CASE = fin(0x85827a, 0.52, 0.78, 0.36), ALU = fin(0x908c83, 0.46, 0.86, 0.32), IRON = fin(0x24211f, 0.66, 0.6, 0.5), BRASS = fin(0x8a6a30, 0.38, 0.9, 0.3), CHROME = fin(0xa9a69e, 0.3, 0.94, 0.34), SPOKE = fin(0xb4b1a8, 0.32, 0.9, 0.2), RUBBER = fin(0x191816, 0.9), GRIP = fin(0x2b2320, 0.9), BROWN = { ...fin(0x4a3527, 0.9), k: CLS.RUBBER }, HIDE = fin(0x3f2c26, 0.78), BLACK = fin(0x070606, 1), PLATE = { ...fin(0x191817, 0.6, 0.05, 0.3), c: (x, y, z) => mix(0x191817, 0x4a2c1c, clamp(noise3(x * 30 + 2, y * 34, z * 34) * 2.6 - 1.75, 0, 0.8)) }, RIM = fin(0x121213, 0.42, 0.2, 0.3), DRUM = fin(0x1d1c1b, 0.5, 0.2, 0.35), SPRING = fin(0x8f8b82, 0.36, 0.9, 0.42);
+const CASE = fin(0x7b776e, 0.58, 0.74, 0.46), ALU = fin(0x85817a, 0.52, 0.82, 0.44), IRON = fin(0x2c221c, 0.74, 0.5, 0.86), BRASS = fin(0x8a6a30, 0.38, 0.9, 0.3), CHROME = fin(0x9a958a, 0.38, 0.9, 0.62), SPOKE = fin(0x6e5442, 0.7, 0.5, 0.84), RUBBER = fin(0x191816, 0.9), GRIP = fin(0x2b2320, 0.9), BROWN = { ...fin(0x4a3527, 0.9), k: CLS.RUBBER }, HIDE = fin(0x3f2c26, 0.78), BLACK = fin(0x070606, 1), PLATE = { ...fin(0x191817, 0.6, 0.05, 0.3), c: (x, y, z) => mix(0x191817, 0x4a2c1c, clamp(noise3(x * 30 + 2, y * 34, z * 34) * 2.6 - 1.75, 0, 0.8)) }, RIM = fin(0x2a1c15, 0.74, 0.25, 0.88), DRUM = fin(0x2a1e18, 0.7, 0.3, 0.84), SPRING = fin(0x6f6052, 0.6, 0.7, 0.78);
 const crom = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 const spline = (pts, sub, loop = false) => { const n = pts.length, at = (i) => (loop ? pts[(i + n) % n] : pts[clamp(i, 0, n - 1)]), out = []; for (let i = 0; i < (loop ? n : n - 1); i++) for (let k = 0; k < sub; k++) out.push(at(i).map((_, j) => crom(at(i - 1)[j], at(i)[j], at(i + 1)[j], at(i + 2)[j], k / sub))); if (!loop) out.push(pts[n - 1]); return out; };
 
@@ -49,7 +49,7 @@ const turned = (prof, s) => prof.map(([r, h]) => [r, s * h]);
 
 function buildStroke(R, grp, mat, M, number) {
   const { K, S, L } = R, { both, coil, barrel, onFork, forged, nut, forkSpring, bowden, clip, handLever, pullArm, wireTo, stripe } = T, G = BIKE.rig, F = onFork(G), AX = [G.rf, G.wf], BX = [G.rr, G.wr], ab = -0.115; // ab: how far behind the front axle's line the steering turns
-  const P = M.gilt ? M.paint : { ...M.paint, p: 0.75, ew: 0.3, r: 0.46, rust: 0.34 }, trim = M.gilt ? M.accent : fin(mix(M.accent.c, 0xffe6a0, 0.34), 0.6, 0.04, 0.14), tin = M.gilt ? P : { ...P, p: 0, r: 0.55, rust: 0.3 }, steel = M.steel, cast = M.cast; // tin: the same colour on small parts, no primer under it
+  const P = M.gilt ? M.paint : { ...M.paint, p: 0.95, ew: 1, r: 0.6, rust: 0.66 }, trim = M.gilt ? M.accent : fin(mix(M.accent.c, 0xffe6a0, 0.34), 0.6, 0.04, 0.14), tin = M.gilt ? P : { ...P, p: 0, r: 0.7, rust: 0.76 }, steel = { ...M.steel, r: 0.7, rust: 0.84 }, cast = { ...M.cast, rust: 0.62 }; // tin: the same colour on small parts, no primer under it
   const lay = (g) => place(g, 0, G.rf, G.wf, -G.rake); // made upright on the front axle, laid along the fork
 
   // ---- frame, pressed out of sheet
@@ -224,5 +224,5 @@ export function strokeBike(tools) {
     rig: { ...raked({ wf, wr: -0.68, rf: r, rr: r, rake, armP: [0, 0.41, -0.22], sag: 0.02, maxF: 0.06, maxR: 0.014, maxSteer: 0.5 }), pivot: V(0, 0.9, wf - (0.9 - r) * Math.tan(rake) - 0.115 / Math.cos(rake)) }, build: buildStroke, tail: [0, 0.528, -1.03], whip: { x: 0.0865, y: 0.703, z: -0.72 }, rack: [0.78, -0.665, [0.0865, 0.706, -0.665]], discs: [0.06, 0.06, 0.9], brakes: strokeBrakes,
     wheels: (mat, M) => [wheel(mat, M, 0.086), wheel(mat, M, 0.092)], engine: strokeKit, lamps: [[0, 0.834, 0.6]], room: 1.02,
   };
-  return { cross: BIKE };
+  return { stroke: BIKE };
 }

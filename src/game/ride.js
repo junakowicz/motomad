@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { poseBike } from './bikeMesh.js';
-import { poseRider } from './rider.js';
+import { HIPS, poseRider } from './rider.js';
 import { cycleGun, fireGun } from './guns.js';
 
 // ---------------------------------------------------------------------------
@@ -24,6 +24,8 @@ class Spring { // w rad/s, d damping ratio
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 const noise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (hash(i) * (1 - u) + hash(i + 1) * u) * 2 - 1; };
 const _inv = new THREE.Matrix4(), _a = new THREE.Vector3(), _s = new THREE.Vector3();
+
+const LEVEL = 0.5; // a chest folds down until it lies flat, never head first
 
 export class RideBody {
   constructor(pm, { dirt = false, seed = 0, hang = 1 } = {}) {
@@ -143,9 +145,9 @@ export class RideBody {
       S.x = 0.155 * c * (0.35 + 0.65 * free); S.y = 0.012 * ac + 0.1 * st + this.bob.x + 0.034 * this.rise.x; S.z = this.seatZ.x + 0.02 * ac; S.pr = -0.09 * c; S.py = 0.17 * c; S.pp = 0.1 * st + 0.05 * this.rise.x;
       S.cr = -0.06 * c - 0.15 * ch + this.sway.x; S.cy = 0.05 * c + 0.1 * ch; S.kneeL = c > 0 ? kn : 0; S.kneeR = c < 0 ? kn : 0; S.elbow = Math.min(1, Math.abs(ch));
     }
-    S.y += soak; S.cp = this.pitch.x + 0.1 * Math.abs(ch) * (cross ? 0.4 : 1) + 0.24 * st * (cross ? 1 : 0.3); S.pp += this.pitch.x * 0.22; S.cy += this.twist.x + at; S.cr += i.stun ? Math.sin(this.t * 9) * 0.05 : 0;
-    const over = r.rest ? S.cp - r.rest(S.z, S.y) : 0;
-    if (over > 0) { S.cp -= over; S.pp -= over * 0.22; this.pitch.x -= over; if (this.pitch.v > 0) this.pitch.v *= -0.12; } // the tank is in the way: that is as low as it goes
+    S.y += soak; S.cp = this.pitch.x + 0.1 * Math.abs(ch) * (cross ? 0.4 : 1) + 0.24 * st * (cross ? 1 : 0.3); S.pp += this.pitch.x * HIPS; S.cy += this.twist.x + at; S.cr += i.stun ? Math.sin(this.t * 9) * 0.05 : 0;
+    const over = S.cp - Math.min(LEVEL - r.seat.chest, r.rest ? r.rest(S.z, S.y) : 9);
+    if (over > 0) { S.cp -= over; S.pp -= over * HIPS; this.pitch.x -= over; if (this.pitch.v > 0) this.pitch.v *= -0.12; } // the tank is in the way, or the ribs are level: that is as low as it goes
     if (r.seat.wall && S.cp < -0.03) { this.pitch.x -= S.cp + 0.03; if (this.pitch.v < 0) this.pitch.v *= -0.12; S.cp = -0.03; } // and here the wall is behind him
     // eyes stay on the horizon and lead the corner; with a gun up they are on the sights
     S.hr = i.lean * (cross ? 0.75 : 0.6) + this.headR.x - this.sway.x * 0.5 - 0.08 * ch; S.hy = this.headY.x * (1 - gu) + clamp(ya * 0.6, -1.4, 1.1) * gu + this.twist.x * 0.5; S.hp = this.headP.x - (gu ? Math.asin(clamp(r.aim.y, -1, 1)) * 0.4 * gu : 0);

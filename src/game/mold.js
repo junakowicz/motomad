@@ -152,7 +152,7 @@ function exposure(g) {
 }
 
 export class Mold {
-  constructor({ worn = false, fine = false } = {}) { this.parts = []; this.worn = worn; this.fine = fine; } // fine: no layered paint, but the grain of finish.js
+  constructor({ worn = false, fine = false } = {}) { this.parts = []; this.worn = worn; this.fine = fine; } // fine: no layered paint, but the grain of finish.js. A finish that says `clean` is that on a worn machine: no mud, no oil on it
 
   add(g, f) {
     if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
@@ -167,7 +167,7 @@ export class Mold {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4));
     if (this.worn || this.fine) {
-      const w = new Float32Array(n * 3), on = this.worn, ed = on && f.p ? exposure(g) : null, gr = !f.p && f.m >= 0.6 && g.userData.groove?.length === n ? g.userData.groove : null, k = classOf(f, !!gr), lay = k === CLS.WEAVE && g.userData.lay; // lay: where on the weave a corner is, round the part and along it
+      const w = new Float32Array(n * 3), on = this.worn && !f.clean, ed = on && f.p ? exposure(g) : null, gr = !f.p && f.m >= 0.6 && g.userData.groove?.length === n ? g.userData.groove : null, k = classOf(f, !!gr), lay = k === CLS.WEAVE && g.userData.lay; // lay: where on the weave a corner is, round the part and along it
       for (let i = 0; i < n; i++) { w[i * 3] = on ? f.p || 0 : 0; w[i * 3 + 1] = ed ? ed[i] * (f.ew ?? 1) : gr ? gr[i] : 0; w[i * 3 + 2] = on ? 1 + k : -k; }
       if (lay) for (let i = 0; i < n; i++) { w[i * 3] = lay[i * 2]; w[i * 3 + 1] = lay[i * 2 + 1]; w[i * 3 + 2] = -k; }
       g.setAttribute('aWear', new THREE.BufferAttribute(w, 3));

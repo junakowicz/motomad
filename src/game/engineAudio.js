@@ -19,6 +19,7 @@ const SHIFTS = [0, 0.13, 0.27, 0.45, 0.67, 1.001]; // the box of physics.js
 // shut: how much duller it gets without gas, dB
 const HOW = {
   cross: { heavy: 0.05, shift: 0.11, pops: 0.15, hunt: 0.03, swap: 0.3 },
+  stroke: { heavy: 0.05, shift: 0.13, pops: 0.15, hunt: 0.035, swap: 0.32 },
   rat: { heavy: 0.2, shift: 0.32, pops: 1.6, miss: 0.55, hunt: 0.045, swap: 0.8 },
   bob: { heavy: 0.17, shift: 0.3, pops: 0.6, miss: 0.08, hunt: 0.03, swap: 0.6, shut: 1 },
   fat: { heavy: 0.24, shift: 0.34, pops: 0.35, hunt: 0.025, swap: 0.75, shut: 1 },

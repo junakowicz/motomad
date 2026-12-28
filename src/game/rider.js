@@ -202,24 +202,25 @@ function helmet(H, colors, style, M) {
 // ankle follows, so a boot is always on its rest and never hovers over it. foot, toe: the same said by hand
 // wall: 0..1, how firmly a high back rest holds the body: it neither slides about nor folds over the bars
 const SEAT = {
-  sport: { hip: V(0, 0.9, -0.33), pel: -0.08, chest: -0.08, rest: V(0.232, 0.369, -0.195), sole: -0.06, at: 0.1, grip: V(0.32, 0.962, 0.316), knee: V(0.36, 0.45, 1), elbow: V(0.62, -0.78, -0.2), crouch: 0.42, neck: 0.2, down: V(0.42, 0.09, -0.2), wrist: 0 },
-  cross: { hip: V(0, 0.79, -0.34), pel: -0.06, chest: -0.04, rest: V(0.2, 0.3155, -0.24), sole: -0.03, at: 0.1, grip: V(0.303, 0.901, 0.256), knee: V(0.33, 0.4, 1), elbow: V(0.72, -0.68, -0.18), crouch: 0.36, neck: 0.24, down: V(0.38, 0.09, -0.2), wrist: 0 },
-  akira: { hip: V(0, 0.852, -0.375), pel: -0.08, chest: 0, rest: V(0.235, 0.288, -0.03), sole: 0, at: 0.06, grip: V(0.308, 0.928, 0.295), knee: V(0.34, 0.4, 1), elbow: V(0.7, -0.7, -0.2), crouch: 0.46, neck: 0.2, down: V(0.42, 0.09, -0.12), wrist: 0.02 },
+  sport: { hip: V(0, 0.9, -0.33), pel: -0.08, chest: -0.08, rest: V(0.232, 0.369, -0.195), sole: -0.06, at: 0.1, grip: V(0.32, 0.962, 0.316), knee: V(0.36, 0.45, 1), elbow: V(0.62, -0.78, -0.2), crouch: 0.42, down: V(0.42, 0.09, -0.2), wrist: 0 },
+  cross: { hip: V(0, 0.985, -0.27), pel: -0.2, chest: -0.26, rest: V(0.22, 0.393, -0.08), sole: -0.04, at: 0.07, grip: V(0.31, 1.058, 0.375), knee: V(0.34, 0.3, 1), elbow: V(0.72, -0.72, -0.2), crouch: 0.44, down: V(0.4, 0.09, -0.12), wrist: -0.1 },
+  stroke: { hip: V(0, 0.79, -0.34), pel: -0.06, chest: -0.04, rest: V(0.2, 0.3155, -0.24), sole: -0.03, at: 0.1, grip: V(0.303, 0.901, 0.256), knee: V(0.33, 0.4, 1), elbow: V(0.72, -0.68, -0.18), crouch: 0.36, down: V(0.38, 0.09, -0.2), wrist: 0 },
+  akira: { hip: V(0, 0.852, -0.375), pel: -0.08, chest: 0, rest: V(0.235, 0.288, -0.03), sole: 0, at: 0.06, grip: V(0.308, 0.928, 0.295), knee: V(0.34, 0.4, 1), elbow: V(0.7, -0.7, -0.2), crouch: 0.46, down: V(0.42, 0.09, -0.12), wrist: 0.02 },
   // customs.js. Feet forward and hands high on the cruisers, folded up on the racers
-  rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, rest: V(0.255, 0.379, 0.334), sole: 0.5, at: 0.03, grip: V(0.375, 1.17, 0.23), sweep: 0.2, knee: V(0.46, 0.85, 0.6), elbow: V(0.3, -0.95, -0.1), crouch: -0.14, neck: 0.3, down: V(0.42, 0.09, -0.08), wrist: -0.42 }, // sits up and hangs on
-  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, rest: V(0.258, 0.345, 0.06), sole: 0.1, at: 0.05, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, neck: 0.2, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
-  fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, rest: V(0.29, 0.288, 0.12), sole: 0.06, at: 0.03, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, neck: 0.2, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
-  motard: { hip: V(0, 0.795, -0.355), pel: 0.04, chest: 0.06, rest: V(0.226, 0.3405, -0.402), sole: -0.14, at: 0.1, grip: V(0.25, 0.746, 0.4345), knee: V(0.42, 0.2, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.05 },
-  board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, rest: V(0.2, 0.412, -0.17), sole: -0.14, at: 0.11, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, neck: 0.18, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
-  saint: { hip: V(0, 0.83, -0.4), pel: 0.04, chest: 0.06, rest: V(0.205, 0.352, -0.2), sole: -0.14, at: 0.11, grip: V(0.285, 0.838, 0.375), knee: V(0.26, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
-  regent: { hip: V(0, 0.8, -0.38), pel: 0.04, chest: 0.08, rest: V(0.25, 0.333, -0.195), sole: -0.1, at: 0.1, grip: V(0.27, 0.79, 0.385), knee: V(0.34, 0.32, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.22), wrist: 0.05 },
-  fever: { hip: V(0, 0.61, -0.31), pel: -0.45, chest: -1.36, rest: V(0.27, 0.36, 0.566), sole: 0.65, at: 0.06, grip: V(0.27, 0.891, 0.142), knee: V(0.55, 1, 0.3), elbow: V(0.7, -0.7, -0.1), crouch: 0, neck: 0.5, down: V(0.42, 0.09, 0.1), wrist: 0.05, wall: 0.8 }, // hips and back against the wall, shoulders on the pad, legs out in front
-  volt: { hip: V(0, 0.84, -0.4), pel: 0.04, chest: 0.06, rest: V(0.245, 0.332, -0.16), sole: -0.14, at: 0.1, grip: V(0.27, 0.876, 0.38), knee: V(0.34, 0.32, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
+  rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, rest: V(0.255, 0.379, 0.334), sole: 0.5, at: 0.03, grip: V(0.375, 1.17, 0.23), sweep: 0.2, knee: V(0.46, 0.85, 0.6), elbow: V(0.3, -0.95, -0.1), crouch: -0.14, down: V(0.42, 0.09, -0.08), wrist: -0.42 }, // sits up and hangs on
+  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, rest: V(0.258, 0.345, 0.06), sole: 0.1, at: 0.05, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
+  fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, rest: V(0.29, 0.288, 0.12), sole: 0.06, at: 0.03, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
+  motard: { hip: V(0, 0.795, -0.355), pel: 0.04, chest: 0.06, rest: V(0.226, 0.3405, -0.402), sole: -0.14, at: 0.1, grip: V(0.25, 0.746, 0.4345), knee: V(0.42, 0.2, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.54, down: V(0.42, 0.09, -0.26), wrist: 0.05 },
+  board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, rest: V(0.2, 0.412, -0.17), sole: -0.14, at: 0.11, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
+  saint: { hip: V(0, 0.83, -0.4), pel: 0.04, chest: 0.06, rest: V(0.205, 0.352, -0.2), sole: -0.14, at: 0.11, grip: V(0.285, 0.838, 0.375), knee: V(0.26, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
+  regent: { hip: V(0, 0.8, -0.38), pel: 0.04, chest: 0.08, rest: V(0.25, 0.333, -0.195), sole: -0.1, at: 0.1, grip: V(0.27, 0.79, 0.385), knee: V(0.34, 0.32, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.54, down: V(0.42, 0.09, -0.22), wrist: 0.05 },
+  fever: { hip: V(0, 0.61, -0.31), pel: -0.45, chest: -1.36, rest: V(0.27, 0.36, 0.566), sole: 0.65, at: 0.06, grip: V(0.27, 0.891, 0.142), knee: V(0.55, 1, 0.3), elbow: V(0.7, -0.7, -0.1), crouch: 0, down: V(0.42, 0.09, 0.1), wrist: 0.05, wall: 0.8 }, // hips and back against the wall, shoulders on the pad, legs out in front
+  volt: { hip: V(0, 0.84, -0.4), pel: 0.04, chest: 0.06, rest: V(0.245, 0.332, -0.16), sole: -0.14, at: 0.1, grip: V(0.27, 0.876, 0.38), knee: V(0.34, 0.32, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.54, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
   // bitoBikes.js
-  milk: { hip: V(0, 0.862, -0.365), pel: 0.03, chest: 0.05, rest: V(0.232, 0.373, -0.2), sole: -0.14, at: 0.11, grip: V(0.283, 0.888, 0.397), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.47, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
-  tissue: { hip: V(0, 0.8, -0.39), pel: 0.05, chest: 0.11, rest: V(0.2, 0.351, -0.214), sole: -0.14, at: 0.11, grip: V(0.277, 0.79, 0.406), knee: V(0.28, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
-  nature: { hip: V(0, 0.862, -0.375), pel: 0.02, chest: 0.05, rest: V(0.232, 0.375, -0.29), sole: -0.14, at: 0.11, grip: V(0.264, 0.884, 0.356), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.43, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: -0.22 },
-  ten: { hip: V(0, 0.775, -0.330), pel: -0.04, chest: -0.06, rest: V(0.236, 0.339, -0.122), sole: 0, at: 0.09, grip: V(0.276, 0.899, 0.367), knee: V(0.3, 0.3, 1), elbow: V(0.56, -0.80, -0.20), crouch: 0.18, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
+  milk: { hip: V(0, 0.862, -0.365), pel: 0.03, chest: 0.05, rest: V(0.232, 0.373, -0.2), sole: -0.14, at: 0.11, grip: V(0.283, 0.888, 0.397), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.47, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
+  tissue: { hip: V(0, 0.8, -0.39), pel: 0.05, chest: 0.11, rest: V(0.2, 0.351, -0.214), sole: -0.14, at: 0.11, grip: V(0.277, 0.79, 0.406), knee: V(0.28, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
+  nature: { hip: V(0, 0.862, -0.375), pel: 0.02, chest: 0.05, rest: V(0.232, 0.375, -0.29), sole: -0.14, at: 0.11, grip: V(0.264, 0.884, 0.356), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.43, down: V(0.42, 0.09, -0.26), wrist: -0.22 },
+  ten: { hip: V(0, 0.775, -0.330), pel: -0.04, chest: -0.06, rest: V(0.236, 0.339, -0.122), sole: 0, at: 0.09, grip: V(0.276, 0.899, 0.367), knee: V(0.3, 0.3, 1), elbow: V(0.56, -0.80, -0.20), crouch: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
 };
 // the boot's outer edge from the ankle: x outward, y up, z to the toe
 const EDGE = [[0.034, -0.095, -0.075], [0.034, -0.095, 0.02], [0.049, -0.096, 0.13], [0.034, -0.087, 0.205], [0.056, -0.062, 0.15], [0.049, -0.05, 0.13], [0.044, -0.028, -0.045]];
@@ -229,7 +230,7 @@ function stand(seat, J) {
   const c = V(0, -0.096, seat.at ?? 0.08).applyMatrix4(new THREE.Matrix4().makeBasis(xx, V().crossVectors(toe, xx), toe)).applyQuaternion(E3(rx, 0, 0, new THREE.Quaternion()));
   return { ...seat, foot: seat.rest.clone().sub(c), toe: rx };
 }
-const NECK = 0.84; // a helmet and a collar hide most of a neck: the bare one reads as a stalk
+export const NECK = 0.84; // a helmet and a collar hide most of a neck: the bare one reads as a stalk
 const HOLD = V(0.255, 0.985, 0.41); // the bar inside the bind pose's fists
 
 // look (optional, see physique.js): another body, helmet, scarf, braid
@@ -373,6 +374,15 @@ function shareTwist(L, H, axis, k) {
 const eul = new THREE.Euler(0, 0, 0, 'YXZ'), E3 = (x, y, z, q) => q.setFromEuler(eul.set(x, y, z, 'YXZ'));
 const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qs = new THREE.Quaternion(), qh = new THREE.Quaternion(), off = V(), hip = V(), pole = V(), foot = V(), wr = V(), sh = V(), tmp = V();
 
+// A neck bends back as the ribs go over, so the head stays above the shoulders
+// instead of hanging out in front of them: it keeps a fifth of the lean, a third
+// when they lie on the tank. Lying back, the chin comes forward a little.
+export const HIPS = 0.7; // how much of a bow the hips do; the back does the rest
+export function neckUp(J, neck, ribs) {
+  tmp.subVectors(J.neck_01, J.spine_03).applyQuaternion(ribs); const a = Math.atan2(tmp.z, tmp.y), want = 0.03 + (a > 0 ? 0.2 + 0.11 * a : -0.25) * a;
+  tmp.subVectors(J.head, J.neck_01).applyQuaternion(neck); neck.premultiply(E3(want - Math.atan2(tmp.z, Math.max(tmp.y, 0.01)), 0, 0, qs));
+}
+
 // S (all optional, 0 = seated at rest):
 //   x,y,z pelvis shift; pp,pr,py pelvis pitch/roll/yaw; cp,cr,cy chest; hp,hr,hy head
 //   kneeL/R 0..1 out; out{L,R} 0..1 MX leg out; down 0..1 left foot planted
@@ -386,13 +396,10 @@ export function poseRider(r, S) {
   B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
   let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.22], ['spine_02', 0.55], ['spine_03', 1], ['neck_01', 1]]) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
-    if (b === 'neck_01') { E3(S.hp || 0, S.hy || 0, S.hr || 0, qh); B[b].quaternion.slerpQuaternions(qC, qh, 0.5 + (st.neck - 0.5) * Math.max(S.race || 0, st.wall || 0));
-      // crouched, the head goes forward and down between the shoulders, not up
-      // on a stalk: only part of the bend in the back is taken out by the neck
-      tmp.subVectors(J.head, J.neck_01).applyQuaternion(B[b].quaternion); B[b].quaternion.premultiply(E3((0.4 * (S.race || 0) - 0.5) * Math.atan2(tmp.z, Math.max(tmp.y, 0.01)), 0, 0, qs)); } else B[b].quaternion.slerpQuaternions(qP, qC, k);
+    if (b === 'neck_01') { E3(S.hp || 0, S.hy || 0, S.hr || 0, qh); B[b].quaternion.slerpQuaternions(qC, qh, 0.5); neckUp(J, B[b].quaternion, qC); } else B[b].quaternion.slerpQuaternions(qP, qC, k);
     prev = b;
   }
-  B.head.position.subVectors(J.head, J.neck_01).multiplyScalar(NECK - 0.06 * (S.race || 0)).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qh);
+  B.head.position.subVectors(J.head, J.neck_01).multiplyScalar(NECK - 0.2 * (S.race || 0)).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qh);
 
   const roll = S.roll || 0, cr = Math.cos(roll), sr = Math.sin(roll), base = S.floor ?? 0, high = (p) => p.y * cr - p.x * sr - base; // height over the road, leaned
   for (const [sd, s] of side) {
@@ -420,7 +427,7 @@ export function poseRider(r, S) {
     // ---- arms: collarbones float a little, fists stay on the bar
     const cl = B[`clavicle_${sd}`], A = r.bind['a' + sd], gun = s < 0 ? r.gunUp : 0;
     cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position);
-    cl.quaternion.copy(qC).multiply(E3(0, s * ((S.shrug || 0) + (gun ? gun * -0.12 : 0)), s * (S.hunch || 0), _q));
+    cl.quaternion.copy(qC).multiply(E3(0, s * ((S.shrug || 0) - 0.19 * (S.race || 0) + (gun ? gun * -0.12 : 0)), s * ((S.hunch || 0) + 0.1 * (S.race || 0)), _q));
     sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position);
     E3(st.wrist + (s < 0 ? -(S.twist || 0) : 0), s * (st.sweep || 0), 0, qh); if (S.steerQ) qh.premultiply(S.steerQ);
     wr.set(st.grip.x * s, st.grip.y, st.grip.z); if (S.steerQ) wr.sub(S.pivot).applyQuaternion(S.steerQ).add(S.pivot);

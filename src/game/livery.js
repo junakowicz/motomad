@@ -12,8 +12,9 @@ import { loadRpg } from './rpg.js';
 export const BACK = { y: -0.07, size: 0.34 }; // in the frame plate is bolted to: metres up the spine, and across
 // the best flat stretch of each machine, seen from the side: z, y, across, and how far out bodywork begins
 export const SIDE = {
-  sport: { z: 0.12, y: 0.835, size: 0.2, x: 0.05 },
-  cross: { z: 0.082, y: 0.708, size: 0.135, x: 0.04 },
+  sport: { z: 0.125, y: 0.82, size: 0.15, x: 0.05 },
+  cross: { z: 0.22, y: 0.74, size: 0.31, x: 0.1 },
+  stroke: { z: 0.082, y: 0.708, size: 0.135, x: 0.04 },
   motard: { z: 0.12, y: 0.772, size: 0.115, x: 0.07 },
   akira: { z: 0.325, y: 0.7, size: 0.19, x: 0.07 },
   rat: { z: 0.3, y: 0.98, size: 0.18, x: 0.03 },
@@ -26,8 +27,8 @@ export const SIDE = {
   volt: { z: 0.73, y: 0.69, size: 0.33, x: 0.05 },
   milk: { z: 0.175, y: 0.797, size: 0.128, x: 0.06 },
   tissue: { z: 0.322, y: 0.712, size: 0.096, x: 0.034 },
-  nature: { z: 0.19, y: 0.835, size: 0.155, x: 0.05 },
-  ten: { z: -0.655, y: 0.71, size: 0.13, x: 0.1 },
+  nature: { z: 0.225, y: 0.806, size: 0.142, x: 0.05 },
+  ten: { z: -0.612, y: 0.71, size: 0.125, x: 0.09 },
 };
 const Q = 8192, lim = (v) => Math.max(-32767, Math.min(32767, Math.round(v * Q))), ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _r = new THREE.Matrix3();

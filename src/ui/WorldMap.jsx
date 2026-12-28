@@ -169,7 +169,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     const wants = partsIn(t).filter((p) => !p.job && !(rpg.asked?.[p.id] && roadJob(p.id))); if (wants.length) return `You need ${few(wants)}`; // a job is on the board, not in the town
     if (got.length) return got[0].parts.length ? `${got[0].name}: you have every part` : offer(got[0]);
     if (rpg.founded && who && !rpg.met?.[who] && !rpg.crew.some((m) => m.id === who)) return 'Somebody here has a bike and no plans';
-    if (bike) return 'There is a machine standing outside';
+    if (bike) return sale(t).filter((w) => w.kind === 'bike').length > 1 ? 'There are bikes for sale outside' : 'There is a machine standing outside';
     if (gun) return 'Somebody here builds guns that aim themselves';
     if (arm) return 'Somebody here made a gun that nobody asked for';
     const news = IDS.find((id) => POWERS[id].from.town === t && !stateOf(rpg, id).on); if (news) return `${cap(POWERS[news].from.name)} knows ${POWERS[news].name.replace('THE', 'the').replace(/[A-Z]{2,}/g, cap)}`;

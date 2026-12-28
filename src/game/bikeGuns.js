@@ -128,7 +128,8 @@ const HEADS = {
 
 // swivel point on the chassis, and where on the frame its bracket is bolted (rider's left)
 const SPOT = { // [where it swivels, where the outrigger is clamped]. Far enough out that the riding camera sees it past the rider's arm; clear of bars, hands and elbows at full lock and full lean
-  cross: [[0.44, 0.88, 0.5], [0.03, 0.6, 0.3]],
+  cross: [[0.44, 0.87, 0.6], [0.134, 0.787, 0.562]],
+  stroke: [[0.44, 0.88, 0.5], [0.03, 0.6, 0.3]],
   rat: [[0.4, 0.9, 0.35], [0.16, 0.76, 0.257]],
   bob: [[0.46, 0.92, 0.55], [0.104, 0.85, 0.507]],
   fat: [[0.52, 0.92, 0.45], [0.239, 0.615, 0.463]],

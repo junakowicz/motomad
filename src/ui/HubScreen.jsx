@@ -3,7 +3,7 @@ import { LoadTip } from './Tip.jsx';
 import { HubWorld } from '../game/hub.js';
 import { loadArsenal, gunModel, BIKE_GUNS, LOST, DAMAGE_TYPES, bikeGunIn, bikeGunPrice, buyBikeGun, fitBikeGun, fittedBikeGun, lostGunIn, lostGunPrice, buyLostGun, equipWeapon, saveArsenal } from '../game/weapons.js';
 import { loadCareer, grantBike, saveCareer } from '../game/career.js';
-import { bikeIn, bikeStats, getBike } from '../game/bikes.js';
+import { offers, bikeStats, getBike } from '../game/bikes.js';
 import { SETTLEMENTS, errand, fuelCost, questHere, raidHere, saveRpg, settlePower } from '../game/rpg.js';
 import { GEAR, DEEDS, deedLeft, gearPrice, buyGear, bikePrice } from '../game/gear.js';
 import { TOWNSFOLK, folkOf } from '../game/townTalk.js';
@@ -112,13 +112,13 @@ function scene(town, c, talk, s, mine, guns) {
     if (left) return { text: c.held, gear: c.gear, options: [back, leave] };
     return { text: c.pitch, gear: c.gear, options: [{ label: s.scrap >= cost ? `Bolt it on. ${cost} scrap.` : `Bolt it on. ${cost} scrap, and you have ${s.scrap}.`, buy: c.gear, locked: s.scrap < cost }, swap(`gear:${c.gear}`), back, leave], g };
   }
-  const b = c.ride && bikeIn(town), got = b && mine.includes(b.id), gone = b && !got && heldBy(s, `bike:${b.id}`); // gone: you had it, and sold it to somebody else
-  if (at === 'ride') {
-    const cost = bikePrice(b, s), short = s.scrap < cost;
-    if (got) return { text: c.ride.sold, bike: b, options: [back, leave] };
+  const sells = offers(c, town), had = (b) => mine.includes(b.id), away = (b) => !had(b) && heldBy(s, `bike:${b.id}`); // away: you had it, and sold it to somebody else
+  if (at.startsWith('ride:')) {
+    const [b, say] = sells.find(([q]) => at === `ride:${q.id}`), got = had(b), gone = away(b), cost = bikePrice(b, s), short = s.scrap < cost;
+    if (got) return { text: say.sold, bike: b, options: [back, leave] };
     if (gone) return { text: gone.town === town ? `You sold it. ${cap(gone.who.name)} has it now, it’s right over there. There’s only one, so you’d have to buy it back.` : `You sold it, I hear. ${cap(gone.who.name)} in ${cap(gone.town)} has it now. There’s only one, so you’d have to buy it back there.`, options: [back, leave] };
-    if (missing(b.id, s).length) return { text: c.ride.need, bike: b, options: [{ ...back, label: 'I’ll see what I can find.' }, leave] };
-    return { text: c.ride.pitch, bike: b, options: [{ label: short ? `I’ll take it. ${cost} scrap, and you have ${s.scrap}.` : `I’ll take it. ${cost} scrap.`, ride: b, locked: short }, swap(`bike:${b.id}`), back, leave] };
+    if (missing(b.id, s).length) return { text: say.need, bike: b, options: [{ ...back, label: 'I’ll see what I can find.' }, leave] };
+    return { text: say.pitch, bike: b, options: [{ label: short ? `I’ll take it. ${cost} scrap, and you have ${s.scrap}.` : `I’ll take it. ${cost} scrap.`, ride: b, locked: short }, swap(`bike:${b.id}`), back, leave] };
   }
   const gid = c.gun && bikeGunIn(town), gun = gid && BIKE_GUNS[gid], lvl = gid ? guns.mounts[gid] || 0 : 0;
   if (at === 'gun') {
@@ -165,7 +165,7 @@ function scene(town, c, talk, s, mine, guns) {
   if (c.join) options.unshift({ label: c.join.ask, to: 'join' });
   if (aid && !kept(`gun:${aid}`)) options.unshift({ label: own ? `About ${LOST[aid].name}.` : c.arm.ask, to: 'arm' });
   if (gid && !kept(`auto:${gid}`)) options.unshift({ label: lvl ? `About the ${gun.name}.` : c.gun.ask, to: 'gun' });
-  if (b && !kept(`bike:${b.id}`)) options.unshift({ label: got || gone ? `About the ${b.name}.` : c.ride.ask, to: 'ride' });
+  options.unshift(...sells.filter(([b]) => !kept(`bike:${b.id}`)).map(([b, say]) => ({ label: had(b) || away(b) ? `About the ${b.name}.` : say.ask, to: `ride:${b.id}` })));
   return { text: line, options: [...options, leave] };
 }
 

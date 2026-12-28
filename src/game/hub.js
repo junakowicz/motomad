@@ -10,7 +10,7 @@ import { Flora } from './flora.js';
 import { PostFX } from './post.js';
 import { mulberry } from './districts.js';
 import { createBikeMesh, applyGearVisuals, poseBike } from './bikeMesh.js';
-import { getBike, bikeIn } from './bikes.js';
+import { getBike, bikesIn, offers } from './bikes.js';
 import { styledColors, playerLook } from './style.js';
 import { TOWNS, dressTown, plate } from './towns.js';
 import { Livery } from './livery.js';
@@ -117,6 +117,7 @@ const EXTRAS = [
   { suit: 0x43382f, trim: 0x6d3a28, cloth: 0x7a5a3c, head: 'hood', mask: 'gas', poncho: true }, { suit: 0x47503f, trim: 0x5b4a34, hat: 0x2f352c, head: 'cap', mask: 'beard', skin: 0x7c5a3e }, { suit: 0x4d3d33, trim: 0x77684a, cloth: 0x4b5560, head: 'hood', mask: 'scarf', skin: 0x6b4a34 },
 ];
 
+const footprint = ([x, z, h]) => [-0.62, 0, 0.62].map((o) => ({ x: x + Math.sin(h) * o, z: z + Math.cos(h) * o, r: 0.42 })); // what a parked machine is solid by
 export class HubWorld {
   constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [], banner = null, standing = [] } = {}) {
     this.container = container; this.disp = [];
@@ -163,7 +164,7 @@ export class HubWorld {
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.showroom(bikeIn(townId), owned, F, C, parts); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); for (const c of standing) this.visitor(c, who, { ...C, rider: null }); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
+    this.sales = []; for (const b of bikesIn(townId)) if (!owned.includes(b.id)) this.showroom(b, F, parts, townId); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); for (const c of standing) this.visitor(c, who, { ...C, rider: null }); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
     this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); else if (banner) raiseFlag(T, C, { power: banner, table: false }); // one of ours, or one of theirs
 
     // ---- lens
@@ -199,18 +200,17 @@ export class HubWorld {
   }
   stand(pm, [x, z, h = 0.5]) { poseBike(pm, 0.4, 0, 0); pm.group.position.set(x, this.floor(x, z), z); pm.group.rotation.set(0, h, -0.13); this.scene.add(pm.group); return pm; }
 
-  // the one machine this settlement sells, out where you cannot miss it
-  showroom(b, owned, F, C, parts) {
-    if (!b || owned.includes(b.id)) return;
-    const who = this.npcs.find((n) => Object.values(F).some((c) => c.id === n.id && c.ride)); if (!who) return;
-    const best = this.spotsBy(who)[0];
-    if (!best) return;
-    const pm = createBikeMesh(b.colors, b.style, 7); pm.rider.group.removeFromParent(); this.sale = { id: b.id, pm: this.stand(pm, best), solid: [-0.62, 0, 0.62].map((o) => ({ x: best[0] + Math.sin(best[2]) * o, z: best[1] + Math.cos(best[2]) * o, r: 0.42 })) };
-    this.colliders.push(...this.sale.solid);
+  // a machine this settlement sells, out where you cannot miss it; the next one beside it
+  showroom(b, F, parts, townId) {
+    const who = this.npcs.find((n) => Object.values(F).some((c) => c.id === n.id && offers(c, townId).some(([q]) => q === b))); if (!who) return;
+    const best = this.sales.length ? this.roomBy(who) : this.spotsBy(who)[0];
+    if (!best) { console.warn('no room for', b.id); return; }
+    const pm = createBikeMesh(b.colors, b.style, 7), sale = { id: b.id, pm: this.stand(pm, best), solid: footprint(best) }; pm.rider.group.removeFromParent(); this.sales.push(sale);
+    this.colliders.push(...sale.solid);
     if (missing(b.id, { parts }).length) { // still waiting for parts: up on a block, front wheel on the ground beside it
       const [x, z, h] = best, w = pm.wheels[0], y = this.floor(x, z), out = Math.cos(h) + -Math.sin(h) > 0 ? 1 : -1, wf = pm.rig.wf; w.removeFromParent();
       w.position.set(x + Math.sin(h) * (wf + 0.1) + Math.cos(h) * out * 0.72, y + 0.09, z + Math.cos(h) * (wf + 0.1) - Math.sin(h) * out * 0.72); w.rotation.set(0.05, 0.6, Math.PI / 2); this.scene.add(w);
-      const k = buildBlock(pm.mat, pm.rig.rest || Math.max(0.12, pm.rig.rf - 0.06)); k.position.set(x + Math.sin(h) * wf, y, z + Math.cos(h) * wf); k.rotation.y = h + 0.12; k.castShadow = k.receiveShadow = true; this.scene.add(k); this.sale.bits = [w, k];
+      const k = buildBlock(pm.mat, pm.rig.rest || Math.max(0.12, pm.rig.rf - 0.06)); k.position.set(x + Math.sin(h) * wf, y, z + Math.cos(h) * wf); k.rotation.y = h + 0.12; k.castShadow = k.receiveShadow = true; this.scene.add(k); sale.bits = [w, k];
     }
     this.mow(best);
   }
@@ -224,6 +224,12 @@ export class HubWorld {
     }
     return out.sort((p, q) => p[3] - q[3]);
   }
+  // the same, further out if it must be, so that everybody can still be walked up to
+  roomBy(who) {
+    const P = this.player, could = this.npcs.filter((n) => this.meets(n)), stood = this.colliders, all = this.spotsBy(who, 6).filter(([x, z]) => Math.hypot(x - P.x, z - P.z) > 1.5 && this.folk.every((f) => Math.hypot(x - f.x, z - f.z) > 1.1)); let at = null;
+    for (let i = 0; i < all.length && !at; i += Math.max(1, Math.floor(all.length / 60))) { this.colliders = [...stood, ...footprint(all[i])]; this.grid = null; if (could.every((n) => this.meets(n))) at = all[i]; }
+    this.colliders = stood; this.grid = null; return at;
+  }
   mow([x, z]) { // nobody sells a machine out of a bush: cut back what grows on it or hides it
     for (const im of this.flora.meshes) { const a = im.instanceMatrix.array; for (let i = 0; i < a.length; i += 16) { const dx = a[i + 12] - x, dz = a[i + 14] - z; if (Math.hypot(dx, dz) < 1.7 || Math.hypot(dx - 1.1, dz - 1.1) < 1.5) { a.fill(0, i, i + 12); im.instanceMatrix.needsUpdate = true; } } }
   }
@@ -232,13 +238,11 @@ export class HubWorld {
   meets(n) { const e = this.route(n.x + Math.sin(n.face) * 1.45, n.z + Math.cos(n.face) * 1.45)?.at(-1); return !!e && Math.hypot(e[0] - n.x, e[1] - n.z) < 2.6; }
   lot(id, holder) {
     const who = this.npcs.find((n) => n.id === holder), b = getBike(id); if (!who || this.lots.some((l) => l.id === id)) return;
-    const P = this.player, could = this.npcs.filter((n) => this.meets(n)), stood = this.colliders, free = ([x, z]) => Math.hypot(x - P.x, z - P.z) > 1.5 && this.folk.every((f) => Math.hypot(x - f.x, z - f.z) > 1.1); // could: nobody may end up behind it
-    let at = null, solid = null; const all = this.spotsBy(who, 6).filter(free);
-    for (let i = 0; i < all.length && !at; i += Math.max(1, Math.floor(all.length / 60))) { solid = [-0.62, 0, 0.62].map((o) => ({ x: all[i][0] + Math.sin(all[i][2]) * o, z: all[i][1] + Math.cos(all[i][2]) * o, r: 0.42 })); this.colliders = [...stood, ...solid]; this.grid = null; if (could.every((n) => this.meets(n))) at = all[i]; }
-    this.grid = null; if (!at) { this.colliders = stood; return; } // no room: it is still on their shelf
-    const pm = createBikeMesh(b.colors, b.style, 7, null, true); pm.rider.group.removeFromParent(); this.mow(at); this.lots.push({ id, who: holder, pm: this.stand(pm, at), solid });
+    const at = this.roomBy(who); if (!at) return; // no room: it is still on their shelf
+    const solid = footprint(at); this.colliders.push(...solid); this.grid = null; const pm = createBikeMesh(b.colors, b.style, 7, null, true); pm.rider.group.removeFromParent(); this.mow(at); this.lots.push({ id, who: holder, pm: this.stand(pm, at), solid });
   }
-  unlot(id) { // yours again
+  unlot(id) { // yours now, or yours again
+    const s = this.sales.find((q) => q.id === id); if (s) { for (const o of [s.pm.group, ...(s.bits || [])]) { o.removeFromParent(); o.traverse((q) => { q.geometry?.dispose(); }); } this.sales = this.sales.filter((q) => q !== s); this.colliders = this.colliders.filter((c) => !s.solid.includes(c)); this.grid = null; }
     const l = this.lots.find((q) => q.id === id); if (!l) return; l.pm.group.removeFromParent(); l.pm.group.traverse((o) => { o.geometry?.dispose(); });
     this.lots = this.lots.filter((q) => q !== l); this.colliders = this.colliders.filter((c) => !l.solid.includes(c)); this.grid = null;
   }
@@ -260,7 +264,7 @@ export class HubWorld {
     if (!id || parts[id]) return;
     const near = (x, z) => this.colliders.reduce((m, c) => { let p = 0; while (p < 3 && !hit(c, x, z, p)) p += 0.2; return Math.min(m, p); }, 3), clear = (x, z) => [0.8, 1.6, 2.4, 3.2, 4].every((t) => !this.colliders.some((c) => hit(c, x + t * 0.707, z + t * 0.707, 0.1))); // not behind a wall from the lens
     const spots = []; for (let x = -15; x <= 15; x += 0.75) for (let z = -15; z <= 15; z += 0.75) {
-      const d = Math.hypot(x - C.spawn[0], z - C.spawn[1]); if (d < 8 || d > 19 || !this.walkable(x, z) || this.npcs.some((n) => Math.hypot(n.x - x, n.z - z) < 4) || Math.hypot(x - C.bike[0], z - C.bike[1]) < 3.5 || (this.sale && Math.hypot(x - this.sale.pm.group.position.x, z - this.sale.pm.group.position.z) < 3.5) || this.onRoad(x, z, 0.4) > 0) continue;
+      const d = Math.hypot(x - C.spawn[0], z - C.spawn[1]); if (d < 8 || d > 19 || !this.walkable(x, z) || this.npcs.some((n) => Math.hypot(n.x - x, n.z - z) < 4) || Math.hypot(x - C.bike[0], z - C.bike[1]) < 3.5 || this.sales.some((s) => Math.hypot(x - s.pm.group.position.x, z - s.pm.group.position.z) < 3.5) || this.onRoad(x, z, 0.4) > 0) continue;
       const n = near(x, z); if (n < 1.1 || !clear(x, z)) continue; spots.push([Math.abs(n - 1.4) + Math.abs(d - 13) * 0.12, x, z]);
     }
     spots.sort((a, b) => a[0] - b[0]);
@@ -286,7 +290,6 @@ export class HubWorld {
   // sold: it goes where your old one stood
   ride(id) {
     this.unlot(id); const old = this.pm.group; old.removeFromParent(); old.traverse((o) => { o.geometry?.dispose(); }); this.park(id, this.def.bike);
-    if (this.sale?.id === id) { this.sale.pm.group.removeFromParent(); this.sale.pm.group.traverse((o) => { o.geometry?.dispose(); }); for (const o of this.sale.bits || []) { o.removeFromParent(); o.traverse((q) => { q.geometry?.dispose(); }); } this.colliders = this.colliders.filter((c) => !this.sale.solid.includes(c)); this.sale = null; this.grid = null; }
   }
 
   // ---- the hunt: same town, seen from behind a sight
@@ -404,6 +407,7 @@ export class HubWorld {
     let near = null, bd = 2.65; for (const n of this.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); if (d < bd) { bd = d; near = n; } } this.state.near = near ? { id: near.id, name: near.name, role: near.role } : null; this.state.bike = this.bikeGap() < REACH; this.state.loot = !near && this.lootGap() < 1.9 ? this.loot.id : null; if (this.loot) { const L = this.loot, k = 0.4 + Math.max(0, Math.sin(this.clock * 3.1)) * 0.22; this.lootPin.visible = !this.locked; this.lootPin.position.set(L.x, L.y + 1.25, L.z); this.lootPin.scale.setScalar(k); this.lootPin.material.rotation = Math.sin(this.clock * 1.3) * 0.2; } { const B = this.pm.group.position; this.bikePin.visible = !this.locked; this.bikePin.position.set(B.x, B.y + 1.75 + Math.sin(this.clock * 2.4) * 0.06, B.z); } this.state.walking = moving;
     if (this.locked && near) P.h = turnTo(P.h, Math.atan2(near.x - P.x, near.z - P.z), 1 - Math.exp(-dt * 6)); P.g.rotation.y = P.h;
     poseFolk(P.r, { phase: P.phase, go: P.go, stride, run: P.go * 0.75, t: this.clock, headY: near && !moving ? clamp(turnTo(0, Math.atan2(near.x - P.x, near.z - P.z) - P.h, 1), -0.9, 0.9) : 0 });
+    const hang = P.r.fly; if (hang) { if (P.hung !== hang) { P.hung = hang; hang.afoot(P.r); } hang.step(P.r, dt, P.go * SPEED * 1.6); hang.place(P.r); } // a cape, a coat, pots on a string
 
     for (const f of this.folk) {
       f.t += dt; let want = f.face, hy = Math.sin(f.t * 0.5) * 0.35 * Math.sin(f.t * 0.23), step = 0; const dx = P.x - f.x, dz = P.z - f.z, dd = Math.hypot(dx, dz);
@@ -439,6 +443,6 @@ export class HubWorld {
   dispose() {
     if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopFavour(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
     restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
-    for (const o of [this.pm.group, this.sale?.pm.group, ...(this.sale?.bits || []), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    for (const o of [this.pm.group, ...this.sales.flatMap((s) => [s.pm.group, ...(s.bits || [])]), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

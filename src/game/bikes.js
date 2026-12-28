@@ -4,8 +4,9 @@
 // it slides the per-track surface numbers in tracks.js from road to motocross.
 //
 // town, price   sold for scrap by one person in that settlement and nowhere
-//               else: one machine to a town. The first four are ready made; the
-//               rest are built once you have brought the parts (parts.js).
+//               else. A town may have several. The first five are ready made;
+//               the rest are built once you have brought the parts (parts.js).
+//               Who sells it, and what they say: `ride` in townTalk.js.
 // rider         the one regular who already has one, so you meet it on the road
 //               first. `stock`: they never repainted it.
 // clue          all the machine page says until you have met the seller
@@ -15,7 +16,8 @@ const B = (id, name, tagline, style, soil, [topSpeed, accel, brake, grip, maxLea
 });
 
 export const BIKES = [
-  B('mx250', 'VIPERA MX250', 'A little old two-stroke, ninety years on the road. Slow and light, and it still likes dirt best.', 'cross', 1, [54, 12, 25.5, 1.12, 0.84, 3.5], { price: 0, rider: 'M. SLIDER' }, 0x1b1b1d, 0xd9cb98, 0xf2c000, 0x2a2a30),
+  B('mx250', 'VIPERA MX250', 'Two-stroke motocrosser. Slow, light, and eats dirt for breakfast.', 'cross', 1, [54, 12, 25.5, 1.12, 0.84, 3.5], { price: 0 }, 0xf2c000, 0x1c3fb0, 0xf2c000, 0x2a2a30),
+  B('senior', 'VIPERA SENIOR', 'The bike yours comes from. Ninety years old, all iron and rust, and still a little quicker.', 'stroke', 0.8, [57, 12.2, 25.5, 1.12, 0.84, 3.2], { price: 260, town: 'ember', stock: true, rider: 'M. SLIDER', clue: 'There is an older one than yours, and it is quicker. It stands in the first town you ever rode into.' }, 0x1b1b1d, 0xd9cb98, 0xf2c000, 0x2a2a30),
   B('rat', 'TETANUS 88', 'A chopper made of four dead bikes and one live one. Sit up, hold on, do not scratch yourself.', 'rat', 0.4, [60, 12.3, 25.5, 1.1, 0.83, 2.5], { price: 450, town: 'ember', rider: 'B. WOBBLE', clue: 'Welded up by people who deliver things, in the first town you ever rode into.' }, 0x7a4a2c, 0x4c5a4a, 0x57504a),
   B('bob', 'STRAY DOG 45', 'A bobber. Everything that did not help it move was cut off.', 'bob', 0.3, [63, 12.6, 26, 1.12, 0.84, 2.7], { price: 540, town: 'brine', rider: 'A. RAPTOR', clue: 'Cut down to nothing by somebody who usually cuts up ships.' }, 0x2c3a34, 0xb8a47a, 0xb8a47a),
   B('fat', 'BIG DEACON', 'A church on two solid wheels. Slow to turn, slower to stop smiling.', 'fat', 0.15, [67, 12.9, 26.5, 1.14, 0.85, 2.3], { price: 640, town: 'gullport', rider: 'G. CHICANE', clue: 'Last seen on a pier, among crates that belong to nobody.' }, 0x4a1420, 0xc9b892, 0x4a1420),
@@ -35,7 +37,9 @@ export const BIKES = [
 ];
 
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];
-export const bikeIn = (town) => BIKES.find((b) => b.town === town) || null;
+export const bikesIn = (town) => BIKES.filter((b) => b.town === town);
+// what one person sells -> [[machine, what they say about it]]. `ride` is one talk or a list of them; `bike` says which, where a town has more than one
+export const offers = (p, town) => [p?.ride || []].flat().map((say) => [say.bike ? getBike(say.bike) : bikesIn(town)[0], say]);
 export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
 
 // the bars on the machine page, read off the real numbers

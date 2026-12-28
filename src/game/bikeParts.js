@@ -65,9 +65,9 @@ export const h3i = (i, s) => { const v = Math.sin(i * 12.9898 + s * 78.233) * 43
 
 // ---- wheels ----------------------------------------------------------------
 // spokes: 'wire' (lace: how many), 'split', 'none', or (K, rr) => hub and spokes of its own;
-// slick: no hand-cut shoulders; rubber: [middle, crown, wall] colours; wall: how tall the tyre is; grain: its finish class; hub, spoke: finish; core: (K, M, opt) => more of it in the same mesh; mud: false keeps it black
+// slick: no hand-cut shoulders; knobs: a dirt tyre, through every level; rubber: [middle, crown, wall] colours; wall: how tall the tyre is; grain: its finish class; hub, spoke: finish; core: (K, M, opt) => more of it in the same mesh; mud: false keeps it black
 export function makeWheel(mat, M, opt) {
-  const { r = 0.32, w = 0.12, discs = 2, rim = M.dark, tape = null, tread = 0, spokes = 'split', slick = false, rubber = [0x211f1c, 0x151413, 0x1e1c19], hub = null, hubR = 1, discAt = null, spoke = M.steel, lace = 28, wall = 0.07, grain, core = null, mud = true } = opt; // discAt: [how far out, radius] of a single disc, on arms that reach it
+  const { r = 0.32, w = 0.12, discs = 2, rim = M.dark, tape = null, tread = 0, spokes = 'split', slick = false, rubber = [0x211f1c, 0x151413, 0x1e1c19], hub = null, hubR = 1, discAt = null, spoke = M.steel, lace = 28, wall = 0.07, grain, knobs = false, core = null, mud = true } = opt; // discAt: [how far out, radius] of a single disc, on arms that reach it
   const K = new Mold(mud ? { worn: true } : { fine: true });
   const rr = r - wall, h = w / 2;
   // carcass: beads, bulging sidewalls and a properly round crown
@@ -80,10 +80,13 @@ export function makeWheel(mat, M, opt) {
     if (h3i(i, s) < 0.07) continue; // the odd one torn off
     const g = new THREE.BoxGeometry(h * 0.5, 0.02, 0.042); place(g, s * h * 0.7, r - 0.012, 0, 0, s * 0.3, -s * 0.62); K.add(place(g, 0, 0, 0, ((i + (s > 0 ? 0.5 : 0)) / 26) * Math.PI * 2), M.rubber);
   }
-  for (let i = 0; i < 22; i++) for (const s of [1, -1]) { // tread cuts
+  if (knobs) for (let i = 0; i < 30; i++) for (const [x, t] of [[(i % 2 ? 0.25 : -0.25) * w, 0], [h * 0.82, 0.35], [-h * 0.82, -0.35]]) {
+    const g = new THREE.BoxGeometry(w * 0.27, 0.03, 0.034); place(g, x, r - Math.abs(t) * 0.05 + 0.004, 0, 0, 0, -t); K.add(place(g, 0, 0, 0, (i / 30) * Math.PI * 2), M.rubber);
+  }
+  else for (let i = 0; i < 22; i++) for (const s of [1, -1]) { // tread cuts
     const g = new THREE.BoxGeometry(h * 0.8, 0.004, 0.009); place(g, s * h * 0.45, r - 0.0065, 0, 0, s * 0.75, -s * 0.42); K.add(place(g, 0, 0, 0, ((i + (s > 0 ? 0.5 : 0)) / 22) * Math.PI * 2), fin(0x050505, 1));
   }
-  if (tread) for (let i = 0; i < 24; i++) { // fresh-cut blocks right across, deeper each level
+  if (tread && !knobs) for (let i = 0; i < 24; i++) { // fresh-cut blocks right across, deeper each level
     const t = 0.007 + tread * 0.0024, W = w * 0.25;
     for (const [x, o, tilt] of [[-w * 0.15, 0, 0], [w * 0.15, 0.5, 0], [-h * 0.8, 0.5, 0.5], [h * 0.8, 0, -0.5]]) { const g = new THREE.BoxGeometry(W, t * 2, 0.05); place(g, x, r - (tilt ? 0.012 : 0.001) , 0, 0, 0, tilt); K.add(place(g, 0, 0, 0, ((i + o) / 24) * 6.283), M.rubber); }
   }

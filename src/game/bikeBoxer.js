@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
-import { S as X, Skin, dent, thick, clampOn, bedroll, lampCan, noise3 } from './scrap.js';
+import { S as X, Skin, dent, thick, clampOn, bedroll, noise3 } from './scrap.js';
 import { line, decals, numberMat, HP, mix } from './bikeParts.js';
 import { give } from './give.js';
 
@@ -22,8 +22,9 @@ const CASE = fin(0x5e5b55, 0.62, 0.74, 0.5), ALU = fin(0x77746c, 0.5, 0.86, 0.4)
 // The motor: crankshaft lengthwise at [EY], cylinders five degrees up from flat, the left one a finger ahead of the right one, as two rods on one shaft want it
 const EY = 0.366, UP5 = 0.0873, EZ = (s) => 0.12 + s * 0.014, U0 = 0.108, HB = 0.112, DRUM = 0.1;
 
-// The frame, from the side: a straight beam falls from the steering head past the saddle to a nose behind the back axle; BY its height, BX how far out it runs
-const BY = (z) => 0.385 + 0.42 * (z + 0.68), BX = (z) => 0.066 + 0.064 * sm((0.2 - z) / 0.62), NOSE = [0.13, 0.331, -0.808];
+// The frame, from the side: a straight beam falls from the steering head past the saddle to a nose behind the back axle, one a side. They open out from the head, so
+// the tank hangs between them, and run on past it in the same line as the stays of the back wheel; BY their height, BX how far out
+const BY = (z) => 0.385 + 0.42 * (z + 0.68), BX = (z) => { const a = 0.0455 + 0.197 * (0.46 - z), b = 0.108 + 0.022 * sm((0.12 - z) / 0.55), h = clamp(0.5 + (b - a) / 0.05, 0, 1); return b + (a - b) * h - 0.0125 * h * (1 - h); }, NOSE = [0.13, 0.331, -0.808];
 // a tube with an oval section, standing on edge
 const beam = (K, pts, r, f, k = 0.62, seg = 14, rad = 12) => K.add(tube(pts.map(([x, y, z]) => [x / k, y, z]), r, seg, rad).scale(k, 1, 1), f);
 // The down tube is one straight line from under the crankcase to the foot of the steering head: how far out and how far ahead it runs at the height y
@@ -34,7 +35,7 @@ const FOOT = [0.1205, 0.235, 0.215], TOP = [0.044, 0.775, 0.467], DT = (y) => { 
 const TILT = Math.atan2(TOP[2] - FOOT[2], TOP[1] - FOOT[1]), RISE = Math.atan(0.42), CORNER = (() => { const z = (DT(0)[2] + ((DT(1)[2] - DT(0)[2]) * BY(0))) / (1 - (DT(1)[2] - DT(0)[2]) * 0.42), a = (HP - RISE - TILT) / 2, m = TILT + a, l = 0.1125 / Math.sin(a); return [BY(z) - Math.cos(m) * l, z - Math.sin(m) * l]; })();
 const SHELL = (() => { // the three edges, as far from the inner corner as they are in the direction a; HEAD: the steering head's own line
   const hd = [0.825 - CORNER[0], 0.464 - CORNER[1]], hr = 0.4251, far = hd[0] * Math.sin(hr) + hd[1] * Math.cos(hr) + 0.022, end = [HP + RISE, -TILT], edge = (a) => { const c = (q) => Math.max(0.05, Math.cos(q)); return Math.min(0.1495 / c(end[0] - a), far / c(a - hr), 0.1495 / c(a - end[1])); };
-  const at = [1, 0.92, 0.83, 0.75, 0.68, 0.62, 0.585, 0.54, 0.47, 0.41, 0.36, 0.32, 0.26, 0.19, 0.1, 0].map((k) => end[1] + (end[0] - end[1]) * k), ring = (a, lap) => { const r1 = edge(a), k = sm((r1 - 0.1495) / 0.075), x = a > 0.7 ? 0.0685 : DT(CORNER[0] + Math.sin(a) * 0.1125)[0]; return [(a * 180) / Math.PI, lap ? 0.081 : 0.0755, lap ? 0.139 : r1, x + (0.0245 - x) * k * 0.92, lap ? 0.0195 : 0.0245 + 0.009 * k, 0.95 - 0.28 * k]; };
+  const at = [1, 0.92, 0.83, 0.75, 0.68, 0.62, 0.585, 0.54, 0.47, 0.41, 0.36, 0.32, 0.26, 0.19, 0.1, 0].map((k) => end[1] + (end[0] - end[1]) * k), ring = (a, lap) => { const r1 = edge(a), k = sm((r1 - 0.1495) / 0.075), x = a > 0.7 ? BX(CORNER[1] + Math.cos(a) * 0.1125) : DT(CORNER[0] + Math.sin(a) * 0.1125)[0]; return [(a * 180) / Math.PI, lap ? 0.081 : 0.0755, lap ? 0.139 : r1, x + (0.0245 - x) * k * 0.92, lap ? 0.0195 : 0.0245 + 0.009 * k, 0.95 - 0.28 * k]; };
   return [ring(end[0], true), ...at.map((a) => ring(a)), ring(end[1], true)]; })();
 const crom = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 const ringAt = (v) => { const n = SHELL.length - 1, q = Math.min(n - 1e-6, v * n), i = Math.floor(q), A = SHELL, a = A[Math.max(i === n - 1 || i === 1 ? i : 0, i - 1)], d = A[i === 0 || i === n - 2 ? i + 1 : Math.min(n, i + 2)]; return A[i].map((_, j) => crom(a[j], A[i][j], A[i + 1][j], d[j], q - i)); };
@@ -52,8 +53,28 @@ export function mudguard(K, P, o, R, w, a, d, trim, seed) {
   for (const u of [0.185, 0.815]) K.add(tube(on(u, 30).map(([x, y, z]) => [x * 1.012, y, z]), 0.0019, 30, 3), trim); return f;
 }
 
+// rings and hulls seen from the side, as [y, z]
+const ring2 = (y, z, r, n = 14) => Array.from({ length: n }, (_, i) => [y + Math.sin((i / n) * 6.28318) * r, z + Math.cos((i / n) * 6.28318) * r]);
+// the headlamp's middle: its glass is a hand ahead of the fork's spring
+const LAMP = { y: 0.88, z: 0.752, w: 0.094, h: 0.066 };
+// a rectangle with round corners, once round: u from 0 to 1. e: how far out from its edge
+const roundRect = (u, w, h, r) => { // walks the four corners and the straights between them at an even pace
+  const a = w - r, b = h - r, q = HP * r, L = 2 * (2 * a + 2 * b) + 4 * q; let s = (((u % 1) + 1) % 1) * L; const legs = [[a, -h, -1, 0, a * 2], [-a, -h, 0, 0, q], [-w, -b, 0, 1, b * 2], [-w, b, 0, 0, q], [-a, h, 1, 0, a * 2], [a, h, 0, 0, q], [w, b, 0, -1, b * 2], [w, -b, 0, 0, q]], mid = [[-a, -b, -HP], [-a, b, Math.PI], [a, b, HP], [a, -b, 0]];
+  for (let i = 0; i < 8; i++) { const [x, y, dx, dy, l] = legs[i]; if (s <= l || i === 7) { if (i % 2 === 0) return [x + dx * s, y + dy * s]; const [cx, cy, f] = mid[(i - 1) / 2], t = f - (s / l) * HP; return [cx + Math.cos(t) * r, cy + Math.sin(t) * r]; } s -= l; } };
+function headBox(L, M, x, y, z, f, seed) {
+  const N = 40, { w, h } = LAMP, skin = (rows, seg = rows.length - 1) => sheet((u, v) => { const [Z, d, r] = rows[Math.round(v * seg)], [a, b] = roundRect(-u, w - d, h - d, r); return [x + a, y + b, z + Z]; }, N, seg);
+  L.add(dent(skin([[0.004, 0.003, 0.026], [-0.004, 0.001, 0.027], [-0.045, 0.002, 0.027], [-0.072, 0.009, 0.029], [-0.09, 0.023, 0.03], [-0.099, 0.043, 0.02], [-0.101, 0.0655, 0.0004]]), seed, 0.0013, 13), f); // the can, pressed and rounded at the back
+  L.add(skin([[-0.006, 0.0005, 0.027], [-0.004, -0.0055, 0.031], [0.004, -0.007, 0.032], [0.0095, -0.004, 0.03], [0.011, 0.003, 0.026], [0.008, 0.0085, 0.022], [0.002, 0.0095, 0.021]]), M.chrome); // its rim
+  L.add(sheet((u, v) => { const [a, b] = roundRect(-u, w - 0.0085, h - 0.0085, 0.0215), k = 1 - v; return [x + a * k, y + b * k, z + 0.004 + 0.011 * (1 - k * k)]; }, N, 5), M.lamp);
+  for (const s of [-0.058, -0.029, 0, 0.029, 0.058]) L.add(tube([-0.05, -0.025, 0, 0.025, 0.05].map((b) => [x + s, y + b, z + 0.0045 + 0.011 * (1 - Math.max(Math.abs(s) / (w - 0.0085), Math.abs(b) / (h - 0.0085)) ** 2)]), 0.0011, 6, 4), M.glass); // flutes in the glass
+  L.add(turn([[0.0001, 0.0135], [0.0052, 0.0125], [0.0056, 0.009], [0.0056, 0.0]], 8, 'z').translate(x, y - h - 0.0035, z), X.bolt); // the screw that shuts it
+}
+
+// the tank's flanks where the beams pass: pressed in to a finger's width off them, and back out above
+const tucked = (g) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), w = 1 - sm((y - BY(z) - 0.03) / 0.032), lim = BX(z) - 0.0255; if (Math.abs(x) > lim) q.setX(i, Math.sign(x) * (Math.abs(x) + (lim - Math.abs(x)) * w)); } g.computeVertexNormals(); return g; };
+
 function buildBoxer(R, grp, mat, M, number) {
-  const { K, S, L } = R, { both, coil, barrel, onFork, forged, nut, forkSpring, bowden, clip, handLever, pullArm, wireTo, openEnd, gauge } = T, G = SPORT.rig, d = (y) => G.wf - (y - G.rf) * Math.tan(G.rake), F = onFork(G);
+  const { K, S, L } = R, { both, coil, barrel, onFork, forged, pierced, outline, nut, forkSpring, bowden, clip, handLever, pullArm, wireTo, openEnd, gauge } = T, G = SPORT.rig, d = (y) => G.wf - (y - G.rf) * Math.tan(G.rake), F = onFork(G);
   // dark red over primer, brushed on thick and rubbed through; frame and fork in the same tin
   const P = M.gilt ? M.paint : { ...M.paint, c: mix(M.paint.c, 0x3c0d08, 0.5), r: 0.54, rust: 0.42 }, trim = M.gilt ? M.accent : fin(0x8f8468, 0.7, 0.05, 0.3), tin = M.gilt ? P : { ...P, c: mix(P.c, 0x1d0b08, 0.22), p: 0, r: 0.62, rust: 0.62 }, steel = M.steel, cast = M.cast; // tin: the same on tube, no primer under it
   const lay = (g) => place(g, 0, G.rf, G.wf, -G.rake); // made upright on the front axle, laid along the fork
@@ -62,7 +83,7 @@ function buildBoxer(R, grp, mat, M, number) {
   K.add(turn([[0.027, -0.098], [0.0345, -0.092], [0.032, -0.07], [0.032, 0.07], [0.0345, 0.092], [0.027, 0.098]], 18, 'y').rotateX(-G.rake).translate(...F(0, 0.566, -0.025)), P);
   for (const s of [1, -1]) {
     K.add(hand(dent(shell(), number + s, 0.0011, 12), s), P);
-    beam(K, [0.15, 0.0, -0.15, -0.3, -0.45, -0.6, -0.72].map((z) => [s * BX(z), BY(z), z]).concat([[s * NOSE[0], NOSE[1], NOSE[2]]]), (t) => 0.034 - 0.005 * t, tin, 0.62, 18);
+    beam(K, [0.32, 0.26, 0.2, 0.14, 0.07, -0.02, -0.15, -0.3, -0.45, -0.6, -0.72].map((z) => [s * BX(z), BY(z), z]).concat([[s * NOSE[0], NOSE[1], NOSE[2]]]), (t) => 0.0325 - 0.0035 * t, tin, 0.62, 26);
     beam(K, [...[0.775, 0.66, 0.55, 0.44, 0.34, 0.27].map((y) => { const [x, , z] = DT(y); return [s * x, y, z]; }), [s * 0.1205, 0.219, 0.2], [s * 0.12, 0.188, 0.145], [s * 0.12, 0.18, 0.04], [s * 0.12, 0.18, -0.2], [s * 0.1225, 0.183, -0.39], [s * 0.1265, 0.205, -0.52], [s * 0.129, 0.254, -0.65], [s * NOSE[0], NOSE[1], NOSE[2]]], (t) => 0.0325 - 0.0035 * t, tin, 0.62, 40, 11);
     K.add(new THREE.SphereGeometry(1, 14, 10).scale(0.0186, 0.0318, 0.0318).translate(s * NOSE[0], NOSE[1], NOSE[2]), tin);
     // the plate that fills the point of the triangle, and the axle bolted through it
@@ -139,22 +160,24 @@ function buildBoxer(R, grp, mat, M, number) {
       K.add(thick(sheet((u, v) => at(u, v), 13, 6), 0.0022), tin); for (let i = 0; i < 6; i++) { const v = 0.13 + i * 0.148, e = (d) => Array.from({ length: 7 }, (_, j) => at(0.1 + (j / 6) * (0.78 - Math.abs(i - 2.5) * 0.03), v + d, 0.0012)), lo = e(-0.026), hi = e(0.026); K.add(sheet((u, w) => { const j = Math.round(u * 6), a = lo[j], b = hi[j], k = j === 0 || j === 6 ? 0.5 : w; return a.map((q, m) => q + (b[m] - q) * k); }, 6, 1), BLACK); }
       for (const [u, v] of [[0.05, 0.16], [0.05, 0.84], [0.95, 0.5]]) nut(K, at(u, v, 0.001), 1, 0.0062, 0.004); }
     for (const [z, y] of [[-0.395, 0.408], [-0.545, 0.356]]) { const e = [0.152, BY(z) - 0.012, z - 0.006]; K.add(tube([[0.181, y - 0.012, z], [0.176, (y + e[1]) / 2 + 0.004, z], e], 0.0062, 6, 6), steel); nut(K, [0.147, e[1], e[2]], 1, 0.011, 0.009); } K.add(rod([0.146, 0.232, -0.585], [0.176, 0.262, -0.585], 0.006, 6), steel); }
-  // ---- tank: a wedge that lies on the two beams and runs out where they pass the saddle. Rubber on the beams where the knees go, a lid over the tools, a gate for the gears on the right
-  const tk = dent(loft([[0.345, 0, 0.898, 0.035, 0.032, 0.95], [0.335, 0, 0.894, 0.072, 0.056, 0.86], [0.295, 0, 0.882, 0.109, 0.082, 0.78], [0.19, 0, 0.853, 0.134, 0.103, 0.74], [0.05, 0, 0.801, 0.136, 0.121, 0.74], [-0.07, 0, 0.757, 0.123, 0.104, 0.76], [-0.145, 0, 0.695, 0.096, 0.086, 0.82], [-0.182, 0, 0.663, 0.066, 0.05, 0.9], [-0.192, 0, 0.655, 0.03, 0.022, 1]], { seg: 36, sub: 3 }), number, 0.002, 9, [[0.13, 0.87, 0.24, 0.06, 0.008], [-0.11, 0.86, 0.05, 0.05, 0.007]]), ts = new Skin([tk]); K.add(tk, P);
+  // ---- tank: a wedge hung between the two beams, its flanks pressed in so that they pass outside it, and it runs out where they pass the saddle. Rubber on its cheeks where the knees go, a lid over the tools, a gate for the gears on the right
+  const tk = dent(tucked(loft([[0.35, 0, 0.872, 0.026, 0.028, 0.95], [0.338, 0, 0.868, 0.048, 0.047, 0.86], [0.295, 0, 0.85, 0.071, 0.069, 0.76], [0.19, 0, 0.81, 0.089, 0.087, 0.72], [0.05, 0, 0.77, 0.1, 0.085, 0.72], [-0.07, 0, 0.721, 0.102, 0.072, 0.74], [-0.145, 0, 0.678, 0.092, 0.053, 0.8], [-0.186, 0, 0.654, 0.064, 0.032, 0.9], [-0.196, 0, 0.648, 0.03, 0.015, 1]], { seg: 44, sub: 3 })), number, 0.002, 9, [[0.1, 0.84, 0.24, 0.06, 0.007], [-0.09, 0.83, 0.05, 0.05, 0.006]]), ts = new Skin([tk]); K.add(tk, P);
   for (const s of [1, -1]) {
-    const z0 = -0.062, sl = Math.atan(0.42), pad = place(loft([[-0.105, 0, 0, 0.006, 0.02, 0.9], [-0.098, 0, 0, 0.0115, 0.0285, 0.8], [-0.05, 0, 0, 0.0145, 0.033, 0.75], [0.055, 0, 0, 0.0145, 0.033, 0.75], [0.098, 0, 0, 0.0115, 0.0285, 0.8], [0.105, 0, 0, 0.006, 0.02, 0.9]], { seg: 16, sub: 1 }), s * (BX(z0) + 0.0185), BY(z0), z0, -sl, s * -0.1, 0); K.add(pad, RUBBER);
-    for (let i = -1; i <= 1; i++) K.add(place(new THREE.PlaneGeometry(0.17, 0.0036).rotateY(s * HP).translate(s * 0.0149, i * 0.0125, 0), s * (BX(z0) + 0.0185), BY(z0), z0, -sl, s * -0.1, 0), BLACK);
-    T.stripe(K, ts, trim, s, [[0.845, 0.3], [0.812, 0.2], [0.76, 0.05], [0.705, -0.075]], 3); T.stripe(K, ts, trim, s, [[0.925, 0.3], [0.918, 0.2], [0.876, 0.05], [0.81, -0.075]], 3);
+    const sl = Math.atan(0.42), knee = (u, v, h) => { const z = 0.052 - u * 0.17, y = BY(z) + 0.073 + (v - 0.5) * (0.062 - 0.012 * Math.abs(u * 2 - 1) ** 3); ts.lift = h; const p = ts.hit(V(s * 0.3, y, z), V(-s, 0, 0)); return p ? p.toArray() : [s * 0.09, y, z]; };
+    { const E = [0, 0.05, 0.14, 0.32, 0.5, 0.68, 0.86, 0.95, 1], F2 = [0, 0.09, 0.25, 0.5, 0.75, 0.91, 1], G2 = F2.map((v, j) => E.map((u, i) => knee(u, v, i === 0 || i === 8 || j === 0 || j === 6 ? -0.001 : i === 1 || i === 7 || j === 1 || j === 5 ? 0.007 : 0.0095))); K.add(sheet((u, v) => G2[Math.round(v * 6)][Math.round((s > 0 ? u : 1 - u) * 8)], 8, 6), RUBBER);
+      for (const v of [0.3, 0.5, 0.7]) K.add(tube([0.12, 0.37, 0.63, 0.88].map((u) => knee(u, v, 0.0098)), 0.0026, 10, 4), BLACK); }
+    T.stripe(K, ts, trim, s, [[0.862, 0.3], [0.82, 0.2], [0.786, 0.12], [0.763, 0.065]], 3); T.stripe(K, ts, trim, s, [[0.892, 0.3], [0.866, 0.2], [0.826, 0.05], [0.767, -0.09]], 3);
+    for (const z of [0.262, -0.135]) { const y = BY(z) + 0.0335, x = BX(z); K.add(rbox(0.044, 0.006, 0.03, 0.002, s * (x - 0.013), y + 0.001, z, -sl), tin); nut(K, [s * (x + 0.001), y + 0.003, z], [0, 0.92, -0.39], 0.0082, 0.006); } // what holds it down
   }
   const down = (x, z, h) => { ts.lift = 0; const p = ts.hit(V(x, 1.2, z), V(0, -1, 0)); return [x, (p ? p.y : 0.8) + h, z]; }, deck = Array.from({ length: 9 }, (_, j) => Array.from({ length: 9 }, (_, i) => { const u = i / 4 - 1, v = j / 8, k = Math.abs(u) > 0.99 || j % 8 === 0, q = (1 - Math.abs(u) ** 3 * 0.1) * 0.074, w = Math.abs(v * 2 - 1); return down(u * q * (1 - 0.12 * w ** 6), 0.055 - v * 0.165 + 0.004 * u * u * (v < 0.5 ? -1 : 1), k ? -0.002 : 0.0085); }));
   K.add(sheet((u, v) => deck[Math.round(v * 8)][Math.round(u * 8)], 8, 8), P); K.add(tube([...deck[0], ...deck.slice(1, 8).map((r) => r[8]), ...deck[8].slice().reverse(), ...deck.slice(1, 8).reverse().map((r) => r[0]), deck[0][0]], 0.0028, 32, 4), X.weld); K.add(turn([[0.013, 0.006], [0.0145, 0.011], [0.0135, 0.017], [0.0001, 0.019]], 14, 'y').rotateX(-0.45).translate(...down(0, 0.03, 0)), BRASS);
   K.add(turn([[0.044, -0.008], [0.046, 0.003], [0.044, 0.012], [0.036, 0.0165], [0.0001, 0.0185]], 26, 'y').rotateX(-0.12).translate(...down(0, 0.2, 0.002)), cast); K.add(rbox(0.066, 0.008, 0.01, 0.003, 0, down(0, 0.2, 0)[1] + 0.0215, 0.2, -0.12, 0.5), steel);
   { // the gate, its lever with a ball on it, and the rod down to the gearbox
-    const x = -0.146, k = (y, z) => [x, y, z]; K.add(forged(I, [[0.86, 0.105, 0.01], [0.862, 0.235, 0.01], [0.822, 0.235, 0.01], [0.82, 0.105, 0.01]], x + 0.001, 0.004), steel); K.add(slot(-1, x - 0.0014, 0.836, 0.17, 0.0085, 0.104), BLACK); for (const z of [0.1225, 0.154, 0.186, 0.2175]) K.add(slot(-1, x - 0.0014, 0.8475, z, 0.0155, 0.0085), BLACK); for (const z of [0.112, 0.226]) { K.add(tube([[-BX(z) + 0.006, BY(z) - 0.012, z], [x + 0.016, BY(z) + 0.012, z], [x + 0.001, 0.824, z]], 0.0058, 8, 6), steel); nut(K, k(0.824, z), -1, 0.0072, 0.005); }
+    const x = -0.1395, k = (y, z) => [x, y, z]; K.add(forged(I, [[0.86, 0.105, 0.01], [0.862, 0.235, 0.01], [0.822, 0.235, 0.01], [0.82, 0.105, 0.01]], x + 0.001, 0.004), steel); K.add(slot(-1, x - 0.0014, 0.836, 0.17, 0.0085, 0.104), BLACK); for (const z of [0.1225, 0.154, 0.186, 0.2175]) K.add(slot(-1, x - 0.0014, 0.8475, z, 0.0155, 0.0085), BLACK); for (const z of [0.112, 0.226]) { K.add(tube([[-BX(z) + 0.006, BY(z) - 0.012, z], [x + 0.016, BY(z) + 0.012, z], [x + 0.001, 0.824, z]], 0.0058, 8, 6), steel); nut(K, k(0.824, z), -1, 0.0072, 0.005); }
     K.add(tube([[x - 0.006, 0.725, 0.128], [x - 0.008, 0.8, 0.143], [x - 0.012, 0.862, 0.157], [x - 0.02, 0.905, 0.166]], (t) => 0.0068 - 0.0018 * t, 12, 8), M.chrome); K.add(turn([[0.0001, -0.0165], [0.01, -0.013], [0.0155, -0.004], [0.0155, 0.005], [0.01, 0.0135], [0.0001, 0.0165]], 14, 'y').translate(x - 0.022, 0.914, 0.168), fin(0x141210, 0.3));
-    K.add(turn([[0.0001, -0.013], [0.012, -0.012], [0.012, 0.012], [0.0001, 0.013]], 12).translate(x - 0.004, 0.727, 0.128), steel); K.add(rod([-0.06, 0.735, 0.125], [x - 0.01, 0.727, 0.128], 0.0075, 8), steel); for (const [X0, y, z] of [[-0.0905, 0.732, 0.126], [-0.0805, 0.743, 0.188], [-0.0905, BY(0.112) - 0.009, 0.112], [-0.0765, BY(0.226) - 0.009, 0.226]]) K.add(turn([[0.0095, -0.0085], [0.013, -0.006], [0.0155, 0.004]], 12).translate(X0, y, z), X.weld); K.add(rod([x - 0.004, 0.7, 0.121], [-0.116, 0.464, -0.246], 0.0052, 7), M.chrome); K.add(forged(I, [[0.727, 0.128, 0.011], [0.699, 0.121, 0.0085]], x + 0.006, 0.006), steel); K.add(forged(I, [[0.44, -0.082, 0.009], [0.41, -0.125, 0.0125]], -0.106, 0.007), steel); for (const p of [[x - 0.007, 0.7, 0.121], [-0.115, 0.442, -0.082]]) nut(K, p, -1, 0.0085, 0.006);
+    K.add(turn([[0.0001, -0.013], [0.012, -0.012], [0.012, 0.012], [0.0001, 0.013]], 12).translate(x - 0.004, 0.727, 0.128), steel); K.add(rod([-0.09, 0.731, 0.127], [x - 0.01, 0.727, 0.128], 0.0075, 8), steel); for (const [X0, y, z] of [[0.728, 0.128], [0.739, 0.189], [BY(0.112) - 0.009, 0.112], [BY(0.226) - 0.009, 0.226]].map(([y, z]) => [-BX(z) - 0.0195, y, z])) K.add(turn([[0.0095, -0.0085], [0.013, -0.006], [0.0155, 0.004]], 12).translate(X0, y, z), X.weld); K.add(rod([x - 0.004, 0.7, 0.121], [-0.116, 0.464, -0.246], 0.0052, 7), M.chrome); K.add(forged(I, [[0.727, 0.128, 0.011], [0.699, 0.121, 0.0085]], x + 0.006, 0.006), steel); K.add(forged(I, [[0.44, -0.082, 0.009], [0.41, -0.125, 0.0125]], -0.106, 0.007), steel); for (const p of [[x - 0.007, 0.7, 0.121], [-0.115, 0.442, -0.082]]) nut(K, p, -1, 0.0085, 0.006);
     // a second one behind it, for the slow gears and backwards
-    K.add(tube([[x - 0.006, 0.737, 0.19], [x - 0.009, 0.79, 0.204], [x - 0.012, 0.838, 0.214]], (t) => 0.0064 - 0.0014 * t, 8, 7), M.chrome); K.add(turn([[0.0001, -0.0135], [0.0085, -0.0105], [0.0128, -0.003], [0.0128, 0.004], [0.0085, 0.011], [0.0001, 0.0135]], 12, 'y').translate(x - 0.0125, 0.847, 0.2155), fin(0x4a1410, 0.3)); K.add(turn([[0.0001, -0.013], [0.0115, -0.012], [0.0115, 0.012], [0.0001, 0.013]], 12).translate(x - 0.004, 0.737, 0.19), steel); K.add(rod([-0.06, 0.745, 0.188], [x - 0.01, 0.737, 0.19], 0.0072, 8), steel);
+    K.add(tube([[x - 0.006, 0.737, 0.19], [x - 0.009, 0.79, 0.204], [x - 0.012, 0.838, 0.214]], (t) => 0.0064 - 0.0014 * t, 8, 7), M.chrome); K.add(turn([[0.0001, -0.0135], [0.0085, -0.0105], [0.0128, -0.003], [0.0128, 0.004], [0.0085, 0.011], [0.0001, 0.0135]], 12, 'y').translate(x - 0.0125, 0.847, 0.2155), fin(0x4a1410, 0.3)); K.add(turn([[0.0001, -0.013], [0.0115, -0.012], [0.0115, 0.012], [0.0001, 0.013]], 12).translate(x - 0.004, 0.737, 0.19), steel); K.add(rod([-0.08, 0.741, 0.189], [x - 0.01, 0.737, 0.19], 0.0072, 8), steel);
     K.add(rod([x - 0.004, 0.712, 0.184], [-0.112, 0.442, -0.082], 0.0048, 7), M.chrome); K.add(forged(I, [[0.737, 0.19, 0.0105], [0.711, 0.184, 0.0085]], x + 0.006, 0.006), steel); K.add(forged(I, [[0.462, -0.246, 0.0085], [0.425, -0.262, 0.0125]], -0.106, 0.007), steel); nut(K, [-0.115, 0.464, -0.246], -1, 0.008, 0.006); }
 
   // ---- saddle: a rubber skin on a steel frame, hinged at its nose on a stirrup behind the tank, riding on two springs that stand on the plate between the beams
@@ -200,10 +223,11 @@ function buildBoxer(R, grp, mat, M, number) {
     // right lever: front brake
     bowden(R, 'S', M, [[-0.255, 0.9595, 0.4115], [-0.234, 0.957, 0.437], [-0.2, 0.905, 0.505], F(-0.128, 0.52, 0.095), F(-0.119, 0.37, 0.076), F(-0.104, 0.24, 0.07), F(x, stop[0] + 0.012, stop[1])], { kind: 'rise', seg: 28, w: (t, p) => 1 - sm((F.along(p.y, p.z) - 0.36) / 0.17) }); clip(L, F(-0.112, 0.37, 0.06), F(-0.119, 0.37, 0.076), 0.0078, F.up); }
 
-  // ---- headlamp in a cowl between the blades, the spring's upper end inside it, the clock on top
-  L.add(dent(loft([[0.648, 0, 0.892, 0.0865, 0.0865, 1], [0.625, 0, 0.892, 0.0895, 0.0885, 0.97], [0.57, 0, 0.893, 0.0885, 0.0855, 0.9], [0.52, 0, 0.899, 0.083, 0.074, 0.85], [0.488, 0, 0.904, 0.066, 0.056, 0.85], [0.483, 0, 0.904, 0.03, 0.026, 0.9]], { seg: 30, sub: 2 }), number + 1, 0.0016, 11), P);
-  lampCan(L, M, 0, 0.892, 0.652, 0.078, true, false, 0.4); L.add(turn([[0.0775, 0.655], [0.084, 0.664], [0.0895, 0.659], [0.0905, 0.648], [0.088, 0.642]], 34, 'z').translate(0, 0.892, 0), M.chrome);
-  gauge(L, M, 0, 0.975, 0.553, 0.033, -0.42); for (const s of [1, -1]) nut(L, F(s * 0.1205, 0.585, 0.035), s, 0.0115, 0.008);
+  // ---- headlamp: a square one with round corners off a tractor, out in front of the spring on two arms welded to the blades, the clock on top
+  headBox(L, M, 0, LAMP.y, LAMP.z, P, number); for (const s of [1, -1]) {
+    L.add(pierced(I, outline([[0.905, 0.523, 0.013], [0.812, 0.56, 0.013], [LAMP.y, LAMP.z - 0.03, 0.0165]]), [ring2(0.862, 0.594, 0.0165), ring2(0.8745, 0.6365, 0.009)], s * 0.1025, 0.0065), { ...P, ew: 0.3 }); L.add(rod([s * 0.093, LAMP.y, LAMP.z - 0.03], [s * 0.107, LAMP.y, LAMP.z - 0.03], 0.0125, 12), cast); nut(L, [s * 0.1062, LAMP.y, LAMP.z - 0.03], s, 0.0135, 0.009); nut(L, F(s * 0.1205, 0.585, 0.035), s, 0.0115, 0.008);
+  }
+  gauge(L, M, 0, LAMP.y + 0.082, LAMP.z - 0.035, 0.031, -0.5);
 
   // ---- bars: wide, and back to where a man sits up
   S.add(rbox(0.13, 0.024, 0.062, 0.008, ...F(0, 0.688, -0.03), -G.rake), cast); nut(S, F(0, 0.7, -0.025), F.up, 0.0195, 0.012); const top = F(0, 0.735, -0.022);
@@ -213,8 +237,8 @@ function buildBoxer(R, grp, mat, M, number) {
   // left lever: the clutch, under the tank to the arm on the gearbox. Twist grip: the carburettor
   bowden(R, 'K', M, [[0.255, 0.9595, 0.4115], [0.234, 0.957, 0.437], [0.19, 0.9, 0.475], [0.108, 0.805, 0.4], [0.097, 0.771, 0.325], [0.094, 0.714, 0.23], [0.102, 0.675, 0.11], [0.111, 0.625, 0.0], [0.113, 0.56, -0.065], [0.112, 0.5, -0.095]], { seg: 34, kind: 'turn', w: (t) => 1 - sm(t / 0.4) }); pullArm(K, M, 0.112, [0.42, -0.14], [0.43, -0.1], [0.492, -0.097], [0.09, 0.475, -0.12]);
   S.add(turn([[0.0125, -0.0105], [0.0205, -0.0105], [0.0215, -0.0075], [0.0215, 0.0075], [0.0205, 0.0105], [0.0125, 0.0105]], 14, 'y').applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-0.73, -0.158, -0.665).normalize())).translate(-0.272, 0.971, 0.358), cast); // the twist grip's drum
-  bowden(R, 'K', M, [[-0.2745, 0.945, 0.3555], [-0.268, 0.915, 0.366], [-0.2, 0.865, 0.42], [-0.11, 0.8, 0.395], [-0.097, 0.768, 0.32], [-0.094, 0.712, 0.22], [-0.094, 0.668, 0.085], [-0.05, 0.65, -0.015], [-0.012, 0.642, -0.042], [0, 0.624, -0.045]], { seg: 34, kind: 'turn', w: (t) => 1 - sm(t / 0.42) }); for (const s of [1, -1]) clip(K, [s * 0.06, 0.769, 0.322], [s * 0.097, 0.769, 0.324], 0.0072, [0, 1, 0]);
-  line(K, M, [[0.014, 0.738, 0.11], [0.03, 0.712, 0.07], [0.036, 0.655, 0.0], [0.028, 0.572, -0.05]], { seg: 12, r: 0.0036, ends: [0, 1] }); // petrol
+  bowden(R, 'K', M, [[-0.2745, 0.945, 0.3555], [-0.268, 0.915, 0.366], [-0.2, 0.865, 0.42], [-0.11, 0.8, 0.395], [-0.097, 0.768, 0.32], [-0.094, 0.712, 0.22], [-0.094, 0.668, 0.085], [-0.056, 0.636, -0.012], [-0.014, 0.633, -0.041], [0, 0.624, -0.045]], { seg: 34, kind: 'turn', w: (t) => 1 - sm(t / 0.42) }); for (const s of [1, -1]) clip(K, [s * 0.06, 0.769, 0.322], [s * 0.097, 0.769, 0.324], 0.0072, [0, 1, 0]);
+  line(K, M, [[0.05, 0.664, -0.035], [0.053, 0.64, -0.045], [0.046, 0.6, -0.052], [0.028, 0.572, -0.05]], { seg: 10, r: 0.0036, ends: [0, 1] }); // petrol
   // pegs with rubbers, on brackets bolted to the outside of the rail
   for (const s of [1, -1]) { K.add(forged(I, [[0.18, -0.192, 0.0185], [0.345, -0.194, 0.016]], s * 0.1435, 0.009), cast); nut(K, [s * 0.148, 0.345, -0.194], s, 0.0125, 0.008); nut(K, [s * 0.148, 0.177, -0.192], s, 0.0105, 0.007); K.add(rod([s * 0.144, 0.35, -0.193], [s * 0.188, 0.352, -0.192], 0.0095, 9), steel); K.add(tube([[s * 0.176, 0.352, -0.192], [s * 0.284, 0.352, -0.192]], (t) => (t > 0.985 ? 0.012 : 0.0165 + 0.0026 * ((t * 9) % 1)), 27, 8), RUBBER); }
 }
@@ -248,7 +272,7 @@ export function boxerBikes(tools) {
     rig: T.raked({ wf: 0.72, wr: -0.68, rf: 0.32, rr: 0.32, rake: 0.425, armP: [0, 0.41, -0.22], sag: 0.022, maxF: 0.055, maxR: 0.014, maxSteer: 0.42 }), build: buildBoxer, tail: [0, 0.62, -1.06], whip: { x: 0.056, y: 0.765, z: -0.985 }, rack: [0.9, -0.72, [0.088, 0.748, -0.72]], discs: [0.066, 0.066, 1], brakes: boxerBrakes,
     wheels: (mat, M) => [0.128, 0.142].map((w) => T.wire(mat, M, 0.32, w, { discs: 0, rim: M.gilt ? M.paint : M.dark, hub: M.cast, hubR: 1.2, slick: false, rubber: [0x24221e, 0x191816, 0x211f1b] })),
     engine: (K, lvl) => { kit(K, lvl); if (lvl >= 1) K.add(rod([-0.135, 0.19, -0.425], [-0.17, 0.218, -0.425], 0.0062, 7), X.plate); // hung from the rail, clear of the brake rod
-      if (lvl >= 2) { for (const z of [0.035, 0.115]) K.add(rod([0.122, 0.565, z], [0.062, 0.45, z], 0.006, 7), X.plate); K.add(tube([[0.13, 0.6, 0.012], [0.128, 0.603, -0.03], [0.09, 0.606, -0.052], [0.02, 0.606, -0.05]], 0.0165, 14, 9), RUBBER); } }, lamps: [[0, 0.892, 0.665]], room: 1.04,
+      if (lvl >= 2) { for (const z of [0.035, 0.115]) K.add(rod([0.122, 0.565, z], [0.062, 0.45, z], 0.006, 7), X.plate); K.add(tube([[0.13, 0.6, 0.012], [0.128, 0.603, -0.03], [0.09, 0.606, -0.052], [0.02, 0.606, -0.05]], 0.0165, 14, 9), RUBBER); } }, lamps: [[0, LAMP.y, LAMP.z + 0.02]], room: 1.04,
   };
   return { sport: SPORT };
 }

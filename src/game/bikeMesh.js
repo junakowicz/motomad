@@ -4,6 +4,7 @@ import { S as X, wrapped, ammoBox, loom, stud } from './scrap.js';
 import { maskMotion } from './materials.js';
 import { limber } from './give.js';
 import { suitArmour, suitOf } from './suits.js';
+import { worn } from './wear.js';
 import { buildRider } from './rider.js';
 import { lieOn } from './rest.js';
 import { buildGun } from './guns.js';
@@ -215,11 +216,12 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
     if (armourLvl >= 1) for (const s of [1, -1]) for (let i = 0; i < 3; i++) { // lapped pauldrons
       K.add(sheet((u, v) => { const a = -1.25 + u * 2.5, r = 0.088 + i * 0.007; return [Math.sin(v * 1.1 + 0.05 + i * 0.32) * r, Math.cos(v * 1.1 + 0.05 + i * 0.32) * r * Math.cos(a * 0.75), Math.sin(a) * r]; }, 10, 5).scale(s, 1, 1).rotateZ(-s * 0.2).translate(s * 0.165, 0.15 - i * 0.012, 0), i % 2 ? steelD : steel);
     }
-    if (armourLvl >= 2) { curved(0.155, 0.34, 0.152, 0.035, steelD, 0.0); curved(0.15, 0.24, 0.142, 0.035, steel, 0.05, 1); for (const s of [1, -1]) for (const y of [0.13, -0.13]) K.add(turn([[0.001, 0.006], [0.01, 0.003], [0.011, 0]], 8, 'z').rotateY(Math.PI).translate(s * 0.115, y, -0.142), rivet); }
-    if (armourLvl >= 3) { for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }
+    const shell = worn(pm.rider.look).some(([id]) => id === 'hump'); // a hard shell on the back takes the place of the plate there
+    if (armourLvl >= 2) { if (!shell) curved(0.155, 0.34, 0.152, 0.035, steelD, 0.0); curved(0.15, 0.24, 0.142, 0.035, steel, 0.05, 1); for (const s of shell ? [] : [1, -1]) for (const y of [0.13, -0.13]) K.add(turn([[0.001, 0.006], [0.01, 0.003], [0.011, 0]], 8, 'z').rotateY(Math.PI).translate(s * 0.115, y, -0.142), rivet); }
+    if (armourLvl >= 3) { if (!shell) for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }
     // rank chevrons: the pack wears its plate count in amber you can COUNT at
     // 30 m. Bare back = nothing to chew through but flesh.
-    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, (Math.abs(armourLvl) >= 3 ? -0.185 : -0.163) - deep, 0, 0, s * 0.55), amber);
+    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, (shell ? [-0.226, -0.213, -0.182][k] ?? -0.16 : Math.abs(armourLvl) >= 3 ? -0.185 : -0.163) - deep, 0, 0, s * 0.55), amber);
   }, pm.mat);
 
   // ---- engine hardware by level -----------------------------------------

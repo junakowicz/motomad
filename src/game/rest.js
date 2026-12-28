@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { poseRider } from './rider.js';
+import { HIPS, poseRider } from './rider.js';
 
 // ---------------------------------------------------------------------------
 // The chest comes to rest ON the tank. The top of every machine is read once as
@@ -46,7 +46,7 @@ function flatten(r, H) {
   });
   const wall = r.seat.wall; // sitting back in a chair, the belly meets the console in front, so it gives way backwards
   for (const [z, k, c = 0] of wall ? [[0, 0]] : SITS) {
-    const cp = r.seat.crouch * k; poseRider(r, { race: 1, hp: 0.17, z, cp, pp: cp * 0.22, x: 0.15 * c, pr: -0.09 * c, py: 0.17 * c, cr: -0.21 * c, cy: 0.15 * c }); B.forEach((b, i) => soft[i] || /thigh|clav|neck|upper/.test(b.name) ? M[i].compose(b.position, b.quaternion, one).multiply(r.skel.boneInverses[i]) : 0);
+    const cp = r.seat.crouch * k; poseRider(r, { race: 1, hp: 0.17, z, cp, pp: cp * HIPS, x: 0.15 * c, pr: -0.09 * c, py: 0.17 * c, cr: -0.21 * c, cy: 0.15 * c }); B.forEach((b, i) => soft[i] || /thigh|clav|neck|upper/.test(b.name) ? M[i].compose(b.position, b.quaternion, one).multiply(r.skel.boneInverses[i]) : 0);
     for (const { SI, SW, list, out } of skins) for (const [i, sum, w] of list) {
       const e = m.elements.fill(0); for (let c = 0; c < 4; c++) { const s = SW[i * 4 + c] / sum; if (s) { const f = M[SI[i * 4 + c]].elements; for (let j = 0; j < 16; j++) e[j] += f[j] * s; } }
       q.fromArray(out, i * 3).applyMatrix4(m); const d = over(H, q) - GIVE * 0.5; if (d <= 0) continue;
@@ -70,7 +70,7 @@ export function lieOn(r, style, body) {
   const M = B.map(() => new THREE.Matrix4()), S = { race: 1, hp: 0.17 };
   const sunk = (p, give) => over(H, p) - give;
   const deep = (z, y, cp) => {
-    S.z = z; S.y = y; S.cp = cp; S.pp = cp * 0.22; poseRider(r, S); let m = -1;
+    S.z = z; S.y = y; S.cp = cp; S.pp = cp * HIPS; poseRider(r, S); let m = -1;
     for (const b of used) M[b].compose(B[b].position, B[b].quaternion, one).multiply(inv[b]);
     for (const i of pick) { q.set(0, 0, 0); let w = 0; for (let c = 0; c < 4; c++) { const k = SW[i * 4 + c]; if (k) { q.addScaledVector(a.fromBufferAttribute(P, i).applyMatrix4(M[SI[i * 4 + c]]), k); w += k; } } m = Math.max(m, sunk(q.divideScalar(w), GIVE)); }
     const h = r.bones.head; for (const c of CHINS) m = Math.max(m, sunk(a.set(...c).multiply(r.head.scale).add(r.head.position).applyQuaternion(h.quaternion).add(h.position), CHIN));

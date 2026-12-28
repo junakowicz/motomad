@@ -27,10 +27,10 @@ import { SETTLEMENTS } from './rpg.js';
 import { TOWNSFOLK, folkOf } from './townTalk.js';
 import { GOODS, MARKET, localWorth } from './goods.js';
 import { GEAR, DEEDS, bikePrice, deedLeft, gearPrice } from './gear.js';
-import { bikeIn, getBike, BIKES } from './bikes.js';
+import { offers, getBike, BIKES } from './bikes.js';
 import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, lostGunIn, lostGunPrice } from './weapons.js';
 import { PARTS, missing, partDeal, partWith } from './parts.js';
-import { item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
+import { SECTIONS, item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
 import { lentTo, RECRUITS } from './faction.js';
 import { toHit } from './quarry.js';
 
@@ -123,7 +123,7 @@ export function theirs(s, town, id, ctx, give = null) {
     else if (d.open) add(`part:${pid}`, { price: 0, gift: true, why: 'You earned it. Just take it.' });
     else add(`part:${pid}`, { price: 0, lock: p.trust ? 'FOR FRIENDS ONLY' : 'EARN IT', why: p.trust ? `Only for friends of the town. Go hunting here and ${toHit(town)}, and you are one.` : `First ${d.left} more ${DEEDS[p.deed[0]]}.` });
   }
-  const b = c?.ride && bikeIn(town); if (b && !heldBy(s, `bike:${b.id}`) && !owned(`bike:${b.id}`, s, ctx)) add(`bike:${b.id}`, { price: bikePrice(b, s), ...needs(b.id) });
+  for (const [b] of offers(c, town)) if (!heldBy(s, `bike:${b.id}`) && !owned(`bike:${b.id}`, s, ctx)) add(`bike:${b.id}`, { price: bikePrice(b, s), ...needs(b.id) });
   const g = c?.gun && bikeGunIn(town), gl = g ? ctx.arsenal.mounts[g] || 0 : 0; if (g && !held(`auto:${g}`) && gl < 3) add(gl ? `up:auto:${g}` : `auto:${g}`, { price: bikeGunPrice(g, gl, s), ...(gl ? {} : needs(g)) }, gl + 1);
   const a = c?.arm && lostGunIn(town), al = a ? ctx.arsenal.owned[a] || 0 : 0; if (a && !held(`gun:${a}`) && al < 3) add(al ? `up:gun:${a}` : `gun:${a}`, { price: lostGunPrice(a, al, s), ...(al ? {} : needs(a)) }, al + 1);
   if (c?.gear && !held(`gear:${c.gear}`) && !s.gear.includes(c.gear)) { const left = deedLeft(c.gear, s), d = GEAR[c.gear].deed; add(`gear:${c.gear}`, { price: gearPrice(c.gear, s), ...(left ? { lock: `${d[1] - left}/${d[1]} ${DEEDS[d[0]].toUpperCase()}`, why: `They want to see ${d[1]} ${DEEDS[d[0]]} first. You have ${d[1] - left}.` } : {}) }); }
@@ -149,7 +149,8 @@ export function yours(s, town, id, ctx) {
   return order(out);
 }
 const built = (what, s, ctx) => ctx.career.bikes.includes(what) || !!ctx.arsenal.mounts[what] || !!ctx.arsenal.owned[what] || !!heldBy(s, `bike:${what}`); // a machine you sold is built all the same
-function order(rows) { const at = (r) => SECS.findIndex((q) => q[0] === r.sec); return rows.map((r, i) => [r, i]).sort((x, y) => at(x[0]) - at(y[0]) || (x[0].sec === 'good' ? y[0].price - x[0].price : 0) || x[1] - y[1]).map(([r]) => r); }
+const hangs = (id) => SECTIONS.findIndex((q) => q[0] === item(id)?.slot); // helmets with helmets
+function order(rows) { const at = (r) => SECS.findIndex((q) => q[0] === r.sec); return rows.map((r, i) => [r, i]).sort((x, y) => at(x[0]) - at(y[0]) || (x[0].sec === 'good' ? y[0].price - x[0].price : x[0].kind === 'wear' ? hangs(x[0].id) - hangs(y[0].id) : 0) || x[1] - y[1]).map(([r]) => r); }
 
 // ---- the table -----------------------------------------------------------------------------
 // give, take: { key: n }. what: rows by key, both sides, as they are now
