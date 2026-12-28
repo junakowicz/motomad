@@ -8,7 +8,7 @@ import * as THREE from 'three';
 // colour is not touched: all of this is in how the light comes back.
 // ---------------------------------------------------------------------------
 // aWear.z = 1 + n on machines that carry the layered paint of materials.js, -n on those that do not
-export const CLS = { NONE: 0, CAST: 1, TURNED: 2, BRUSHED: 3, BLAST: 4, PAINT: 5, RUBBER: 6, LEATHER: 7, POLY: 8, RESIN: 9, WEAVE: 10, CLOTH: 11, IRON: 12, WALL: 13, MILK: 14, CELLS: 15, TREAD: 16, TILE: 17 };
+export const CLS = { NONE: 0, CAST: 1, TURNED: 2, BRUSHED: 3, BLAST: 4, PAINT: 5, RUBBER: 6, LEATHER: 7, POLY: 8, RESIN: 9, WEAVE: 10, CLOTH: 11, IRON: 12, WALL: 13, MILK: 14, CELLS: 15, TREAD: 16, TILE: 17, BONE: 18, SINEW: 19, GLASS: 20 };
 
 // what an ordinary finish (mold.js: fin) is, from how rough and how metal it is. `turned`: it came off a lathe
 export function classOf(f, turned = false) {
@@ -72,17 +72,17 @@ const held = { value: null };
 export const tiles = () => { held.value ??= make(); return held; };
 
 // how each of them is laid: tiles to the metre, slope, how much it varies the roughness, how dark its hollows are
-const HOW = [[0, 0, 0, 0], [9, 0.62, 0.30, 0.55], [11, 0.45, 0.26, 0.25], [8, 0.40, 0.30, 0.25], [10, 0.34, 0.26, 0.2], [7, 0.20, 0.20, 0.1], [9, 0.60, 0.20, 0.5], [7, 0.75, 0.26, 0.6], [7, 0.42, 0.26, 0.3], [8, 0.16, 0.16, 0.05], [1, 1.0, 0.24, 0.75], [9, 0.8, 0.12, 0.6], [8, 0.8, 0.3, 0.7], [1, 1.1, 0.2, 0.35], [8, 0.10, 0.16, 0.05], [7.5, 0.5, 0.2, 0.5], [1, 1.2, 0.25, 0.85], [9, 0.14, 0.14, 0.05]];
+const HOW = [[0, 0, 0, 0], [9, 0.62, 0.30, 0.55], [11, 0.45, 0.26, 0.25], [8, 0.40, 0.30, 0.25], [10, 0.34, 0.26, 0.2], [7, 0.20, 0.20, 0.1], [9, 0.60, 0.20, 0.5], [7, 0.75, 0.26, 0.6], [7, 0.42, 0.26, 0.3], [8, 0.16, 0.16, 0.05], [1, 1.0, 0.24, 0.75], [9, 0.8, 0.12, 0.6], [8, 0.8, 0.3, 0.7], [1, 1.1, 0.2, 0.35], [8, 0.10, 0.16, 0.05], [7.5, 0.5, 0.2, 0.5], [1, 1.2, 0.25, 0.85], [9, 0.14, 0.14, 0.05], [6, 0.34, 0.24, 0.35], [1, 0.9, 0.22, 0.6], [5, 0.035, 0.1, 0]];
 const f1 = (v) => v.toFixed(3);
 // fD: how the surface leans, in the space of the thing itself; fR, fA: rougher, hollower
 export const FINE = /* glsl */ `
   uniform mediump sampler2DArray tFine; uniform mat3 normalMatrix; vec3 fD; float fR, fA, fNear;
-  const vec4 fHow[18]=vec4[18](${HOW.map((v) => `vec4(${v.map(f1).join(',')})`).join(',')});
+  const vec4 fHow[21]=vec4[21](${HOW.map((v) => `vec4(${v.map(f1).join(',')})`).join(',')});
   void fine(){
     fD=vec3(0.0); fR=0.0; fA=1.0; vec3 px=dFdx(vGW), py=dFdy(vGW); vec4 wx=vec4(dFdx(vWear.xy),dFdy(vWear.xy)); fNear=clamp((15.0-length(vViewPosition))*0.14,0.0,1.0);
-    int k=int((vWear.z>0.5?vWear.z-1.0:-vWear.z)+0.5); if(fNear<=0.0||k<1||k>17) return;
-    vec4 H=fHow[k]; float s=H.x, L=float(k==14||k==17?8:k==15?13:k==16?14:k-1); vec3 n=normalize(vGN);
-    if(k==10||k==13||k==16||(k==2&&vWear.y!=0.0)){ // laid out along the part itself: x round it, y along it
+    int k=int((vWear.z>0.5?vWear.z-1.0:-vWear.z)+0.5); if(fNear<=0.0||k<1||k>20) return;
+    vec4 H=fHow[k]; float s=H.x, L=float(k==14||k==17||k==20?8:k==15?13:k==16?14:k==18?7:k==19?2:k-1); vec3 n=normalize(vGN);
+    if(k==10||k==13||k==16||k==19||(k==2&&vWear.y!=0.0)){ // laid out along the part itself: x round it, y along it
       vec2 u=k==2?vec2((abs(n.x)>0.7?vGW.z:vGW.x)*s,vWear.y*s):vWear.xy; vec4 d=k==2?vec4(0.0,wx.y*s,0.0,wx.w*s):wx; if(k==13){ float a=fract(u.x)*4.0; u=vec2(a,(floor(a)+clamp(u.y,0.02,0.98))*0.25); d*=vec4(4.0,0.25,4.0,0.25); if(abs(d.x)+abs(d.z)>1.0) d=vec4(0.0); }
       vec4 t=textureGrad(tFine,vec3(u,L),d.xy,d.zw); vec2 g=(t.xy-0.5)*2.0; vec3 q1=cross(py,n), q2=cross(n,px); float det=dot(px,q1); vec3 gu=q1*wx.x+q2*wx.z, gv=q1*wx.y+q2*wx.w; // which way u and v run on the surface
       if(abs(det)>1e-14) { gu*=sign(det); gv*=sign(det); } gu/=max(length(gu),1e-9); gv/=max(length(gv),1e-9); fD=-((k==2?vec3(0.0):gu*g.x)+gv*g.y)*H.y*fNear; fR=(t.z-0.5)*2.0*H.z*fNear; fA=1.0-(1.0-t.w)*H.w*fNear; return; }

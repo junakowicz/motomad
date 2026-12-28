@@ -1,10 +1,15 @@
 // ---------------------------------------------------------------------------
-// The guns bolted to the bike. Built like the crashes: short blows, weight and
-// torn noise, nothing that holds a note. Even the laser is a ragged electrical
-// tear rather than a tone. Baked a few ways each.
+// The guns bolted to the bike. What each one is made of stands in
+// tools/sound/mounts.mjs; here is only who gets loaded, which take is next and
+// how far away it is. One file per gun, and only for guns that are in the race.
+// KINDS below is the plain version, made on the spot: short blows, weight and
+// torn noise. It speaks for as long as the file is on its way.
 // ---------------------------------------------------------------------------
 import { band } from './tyreAudio.js';
 import { crush, weight } from './crashAudio.js';
+import { loadPack } from './soundBank.js';
+import { Ring } from './soundLoad.js';
+import PACKS from './sfx/mounts.js';
 
 const R = (a, b) => a + Math.random() * (b - a), white = () => Math.random() * 2 - 1;
 // noise through a band that slides from f0 to f1 while it dies
@@ -56,16 +61,36 @@ const KINDS = {
   cold: [0.7, (a, sr) => { for (let i = 0; i < 3; i++) gust(a, sr, i * 0.055, 420 + i * 160, 620 + i * 220, 0.018, 0.35 + i * 0.14, 0.7); weight(a, sr, 0.2, 190, 0.04, 2.6); gust(a, sr, 0.2, 2300, 520, 0.045, 1.7, 0.6); crush(a, sr, 12, 0.03, 420, 2200, 0.35, 0.2); gust(a, sr, 0.3, 900, 380, 0.05, 0.5, 0.6); }],
   'cold!': [0.62, (a, sr) => { for (const [t, g] of [[0, 1], [0.17, 0.75], [0.3, 0.4]]) { weight(a, sr, t, 210, 0.026, 1.9 * g); gust(a, sr, t, 760, 300, 0.034, 1.3 * g, 0.7); crush(a, sr, 5, 0.014, 260, 1000, 0.3 * g, t); } }], // somebody else's cough
 };
-const LEVEL = { spare: 0.55, 'spare!': 0.55, 'spare~': 0.6, cells: 0.42, 'cells!': 0.45, 'cells~': 0.45, cold: 0.5, 'cold!': 0.42, bees: 0.5, 'bees!': 0.3, mirror: 0.45, 'mirror!': 0.35, thread: 0.5, 'thread!': 0.5, valet: 0.35, 'valet!': 0.4, above: 0.4, 'above!': 1.0,  laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
+const LEVEL = { spare: 0.55, 'spare!': 0.55, 'spare~': 0.6, cells: 0.42, 'cells!': 0.45, 'cells~': 0.45, cold: 0.5, 'cold!': 0.42, bees: 0.4, 'bees!': 0.3, mirror: 0.45, 'mirror!': 0.35, thread: 0.5, 'thread!': 0.5, valet: 0.35, 'valet!': 0.4, above: 0.25, 'above!': 1.0,  laser: 0.5, acid: 0.5, ice: 0.55, shock: 0.6, plasma: 0.7, 'laser!': 0.4, 'acid!': 0.45, 'ice!': 0.5, 'shock!': 0.45, 'plasma!': 0.75 };
+
+const LOUD = 1.5; // the files carry their own levels, this one goes with GAME in mounts.mjs
+const PARTS = (id) => [id, `${id}!`, `${id}~`].filter((k) => KINDS[k]);
+const LEAVES = { plasma: 1 }; // what still roars on its way stops when it lands
+
+// once per context, for your gun and everybody else's: what has arrived, what stands in for it, and how many may sound together
+const shelves = new WeakMap();
+function shelf(ctx) { let S = shelves.get(ctx); if (!S) shelves.set(ctx, (S = { takes: {}, asked: {}, plain: {}, last: {}, ring: new Ring(ctx, 10), line: Promise.resolve() })); return S; }
+function fetchGun(ctx, id) { // one after the other, so that a full grid does not land on a slow machine in one lump
+  const S = shelf(ctx), f = `mnt-${id}`; if (S.takes[id] || S.asked[id] > 2 || S.asked[id] === true || !PACKS[f]) return; const n = S.asked[id] || 0; S.asked[id] = true;
+  S.line = S.line.then(() => loadPack(ctx, f, PACKS[f])).then((p) => { if (!p) { S.asked[id] = n + 1; return; } const T = {}; for (const k in p) (T[k.replace(/\d+$/, '')] ||= []).push(p[k]); S.takes[id] = T; });
+}
+function plain(ctx, k) { // a third of the sample rate, so that no frame waits for it: it is only for a moment
+  const S = shelf(ctx); if (S.plain[k]) return S.plain[k]; const sr = 16000, [secs, fill] = KINDS[k], b = (S.plain[k] = ctx.createBuffer(1, Math.floor(secs * sr), sr)), d = b.getChannelData(0); fill(d, sr); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] = Math.tanh((d[i] / p) * 1.6) * 0.9 * Math.min(1, (d.length - i) / (0.02 * sr)); return b;
+}
 
 export class AutoAudio {
   constructor(ctx, out, id) {
-    this.ctx = ctx; this.id = id; this.b = {}; this.bus = ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(out); const sr = ctx.sampleRate;
-    for (const k of [id, `${id}!`, `${id}~`]) if (KINDS[k]) this.b[k] = [0, 1, 2].map(() => { const [secs, fill] = KINDS[k], b = ctx.createBuffer(1, Math.floor(secs * sr), sr), d = b.getChannelData(0); fill(d, sr); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] = Math.tanh((d[i] / p) * 1.6) * 0.9 * Math.min(1, (d.length - i) / (0.02 * sr)); return b; });
+    this.ctx = ctx; this.id = id; this.b = {}; this.bus = ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(out);
+    for (const k of PARTS(id)) Object.defineProperty(this.b, k, { enumerable: true, get: () => shelf(ctx).takes[id]?.[k] || [plain(ctx, k)] }); fetchGun(ctx, id);
   }
   // near 0..1: how close it lands to your ears. hit: true where it lands, '~' for what comes back
   play(hit, near = 1) {
-    const k = hit ? this.id + (hit === '~' ? '~' : '!') : this.id, t = this.ctx.currentTime, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
-    s.buffer = this.b[k][Math.floor(Math.random() * 3)]; s.playbackRate.value = R(0.93, 1.07); f.type = 'lowpass'; f.frequency.value = 900 + 7000 * near; g.gain.value = LEVEL[k] * near; s.connect(f); f.connect(g); g.connect(this.bus); s.start(t);
+    const k = hit ? this.id + (hit === '~' ? '~' : '!') : this.id; if (!KINDS[k] || !(near > 0)) return; near = Math.min(1, near);
+    const ctx = this.ctx, S = shelf(ctx), baked = S.takes[this.id]?.[k], L = baked || this.b[k], t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(); if (!baked) fetchGun(ctx, this.id);
+    const n = L.length, was = S.last[k] ?? n - 1, i = n > 1 ? (was + 1 + Math.floor(Math.random() * (n - 1))) % n : 0; S.last[k] = i; // never the same one twice running
+    s.buffer = L[i]; s.playbackRate.value = R(0.955, 1.05); g.gain.value = (baked ? LOUD * R(0.92, 1.09) : LEVEL[k]) * near; g.connect(this.bus); let f = null;
+    if (near < 0.95 || !baked) { f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = baked ? 1500 * 11 ** near : 900 + 7000 * near; f.Q.value = 0.5; s.connect(f); f.connect(g); } else s.connect(g); // the air takes the top off what is far away
+    if (this.flies && hit === true) { S.ring.cut(this.flies, 0.03); this.flies = null; }
+    s.start(t); S.ring.add([s], g, f ? [f, g] : [g]); if (LEAVES[k]) this.flies = S.ring.on.at(-1);
   }
 }

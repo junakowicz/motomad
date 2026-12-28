@@ -53,7 +53,7 @@ export function buildFolk({ suit = 0x4a4034, trim = 0x5c4630, dark = 0x1d1915, c
     if (apron) T.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.05; return [Math.sin(a) * (coat ? 0.205 : 0.17), 0.2 - v * 0.46, Math.cos(a) * (coat ? 0.2 : 0.14) + 0.03]; }, 14, 8), leather);
   });
   if (apron) for (const [sd, s] of [['l', 1], ['r', -1]]) { const FT = M4(J[`thigh_${sd}`], J[`calf_${sd}`].clone().sub(J[`thigh_${sd}`]), V(0.25 * s, 0.25, 1)); K.on(`thigh_${sd}`, FT, (T) => T.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.2; return [Math.sin(a) * 0.1, 0.03 - v * 0.36, Math.cos(a) * 0.105]; }, 10, 6), leather)); }
-  K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), -0.02), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02', 'thigh_l', 'thigh_r'], 0.06, 0.008, leather);
+  K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), 0.012), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02'], 0.06, 0.008, leather, 0.002, true);
   for (const [sd, s] of [['l', 1], ['r', -1]]) {
     const cd = J[`foot_${sd}`].clone().sub(J[`calf_${sd}`]), L = cd.length(), FC = M4(J[`calf_${sd}`], cd, V(0.25 * s, 0.25, 1));
     K.on(`calf_${sd}`, FC, (A) => { A.add(loft([[-L * 0.45, 0, -0.014, 0.068, 0.074, 0.92], [-L * 0.7, 0, -0.008, 0.056, 0.063, 0.92], [-L, 0, 0, 0.046, 0.057, 0.95]], { axis: 'y', seg: 18, sub: 2 }), boot); A.add(loft([[-L * 0.42, 0, -0.014, 0.074, 0.08, 0.92], [-L * 0.5, 0, -0.014, 0.073, 0.079, 0.92]], { axis: 'y', seg: 18, sub: 1 }), leather); });

@@ -2,7 +2,7 @@
 // The south and the east: who lives there and what they say. Same shape as
 // townTalk.js, which mixes this in. In these towns the elder holds a part, the
 // maker builds a gun for the hand (`arm`) and the dealer one for the bike
-// (`gun`). Nobody sells bikes or gear down here.
+// (`gun`). Nobody sells gear down here, and there is only one bike.
 //
 // RIDERS are the people who may join you (RECRUITS in faction.js has their
 // style and price). They stand about in their home town until they do.
@@ -92,6 +92,7 @@ export const SOUTH = {
     maker: { id: 'warranty', name: 'WARRANTY', role: 'came to fix it, stayed', look: { build: [0.98, 1.08], coat: true, suit: 0x3a4a54, trim: 0x7ff0d0, cloth: 0x5a666c, head: 'weld', mask: 'none', skin: 0x6b4a34, apron: true },
       hi: 'I’m Warranty. I was sent here nine years ago to repair something. Nothing’s broken yet, so I’m still here.', again: 'Hello. Is something broken? No? All right.',
       ask: [['Who sent you?', 'Bitomer. The order came out of a machine in my village, with money in it. I thought there was a person at the other end. Now I don’t think there is. The building sends them by itself.'], ['Why do people whisper here?', 'The houses listen. They only want to help. But my neighbour said she was lonely once, and the house locked the door so she wouldn’t be. It took us two days to get her out.']],
+      ride: { ask: 'What’s that yellow bike behind you?', need: 'MILK TEETH. It’s the first bike Bitomer ever grew, and they put it here to show to visitors. One of its bones has a hole in it, and only a very large tooth would fill that. Marrow has teeth that big. It needs a new muscle, Bitomer still has them. And dental cement to hold it together. Try Brine, their dentist left in a hurry.', pitch: 'It’s fixed! That’s the first thing I’ve repaired in nine years. MILK TEETH. It’s electric, it’s quick, and those are its own bones. There were two. G. MOLAR took the other one for a test ride and never came back.', sold: 'If it creaks in the morning, that’s normal. So do I.' },
       arm: { ask: 'What’s in the sealed box?', need: 'A gun called YESTERDAY. Every shot hits twice, once now and once a moment later. The timer’s dead, though. I need a clock, Old Gnomon in Noon has one, and a tape of a countdown. Gantry must have that.', pitch: 'It’s keeping time again. YESTERDAY. You shoot once and it hits them twice, wherever they’ve gone. Don’t ask me how.', better: 'I can move the timer a little, so the second shot hurts more.', done: 'If I touch the timer again I’ll break it. It’s as good as it gets.' } },
     dealer: { id: 'sample', name: 'SAMPLE', role: 'try before you buy', look: { build: [0.93, 0.95], coat: true, suit: 0x5a3a54, trim: 0xe4e0d6, cloth: 0x8a7a88, head: 'hood', mask: 'scarf', skin: 0xc09a7c, pack: true },
       hi: 'Shh. I’m Sample. I live here, but the Host doesn’t know. The machines make food every morning, so take some.', again: 'Shh. It’s you. Come in, quick. There’s cheese.',

@@ -42,9 +42,11 @@ export function rbox(w, h, d, b = 0.012, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz
 //   2        the back wheel's travel; xyz: metres a metre
 //   3        a muscle on the crank: x how far it follows the pin, y how much it swells
 //   4        turns with the crank     5  looks where the bars point
+//   6        a tendon the crank tugs at: x metres to and fro, y how far up and down with the pin, z the back wheel's travel, metres a metre
+//   7        rocks to and fro in time with it: x radians, round y, z     8  is pulled to and fro in time with it: xyz metres
 //   10 + p   a tile in the ripple that runs back along the body: xyz how far it lifts; p 0..1 where along
 //   20 + p   a flap: opens under the brakes    30 + p   a gill: opens with load. xyz: how far this corner goes; p: how late
-export const WHEEL = [0, 0, 0, 0], FORK = 1, SQUAT = 2, PULL = 3, SPIN = 4, LOOK = 5, RIPPLE = 10, FLAP = 20, GILL = 30;
+export const WHEEL = [0, 0, 0, 0], FORK = 1, SQUAT = 2, PULL = 3, SPIN = 4, LOOK = 5, TUG = 6, ROCK = 7, SWAY = 8, RIPPLE = 10, FLAP = 20, GILL = 30;
 
 // ---- finishes ---------------------------------------------------------------------
 // base colours are those of the real thing, forty years on; metals are metal and nothing else is
@@ -116,6 +118,16 @@ export function skinOf(key, L, h, { fold = true, want = 0 } = {}) {
   return (KEPT[key] = { pos, nor, idx, ao });
 }
 
+// Bones: skins grown beforehand (tools/tissue), one side of each, in a string. Undone once, then every machine of that kind uses them
+const BONE = {};
+export function boneOf(name, code) {
+  if (BONE[name]) return BONE[name]; const bin = atob(code), n0 = bin.length, B = new Uint8Array(n0); for (let i = 0; i < n0; i++) B[i] = bin.charCodeAt(i); let at = 0;
+  const vi = () => { let v = 0, s = 0, b; do { b = B[at++]; v |= (b & 127) << s; s += 7; } while (b > 127); return v; }, zz = () => { const v = vi(); return v & 1 ? -(v + 1) / 2 : v / 2; }, n = vi(), ni = vi(), nl = vi(), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), ao = new Float32Array(n), th = new Float32Array(n), idx = new Uint32Array(ni), thin = new Uint32Array(nl), q = [0, 0, 0];
+  for (let i = 0; i < n * 3; i++) pos[i] = (q[i % 3] += zz()) / 8192;
+  for (let i = 0; i < n; i++) { let x = B[at++] / 127.5 - 1, y = B[at++] / 127.5 - 1; const z = 1 - Math.abs(x) - Math.abs(y), t = Math.max(-z, 0), h = B[at++]; x += x >= 0 ? -t : t; y += y >= 0 ? -t : t; const l = 1 / Math.hypot(x, y, z); nor[i * 3] = x * l; nor[i * 3 + 1] = y * l; nor[i * 3 + 2] = z * l; ao[i] = (h >> 4) / 15; th[i] = (h & 15) / 15; }
+  let top = 0, p = 0; for (let i = 0; i < ni; i++) { const v = top - vi(); idx[i] = v; if (v === top) top++; } for (let i = 0; i < nl; i++) thin[i] = p += zz(); return (BONE[name] = { n, pos, nor, ao, th, idx, thin });
+}
+
 // ---- outlines for plates: [x, y, corner radius], and round holes [x, y, r]
 export function outline(pts, holes = [], hn = 10) {
   const S = new THREE.Shape(), n = pts.length; pts.forEach(([x, y, r = 0], i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], la = Math.hypot(a[0] - x, a[1] - y), lb = Math.hypot(b[0] - x, b[1] - y), q = Math.min(r, la * 0.48, lb * 0.48), p = [x + ((a[0] - x) / la) * q, y + ((a[1] - y) / la) * q], e = [x + ((b[0] - x) / lb) * q, y + ((b[1] - y) / lb) * q]; if (i) S.lineTo(...p); else S.moveTo(...p); if (q > 0) S.quadraticCurveTo(x, y, ...e); }); S.closePath();
@@ -140,7 +152,8 @@ const SLAB = {}; // a plate is cut once
 const NOMOVE = [0, 0, 0, 1];
 
 export class Lump {
-  constructor() { this.p = []; this.n = []; this.c = []; this.s = []; this.w = []; this.m = []; this.i = []; this.moves = false; this.mv = null; }
+  // out: pipes with their outside outside. Without it their triangles face inwards, and the light falls on them from the wrong side: two of the three machines were tuned like that
+  constructor(out = false) { this.out = out; this.p = []; this.n = []; this.c = []; this.s = []; this.w = []; this.m = []; this.i = []; this.moves = false; this.mv = null; }
 
   v(x, y, z, nx, ny, nz, c, f, u = f.x, w = f.y, mv = null) { mv ||= this.mv ? this.mv(x, y, z) : NOMOVE; if (mv !== NOMOVE) this.moves = true; this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(c[0], c[1], c[2]); this.s.push(f.r, f.m, f.rust, f.e); this.w.push(u, w, -f.k); this.m.push(mv[0], mv[1], mv[2], mv[3]); return this.p.length / 3 - 1; }
 
@@ -167,16 +180,21 @@ export class Lump {
     for (const t of S.idx) this.i.push(b + t); return this;
   }
 
+  // a grown one (boneOf), both sides of it. look(x, y, z, open 0..1, thick 0..1, nx, ny, nz, which corner) -> [colour, x, y, roughness]; mv(x, y, z) -> aMove
+  bone(S, f, look, { sides = [1, -1], at = null } = {}) {
+    const use = light ? S.thin : S.idx, id = new Int32Array(S.n); for (const s of sides) { id.fill(-1); for (let t = 0; t < use.length; t += 3) for (let e = 0; e < 3; e++) { const k = use[t + (s > 0 ? e : (3 - e) % 3)], a = k * 3; if (id[k] < 0) { let x = S.pos[a] * s, y = S.pos[a + 1], z = S.pos[a + 2], nx = S.nor[a] * s, ny = S.nor[a + 1], nz = S.nor[a + 2]; const [c, u, w, r] = look(x, y, z, S.ao[k], S.th[k], nx, ny, nz, k); if (at) [x, y, z, nx, ny, nz] = at(x, y, z, nx, ny, nz); id[k] = this.v(x, y, z, nx, ny, nz, c, f, u, w); if (r !== undefined) this.s[this.s.length - 4] = r; } this.i.push(id[k]); } } return this;
+  }
+
   // a round thing along a line. at: points or t -> [x, y, z]; rad: number or t -> r; lay [u, v]: tiles round it, tiles along it
   pipe(at, rad, f, { seg = 16, n = 8, look = null, move = null, ref = null, cap = false, flat = 1, turn: tw = 0, lay = null } = {}) {
-    seg = few(seg, 0.55, 1); n = few(n, 0.6, 5);
+    seg = few(seg, 0.55, 1); n = few(n, 0.6, 5); const first = this.i.length;
     const A = typeof at === 'function' ? at : at.length === 2 ? (t) => lerp(at[0], at[1], t) : ((c, v) => (t) => { c.getPointAt(t, v); return [v.x, v.y, v.z]; })(new THREE.CatmullRomCurve3(at.map(V3), false, 'centripetal'), new THREE.Vector3()), Rr = typeof rad === 'function' ? rad : () => rad, b = this.p.length / 3, e = 0.004;
     if (!ref) { const d = unit(sub(A(1), A(0))); ref = Math.abs(d[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0]; }
     for (let i = 0; i <= seg; i++) { const t = i / seg, p = A(t), q = A(Math.min(1, t + e)), o = A(Math.max(0, t - e)), l = len(sub(q, o)) || 1, T = unit(sub(q, o)), slope = (Rr(Math.min(1, t + e)) - Rr(Math.max(0, t - e))) / l, u = unit(sub(ref, T.map((v) => v * dot(ref, T)))), w = cross(T, u), r = Rr(t), mv = move ? move(t) : null, c = look ? look(t) : f.c;
-      for (let j = 0; j <= n; j++) { const a = (j / n) * TAU + tw, cs = Math.cos(a), s = Math.sin(a) * flat, nn = [u[0] * cs + w[0] * s - T[0] * slope, u[1] * cs + w[1] * s - T[1] * slope, u[2] * cs + w[2] * s - T[2] * slope]; this.v(p[0] + (u[0] * cs + w[0] * s) * r, p[1] + (u[1] * cs + w[1] * s) * r, p[2] + (u[2] * cs + w[2] * s) * r, ...nn, c, f, lay ? (j / n) * lay[0] : f.x, lay ? t * lay[1] : f.y, mv); } }
+      for (let j = 0; j <= n; j++) { const a = (j / n) * TAU + tw, cs = Math.cos(a), s = Math.sin(a) * flat, nn = [u[0] * cs + w[0] * s - T[0] * slope, u[1] * cs + w[1] * s - T[1] * slope, u[2] * cs + w[2] * s - T[2] * slope]; this.v(p[0] + (u[0] * cs + w[0] * s) * r, p[1] + (u[1] * cs + w[1] * s) * r, p[2] + (u[2] * cs + w[2] * s) * r, ...nn, c, f, lay ? (lay[2] ? t * lay[1] : (j / n) * lay[0]) : f.x, lay ? (lay[2] ? (j / n) * lay[0] : t * lay[1]) : f.y, mv); } }
     const W = n + 1; for (let i = 0; i < seg; i++) for (let j = 0; j < n; j++) { const a = b + i * W + j; this.i.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
     if (cap) for (const [i, g] of [[0, 1], [seg, 0]]) { const t = i / seg, p = A(t), N = unit(sub(p, A(g ? e : 1 - e))), c = look ? look(t) : f.c, mv = move ? move(t) : null, k = this.v(...p, ...N, c, f, f.x, f.y, mv); for (let j = 0; j <= n; j++) { const a = (b + i * W + j) * 3; this.v(this.p[a], this.p[a + 1], this.p[a + 2], ...N, c, f, f.x, f.y, mv); } for (let j = 0; j < n; j++) if (g) this.i.push(k, k + 1 + j, k + 2 + j); else this.i.push(k, k + 2 + j, k + 1 + j); }
-    return this;
+    if (this.out) for (let k = first; k < this.i.length; k += 3) { const a = this.i[k + 1]; this.i[k + 1] = this.i[k + 2]; this.i[k + 2] = a; } return this;
   }
   bar(a, b, r, f, n = 12, cap = true) { return this.pipe([a, b], r, f, { seg: 1, n, cap }); }
 
@@ -230,6 +248,14 @@ export class Lump {
     this.pipe((t) => T(s0 + L * t), wide, f, { seg, n, lay: [turns, Math.round(L / 0.034)], move: move && ((t) => move(at(s0 + L * t), swell * Math.sin(Math.PI * t))) });
     return this;
   }
+  // A muscle as it grows: a tendon that spreads out where it takes hold of the bone, the belly, a tendon again. P: its line; move(t, swell)
+  // -> aMove; belly: from where to where along it; hold: how far each end spreads
+  sinew(P, { R = 0.04, r = 0.010, belly = [0.10, 0.80], hold = [1.4, 0], f, c0 = null, c1 = null, seg = 16, n = 14, move = null, swell = 0, flat = 1, ref = null } = {}) {
+    const [a, b] = belly, q = (t) => clamp((t - a) / (b - a), 0, 1), fat = (t) => Math.pow(Math.sin(Math.PI * Math.pow(q(t), 0.86)), 0.80), rad = (t) => r + (R - r) * fat(t) + r * (hold[0] * Math.pow(Math.max(0, 1 - t / 0.10), 2) + hold[1] * Math.pow(Math.max(0, 1 - (1 - t) / 0.10), 2)), l = P.reduce((s, p, i) => (i ? s + len(sub(p, P[i - 1])) : 0), 0);
+    return this.pipe(P, rad, f, { seg, n, flat, ref, cap: true, lay: [Math.max(1, Math.round(R / 0.030)), l / 0.09, 1], look: (t) => lerp(c0 || f.c, c1 || f.c, sst(0.10, 0.42, fat(t))), move: move && ((t) => move(t, swell * fat(t))) });
+  }
+  // where the skin of a bone is, seen from the side at [y, z]: the point and its normal
+  static face(S, y, z, s = 1) { let best = null, w = 0; const p = [0, 0, 0], n = [0, 0, 0]; for (let i = 0; i < S.n; i++) { if (S.nor[i * 3] < 0.45) continue; const d = (S.pos[i * 3 + 1] - y) ** 2 + (S.pos[i * 3 + 2] - z) ** 2; if (d > 6.25e-4) continue; const x = S.pos[i * 3]; if (best !== null && x < best - 0.012) continue; if (best === null || x > best + 0.012) { w = 0; p.fill(0); n.fill(0); } best = best === null ? x : Math.max(best, x); const k = 1 / (d + 2e-6); w += k; for (let j = 0; j < 3; j++) { p[j] += S.pos[i * 3 + j] * k; n[j] += S.nor[i * 3 + j] * k; } } if (!w) return [[s * 0.12, y, z], [s, 0, 0]]; const N = unit(n); return [[(p[0] / w - ((y - p[1] / w) * N[1] + (z - p[2] / w) * N[2]) / N[0]) * s, y, z], [N[0] * s, N[1], N[2]]]; }
   // the two cheeks a pin goes through, on a foot that is bolted down
   clevis(p, foot, w = 0.03, f = FIN.cast, r = 0.013) { const d = unit(sub(foot, p)), l = len(sub(foot, p)); for (const s of [1, -1]) this.plate(`clevis${l.toFixed(3)}|${r}`, () => outline([[-r, r * 1.05, r], [r, r * 1.05, r], [r * 1.5, -l, 0.003], [-r * 1.5, -l, 0.003]]), 0.007, add(p, [s * (w / 2 + 0.0045), 0, 0]), [1, 0, 0], d.map((v) => -v), f, { bevel: 0.0012 }); this.lathe([[0.0001, -w / 2 - 0.015], [0.0055, -w / 2 - 0.015], [0.0055, w / 2 + 0.013]], p, [1, 0, 0], FIN.steel, 10); this.bolt(add(p, [w / 2 + 0.008, 0, 0]), [1, 0, 0], 0.0052, FIN.zinc, true); return this.bolt(add(p, [-w / 2 - 0.008, 0, 0]), [-1, 0, 0], 0.0052, FIN.zinc); }
 
@@ -307,6 +333,7 @@ const VERT = /* glsl */ `
 const TURNED = /* glsl */ `
   if(aMove.w>9.5) objectNormal.z+=aMove.w<19.5?(swell(aMove.w-10.0+0.03)-swell(aMove.w-10.0-0.03))*-0.30:lift(aMove.w)*0.26; // hinged at the front, so it leans into the wind
   if(aMove.w>3.5&&aMove.w<4.5){ float s=sin(uLive.z), c=cos(uLive.z); objectNormal.yz=vec2(c*objectNormal.y-s*objectNormal.z,s*objectNormal.y+c*objectNormal.z); }
+  if(aMove.w>6.5&&aMove.w<7.5){ float a=sin(uLive.z)*aMove.x, s=sin(a), c=cos(a); objectNormal.yz=vec2(c*objectNormal.y-s*objectNormal.z,s*objectNormal.y+c*objectNormal.z); }
 `;
 const MOVE = /* glsl */ `
   vec3 rest=transformed; { float w=aMove.w;
@@ -315,40 +342,61 @@ const MOVE = /* glsl */ `
     else if(w<3.5){ float a=uLive.z, f=sign(aMove.x+1e-6); transformed+=vec3(0.0,cos(a)-1.0,sin(a))*aMove.x; transformed+=objectNormal*aMove.y*(0.30+0.70*uGoes.z)*(0.5+0.5*f*sin(a-0.6)); }
     else if(w<4.5){ float s=sin(uLive.z), c=cos(uLive.z); vec2 p=transformed.yz-uCrank.yz; transformed.yz=uCrank.yz+vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
     else if(w<5.5) transformed=turnY(transformed,uEye,uGoes.y);
+    else if(w<6.5) transformed+=vec3(0.0,(cos(uLive.z)-1.0)*aMove.y+aMove.z*uLive.y,sin(uLive.z)*aMove.x);
+    else if(w<7.5){ float a=sin(uLive.z)*aMove.x, s=sin(a), c=cos(a); vec2 p=transformed.yz-aMove.yz; transformed.yz=aMove.yz+vec2(c*p.x-s*p.y,s*p.x+c*p.y); }
+    else if(w<8.5) transformed+=aMove.xyz*sin(uLive.z);
     else transformed+=aMove.xyz*lift(w);
   }
   vWheel=aMove.w<0.5?1.0:0.0;
   { mat3 M=mat3(modelMatrix); vToEye=transpose(M)*(cameraPosition-(modelMatrix*vec4(transformed,1.0)).xyz); }
 `;
 const FRAG = /* glsl */ `
-  varying vec3 vToEye; varying float vWheel; uniform vec4 uLive; uniform vec3 uGlowA, uGlowB, uCore; uniform vec4 uGrease[3], uRub[2], uSeam[5], uHeat; float pH, pThin, pR, pCoat, pDirt, pG; vec3 pGlow;
+  varying vec3 vToEye; varying float vWheel; uniform vec4 uLive; uniform vec3 uGlowA, uGlowB, uCore; uniform vec4 uGrease[3], uRub[2], uSeam[5], uHeat; float pH, pThin, pR, pCoat, pDirt, pG; vec3 pGlow, pN;
   vec4 squares(vec2 g, float lit, float walk){ vec2 id=floor(g), f=abs(fract(g)-0.5); float n=wh(vec3(id,1.3)), fw=fwidth(g.x)+fwidth(g.y), d=length(max(f-0.24,0.0)), sq=1.0-smoothstep(0.13-fw,0.17+fw,d); return vec4(sq,n,step(1.0-lit,wh(vec3(id,9.1))),fract(walk+n*0.35)); }
 `;
 const LOOKS = /* glsl */ `
-  pH=0.0; pThin=0.0; pR=0.0; pCoat=0.0; pDirt=0.0; pG=1.0; pGlow=vec3(0.0); if(vWear.z<=0.0){ int kd=int(0.5-vWear.z); vec3 q=vGW, col=diffuseColor.rgb, pn=normalize(vGN); float nk=clamp(1.35-length(vViewPosition)/8.0,0.0,1.0), pa=wf(q*9.0); bool met=vSurf.y>0.5; pG=kd==0?0.22:kd==9||kd==14?0.4:0.7;
+  pH=0.0; pThin=0.0; pR=0.0; pCoat=0.0; pDirt=0.0; pG=1.0; pGlow=vec3(0.0); pN=vec3(0.0); if(vWear.z<=0.0){ int kd=int(0.5-vWear.z); vec3 q=vGW, col=diffuseColor.rgb, pn=normalize(vGN); float nk=clamp(1.35-length(vViewPosition)/8.0,0.0,1.0), pa=wf(q*9.0); bool met=vSurf.y>0.5; pG=kd==0?0.22:kd==9||kd==14?0.4:0.7;
     if(kd==8){ // filled polymer, once white: tea where rain runs and hands go, a ridge where the halves of the mould met, chalk where a crack was filled
       float old=smoothstep(0.38,0.74,wf(q*vec3(4.2,2.0,4.2)+3.0)), fill=clamp(vWear.y,0.0,1.0); col*=0.90+0.20*pa; col=mix(col,col*vec3(0.84,0.74,0.60),old*0.60*(1.0-fill)); float run=smoothstep(0.55,0.8,wn(vec3(q.x*38.0,q.y*2.5,q.z*38.0)))*smoothstep(0.38,0.6,pa)*(1.0-0.6*abs(pn.y)); col*=1.0-0.30*run;
       float ln=1.0-smoothstep(0.0006,0.0014,abs(vWear.x)); pH+=ln*0.9*nk; pR-=0.10*ln; float cr=(1.0-smoothstep(0.006,0.02,abs(wf(q*21.0+1.7)-0.5)))*fill*nk; col=mix(col,vec3(0.62,0.59,0.52)*(0.85+0.25*pa),fill*0.75); col*=1.0-0.5*cr; pH-=cr*0.8; pR+=0.22*fill; pThin=0.06; }
     else if(kd==14){ // a panel of milky polymer: you look a finger deep, at what is behind it
       vec3 V=normalize(vToEye), N=dot(V,pn)<0.0?-pn:pn; float fr=1.0-abs(dot(N,V)); vec3 r=refract(-V,N,0.70); float dp=vWear.y; vec3 a=abs(N), p1=q+r*(dp/max(0.42,-dot(r,N))); vec2 g1=a.x>max(a.y,a.z)*0.75?p1.zy:a.y>a.z?p1.xz:p1.xy; vec4 s1=squares(g1/0.036,0.07+0.22*uGlowB.x,q.z*0.55+uLive.w);
       float on=s1.x*s1.z*(0.25+0.75*smoothstep(0.55,1.0,s1.w)), milk=clamp(vWear.x+0.55*smoothstep(0.25,0.95,fr)+0.22*(pa-0.45),0.0,1.0); vec3 core=uCore*(0.55+0.9*s1.x*(0.4+s1.y)), film=col*(0.92+0.22*pa); film=mix(film,film*vec3(0.94,0.80,0.58),smoothstep(0.45,0.75,wf(q*4.0+8.0))*0.5); col=mix(core,film,milk); pGlow=uGlowA*on*0.55*(1.0-milk*0.8)*uGlowB.y; pThin=0.22*milk; { float up=smoothstep(0.1,0.9,pn.y); pCoat=0.50*(1.0-0.80*up); pR+=0.24*up; } }
+    else if(kd==18){ gG.b*=0.35; // rain leaves little on it. Old teeth (x: metres across the grain, y: metres to a crack somebody has filled; how rough a corner is says how stained it is). Tea and tar go in from the corners and end in a tide line, fine lines run the way it grew
+      vec2 h=vec2(vWear.x+0.005*(wf(q*6.0)-0.5),q.x); float po=smoothstep(0.42,0.30,vSurf.x), br=smoothstep(0.40,0.62,vSurf.x), fx=fwidth(h.x)+fwidth(h.y), al=(q.y+q.z)*2.2, bd=wn(vec3(h*85.0,al)), old=smoothstep(0.34,0.72,wf(q*5.1+1.0)), md=wn(vec3(h*330.0,al*1.7+3.0)), fi=wn(vec3(h*1150.0,al*3.0+7.0));
+      float tide=br*1.1+(wf(q*17.0+4.0)-0.5)*0.75+(bd-0.5)*0.22, tea=smoothstep(0.24,0.52,tide)*smoothstep(0.0,0.14,br), tar=smoothstep(0.80,1.12,tide), rim=tea*(1.0-smoothstep(0.62,0.80,tide))*smoothstep(0.44,0.60,tide);
+      col*=mix(vec3(1.0),vec3(0.80,0.70,0.53),(1.0-0.7*po)*(0.80*old+0.10*smoothstep(0.42,0.80,bd))); col*=mix(vec3(1.0),vec3(0.54,0.41,0.27),0.82*tea+0.22*rim); col*=1.0-0.45*tar; col*=0.93+0.11*pa; col*=1.0-0.07*(md-0.5)*clamp(1.35-fx*330.0,0.0,1.0)-0.09*(fi-0.5)*clamp(1.35-fx*1150.0,0.0,1.0);
+      float cn=abs(wn(vec3(h*74.0+11.0,al*0.55+5.0))-0.5), fw=fwidth(cn), cr=(1.0-smoothstep(0.006,0.014+fw,cn))*smoothstep(0.50,0.60,wf(q*4.4+7.0))*clamp(1.4-fw*26.0,0.0,1.0); col=mix(col,col*vec3(0.42,0.32,0.20),0.75*cr); pH-=0.16*cr*nk; pH+=0.04*(md-0.5)*nk; // enamel crazes along the tooth
+      float cw=vWear.y, sm=0.0; if(cw>15.0){ sm=1.0; float w=q.z*0.9+q.y*0.7; cw=cw-20.0+(abs(fract(w*74.0+1.3*wn(vec3(w*31.0,3.0,1.0)))-0.5)*4.0-1.0)*0.0017*(0.4+wn(vec3(w*23.0,9.0,2.0)))+(wn(vec3(w*430.0,q.y*60.0,5.0))-0.5)*0.0036; } // a seam like a skull's wanders
+      float cd=abs(cw), fl=(1.0-smoothstep(mix(0.0055,0.0012,sm),mix(0.0085,0.0042,sm),cd+(pa-0.5)*0.004))*step(fwidth(vWear.y),0.02), ln=1.0-smoothstep(0.0005,0.0013,cd+(wn(q*210.0)-0.5)*0.0010); col=mix(col,vec3(0.20,0.105,0.036)*(0.8+0.4*pa),fl*0.80); pR-=0.14*fl; pH+=fl*0.35; col*=1.0-0.85*ln*fl; pH-=0.5*ln*fl; // resin, run into it
+      pThin=0.05; pCoat=max(0.06+0.34*po,0.40*fl)*(1.0-0.6*tar); pR+=0.10*tea+0.08*tar+0.06*cr; }
+    else if(kd==19){ // what pulls: bundles of fibre in a wet skin (x along it, y round it)
+      float b=vWear.y*6.0+0.7*wn(vec3(vWear.y*2.0,vWear.x*0.8,1.0)), g1=abs(fract(b)-0.5)*2.0, bd=smoothstep(0.72,0.98,g1); col*=1.0-0.62*bd; pH-=0.45*bd*nk; col*=0.80+0.40*wn(vec3(vWear.y*70.0,vWear.x*1.6,2.0)); pCoat=0.12*(1.0-0.7*pa); pThin=0.03; pR=max(pR+0.16*(pa-0.4),0.42); }
     else if(kd==9){ // cast resin that has seen the sun: yellower on top, tired at the corners
       col*=0.90+0.2*pa; col=mix(col,col*vec3(0.92,0.80,0.58),(0.25+0.45*smoothstep(-0.2,0.9,pn.y))*smoothstep(0.35,0.7,wf(q*4.3+2.0))); pThin=0.07; { float up=smoothstep(0.1,0.9,pn.y); pCoat=0.70*(1.0-0.5*smoothstep(0.55,0.75,pa))*(1.0-0.75*up); pR+=0.18*up; } } // years of sun chalk the top
-    else if(kd==17){ // a tile: polymer under a clear coat. Every lot a shade different; hairlines all over, worn through to the core along its edges
-      float id=vWear.y, ed=vWear.x+(wn(q*170.0)-0.5)*0.26+(pa-0.5)*0.4, go=smoothstep(0.93,1.04,ed)*smoothstep(0.45,0.70,wn(q*31.0+id*7.0)*0.6+pa*0.5), old=smoothstep(0.42,0.75,wf(q*5.0+2.0)); col*=0.93+0.14*id; col*=mix(vec3(1.0),vec3(0.90,0.83,0.71),old*0.55*step(0.08,col.g));
-      vec3 u=q*mat3(0.8,0.6,0.0,-0.6,0.8,0.0,0.0,0.0,1.0); float hl=(1.0-smoothstep(0.02,0.09,abs(wn(vec3(u.x*420.0,u.y*26.0,u.z*26.0))-0.5)))+(1.0-smoothstep(0.02,0.08,abs(wn(vec3(q.x*22.0,q.y*22.0,q.z*500.0)+id*9.0)-0.5)))*0.7; pR+=0.045*hl*nk+0.05*old; pH-=0.03*hl*nk;
-      col=mix(col,vec3(0.030,0.029,0.028),go*0.85); pR+=0.30*go; pH-=0.25*go*nk; float up=smoothstep(0.2,0.95,pn.y); pCoat=0.92*(1.0-go)*(1.0-0.45*up)*(1.0-0.25*old); pR+=0.10*up; pThin=0.03; }
+    else if(kd==17){ // folded sheet under dark paint, dulled by hand. x: how much an edge has had to take (over 0.9: bare), y: which tin it came from. Grey dust on what looks up, a few long scratches, oil wiped along
+      bool dt=vWear.x>9.0; float id=dt?floor(vWear.y*0.5)/32.0:vWear.y, up=smoothstep(0.25,0.95,pn.y), fine=wn(q*170.0), old=smoothstep(0.42,0.70,wf(q*vec3(5.0,7.0,2.2)+id*7.0)); col*=0.74+0.52*id; pR+=0.16*(id-0.5)+0.10*old+0.10*up; col=mix(col,col*0.80+0.012,old);
+      vec3 u=q*mat3(1.0,0.0,0.0,0.0,0.94,-0.34,0.0,0.34,0.94); float hl=1.0-smoothstep(0.02,0.09,abs(wn(vec3(u.x*30.0,u.y*460.0,u.z*16.0)+id*9.0)-0.5)), wipe=smoothstep(0.58,0.74,wf(vec3(q.x*6.0,u.y*22.0,u.z*3.0)+4.0+id*3.0)); pR+=(0.05*hl-0.07*wipe)*nk; col*=1.0-0.12*wipe; pH-=0.008*hl*nk;
+      float cut=(1.0-smoothstep(0.002,0.010,abs(wn(vec3(q.x*2.0,u.y*44.0,u.z*0.9)+2.0+id*5.0)-0.5)))*smoothstep(0.56,0.66,wf(q*5.7+id*11.0+20.0))*smoothstep(0.35,0.60,abs(pn.x));
+      float ed=(dt?0.0:vWear.x)+(fine-0.5)*0.22+(pa-0.5)*0.50+(wn(q*37.0)-0.5)*0.26, go=min(1.0,smoothstep(0.90,0.96,ed)+cut*0.62), dull=smoothstep(0.62,0.92,ed);
+      col=mix(col,col*1.35+0.012,dull*0.55); col=mix(col,vec3(0.27,0.265,0.255)*(0.72+0.5*pa),go); pR+=mix(0.0,0.30-vSurf.x,go*0.8)+0.05*dull; pH-=0.12*go*nk; col=mix(col,vec3(0.105,0.092,0.076),up*0.30*smoothstep(0.30,0.70,pa*0.6+wf(q*17.0)*0.5)*(1.0-0.6*go)); pCoat=0.10*(1.0-go); }
     else if(kd==15){ vec3 a=abs(pn); vec2 g=(a.x>max(a.y,a.z)*0.9?q.zy:a.y>a.z?q.zx:q.yx)*60.0; vec4 s=squares(g,vWear.y,uLive.w+q.z*0.8); col=mix(col*0.4,col*(0.8+1.2*s.y*s.y),s.x); pGlow=uGlowA*s.x*s.z*(0.35+0.65*smoothstep(0.4,1.0,s.w))*0.45; pCoat=0.4; }
     else if(kd==10){ col*=mix(1.0,0.45+0.62*fA*fA,fNear); col=mix(col,col*vec3(0.62,0.58,0.52),smoothstep(0.45,0.75,pa)*0.6); }
     else if(kd==13){ col*=0.9+0.3*pa; } else if(kd==16){ float m=abs(vWear.y-0.5)*2.0; col=mix(col,vec3(0.050,0.047,0.043),smoothstep(0.62,0.3,m)*0.8); }
     else if(kd==2&&vWear.x>9.0){ float rw=vWear.y/0.0165, w=fract(vWear.x+0.5*mod(floor(rw),2.0))-0.5; vec2 h=vec2(w*6.2832*vWear.y/18.0,(fract(rw)-0.5)*0.0165); float d=length(h), fw=fwidth(vWear.y)+0.0002, o=1.0-smoothstep(0.0036-fw,0.0036+fw,d); col*=1.0-0.96*o; pR+=0.6*o; pH-=o*0.8*nk; }
+    if(vWear.x>9.0&&(kd==17||kd==4)){ // pressed into the sheet in rows: round dents, one to every whole step of x, one row to every two of y. Bent light, not bent sheet; what a dot on the screen no longer shows goes over into roughness
+      vec2 g=vec2(vWear.x,vWear.y*0.866), gx=dFdx(g), gy=dFdy(g), c=vec2(fract(g.x)-0.5,(fract(vWear.y*0.5)*2.0-1.0)*0.866); float det=gx.x*gy.y-gx.y*gy.x, px=max(length(gx),length(gy)), far=smoothstep(0.24,0.55,px), l=length(c), ro=l/0.42; vec3 v1=dFdx(-vViewPosition), v2=dFdy(-vViewPosition), q1=dFdx(q), q2=dFdy(q);
+      c/=max(l,1e-4)*(abs(det)>1e-12?det:1.0)*0.018; float a=c.x*gy.y-c.y*gy.x, b=c.y*gx.x-c.x*gx.y, in0=1.0-smoothstep(0.90-px,1.0+px,ro), k=0.58*min(ro,1.0)*(1.0-smoothstep(0.80-px*0.5,1.02+px*0.5,ro))*(1.0-far); pN=-(v1*a+v2*b)*k;
+      float cup=in0*(1.0-0.45*ro*ro), shelf=clamp(0.15-(q1.y*a+q2.y*b)*k*2.6,0.0,1.0), rim=smoothstep(0.80,0.98,ro)*(1.0-smoothstep(1.04,1.20,ro)), w1=wf(q*13.0+3.0), w2=wn(q*150.0); col*=1.0-(0.17+0.28*clamp((q1.y*a+q2.y*b)*k*2.6,0.0,1.0))*mix(cup,0.42,far);
+      float silt=mix(cup*(0.35+shelf),0.30,far)*smoothstep(0.34,0.66,pa*0.55+w1*0.35+w2*0.14); col=mix(col,vec3(0.105,0.090,0.070),0.42*silt); pR+=0.16*silt+0.07*far;
+      float bare=rim*(1.0-smoothstep(0.09,0.30,px))*smoothstep(0.46,0.72,w1*0.50+wn(q*61.0)*0.34+w2*0.10+pa*0.12); if(kd==17){ col=mix(col,vec3(0.27,0.265,0.255)*(0.7+0.5*pa),0.62*bare); pR+=(0.32-vSurf.x)*bare*0.7; } }
     if(vSurf.z<-0.5){ float d=abs(vSurf.z+1.0); if(vSurf.z<-1.5){ d=1.0; float st=floor(-vSurf.z-1.5); for(int i=0;i<5;i++) if(abs(uSeam[i].w-st)<0.5) d=min(d,abs(dot(q.yz,uSeam[i].xy)-uSeam[i].z)); } float e=1.0-smoothstep(0.0012,0.0022,d); col*=1.0-0.93*e; pCoat*=1.0-e; pGlow*=1.0-e; pR+=e*0.3; pH-=(1.0-smoothstep(0.0010,0.0042,d))*1.2*clamp(1.6-length(vViewPosition)/5.0,0.0,1.0); } // the gap between two panels
     // where it is used: grease and dust by the drive, bright where a knee or a boot goes, colour where it has been hot
     float g=0.0, dust=0.0; for(int i=0;i<3;i++){ vec4 G=uGrease[i]; float d=length(q.yz-G.xy); if(G.w<0.5) g=max(g,1.0-smoothstep(G.z*0.45,G.z,d+(pa-0.5)*G.z*0.7)); else dust=max(dust,1.0-smoothstep(G.z*0.5,G.z,d+(pa-0.5)*G.z*0.5)); }
-    float low=smoothstep(0.62,0.14,q.y+(pa-0.5)*0.35), hold=1.0-0.35*float(met); pDirt=clamp(low*smoothstep(0.42,0.68,wf(q*23.0)*0.5+pa*0.55)*0.62*hold+max(0.0,pn.y)*0.10*smoothstep(0.4,0.7,pa),0.0,0.8);
+    float low=smoothstep(0.62,0.14,q.y+(pa-0.5)*0.35), hold=1.0-(kd==17?0.64:0.35)*float(met); pDirt=clamp(low*smoothstep(0.42,0.68,wf(q*23.0)*0.5+pa*0.55)*0.62*hold+max(0.0,pn.y)*0.10*smoothstep(0.4,0.7,pa),0.0,0.8);
     if(vWheel>0.5){ g=0.0; dust=0.0; pDirt=smoothstep(0.38,0.70,pa*0.7+wf(q*31.0)*0.4)*0.34; } // a wheel keeps its own dirt, all the way round
     float rub=0.0; for(int i=0;i<2;i++){ vec4 G=uRub[i]; rub=max(rub,1.0-smoothstep(0.4,1.0,length((q.yz-G.xy)/vec2(G.z,G.w))+(pa-0.5)*0.4)); } rub*=smoothstep(0.35,0.8,abs(pn.x));
-    float chip=smoothstep(0.80,0.87,wn(q*95.0))*smoothstep(0.35,0.8,pn.z)*smoothstep(0.75,0.35,q.y)*nk; if(kd==10||kd==6) chip=0.0;
+    float chip=smoothstep(0.80,0.87,wn(q*95.0))*smoothstep(0.35,0.8,pn.z)*smoothstep(0.75,0.35,q.y)*nk; if(kd==10||kd==6||kd==18) chip=0.0;
     if(uHeat.w>0.0&&met){ float h=1.0-smoothstep(uHeat.z*0.5,uHeat.z,length(q.yz-uHeat.xy)+(pa-0.5)*0.05); vec3 T=mix(mix(vec3(1.0),vec3(0.95,0.74,0.42),smoothstep(0.05,0.4,h)),mix(vec3(0.55,0.34,0.38),vec3(0.34,0.40,0.58),smoothstep(0.7,0.95,h)),smoothstep(0.4,0.75,h)); col*=mix(vec3(1.0),T,uHeat.w); }
     pR-=0.16*rub; col*=1.0+0.10*rub; pDirt*=1.0-0.8*rub; col=mix(col,met?col*0.5:col*0.72+0.05,chip*0.5); pR+=chip*0.18; pH-=chip*0.7;
     col=mix(col,vec3(0.055,0.048,0.040),dust*0.55*smoothstep(0.3,0.7,pa+0.15)); pR+=0.20*dust; float gl=g*smoothstep(0.30,0.62,pa*0.7+wf(q*27.0)*0.35); col=mix(col,vec3(0.013,0.011,0.009),gl*0.86); pR=mix(pR,0.34-vSurf.x,gl*0.8); pDirt*=1.0-gl; gOil=max(gOil,gl*0.55);
@@ -365,7 +413,7 @@ export function poly(mat, { hub = [0, 0, 0], crank = [0, 0, 0], eye = [0, 0, 0],
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${TURNED}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${MOVE}`).replace('vGW=gw.xyz;', 'vGW=rest;');
     const grain = sh.fragmentShader.includes('fNear'); // finish.js stays at home on a small machine: then there is nothing hollow and nothing near
     F('void main() {', `${grain ? '' : 'const float fA=1.0, fNear=0.0;\n'}${FRAG}\nvoid main() {`); F('float rk=vSurf.z;', `${LOOKS.replace(/\n/g, ' \n')}\n float rk=max(vSurf.z,0.0);`); F('roughnessFactor=vSurf.x;', 'roughnessFactor=vSurf.x+pR;'); F('gBump(normal,gG.a', 'gBump(normal,pH+gG.a*(vWear.z>0.5?1.0:0.12)'); F('roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12', 'roughnessFactor+((gG.a-0.6)*0.35+gG.r*0.12)*pG'); F('gRustM=max(gRustM,dm);', 'gRustM=max(gRustM,max(dm,pDirt*0.85));');
-    F('totalEmissiveRadiance+=vColor.rgb*vSurf.w;', `totalEmissiveRadiance+=vColor.rgb*vSurf.w+pGlow;
+    F('totalEmissiveRadiance+=vColor.rgb*vSurf.w;', `normal=normalize(normal+pN); totalEmissiveRadiance+=vColor.rgb*vSurf.w+pGlow;
         #if NUM_DIR_LIGHTS > 0
         if(pThin>0.0){ vec3 L=directionalLights[0].direction, VV=normalize(vViewPosition), nn=normalize(vNormal); float thr=pow(clamp(dot(VV,-normalize(L+nn*0.35))*0.5+0.5,0.0,1.0),3.0), wr=clamp((dot(nn,L)+0.55)/1.55,0.0,1.0);
           totalEmissiveRadiance+=diffuseColor.rgb*directionalLights[0].color*vec3(1.0,0.82,0.60)*pThin*(1.0-gRustM)*(0.050*thr+0.034*wr); }

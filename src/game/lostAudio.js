@@ -1,5 +1,7 @@
 // ---------------------------------------------------------------------------
-// What the lost hand guns sound like. The same kitchen as every other shot
+// What the lost hand guns sound like. Each is baked from what it used to be
+// (LOST in tools/sound/guns.mjs) and played from here and gunAudio.js. The
+// recipes below are the plain ones, for when a file cannot be had: the same kitchen as every other shot
 // in the game: short blows, weight and torn noise, baked a few ways each, no
 // oscillators and nothing that holds a note. QUIET PLEASE is the exception to
 // "a gun is loud": it takes the whole mix away for a third of a second, and the
@@ -35,16 +37,23 @@ const KINDS = {
 };
 const LEVEL = { second: 0.6, 'second~': 0.2, 'second!': 0.5, hush: 0.4, 'hush!': 1.15, gardener: 0.7, 'gardener!': 0.6, yesterday: 0.75, 'yesterday~': 0.4, 'yesterday!': 0.75, heavy: 0.95, 'heavy!': 0.85, growth: 0.75, 'growth~': 0.4, 'growth!': 0.85, nerve: 0.65, 'nerve~': 0.36, 'nerve!': 0.55, learner: 0.42, 'learner!': 0.42 };
 
+const BAKED = 3; // tools/sound/guns.mjs counts on it
+
 export class LostAudio {
-  constructor(A) { this.A = A; this.ctx = A.ctx; this.b = {}; this.jobs = []; this.bus = A.ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(A.master); }
-  // baked one at a time while you ride to the first corner, never at the moment of the shot
-  want(id) { if (this.id === id) return; this.id = id; for (const k of [id, `${id}!`, `${id}~`]) if (KINDS[k] && !this.b[k]) { this.b[k] = []; for (let i = 0; i < 3; i++) this.jobs.push(k); } }
+  constructor(A) { this.A = A; this.ctx = A.ctx; this.b = {}; this.jobs = []; this.last = {}; this.bus = A.ctx.createGain(); this.bus.gain.value = 0.9; this.bus.connect(A.master); }
+  // the real thing comes from public/sfx (gunAudio.js fetches it). Only if it cannot be had is the plain one below made, one at a time while you ride to the first corner, never at the moment of the shot
+  want(id, lvl = 1) {
+    this.lvl = lvl; if (this.id === id) return; this.id = id; const G = this.A.guns, plain = () => { for (const k of [id, `${id}!`, `${id}~`]) if (KINDS[k] && !this.b[k]) { this.b[k] = []; for (let i = 0; i < 3; i++) this.jobs.push(k); } };
+    if (G && !G.have[id]) G.load(id).then((p) => { if (!p) plain(); }); else if (!G) plain();
+  }
   work() { const k = this.jobs.shift(); if (k) this.b[k].push(this.bake(k)); }
   bake(k) { const [secs, fill] = KINDS[k], sr = this.ctx.sampleRate, b = this.ctx.createBuffer(1, Math.floor(secs * sr), sr), d = b.getChannelData(0); fill(d, sr); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] = Math.tanh((d[i] / p) * 1.6) * 0.9 * Math.min(1, i / (0.0008 * sr), (d.length - i) / (0.02 * sr)); return b; }
   // near 0..1: how close to your ears. at: seconds from now. out: past the ducked mix
   play(k, near = 1, at = 0, out = this.bus) {
-    if (!this.A.ready || this.A.muted) return; if (!this.b[k]?.length) this.b[k] = [this.bake(k)]; const t = this.ctx.currentTime + at, s = this.ctx.createBufferSource(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(), L = this.b[k];
-    s.buffer = L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = R(0.94, 1.06); f.type = 'lowpass'; f.frequency.value = 900 + 7600 * near; g.gain.value = LEVEL[k] * near; s.connect(f); f.connect(g); g.connect(out); s.start(t); s.onended = () => g.disconnect();
+    if (!this.A.ready || this.A.muted) return; const G = this.A.guns, part = /[~!]$/.test(k) ? { '~': 'b', '!': 'l' }[k.at(-1)] : 'n', id = part === 'n' ? k : k.slice(0, -1), S = G?.have[id]; if (S && part === 'n' && near >= 1 && !at) { G.play(1, null, id, this.lvl); return; } // in your own hand: tail and all
+    const c = this.ctx; if (!S && G && c.state === 'suspended') { G.load(id).then((p) => { if (p) this.play(k, near, at, out); }); return; } // the clock stands still, it can wait
+    if (!S?.[part] && !this.b[k]?.length) this.b[k] = [this.bake(k)]; const t = c.currentTime + at, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), L = this.b[k];
+    s.buffer = S?.[part] ? G.take(S, part, id) : L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = S ? R(0.97, 1.03) : R(0.94, 1.06); f.type = 'lowpass'; f.frequency.value = S ? 1200 + 16000 * near * near : 900 + 7600 * near; g.gain.value = (S ? BAKED : LEVEL[k]) * near; s.connect(f); f.connect(g); g.connect(out); s.start(t); s.onended = () => g.disconnect();
   }
   // QUIET PLEASE. Everything leaves, without a click; `gap` seconds of nothing; and then all of it at once.
   hush(gap) {

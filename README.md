@@ -110,11 +110,10 @@ frustum culling, and forests/cities/posts are instanced — mid-stage the
 whole scene draws in a few hundred calls.
 
 - **Bikes** — `FALCON GP500` (superbike: 280 km/h, needs grip),
-  `VIPERA MX250` (motocrosser: slower, agile, barely loses pace on dirt)
-  and `CYCLONE 2019` (a low-slung Neo-City prototype: 295 km/h, huge front
-  cowl, shrouded wheels, bulbous rear cowl, feet-forward reclined riding
-  position, and a turbine-whine engine instead of a firing pulse — born for
-  the night highway). Per-track surface modifiers make each bike king of
+  `VIPERA MX250` (a small old two-stroke: slower, agile, barely loses pace on dirt)
+  and `CYCLONE 2019` (a Neo-City prototype: 295 km/h, one long blue steel
+  body from wheel to wheel, both wheels driven, and a rotary engine that
+  buzzes instead of barking — born for the night highway). Per-track surface modifiers make each bike king of
   its home discipline.
 - **Stages** — `RIVIERA GP` (6.6 km asphalt coastal sprint with a cliff
   tunnel — lit, dimmed interior — and a sea bridge over open water), `PINE VALLEY TT`
@@ -187,8 +186,10 @@ whole scene draws in a few hundred calls.
   Isla Verde), First Draft (from Tomorrow) and Pipe Dream (`worlds/drip.js`,
   `spine.js`, `pulse.js`, `skin.js`, `draft.js`, `pipe.js`; `worlds/bitoKit.js`
   is the material they share). They sell the
-  three dearest bikes, three guns for the hand and three for the bike. Three
-  riders never leave those roads (`LOCALS` in `wildcards.js`): there they take
+  three dearest bikes, three guns for the hand and three for the bike. The first
+  bike they ever made, MILK TEETH (`bikeMilk.js`), stands further east and is
+  sold in Tomorrow. Three riders never leave those roads and a fourth keeps to
+  the ones round Tomorrow (`LOCALS` in `wildcards.js`): there they take
   the place of regulars, on the bikes you cannot see anywhere else.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
   (`powers.js`) hold eight towns at the start, and nobody can plant a flag under

@@ -82,8 +82,8 @@ class Marks {
 }
 
 export class TyreFX {
-  constructor(scene, gdepth, camera, { track, dirt, wet, damp = 0, night, dust, sunDir, glow, quality = 2 }) {
-    this.track = track; this.dirt = dirt; this.wet = wet; this.dust = dust; this.cam = camera; this.bikes = [];
+  constructor(scene, gdepth, camera, { track, dirt, wet, damp = 0, night, dust, sunDir, glow, quality = 2, ground = null }) {
+    this.ground = ground; /* ground.js: what the road and its edge are, for the ear */ this.track = track; this.dirt = dirt; this.wet = wet; this.dust = dust; this.cam = camera; this.bikes = [];
     this.marks = new Marks(scene, { wet: wet ? 1 : damp * 0.45, max: quality > 1 ? 14000 : 5000 });
     const lit = new THREE.Color(0xb5b0a8).lerp(scene.fog ? scene.fog.color : new THREE.Color(0xb5b0a8), 0.4).multiplyScalar(night ? 0.16 : wet ? 0.6 : 1), dark = lit.clone().multiplyScalar(0.5);
     this.smoke = new SmokePlumes(scene, gdepth, camera, { count: 320, size: 0.8, opacity: wet ? 0.26 : 0.46, dustLit: lit, dustDark: dark, sunDir, glow, softDist: 0.5 });
@@ -92,10 +92,10 @@ export class TyreFX {
 
   // i: v, brake 0..1, rear (locked by hand), slide 0..1 (grip asked for past
   // what there is), wide 0..1 (the bend is too fast), slip (rad), throttle,
-  // lean, wheelie, air, onRoad, s, lateral. Returns this bike's slip reading.
+  // lean, wheelie, air, onRoad, s, lateral, kind (whose tyres). Returns this bike's slip reading.
   bike(id, g, rig, i, dt) {
     const B = (this.bikes[id] ||= { r: {}, f: {}, brake: 0, slide: 0, spin: 0, push: 0, lock: 0, t: id * 1.7, acc: 0, rear: 0, front: 0, corner: 0 });
-    const v = Math.abs(i.v), down = !i.air, loose = this.dirt || !i.onRoad; B.t += dt;
+    B.kind = i.kind; const v = Math.abs(i.v), down = !i.air, loose = this.dirt || !i.onRoad; B.t += dt;
     const ease = (key, to, up, dn) => { B[key] += (to - B[key]) * (1 - Math.exp(-dt / (to > B[key] ? up : dn))); return B[key]; };
     // a dab leaves next to nothing; keep squeezing and the tyres start to give
     const brake = ease('brake', down ? sm(i.brake, 0.5, 1) * sm(v, 5, 13) : 0, 0.16, 0.05);

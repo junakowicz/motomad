@@ -254,7 +254,7 @@ export class NetRace {
   shot(w, ends) { this.say('fire', { k: this.me, e: ends.slice(0, 8).map(arr), w: w.base || w.id, b: w.boom || 0 }); }
   fire(m) {
     const G = this.G, i = this.slot[m.k], a = G.ais[i]; if (!a?.remote || a.eliminated || a.down) return; const pm = G.aiMeshes[i], you = m.to === this.me && m.h === 2, muzzle = new THREE.Vector3(); pm.group.updateWorldMatrix(true, true); pm.rider.muzzle.getWorldPosition(muzzle);
-    const ends = (m.e || []).slice(0, 8).map(vec), dir = ends[0] ? ends[0].clone().sub(muzzle).normalize() : new THREE.Vector3(Math.sin(a.ax || 0), 0, Math.cos(a.ax || 0)); G.gunBlast(G.aiRides[i], muzzle, dir, a.speed); G.audio.gunshot(a.human ? (m.w === 'smg' ? 0.55 : 1) : 0.9, muzzle);
+    const ends = (m.e || []).slice(0, 8).map(vec), dir = ends[0] ? ends[0].clone().sub(muzzle).normalize() : new THREE.Vector3(Math.sin(a.ax || 0), 0, Math.cos(a.ax || 0)); G.gunBlast(G.aiRides[i], muzzle, dir, a.speed); G.audio.gunshot(a.human ? (m.w === 'smg' ? 0.55 : 1) : 0.9, muzzle, m.w || a.cast?.gun || 'pistol', a.cast?.gunLvl || 1);
     for (const e of ends) { G.spawnTracer(muzzle, e); G.sparks.burst(e, m.h ? 14 : 5, m.h ? 6 : 4); }
     if (m.b && ends[0]) { G.boom(ends[0], num(m.b, 0, 1.5)); G.audio.explosion(ends[0], G.boomScale); }
     if (!a.human && m.h && ends[0]) { if (you) { if (Math.random() < 0.6) G.audio.say('laugh', a.voice, 0.35); G.shotAt(ends[0]); } else if (m.to === this.me) G.audio.hitBike(ends[0]); }

@@ -91,5 +91,5 @@ export function fitTownGear(pm, ids = []) {
   const K = new Mold({ worn: true }); for (const id of list) HANG[id](K);
   K.add(rod([-0.2, -0.0, 0.18], [0.2, -0.0, 0.18], 0.011), M.iron); K.add(rod([-0.2, -0.0, 0.08], [0.2, -0.0, 0.08], 0.011), M.iron); // the rack it all hangs from
   if (pm.rack) for (const s of [1, -1]) { const [x, y, z] = pm.rack[2], b = [s * x, y - pm.rack[0], z - pm.rack[1]]; for (const f of [0.18, 0.08]) K.add(rod([s * 0.11, 0, f], b, 0.009), M.iron); } // legs down to the frame
-  const m = K.mesh(pm.mat); const wide = pm.style === 'akira' || pm.wide; m.position.set(0, pm.rack ? pm.rack[0] : pm.tailOffset.y + (wide ? 0.27 : 0), pm.rack ? pm.rack[1] : pm.tailOffset.z + 0.02); if (wide) m.scale.x = 1.25; pm.chassis.userData.townGear = m; pm.chassis.add(m); maskMotion(pm.group);
+  const m = K.mesh(pm.mat); const wide = pm.wide; m.position.set(0, pm.rack ? pm.rack[0] : pm.tailOffset.y + (wide ? 0.27 : 0), pm.rack ? pm.rack[1] : pm.tailOffset.z + 0.02); if (wide) m.scale.x = 1.25; pm.chassis.userData.townGear = m; pm.chassis.add(m); maskMotion(pm.group);
 }

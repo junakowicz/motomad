@@ -152,6 +152,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
       .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
+        ${worn ? 'if(abs(vWear.z-(vWear.z>0.5?1.0:0.0))>19.5) { gG=vec4(gG.r*0.12,0.0,0.0,0.62); gUp=min(gUp,0.62); }' : ''} // glass and lacquer (CLS.GLASS): somebody wipes it
         ${fine ? 'fine();' : ''} ${art ? DEC : ''}
         ${worn ? WORN_COLOR : ''} ${worn && art ? 'gDec*=1.0-gBare;' : ''}
         { float rk=${attr ? 'vSurf.z' : 'uGr.y'};

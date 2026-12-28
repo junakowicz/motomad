@@ -430,7 +430,7 @@ export function contractsAt(loc, state) {
   const list = wares(state), known = (item) => list.some((w) => w.id === item && w.known && !w.own);
   for (const id of partJobs(loc, state, known)) {
     const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2);
-    jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is the ${low(PARTS[id].name)}.` });
+    jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is ${/^(A|AN|THE) /.test(PARTS[id].name) ? '' : 'the '}${low(PARTS[id].name)}.` });
   }
   for (const key of Object.keys(state.asked || {})) { const c = errandDone(key, state) ? null : errand(key, state, loc); if (c) jobs.unshift(c); }
   for (const c of powerJobs({ ...state, location: loc }, HELP)) jobs.unshift(c); // the three who are against us: what somebody asked, their banners, and a dare

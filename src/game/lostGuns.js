@@ -227,7 +227,7 @@ export class LostGuns {
 
   // ---- every frame --------------------------------------------------------------------------------
   update(dt, racing) {
-    const G = this.G, w = G.weapon, A = G.audio; if (w.act) { if (this.kit?.act !== w.act) this.ready(w.act); if (A.ready) { this.snd ||= new LostAudio(A); this.snd.want(w.id); } } if (this.snd) this.snd.work();
+    const G = this.G, w = G.weapon, A = G.audio; if (w.act) { if (this.kit?.act !== w.act) this.ready(w.act); if (A.ready) { this.snd ||= new LostAudio(A); this.snd.want(w.id, w.lvl); } } if (this.snd) this.snd.work();
     if (!this.kits) { this._turned(dt); return; } this.now += dt; if (this.warm > 0) { this.warm--; for (const m of [...this.kit.hide, ...(this.kit.rib || []).map((r) => r.mesh), ...(this.kit.orb || []).map((o) => o.mesh)]) { if (this.warm === 2) { m.userData.k = m.scale.x; m.scale.setScalar(0.0001); m.visible = true; } else if (this.warm === 0) { m.visible = false; m.scale.setScalar(m.userData.k || 1); } } } if (dt <= 0) return;
     // SECOND OPINION remembers who was in the sight
     const K = this.kits.seek; if (K && !this.warm) { let on = false; if (w.act === 'seek' && G.gunOut && racing) { this.heldT -= dt; this.look = (this.look || 0) - dt; if (this.look <= 0) { this.look = 0.05; const { origin, dir } = G.aimRay(); let b = null, bc = 1.4; for (const a of G.ais) { if (!foe(a) || !this.chest(a, _q)) continue; _d.subVectors(_q, origin); const t = _d.dot(dir); if (t < 4 || t > 125) continue; const c = Math.sqrt(Math.max(0, _d.lengthSq() - t * t)) - t * 0.035; if (c < bc) { bc = c; b = a; } } if (b) { this.held = b; this.heldT = 2.6; } } on = this.heldT > 0 && this.held && !!this.chest(this.held, _q); }

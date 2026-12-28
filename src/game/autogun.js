@@ -128,7 +128,7 @@ export class AutoGun {
 
   // ---- every frame ------------------------------------------------------------
   update(dt, racing) {
-    const G = this.G, live = racing && !G.player.crashed && !G.playerDowned; this.now += dt; if (dt <= 0) return;
+    const G = this.G, live = racing && !G.player.crashed && !G.playerDowned; this.now += dt; if (dt <= 0) return; if (!this.voice && G.audio?.ready) this.voice = G.audio.bikeGunOn?.(this.id) || true;
     if (live) this.charge = Math.min(1, this.charge + dt / this.cd);
     this.seek = (this.seek || 0) - dt; if (!live) this.lock = null; else if (this.seek <= 0 || (this.lock && !this.at(this.lock, _q))) { this.seek = 0.1; this.lock = this.find(); }
     // turn the head; the mount leans with the bike, so aim in its own space

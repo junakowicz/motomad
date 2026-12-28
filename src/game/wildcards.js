@@ -18,10 +18,12 @@ export const WILDCARDS = [
     look: person({ who: 'm', build: { tall: 1.04, chest: [1.16, 1.2], waist: [1.42, 1.5], seat: [1.3, 1.24], arms: 1.1, legs: 1.12, belly: 0.1 }, rider: 0x5c6a4a, suit: 'rags', lid: 'riot', scarf: 0xc9a84a, wear: [['saw'], ['tools']] }) },
 ];
 
-// Three who live below Mothercap and never leave. Each takes the place of a
-// regular on the roads down there (lineup in faction.js), on a machine you will
+// Three who live below Mothercap and never leave, and one who keeps to the roads
+// round Tomorrow. Each takes the place of a regular there (lineup in faction.js), on a machine you will
 // not see anywhere else. Same rules for them as for everybody.
 export const LOCALS = [
+  { id: 'molar', roads: ['model', 'draft', 'sporewood', 'canal'], name: 'G. MOLAR', tag: 'STILL ON THE TEST RIDE', stars: 3, bike: 'milk', plate: 2, gun: 'smg', style: S({ pace: 1.079, brake: 0.92, exit: 0.94, line: 0.75, weave: 0.25, slip: 0.045, react: 0.02, push: 0.7, form: 0.013, hang: 0.8 }),
+    look: person({ who: 'm', build: { tall: 1.07, shoulder: 1.1, chest: [1.12, 1.1], waist: [1.14, 1.2], arms: 1.12, legs: 1.08 }, rider: 0x5a4c3a, suit: 'robe', lid: 'bucket', scarf: 0xcdb06a, wear: [['spine']] }) },
   { id: 'mould', roads: ['sporewood', 'drip', 'spine', 'skin', 'pipe'], name: 'F. MOULD', tag: 'FELL OFF, GOT BETTER', stars: 3, bike: 'tissue', plate: 2, gun: 'scatter', style: S({ pace: 1.088, dirt: -0.01, brake: 0.82, exit: 1.05, line: 0.9, weave: 0.9, slip: 0.09, react: 0.1, push: 0.3, form: 0.016 }),
     look: person({ who: 'm', build: { tall: 0.96, shoulder: 1.08, chest: [1.06, 1.04], waist: [1.02, 1.04], arms: 1.08, legs: 1.0 }, rider: 0xb8ae98, suit: 'hazard', lid: 'riot', scarf: 0x9c2f26 }) },
   { id: 'tendon', roads: ['spine', 'drip', 'pulse', 'draft', 'skin'], name: 'V. TENDON', tag: 'THE BIKE DECIDES', stars: 4, bike: 'nature', plate: 2, gun: 'rail', style: S({ pace: 1.066, brake: 0.7, exit: 1, tight: -0.01, line: 1.15, weave: 0.15, slip: 0.008, react: 0.15, push: -0.6, form: 0.005, hang: 1.08 }),

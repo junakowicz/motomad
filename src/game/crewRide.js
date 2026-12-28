@@ -67,7 +67,7 @@ export function startGrid(grid, type) {
 // in wear.js). flag: the tile with the logo on, from Livery, or -1.
 const WHIP = { top: 2.1, x: 0.17, w: 0.35, t: 0.3 }; // how high the tip is, beside the seat, and the cloth
 export function dressFriend(pm, cast, flag = -1, night = false, cloth2 = null) { // cloth2: somebody else's colours
-  const K = new Mold(), t = pm.tailOffset, { top, x: aside, w, t: tall } = WHIP, h = top - t.y, cloth = fin(cloth2 ?? (night ? 0x8a5a1c : 0xc4862f), 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
+  const K = new Mold(), t = pm.whip || pm.tailOffset, { top, w, t: tall } = WHIP, aside = pm.whip?.x ?? WHIP.x, h = top - t.y, cloth = fin(cloth2 ?? (night ? 0x8a5a1c : 0xc4862f), 0.95, 0, 0.3, night ? 0.03 : 0.22), bend = (y) => [0, y, -0.16 * (y / h) ** 2];
   K.add(tube([bend(0), bend(h * 0.35), bend(h * 0.7), bend(h)], 0.0085, 8, 5), fin(0x2a2622, 0.6, 0.4, 0.3)); K.add(turn([[0.02, 0], [0.026, 0.03], [0.014, 0.06]], 8).rotateZ(Math.PI / 2), fin(0x4a4642, 0.5, 0.7, 0.4));
   const g = sheet((u, v) => { const [, y, z] = bend(h - 0.05 - v * tall), x = (u - 0.5) * w; return [x, y - 0.03 * Math.abs(Math.sin(u * 9.4)) * v, z - 0.012 - 0.035 * Math.sin(u * 5.2 + v * 2.4) * (0.4 + v)]; }, 10, 8), y0 = h - 0.05; // facing whoever is behind them, on a crossbar
   K.add(g, cloth); K.add(tube([[-w / 2, h - 0.045, bend(h - 0.045)[2]], [w / 2, h - 0.045, bend(h - 0.045)[2]]], 0.006, 2, 5), fin(0x2a2622, 0.6, 0.4, 0.3));

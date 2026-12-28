@@ -25,6 +25,7 @@ import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicl
 import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
 import { TyreFX } from './skid.js';
+import { groundOf } from './ground.js';
 import { SetPieces } from './setpieces.js';
 import { Eye } from './cameras.js';
 import { fork, bump, slideOff, fallOff } from './portal.js';
@@ -253,7 +254,7 @@ export class Game {
     // rubber, tyre smoke and the slip reading the sound follows (skid.js)
     this.skids = new TyreFX(this.scene, this.gdepth, this.camera, {
       track: this.track, dirt: this.trackDef.surface === 'dirt', wet: !!this.trackDef.wet, damp: world.wetness, night: !!this.trackDef.night,
-      dust: this.dust, sunDir: world.sky.sunDir.clone(), glow: this.boomFx.glow, quality: this.quality });
+      dust: this.dust, sunDir: world.sky.sunDir.clone(), glow: this.boomFx.glow, quality: this.quality, ground: groundOf(this.trackDef) });
     // blast smoke: lit, noise-eroded billows (see SmokePlumes in fx.js)
     const nightSmoke = !!this.trackDef.night;
     this.smoke = new SmokePlumes(this.scene, this.gdepth, this.camera, {
@@ -408,6 +409,7 @@ export class Game {
     };
     this.input.onWheel = (dir) => this.wheelGun(dir);
     this.audio = new GameAudio(this.bikeDef.style);
+    this.audio.arm([this.weapon.id, ...this.cast.map((c) => (c.human ? weaponBase(c.gun) : c.gun) || 'pistol'), ...(this.launchers?.list?.length ? ['launcher'] : []), ...(!arena && !this.patrol?.calm ? ['hunter'] : [])]); // what will be fired today, yours first
     this._gesture = () => this.audio.ensure();
     window.addEventListener('keydown', this._gesture);
     window.addEventListener('pointerdown', this._gesture);
@@ -1466,7 +1468,7 @@ export class Game {
   // swap to an owned gun mid-ride
   takeGun(id) {
     equipWeapon(id);
-    this.weapon = getEquippedWeapon();
+    this.weapon = getEquippedWeapon(); this.audio.arm([this.weapon.id]);
     this.gunCd = this.weapon.cd * this.gunCdMul;
     this.hud.weaponName = this.weapon.unique
       ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
@@ -1590,7 +1592,7 @@ export class Game {
     this.ammo -= w.cost;
     this.shootCd = this.gunCd;
     if (w.act) { this.net?.shot(w, []); return this.lost.shoot(w); } // not a gun in any way the rest of this knows about
-    this.audio.gunshot((w.base || w.id) === 'smg' ? 0.55 : 1);
+    this.audio.gunshot((w.base || w.id) === 'smg' ? 0.55 : 1, null, w.id, w.lvl || 1);
     const { origin, dir } = this.aimRay();
     this.playerMesh.updateWorldMatrix(true, true);
     const muzzle = new THREE.Vector3();
@@ -2134,7 +2136,7 @@ export class Game {
           this.flash('ROCKET! TURN!');
           this.audio.beep(190, 0.22);
         }
-        this.audio.gunshot(0.7, new THREE.Vector3(ev.x, ev.y, ev.z));
+        this.audio.gunshot(0.7, new THREE.Vector3(ev.x, ev.y, ev.z), 'launcher');
       } else {
         this.rocketBlast(ev);
       }
@@ -2415,7 +2417,7 @@ export class Game {
     }
     this.spawnTracer(muzzle, end);
     // positional: the panner gives AI gunfire stereo direction + distance
-    this.audio.gunshot(0.9, muzzle);
+    this.audio.gunshot(0.9, muzzle, this.ais[i].cast.gun || 'pistol', this.ais[i].cast.gunLvl || 1);
     { const you = c.target.isPlayer, q = Math.random(); // they enjoy it, most of all when it is you
       if (hit && you && q < 0.6) this.audio.say('laugh', this.ais[i].voice, 0.35); else if (q < (you ? 0.7 : 0.4)) this.audio.say(q < 0.12 ? 'laugh' : 'shout', this.ais[i].voice, 0.05); }
     // where did it land? ~40% rider (stun), else the machine (sparks only)
@@ -2658,13 +2660,13 @@ export class Game {
     if (P.crashed) T.lift(0);
     else T.bike(0, this.playerMesh, this.playerPM.rig, { v: P.speed, brake: inp.brake, rear: inp.rear, slide: P.stunTimer > 0 ? Math.max(P.info.sliding, 0.2) : P.info.sliding, slip: P.slip * (this._keep ?? 0.3), throttle: inp.throttle,
       wide: clamp((P.speed * P.speed * Math.abs(this.track.interpAt(P.info.s).curv)) / (9.81 * P.spec.grip) - 0.75, 0, 0.5) * 2,
-      lean: P.visLean, wheelie: P.wheelie, air: P.airborne, onRoad: P.info.onRoad, s: P.info.s, lateral: P.info.lateral }, dt);
+      lean: P.visLean, wheelie: P.wheelie, air: P.airborne, onRoad: P.info.onRoad, s: P.info.s, lateral: P.info.lateral, kind: this.bikeDef.style }, dt);
     for (let i = 0; i < this.ais.length; i++) {
       const ai = this.ais[i], g = this.aiMeshes[i].group, was = ai._tv ?? ai.speed, a = (was - ai.speed) / dt; ai._tv = ai.speed;
       if (!g.visible || ai.eliminated || g.position.distanceToSquared(this.camera.position) > 140 * 140) { T.lift(i + 1); if (T.bikes[i + 1]) T.bikes[i + 1].live = false; continue; }
       const wide = ai.slipT > 0 && ai.speed > 12 ? 0.24 * Math.min(1, Math.abs(ai.lean) * 2.5) : 0;
       T.bike(i + 1, g, this.aiMeshes[i].rig, { v: ai.speed, brake: clamp(a / (ai.decel * 1.25), 0, 1), rear: false, slide: Math.max(wide, ai.stunTimer > 0 ? 0.2 : 0), slip: 0, throttle: a < -3 ? 1 : 0,
-        lean: ai.lean, wheelie: 0, air: ai.airborne, onRoad: true, s: ai.s, lateral: ai.lateral }, dt).live = true;
+        lean: ai.lean, wheelie: 0, air: ai.airborne, onRoad: true, s: ai.s, lateral: ai.lateral, kind: ai.machine }, dt).live = true;
     }
     T.update(dt);
   }

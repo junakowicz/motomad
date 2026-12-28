@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fin, tube, rod, turn, sheet, rbox, place, borders } from './mold.js';
+import { CLS } from './finish.js';
 
 // ---------------------------------------------------------------------------
 // Scrapyard: what you do to a clean part to make it a survivor's part. Cut it,
@@ -39,10 +40,10 @@ export function dent(g, seed, amp = 0.004, freq = 9, hits = []) {
 }
 
 // open sheet -> plate with a visible edge
-export function thick(g, t = 0.004) {
+export function thick(g, t = 0.004, open = false) { // open: only the turned-in edge, where nobody sees the back
   const P = g.attributes.position, N = g.attributes.normal, n = P.count, ix = g.index.array, pos = Array.from(P.array), idx = Array.from(ix);
   for (let i = 0; i < n; i++) pos.push(P.getX(i) - N.getX(i) * t, P.getY(i) - N.getY(i) * t, P.getZ(i) - N.getZ(i) * t);
-  for (let i = 0; i < ix.length; i += 3) idx.push(ix[i] + n, ix[i + 2] + n, ix[i + 1] + n);
+  if (!open) for (let i = 0; i < ix.length; i += 3) idx.push(ix[i] + n, ix[i + 2] + n, ix[i + 1] + n);
   for (const e of borders(g).E.values()) if (e.n === 1) { const b = pos.length / 3; for (const k of [e.a, e.b, e.a + n, e.b + n]) pos.push(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); idx.push(b + 1, b, b + 2, b + 1, b + 2, b + 3); }
   return raw(pos, idx);
 }
@@ -119,6 +120,34 @@ export function wrapped(K, pts, r, turns = 26, seg = 90) {
   K.add(tube(pts, (t) => r + 0.0035 * ((t * turns) % 1) + 0.0015, seg, 9), S.wrap);
   clampOn(K, pts, r + 0.004, 0.03); clampOn(K, pts, r + 0.004, 0.97);
 }
+// The same pipe in a sleeve of braided stainless wire. The strands are drawn by the light (finish.js: WEAVE), so they stay
+// sharp from a hand's breadth away and cost nothing; the corners carry what heat and soot have made of the steel since.
+// pts run from the cylinder head to the silencer. round: strands to the circumference, in eights
+const mixC = (a, b, t) => { const q = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s; return q(16) | q(8) | q(0); };
+const HEAT = [[0, 0x4a3a30], [0.05, 0x7c5a38], [0.1, 0x65494a], [0.15, 0x505564], [0.22, 0x7f7a6e], [9, 0x8a867c]]; // metres from the head
+export function braided(K, pts, r, { seed = 1, from = 0.05, to = 0.95, round = 2, step = 0.012, pipe = fin(0x5c4535, 0.55, 0.8, 0.72), frays = 5 } = {}) {
+  const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), len = c.getLength(), rnd = rng(seed + 11), RAD = 14, R = r + 0.0036, cut = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => c.getPointAt(a + ((b - a) * i) / n).toArray());
+  K.add(tube(cut(0, from + 0.03, 3), r, 4, 11), pipe).add(tube(cut(to - 0.03, 1, 3), r, 4, 11), pipe);
+  const L = (to - from) * len, n = Math.ceil(L / step), loose = (t) => { const e = Math.min(t, 1 - t) * L; return R + 0.0022 * Math.exp(-(((e - 0.03) / 0.014) ** 2)) + (noise3(t * L * 34, seed, 2) - 0.5) * 0.0016; }; // pushed up into a collar where the clamps hold it
+  const g = tube(cut(from, to, 22), loose, n, RAD), lay = new Float32Array((n + 1) * (RAD + 1) * 2), col = [];
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= RAD; j++) {
+    const k = i * (RAD + 1) + j, z = (i / n) * L, a = ((j % RAD) / RAD) * 6.283, at = z + from * len + (noise3(Math.cos(a) * 2, Math.sin(a) * 2, z * 20 + seed) - 0.5) * 0.05; lay[k * 2] = (j / RAD) * round; lay[k * 2 + 1] = ((z / 6.283) / R) * round;
+    let h = 1; while (at > HEAT[h][0]) h++; const [z0, c0] = HEAT[h - 1], [z1, c1] = HEAT[h], soot = Math.max(0, noise3(Math.cos(a) * 1.7 + 5, Math.sin(a) * 1.7, z * 26 + seed * 3) * 1.7 - 0.62) + 0.5 * Math.exp(-Math.min(z, L - z) / 0.012);
+    col.push(mixC(mixC(c0, c1, Math.max(0, Math.min(1, (at - z0) / (z1 - z0)))), 0x1a1613, Math.min(0.86, soot)));
+  }
+  g.userData.lay = lay; K.add(g, { ...fin((x, y, z, i) => col[i], 0.44, 0.92, 0.2), k: CLS.WEAVE });
+  for (const t of [from, to]) crimp(K, c, t, R, S.bolt); clampOn(K, pts, R + 0.0018, from + 0.03 / len); clampOn(K, pts, R + 0.0018, to - 0.03 / len);
+  // strands that have let go: a few wires out of one crossing, each its own way
+  const F = c.computeFrenetFrames(40), w = fin(0x8d8a82, 0.42, 0.9, 0.3), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+  for (let q = 0; q < frays; q++) { const t = from + (to - from) * (0.1 + 0.8 * rnd()), a = rnd() * 6.283, o = c.getPointAt(t), T = c.getTangentAt(t), f = Math.round(t * 40);
+    _a.copy(F.normals[f]).multiplyScalar(Math.cos(a)).addScaledVector(F.binormals[f], Math.sin(a)); _b.crossVectors(T, _a);
+    for (let i = 0; i < 3; i++) { const l = 0.012 + rnd() * 0.02, s = rnd() < 0.5 ? 1 : -1, P = (u, up) => o.clone().addScaledVector(_a, R + up).addScaledVector(T, u * l * 0.75).addScaledVector(_b, s * u * l * (0.6 + 0.5 * rnd())).toArray(); K.add(tube([P(-0.3, -0.001), P(0.25, 0.002), P(0.7, 0.004 + rnd() * 0.006), P(1, 0.006 + rnd() * 0.012)], 0.00065, 4, 3), w); } }
+}
+// a ferrule pressed on with eight jaws
+function crimp(K, c, t, R, f) {
+  const g = turn([[R - 0.003, -0.011], [R + 0.0024, -0.011], [R + 0.0034, -0.008], [R + 0.0034, 0.008], [R + 0.0024, 0.011], [R - 0.003, 0.011]], 24, 'z'), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const k = 1 - 0.055 * Math.max(0, Math.cos(Math.atan2(P.getY(i), P.getX(i)) * 8)) ** 2 * (Math.abs(P.getZ(i)) < 0.009 ? 1 : 0); P.setXY(i, P.getX(i) * k, P.getY(i) * k); }
+  g.computeVertexNormals(); const p = c.getPointAt(t); K.add(g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), c.getTangentAt(t))).translate(p.x, p.y, p.z), f);
+}
 export function clampOn(K, pts, r, t) {
   const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), p = c.getPointAt(t), d = c.getTangentAt(t), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
   for (const g of [turn([[r, -0.006], [r + 0.003, -0.006], [r + 0.003, 0.006], [r, 0.006]], 16, 'z'), rbox(0.014, 0.012, 0.016, 0.002, 0, r + 0.007, 0)]) K.add(g.applyQuaternion(q).translate(p.x, p.y, p.z), S.bolt);
@@ -143,8 +172,8 @@ export function ammoBox(K, at, f) {
   for (const z of [-0.07, 0.07]) K.add(place(rbox(0.106, 0.18, 0.02, 0.004, 0, 0, z), ...at), S.leather);
 }
 // round salvage lamp in a welded cage; dead ones keep their cracked glass
-export function lampCan(K, M, x, y, z, r, live, cage = true) {
-  K.add(dent(turn([[r * 0.9, 0.012], [r, 0.008], [r, -0.02], [r * 0.82, -0.06], [r * 0.4, -0.09], [0.001, -0.095]], 20, 'z'), x * 90, 0.0018, 20).translate(x, y, z), S.rusty);
+export function lampCan(K, M, x, y, z, r, live, cage = true, deep = 1) { // deep: a shallower can, for where there is little room behind it
+  K.add(dent(turn([[r * 0.9, 0.012], [r, 0.008], [r, -0.02 * deep], [r * 0.82, -0.06 * deep], [r * 0.4, -0.09 * deep], [0.001, -0.095 * deep]], 20, 'z'), x * 90, 0.0018, 20).translate(x, y, z), S.rusty);
   K.add(turn([[0.001, 0.012], [r * 0.6, 0.009], [r * 0.9, 0.002]], 18, 'z').translate(x, y, z), live ? M.lamp : M.glass);
   if (!cage) return; const zz = z + 0.034;
   for (const k of [-0.5, 0, 0.5]) { const h = r * Math.sqrt(1 - k * k) * 1.04; K.add(tube([[x - h, y + k * r, z], [x - h * 0.8, y + k * r, zz], [x + h * 0.8, y + k * r, zz], [x + h, y + k * r, z]], 0.0028, 10, 5), S.bolt); }

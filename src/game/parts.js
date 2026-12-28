@@ -118,6 +118,10 @@ export const PARTS = {
   // COMMON COLD
   hanky: { for: 'cold', town: 'lastlight', name: 'HANDKERCHIEF, USED', seen: 'A folded handkerchief, in the pocket of a coat that nobody came back for.', glyph: 'M8 12c10-4 16 4 24 0s16-2 24 2l-4 38c-8 4-14-4-22 0s-12 2-20-2zM16 20l30 26M46 20 18 46M12 40l8 12M46 14l8 10' },
   sneeze: { for: 'cold', town: 'marrow', name: 'A RECORDED SNEEZE', seen: 'A tape on a bookshelf made of bone. The label says SNEEZE, MASTER COPY.', glyph: 'M12 10h40v44H12zM22 22a7 7 0 1 0 .1 0M42 22a7 7 0 1 0 .1 0M29 29h6M18 44h28M18 49h18M54 20l6-4M54 30h7M54 40l6 4' },
+  // MILK TEETH
+  tooth: { for: 'milk', town: 'marrow', name: 'A VERY LARGE TOOTH', seen: 'A tooth the size of a bucket. Somebody’s using it to hold a door open.', glyph: 'M14 6c6-4 12 2 18 2s12-6 18-2c8 5 8 16 4 24-3 6-3 12-4 18-1 7-3 12-7 12-6 0-4-20-11-20s-5 20-11 20c-4 0-6-5-7-12-1-6-1-12-4-18C6 22 6 11 14 6zM20 16c4-3 8 1 12 1' },
+  freshmuscle: { for: 'milk', town: 'bitomer', job: 'duel', name: 'A MUSCLE, NEVER USED', glyph: 'M4 10l8 2c14 4 36 24 42 38l4 8-8-3C36 50 14 30 8 18zM12 12c2 12 22 32 38 38M20 14c14 6 26 18 32 32M10 22c6 14 20 26 34 32' },
+  cement: { for: 'milk', town: 'brine', job: 'purge', name: 'DENTAL CEMENT', glyph: 'M10 20h44v34a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6zM7 12h50v8H7zM24 32c4-3 5 1 8 1s4-4 8-1c4 4 1 9 0 14-1 4-4 4-4 0 0-3-1-5-4-5s-4 2-4 5c0 4-3 4-4 0-1-5-4-10 0-14z' },
 };
 
 export const partsOf = (item) => Object.keys(PARTS).filter((id) => PARTS[id].for === item);

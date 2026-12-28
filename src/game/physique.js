@@ -101,6 +101,6 @@ export function figure(D, b) {
     for (let i = 0; i < P.count; i++) { n.fromBufferAttribute(N, i).add(q.fromBufferAttribute(n1, i)).sub(q.fromBufferAttribute(n0, i)).normalize(); nn.set([n.x, n.y, n.z], i * 3); }
     g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); before.dispose(); after.dispose(); return g;
   };
-  const fig = { J, map, wear, lods: D.lods.map((l) => wear(l.clone())), lift: (b.seat[1] - 1) * 0.07, slide: Math.max(-0.03, (1 - b.tall) * 0.5) };
+  const fig = { J, map, wear, lods: D.lods.map((l) => wear(l.clone())), lift: (b.seat[1] - 1) * 0.07, slide: Math.max(-0.03, (1 - b.tall) * 0.5 - Math.max(0, b.waist[1] - 1.1) * 0.08) }; // a big belly wants room behind the tank
   cache.set(b, fig); return fig;
 }

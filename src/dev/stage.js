@@ -1,0 +1,106 @@
+// The sandbox's turntable: any bike or gun, built by the game's own code, lit by the light of a real track.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { SurfaceBakery } from '../game/surfaces.js';
+import { shared } from '../game/materials.js';
+import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
+import { RideBody, MuzzleFX } from '../game/ride.js';
+import { buildGun, cycleGun, fireGun } from '../game/guns.js';
+import { buildBikeGun } from '../game/bikeGuns.js';
+import { getBike } from '../game/bikes.js';
+import { UNIQUES, gunModel } from '../game/weapons.js';
+import { loadRider } from '../game/rider.js';
+import { useLevel } from '../game/detail.js';
+
+export const LIGHTS = { studio: ['Studio'], riviera: ['Sun', 1], cliffs: ['Overcast', 1], neo: ['Night', 2.6] };
+export const LOOKS = { corner: [0.75, 0.2], left: [1.571, 0.06], right: [-1.571, 0.06], front: [0, 0.08], back: [3.1416, 0.12], top: [1.571, 1.45] };
+const TINT = { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff }; // Game.gunLook
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), BASE = `${import.meta.env.BASE_URL}plates/`;
+
+export class Stage {
+  constructor(mount, { bench, onMark, onReady }) {
+    Object.assign(this, { mount, bench, onMark, onReady }); useLevel('high'); this.pins = []; this.envs = {}; this.lean = 0; this.t = 0;
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })); r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; mount.appendChild(r.domElement);
+    this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 0.02, 60); this.pmrem = new THREE.PMREMGenerator(r); this.bakery = new SurfaceBakery(r, { size: 512 });
+    shared.grime.value = this.bakery.get('grime', { relief: 0.03, metres: 3 }).map; shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
+    const s = (this.sun = new THREE.DirectionalLight(0xfff0da, 2.4)); s.castShadow = true; s.shadow.mapSize.setScalar(2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.012; s.shadow.radius = 5; Object.assign(s.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 16 }); this.rim = new THREE.DirectionalLight(0xa9c4ff, 1.2); this.rim.position.set(-3, 2.4, -4); this.lamp = new THREE.DirectionalLight(0xffeedd, 0); this.scene.add(s, s.target, this.rim, this.lamp, this.lamp.target); // lamp: a work light over your shoulder, so that no side is ever too dark to judge
+    const floor = (this.floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.ShadowMaterial({ opacity: 0.5 }))); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.scene.add(floor);
+    this.fx = new MuzzleFX(this.scene); this.root = new THREE.Group(); this.scene.add(this.root);
+    const o = (this.orbit = new OrbitControls(this.cam, r.domElement)); o.enableDamping = true; o.dampingFactor = 0.09; o.minDistance = 0.12; o.maxDistance = 9; o.zoomSpeed = 0.8; o.autoRotateSpeed = 1.6; o.zoomToCursor = true;
+    let down = null; const el = r.domElement; el.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }); el.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && e.button === 0) this.pick(e); down = null; });
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(mount); this.resize(); this.light('studio'); this.last = performance.now(); r.setAnimationLoop(() => this.frame());
+    this.rider = loadRider().catch((e) => console.error('rider model', e));
+  }
+  resize() { const w = Math.max(1, this.mount.clientWidth), h = Math.max(1, this.mount.clientHeight); this.renderer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+
+  // ---- light: a plain studio, or the light somebody rides in
+  async light(id) {
+    this.lit = id; const E = (this.envs[id] ||= await this._env(id)); if (this.dead || this.lit !== id) return; const s = this.scene, m = E.meta;
+    s.environment = E.tex; s.environmentIntensity = m ? LIGHTS[id][1] : 0.75; s.background = m ? E.tex : new THREE.Color(0x4a4640); s.backgroundBlurriness = 0.42; s.backgroundIntensity = m ? (m.night ? 2.2 : 1) : 1;
+    this.renderer.toneMappingExposure = m ? Math.min(m.exposure, 2.4) * 0.62 : 1; const ex = 1 / this.renderer.toneMappingExposure;
+    this.lamp.intensity = m ? (m.night ? 2.4 : 1.7) * ex : 0.5; if (m) { this.sun.position.set(...m.sunDir).setY(Math.max(0.35, m.sunDir[1])).normalize().multiplyScalar(7); this.sun.color.setRGB(...m.sun); this.sun.intensity = m.night ? 2.2 : m.sunK * (0.25 + 1.2 * m.lit); this.rim.intensity = (m.night ? 2 : 0.9) * ex; this.rim.color.set(m.night ? 0xff4fa0 : 0xb8ccff); this.floor.material.opacity = 0.2 + 0.4 * m.lit; }
+    else { this.sun.position.set(3.4, 5.2, 3); this.sun.color.set(0xfff0da); this.sun.intensity = 2.5; this.rim.intensity = 1.3; this.rim.color.set(0xa9c4ff); this.floor.material.opacity = 0.42; }
+  }
+  async _env(id) {
+    if (id === 'studio') return { tex: this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture };
+    const [all, im] = await Promise.all([fetch(`${BASE}plates.json`).then((q) => q.json()), fetch(`${BASE}${id}-e.png`).then((q) => q.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))]); // the probe is stored as in menuScene.js: square roots of light, over nine
+    const c = document.createElement('canvas'), W = (c.width = im.width), H = (c.height = im.height), x = c.getContext('2d'); x.drawImage(im, 0, 0); const src = x.getImageData(0, 0, W, H).data, f = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = (j * W + i) * 4, b = ((H - 1 - j) * W + i) * 4; for (let k = 0; k < 3; k++) f[b + k] = half((src[a + k] / 255) ** 2 * 9); f[b + 3] = half(1); }
+    const eq = new THREE.DataTexture(f, W, H, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(eq, { mapping: THREE.EquirectangularReflectionMapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, needsUpdate: true }); const tex = this.pmrem.fromEquirectangular(eq).texture; eq.dispose(); return { tex, meta: all[id] };
+  }
+
+  // ---- what stands on it
+  // { kind: 'bike' | 'gun' | 'mount', id, lvl, worn: on a rider or a bike, bike, rider, parts }
+  async show(q, keepView = false) {
+    const key = JSON.stringify(q); if (key === this.key) return; const was = this.what; this.key = key; await this.rider; if (this.dead || this.key !== key) return; this._clear(); this.what = q; const bike = q.kind === 'bike' || q.worn;
+    if (bike) {
+      const b = getBike(q.kind === 'bike' ? q.id : q.bike), pm = (this.pm = createBikeMesh(b.colors, b.style, 7)), P = q.parts || 0, relic = q.kind === 'gun' && UNIQUES[q.id];
+      applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: relic ? 3 : q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: P, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: P, armour: P }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null });
+      this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.rider !== false || q.kind === 'gun';
+    } else if (q.kind === 'gun') {
+      const relic = UNIQUES[q.id], g = (this.gun = buildGun(gunModel(q.id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide }), relic ? 3 : q.lvl, relic ? TINT[relic.damageType] : null)); this.root.add(g.group); this.kick = { x: 0, v: 0 }; // the garage's own gun steel
+    } else { const g = buildBikeGun(q.id, q.lvl, this._steel()); this.root.add(g.root); }
+    this.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } }); this.root.updateMatrixWorld(true);
+    const box = new THREE.Box3(); this.root.traverse((o) => { if (o.isMesh && o.visible) box.expandByObject(o); }); this.size = box.getSize(v3()).length(); this.mid = box.getCenter(v3());
+    if (!bike) { this.root.position.y = 0.02 - box.min.y; this.mid.y += this.root.position.y; } // small things stand on the floor
+    if (q.kind !== 'bike' && bike) { const at = v3(); (q.kind === 'gun' ? this.pm.rider.gunMount : this.pm.autoGun.head).getWorldPosition(at); this.mid = at; this.size = 1.05; if (q.kind === 'gun') this.mid.lerp(this.pm.rider.muzzle.getWorldPosition(v3()), 0.5); }
+    if (!keepView || !was || was.kind !== q.kind || !!was.worn !== !!q.worn) this.look(q.kind === 'bike' ? 'corner' : q.worn ? 'corner' : 'left', true); this.onReady?.(q);
+  }
+  _steel() { if (!this.spare) this.spare = createBikeMesh(getBike('gp500').colors, 'sport', 7); return this.spare.mat; } // the paint and steel every machine shares
+  _clear() { for (const o of [...this.root.children]) { this.root.remove(o); o.traverse((m) => { m.geometry?.dispose(); m.skeleton?.dispose(); }); } this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.pm = this.ride = this.gun = null; }
+
+  look(name, now = false) {
+    const [az, el] = LOOKS[name], d = (this.size || 2.4) * (this.what?.kind === 'bike' ? 0.98 : 1.45) / Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)) / 2 / Math.min(1, this.cam.aspect * 0.8), to = v3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(d).add(this.mid);
+    if (now) { this.cam.position.copy(to); this.orbit.target.copy(this.mid); this.go = null; } else this.go = { to, at: this.mid.clone(), t: 0 };
+  }
+  view() { return [...this.cam.position.toArray(), ...this.orbit.target.toArray()].map((v) => +v.toFixed(3)); }
+  setView(a) { if (a?.length === 6) { this.cam.position.fromArray(a); this.orbit.target.fromArray(a, 3); this.go = null; } }
+  turn(on) { this.orbit.autoRotate = on; }
+
+  // the shot, as the hand feels it
+  fire() {
+    if (this.what?.kind !== 'gun') return; const at = v3(), dir = v3(0, 0, 1), g = this.gun || this.pm?.rider.gun; if (!g) return;
+    if (this.gun) { fireGun(g); this.kick.v += 5; at.set(...g.muzzle); g.group.localToWorld(at); this.fx.fire(at, dir, g.kick.flash, g.kick.blue); } else { this.ride.fire(); this.pm.rider.muzzle.getWorldPosition(at); this.fx.fire(at, dir, g.kick.flash, g.kick.blue, this.pm.rider.muzzle); }
+  }
+  _pose(dt) { // it rides on the spot, at whatever speed the engine is being driven
+    const B = this.bench, on = B?.engineOn && B.bike.style === this.pm.style, v = on ? B.v : 0, l = this.lean; this.pm.group.rotation.z = -l;
+    this.ride.update(dt, { speed: v, lean: l, yaw: 0, steer: 0, want: l, top: this.top, onRoad: true, throttle: on ? B.gas || 0 : 0, brake: on ? B.held.brake : 0, look: 0 }); const R = this.pm.rig; this.pm.wheels[0].rotation.x += (v / R.rf) * dt; this.pm.wheels[1].rotation.x += (v / R.rr) * dt;
+  }
+  frame() {
+    const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!(dt > 0)) return; shared.time.value += dt;
+    if (this.pm) this._pose(dt); if (this.gun) { cycleGun(this.gun, dt); const k = this.kick; k.v += (-190 * k.x - 17 * k.v) * dt; k.x += k.v * dt; this.gun.group.position.z = -k.x * 0.16; this.gun.group.rotation.x = -k.x * 0.55; } this.fx.update(dt);
+    if (this.go) { const G = this.go, k = 1 - Math.exp(-dt * 9); G.t += dt; this.cam.position.lerp(G.to, k); this.orbit.target.lerp(G.at, k); if (G.t > 0.8) this.go = null; }
+    this.orbit.update(); this.lamp.position.copy(this.cam.position).sub(this.orbit.target).normalize().multiplyScalar(5).add(this.orbit.target); this.lamp.position.y += 2.2; this.lamp.target.position.copy(this.orbit.target); this.renderer.render(this.scene, this.cam); this._pins();
+  }
+
+  // ---- marks: click a spot, say what is wrong with it. Metres in the model's own frame: +x its left, +y up, +z ahead
+  _frame() { return this.pm?.group || this.root; }
+  pick(e) {
+    const b = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.cam);
+    const seen = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, hit = ray.intersectObject(this.root, true).find((h) => h.object.isMesh && seen(h.object)); if (!hit) return; const F = this._frame(); F.updateWorldMatrix(true, false); this.onMark?.(F.worldToLocal(hit.point.clone()).toArray().map((v) => +v.toFixed(3)));
+  }
+  _pins() { const F = this._frame(), w = this.mount.clientWidth, h = this.mount.clientHeight, q = v3(); for (const [el, p] of this.pins) { if (!el) continue; q.fromArray(p); F.localToWorld(q); q.project(this.cam); el.style.transform = `translate(${((q.x + 1) / 2) * w}px, ${((1 - q.y) / 2) * h}px)`; el.style.visibility = q.z < 1 ? 'visible' : 'hidden'; } }
+
+  dispose() { this.dead = true; this.ro.disconnect(); this.orbit.dispose(); this.renderer.setAnimationLoop(null); this._clear(); this.bakery.dispose(); this.pmrem.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+}

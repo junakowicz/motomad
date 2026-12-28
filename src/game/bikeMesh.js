@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
-import { S as X, Skin, rng, cut, dent, thick, slab, bolted, wrapped, clampOn, jerry, bedroll, ammoBox, lampCan, loom, noise3, stud } from './scrap.js';
-import { grunge, maskMotion } from './materials.js';
+import { S as X, wrapped, ammoBox, loom, stud } from './scrap.js';
+import { maskMotion } from './materials.js';
+import { limber } from './give.js';
 import { suitArmour, suitOf } from './suits.js';
 import { buildRider } from './rider.js';
+import { lieOn } from './rest.js';
 import { buildGun } from './guns.js';
-import { RAKE, machineMat, mix, palette, numberMat, decal, makeWheel, guard, forks, caliper, lump, drive, cable, oddPaint, HP, numPlate, podFilter } from './bikeParts.js';
+import { RAKE, machineMat, mix, palette, makeWheel, caliper, lump, HP, podFilter } from './bikeParts.js';
 import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
 import { now as lvl } from './detail.js';
 import { CUSTOMS } from './customs.js';
@@ -16,271 +18,37 @@ import { CUSTOMS } from './customs.js';
 //
 // Built facing +Z, pivot at the ground contact point. The machine is jointed the
 // way a real one is: root > chassis > steering head > sliding fork legs > wheel,
-// and chassis > swingarm > wheel. poseBike() works the suspension.
+// and chassis > swingarm > wheel. A bike steered at the hub has something of the kind
+// in front too (R.F): arms turning on rig.noseP, or, without one, legs that slide the
+// way the wheel does. poseBike() works the suspension.
 // createBikeMesh -> { group, chassis, rig, wheels[front,rear], rider, tailOffset, mat, style }
-// The three oldest machines are built here, the rest in customs.js.
-
-// ---- superbike: what is left of one ------------------------------------------
-function buildSportBody(R, grp, mat, M, number) {
-  const { K, S, L, A: W } = R, r = rng(number), P = M.paint, A = M.accent, odd = oddPaint(r), side = number % 2 ? 1 : -1; // which flank kept its fairing
-  forks(S, L, M, { top: 1.0, tubeF: M.gold, slideF: M.chrome });
-  caliper(L, M, 0.078, 0.33, 0.585, 0.5, M.cast); caliper(L, M, -0.078, 0.33, 0.585, 0.5, M.steel);
-  L.add(thick(dent(cut(guard(0.32, 0.72, 0.356, 0.078, -1.0, 0.75), (x, y, z) => 0.94 - z + (noise3(x * 40, y * 30, 3) - 0.5) * 0.05), number, 0.004, 14)), P);
-  for (const s of [1, -1]) { L.add(rod([s * 0.074, 0.62, 0.58], [s * 0.1, 0.48, 0.65], 0.006, 6), M.steel); L.add(rod([s * 0.076, 0.6, 0.86], [s * 0.1, 0.36, 0.72], 0.005, 6), M.steel); }
-
-  // face: two lamps off two different wrecks behind a cut steel screen
-  lampCan(S, M, -0.055, 0.865, 0.64, 0.078, true); lampCan(S, M, 0.092, 0.835, 0.625, 0.055, number % 3 === 1);
-  S.add(rod([-0.16, 0.8, 0.53], [0.16, 0.8, 0.53], 0.009, 6), M.steel); for (const s of [1, -1]) S.add(rod([s * 0.1, 0.8, 0.53], [s * 0.1, 0.84, 0.48], 0.008, 6), M.steel);
-  bolted(S, 0.29, 0.2, number + 5, X.plate, X.bolt, [0, 1.035, 0.53, -0.62, 0, 0.03], { bend: 0.035, chop: 0.4 });
-  S.add(place(slab(0.15, 0.075, number + 8, { bend: 0.01 }), 0.055, 1.02, 0.549, -0.62, 0, -0.12), A);
-  for (const s of [1, -1]) S.add(rod([s * 0.1, 0.96, 0.55], [s * 0.1, 0.94, 0.45], 0.006, 6), M.steel);
-  S.add(turn([[0.001, 0.012], [0.034, 0.01], [0.04, 0], [0.038, -0.035], [0.001, -0.04]], 18, 'y').rotateX(-0.5).translate(-0.04, 1.02, 0.44), M.cast); S.add(turn([[0.001, 0.0135], [0.033, 0.0115]], 18, 'y').rotateX(-0.5).translate(-0.04, 1.02, 0.44), fin(0xa39a80, 0.4));
-  loom(S, [-0.05, 0.86, 0.56], [0.03, 0.97, 0.42], number + 2, 3, 0.03);
-
-  // the flank that survived: top half of a race fairing, torn off below
-  const panel = (s, u, v) => {
-    const y = 0.93 - v * 0.63, lead = 0.62 - v * 0.34 + Math.sin(v * 3.1) * 0.05, trail = 0.18 - v * 0.24 - Math.sin(v * 3.14) * 0.1, z = lead + (trail - lead) * u;
-    return [s * (0.186 + 0.018 * Math.sin(v * 2.6 + 0.4) - 0.012 * Math.cos(u * 3.14) - (v > 0.38 && v < 0.6 ? 0.012 * Math.sin((v - 0.38) / 0.22 * Math.PI) : 0)), y, z];
-  };
-  const torn = (x, y, z) => Math.min(y - 0.575 - (z - 0.2) * 0.28 - (noise3(z * 17, y * 9, number) - 0.5) * 0.1 - (noise3(z * 70, 1, number) - 0.5) * 0.025, 0.55 - z + (noise3(y * 16, 4, number) - 0.5) * 0.07);
-  const hits = [[side * 0.2, 0.74, 0.3, 0.06, 0.014], [side * 0.2, 0.85, 0.12, 0.04, 0.01]], q = { 1: 1, '-1': -1 }[side];
-  K.add(thick(dent(cut(sheet((u, v) => panel(q, u, v), 30, 34), torn), number, 0.004, 11, hits), 0.0035), P);
-  const flash = (d0, d1) => sheet((u, w) => { const d = d0 + (d1 - d0) * w; let v = 0.6; const uu = 0.012 + u * 0.976;
-    for (let i = 0; i < 12; i++) { const lead = 0.62 - v * 0.34 + Math.sin(v * 3.1) * 0.05, trail = 0.18 - v * 0.24 - Math.sin(v * 3.14) * 0.1, z = lead + (trail - lead) * uu; v += ((0.93 - (0.56 + (z - 0.2) * 0.7 + d)) / 0.63 - v) * 0.6; }
-    const p = panel(q, uu, Math.min(0.99, Math.max(0.01, v))); p[0] += q * 0.0045; return p; }, 34, 5);
-  K.add(dent(cut(flash(0, 0.06), torn), number, -0.004, 11, hits.map((k) => [...k.slice(0, 4), -k[4]])), A);
-  const sk = new Skin([sheet((u, v) => panel(q, u, v), 18, 20)]);
-  sk.patch(K, X.plate, [q * 0.4, 0.72, 0.22], [-q, 0, 0], 0.15, 0.1, 0.2, { bolt: X.bolt, seed: number, lift: 0.007 });
-  for (const [y, z] of [[0.86, 0.42], [0.66, 0.4]]) K.add(rod([q * 0.19, y, z], [q * 0.1, y - 0.02, z - 0.06], 0.007, 6), M.steel);
-  // the other one: nothing but bolted offcuts on a rail
-  K.add(tube([[-q * 0.08, 0.86, 0.38], [-q * 0.18, 0.82, 0.34], [-q * 0.188, 0.72, 0.1], [-q * 0.13, 0.62, -0.1]], 0.009, 14, 6), M.steel);
-  bolted(K, 0.3, 0.13, number + 11, odd, X.bolt, [-q * 0.2, 0.79, 0.22, 0, -q * HP, q * 0.24], { bend: 0.01 });
-  bolted(K, 0.17, 0.16, number + 14, X.rusty, X.bolt, [-q * 0.196, 0.68, 0.33, 0, -q * HP, q * 0.1], { bend: 0.008 });
-
-  // trellis frame, repaired more than once
-  for (const s of [1, -1]) {
-    const T = [[s * 0.045, 0.9, 0.4], [s * 0.125, 0.84, 0.24], [s * 0.142, 0.7, 0.0], [s * 0.118, 0.46, -0.2]], B = [[s * 0.045, 0.78, 0.44], [s * 0.13, 0.7, 0.26], [s * 0.145, 0.55, 0.02], [s * 0.12, 0.44, -0.18]];
-    K.add(tube(T, 0.0165, 18, 8), M.steel); K.add(tube(B, 0.0145, 18, 8), M.steel);
-    for (const [a, b] of [[0, 1], [1, 1], [1, 2], [2, 2], [2, 3]]) { const m = (p, o) => { const e = p[o], f = p[Math.min(3, o + 1)]; return o === 1 || o === 2 ? e : [(e[0] + f[0]) / 2, (e[1] + f[1]) / 2, (e[2] + f[2]) / 2]; }; K.add(rod(m(T, a), m(B, b), 0.0095, 6), M.steel); }
-    for (const p of [T[1], T[2], B[1], B[2]]) K.add(turn([[0.016, -0.007], [0.0205, -0.003], [0.021, 0.003], [0.016, 0.007]], 10, 'z').translate(...p), X.weld);
-    K.add(place(slab(0.13, 0.075, number + s, { bend: 0.003, chop: 0.5 }), s * 0.155, 0.62, 0.02, 0, s * HP, s * 0.75), X.plate); // gusset
-    K.add(tube([[s * 0.11, 0.7, -0.12], [s * 0.1, 0.8, -0.45], [s * 0.055, 0.915, -0.86]], 0.0125, 12, 8), M.steel);
-    K.add(tube([[s * 0.11, 0.5, -0.22], [s * 0.1, 0.72, -0.5], [s * 0.07, 0.875, -0.72]], 0.0105, 10, 8), M.steel);
-  }
-  lump(K, M, { y: 0.45 }); podFilter(K, 0.12, 0.6, -0.1, 1); podFilter(K, -0.12, 0.6, -0.1, -1);
-  K.add(rbox(0.25, 0.22, 0.035, 0.008, 0, 0.56, 0.36, -0.28), M.dark);
-  for (let i = 0; i < 9; i++) K.add(rbox(0.23, 0.006, 0.01, 0.002, 0, 0.475 + i * 0.02, 0.354 + i * 0.0058 + 0.021, -0.28), M.steel);
-  for (let i = 0; i < 6; i++) K.add(rod([-0.115 + i * 0.046, 0.455, 0.37], [-0.115 + i * 0.046, 0.665, 0.43], 0.0028, 4), X.bolt); // stone guard
-  K.add(tube([[0.1, 0.66, 0.38], [0.15, 0.7, 0.28], [0.13, 0.62, 0.14]], 0.014, 12, 8), M.rubber); K.add(tube([[-0.1, 0.46, 0.33], [-0.15, 0.42, 0.24], [-0.12, 0.42, 0.12]], 0.013, 12, 8), M.rubber);
-  // bash plate instead of a belly pan
-  K.add(thick(dent(cut(sheet((u, v) => { const a = (u * 2 - 1) * 1.2, w = 0.13 * (1 - 0.25 * v); return [Math.sin(a) * w, 0.27 - Math.cos(a) * 0.07 + (v < 0.25 ? (0.25 - v) * 0.5 : 0), 0.3 - v * 0.42]; }, 18, 12), (x, y, z) => z + 0.11 + (noise3(x * 30, 2, z * 9) - 0.5) * 0.05), number + 1, 0.005, 14), 0.005), X.plate);
-  drive(K, W, M, { f: M.steel });
-
-  // tank: the one piece everybody keeps. Dented, patched, strapped down
-  const tk = [[0.36, 0, 0.9, 0.07, 0.045, 0.72], [0.3, 0, 0.91, 0.12, 0.078, 0.68], [0.18, 0, 0.915, 0.148, 0.096, 0.66], [0.04, 0, 0.9, 0.138, 0.096, 0.68], [-0.1, 0, 0.87, 0.1, 0.08, 0.74], [-0.19, 0, 0.845, 0.08, 0.048, 0.8]];
-  const tank = dent(loft(tk, { seg: 36, sub: 6 }), number, 0.004, 10, [[0.13, 0.95, 0.2, 0.05, 0.016], [-0.12, 0.93, 0.05, 0.06, 0.018], [0.05, 1.01, 0.1, 0.04, 0.008]]), ts = new Skin([tank]);
-  ts.patch(K, X.plate, [0.3, 0.99, 0.2], [-1, -0.45, 0], 0.1, 0.075, 0.2, { bolt: X.bolt, seed: number + 2 }).patch(K, odd, [-0.3, 0.98, 0.12], [1, -0.4, 0], 0.13, 0.08, -0.25, { bolt: X.bolt, seed: number + 4 });
-  ts.patch(K, X.leather, [0.055, 1.3, 0.07], [0, -1, 0], 0.034, 0.46, 0, { nu: 3, nv: 26, chop: 0, t: 0.003 });
-  ts.bead(K, X.weld, [[0.3, 0.9, 0.3], [0.3, 0.885, 0.15], [0.3, 0.87, -0.05]], [-1, 0, 0]).bead(K, X.weld, [[-0.3, 0.9, 0.3], [-0.3, 0.885, 0.15], [-0.3, 0.87, -0.05]], [1, 0, 0]);
-  K.add(tank, P);
-  K.add(turn([[0.042, 0], [0.042, 0.012], [0.03, 0.018], [0.001, 0.018]], 12, 'y').rotateX(0.06).translate(-0.03, 1.006, 0.17), X.rusty);
-
-  // seat: split vinyl, taped; tail hacked off short with a roll tied on
-  K.add(dent(loft([[-0.12, 0, 0.8, 0.08, 0.03, 0.8], [-0.2, 0, 0.8, 0.115, 0.036, 0.8], [-0.42, 0, 0.812, 0.135, 0.04, 0.75], [-0.6, 0, 0.86, 0.12, 0.045, 0.8]], { seg: 24, sub: 5 }), number, 0.005, 20), M.seat);
-  for (const z of [-0.28, -0.47]) K.add(loft([[z, 0, z < -0.4 ? 0.822 : 0.805, 0.136, 0.044, 0.75], [z - 0.05, 0, z < -0.4 ? 0.832 : 0.808, 0.138, 0.044, 0.75]], { seg: 20, sub: 1 }), X.tape);
-  K.add(thick(dent(cut(loft([[-0.42, 0, 0.8, 0.14, 0.035, 0.7], [-0.54, 0, 0.845, 0.14, 0.05, 0.66], [-0.7, 0, 0.905, 0.115, 0.046, 0.66], [-0.86, 0, 0.95, 0.08, 0.03, 0.7], [-0.9, 0, 0.955, 0.07, 0.02, 0.7]], { seg: 28, sub: 5 }), (x, y, z) => y - 0.83 - (-0.5 - z) * 0.3 + (noise3(z * 20, x * 10, 5) - 0.5) * 0.03), number + 3, 0.004, 13), 0.003), P);
-  if (!R.bare) { bedroll(K, 0, 1.0, -0.71, 0.36, 0.062, number); K.add(tube([[0.15, 0.94, -0.7], [0.1, 0.87, -0.74], [0.08, 0.86, -0.7]], 0.004, 8, 4), X.rope); K.add(tube([[-0.15, 0.94, -0.7], [-0.1, 0.87, -0.74], [-0.08, 0.86, -0.7]], 0.004, 8, 4), X.rope); }
-  K.add(rbox(0.095, 0.03, 0.02, 0.006, 0.0, 0.935, -0.912, 0.1), M.dark); K.add(rbox(0.075, 0.02, 0.012, 0.004, 0.0, 0.936, -0.922, 0.1), M.tail);
-  K.add(tube([[0, 0.9, -0.84], [0.004, 0.8, -0.93], [0.012, 0.7, -0.96]], 0.007, 8, 6), M.steel);
-  K.add(place(slab(0.15, 0.1, number + 21, { bend: 0.01, chop: 0.1 }), 0.014, 0.7, -0.975, 0.25, Math.PI, 0.16), fin(0x6f6a58, 0.7, 0.3, 0.7, 0, 1));
-  W.add(thick(dent(cut(guard(0.32, -0.68, 0.365, 0.105, -0.4, 0.75, 0.04), (x, y, z) => 1 - 0 * x), 7, 0.004, 14)), X.plate);
-  if (number % 3) { jerry(K, [-0.19, 0.73, -0.52, 0.1, 0, 0], number % 3 === 1 ? odd : fin(0x565b42, 0.7, 0.05, 0.45, 0, 1), 0.085, 0.24, 0.18); K.add(rod([-0.1, 0.6, -0.4], [-0.21, 0.605, -0.4], 0.007, 6), M.steel); K.add(rod([-0.1, 0.62, -0.62], [-0.21, 0.6, -0.62], 0.007, 6), M.steel); } else ammoBox(K, [-0.18, 0.74, -0.52, 0.1, 0, 0], X.rusty);
-
-  // headers in rags, a can made from pipe
-  for (const x of [-0.075, -0.025, 0.025, 0.075]) wrapped(K, [[x, 0.63, 0.17], [x, 0.57, 0.27], [x * 0.95, 0.4, 0.27], [x * 0.6, 0.27, 0.17], [x * 0.3, 0.24, 0.02]], 0.0155, 18, 46);
-  const ep = [[0, 0.24, 0.02], [0.04, 0.235, -0.14], [0.12, 0.29, -0.3], [0.165, 0.4, -0.42]]; K.add(tube(ep, 0.026, 18, 10), M.burnt); clampOn(K, ep, 0.026, 0.35); clampOn(K, ep, 0.026, 0.94);
-  K.add(dent(turn([[0.024, -0.36], [0.05, -0.39], [0.05, -0.5], [0.053, -0.505], [0.053, -0.52], [0.05, -0.525], [0.05, -0.69], [0.03, -0.71], [0.03, -0.75], [0.024, -0.75], [0.024, -0.7]].map(([a, b]) => [a, -b]), 20, 'z').rotateY(Math.PI), number, 0.004, 16).rotateX(0.42).translate(0.172, 0.21, -0.025), X.rusty);
-  K.add(rbox(0.008, 0.12, 0.03, 0.003, 0.145, 0.53, -0.52), M.steel);
-
-  for (const s of [1, -1]) {
-    S.add(rod([s * 0.1, 0.965, 0.445], [s * 0.3, 0.99, 0.4], 0.0115, 8), M.steel); S.add(tube([[s * 0.2, 0.978, 0.422], [s * 0.255, 0.985, 0.41], [s * 0.31, 0.992, 0.398]], (t) => 0.0165 + 0.0025 * ((t * 11) % 1), 44, 9), X.leather);
-    S.add(tube([[s * 0.17, 0.98, 0.45], [s * 0.22, 0.985, 0.475], [s * (0.3 - (s > 0 ? 0.03 : 0)), 0.985, 0.46]], 0.0055, 8, 6), M.steel);
-    K.add(rbox(0.09, 0.012, 0.03, 0.004, s * 0.215, 0.39, -0.18), M.steel); K.add(rbox(0.01, 0.16, 0.05, 0.004, s * 0.16, 0.45, -0.2, 0.4), M.cast);
-    cable(K, M, [[s * 0.17, 0.98, 0.45], [s * 0.17, 0.9, 0.57], [s * 0.12, 0.7, 0.57], [s * 0.085, 0.4, 0.6]]);
-  }
-  loom(K, [0.06, 0.82, 0.36], [0.13, 0.52, 0.1], number, 4, 0.06); loom(K, [-0.08, 0.78, -0.2], [-0.11, 0.47, 0.02], number + 1, 3, 0.05);
-  const nm = numberMat(number); numPlate(K, grp, nm, [0.202, 0.52, 0.2], 1, X.plate, 0.17, 0.15, number + 31, 0.08); numPlate(K, grp, nm, [-0.2, 0.53, 0.18], -1, odd, 0.17, 0.15, number + 33, -0.1);
-  for (const s of [1, -1]) K.add(rod([s * 0.2, 0.54, 0.17], [s * 0.12, 0.54, 0.12], 0.007, 6), M.steel);
-}
-
-// ---- motocrosser: farm-fixed ---------------------------------------------------
-function buildCrossBody(R, grp, mat, M, number) {
-  const { K, S, L, A: W } = R, r = rng(number), P = M.paint, A = M.accent, odd = oddPaint(r), q = number % 2 ? 1 : -1;
-  forks(S, L, M, { top: 1.08, tubeF: M.gold, slideF: M.chrome });
-  caliper(L, M, 0.075, 0.34, 0.6, 0.5, M.cast);
-  for (const s of [1, -1]) L.add(thick(dent(cut(sheet((u, v) => { const a = (u * 2 - 1) * 1.2, y = 0.36 + v * 0.26, z = 0.72 - (y - 0.32) * 0.4523; return [s * (0.1 + Math.cos(a) * 0.036), y, z + Math.sin(a) * 0.045 + 0.014]; }, 10, 14), (x, y) => (s === q ? 1 : 0.55 - y + (noise3(x * 60, y * 20, 1) - 0.5) * 0.06)), s + 4, 0.003, 18), 0.003), s === q ? A : X.plate);
-  // beak: snapped short, stitched back together with wire
-  const beakF = (u, v) => { const s = u * 2 - 1, w = 0.05 + 0.05 * Math.sin(Math.min(1, v * 1.25) * 2.6), z = 1.08 - v * 0.68; return [s * w, 0.765 + Math.sin(v * 2.7) * 0.045 - Math.pow(Math.abs(s), 2.4) * 0.03 - (1 - v) * 0.02, z]; };
-  const beak = dent(cut(sheet(beakF, 14, 28), (x, y, z) => 0.985 - z + (noise3(x * 45, 3, number) - 0.5) * 0.09), number, 0.004, 12);
-  const bs = new Skin([beak]); S.add(thick(beak, 0.0035), P); bs.patch(S, X.plate, [0.02, 1.2, 0.72], [0, -1, 0], 0.11, 0.1, 0.35, { bolt: X.bolt, seed: number });
-  for (const z of [0.86, 0.9]) S.add(rod([-0.03, 0.809, z], [0.045, 0.809, z + 0.018], 0.0022, 4), X.bolt);
-  // number plate cut from a road sign; caged lamp hung underneath
-  S.add(thick(dent(sheet((u, v) => { const s = u * 2 - 1, w = 0.1 - Math.abs(v - 0.4) * 0.05; return [s * w, 1.1 - v * 0.25, 0.545 + v * 0.105 - s * s * 0.03]; }, 12, 12), 3, 0.004, 16, [[0.05, 0.92, 0.6, 0.04, 0.012]])), fin(0x9a8f74, 0.6, 0.1, 0.4, 0, 1));
-  lampCan(S, M, 0, 0.865, 0.69, 0.05, true);
-  for (const s of [1, -1]) {
-    K.add(tube([[s * 0.03, 0.9, 0.42], [s * 0.1, 0.78, 0.2], [s * 0.115, 0.68, -0.08], [s * 0.11, 0.45, -0.2]], 0.021, 16, 10), M.steel);
-    K.add(tube([[s * 0.02, 0.84, 0.42], [s * 0.08, 0.5, 0.29], [s * 0.1, 0.26, 0.18], [s * 0.1, 0.25, -0.12], [s * 0.11, 0.43, -0.21]], 0.016, 20, 8), M.steel);
-    K.add(tube([[s * 0.1, 0.72, -0.1], [s * 0.09, 0.84, -0.45], [s * 0.05, 0.88, -0.86]], 0.012, 10, 8), M.steel); K.add(tube([[s * 0.11, 0.5, -0.2], [s * 0.09, 0.8, -0.5]], 0.01, 6, 6), M.steel);
-    K.add(place(slab(0.11, 0.09, number + s, { bend: 0.002, chop: 0.55 }), s * 0.137, 0.66, -0.06, 0, s * HP, s * 0.5), X.plate);
-    for (const p of [[s * 0.1, 0.78, 0.2], [s * 0.112, 0.7, -0.06], [s * 0.09, 0.8, -0.48]]) K.add(turn([[0.018, -0.008], [0.024, -0.003], [0.0245, 0.003], [0.018, 0.008]], 10, 'z').translate(...p), X.weld);
-    // crash bar out of water pipe
-    K.add(tube([[s * 0.09, 0.6, 0.3], [s * 0.2, 0.55, 0.3], [s * 0.225, 0.42, 0.24], [s * 0.1, 0.3, 0.2]], 0.0105, 20, 8), X.rusty);
-    K.add(rbox(0.05, 0.22, 0.12, 0.008, s * 0.115, 0.7, 0.26, -0.2), M.dark); for (let i = 0; i < 6; i++) K.add(rbox(0.052, 0.007, 0.115, 0.002, s * 0.116, 0.62 + i * 0.032, 0.276 - i * 0.0064, -0.2), M.steel);
-    if (s === q) { // one real shroud
-      const f = (u, v) => { const lead = 0.43 - v * 0.22, trail = -0.06 + v * 0.18, z = lead + (trail - lead) * u, y = 0.93 - v * 0.4 - u * 0.02; return [s * (0.145 + 0.03 * Math.sin((1 - u) * 2.2) * (1 - v * 0.55)), y, z]; }, tear = (x, y, z) => y - 0.575 - (noise3(z * 24, 2, number) - 0.5) * 0.09, hit = [[s * 0.17, 0.78, 0.25, 0.05, 0.014]];
-      K.add(thick(dent(cut(sheet(f, 22, 22), tear), number, 0.004, 12, hit), 0.0035), P);
-      K.add(dent(cut(sheet((u, v) => { v = 0.05 + v * 0.9; const k = Math.min(0.97, Math.max(0.03, 0.34 + u * 0.2 - v * 0.22 + 0.08)), p = f(k, v); p[0] += s * 0.0045; return p; }, 6, 22), tear), number, 0.004, 12, hit), A);
-      new Skin([sheet(f, 14, 14)]).patch(K, X.plate, [s * 0.4, 0.84, 0.07], [-s, 0, 0], 0.1, 0.08, 0.3, { bolt: X.bolt, seed: number + 6, lift: 0.007 });
-    } else { // and one beaten out of whatever was lying about
-      bolted(K, 0.32, 0.17, number + 9, odd, X.bolt, [s * 0.17, 0.82, 0.2, 0, s * HP, -s * 0.12], { bend: 0.014, chop: 0.5 }); bolted(K, 0.17, 0.13, number + 10, X.rusty, X.bolt, [s * 0.168, 0.7, 0.28, 0, s * HP, s * 0.2], { bend: 0.006 });
-    }
-    K.add(rbox(0.1, 0.014, 0.045, 0.004, s * 0.22, 0.375, -0.08), M.steel); for (let i = 0; i < 4; i++) K.add(rbox(0.008, 0.012, 0.045, 0.002, s * (0.18 + i * 0.025), 0.386, -0.08), M.steel);
-  }
-  const tank = dent(loft([[0.33, 0, 0.88, 0.06, 0.04, 0.75], [0.24, 0, 0.9, 0.115, 0.07, 0.68], [0.08, 0, 0.88, 0.12, 0.072, 0.68], [-0.04, 0, 0.86, 0.09, 0.05, 0.75]], { seg: 30, sub: 6 }), number, 0.004, 12, [[0.08, 0.95, 0.12, 0.045, 0.014]]), ts = new Skin([tank]);
-  ts.patch(K, X.leather, [-0.05, 1.3, 0.12], [0, -1, 0], 0.03, 0.34, 0, { nu: 3, nv: 20, chop: 0 }).patch(K, X.plate, [0.25, 1.05, 0.05], [-1, -0.8, 0], 0.08, 0.06, 0.2, { bolt: X.bolt, seed: 3 }); K.add(tank, P);
-  K.add(turn([[0.034, 0], [0.036, 0.02], [0.03, 0.026], [0.001, 0.026]], 10, 'y').translate(0.02, 0.968, 0.18), X.rusty);
-  K.add(dent(loft([[0.12, 0, 0.925, 0.05, 0.02, 0.8], [0.0, 0, 0.9, 0.09, 0.05, 0.75], [-0.3, 0, 0.87, 0.115, 0.05, 0.72], [-0.6, 0, 0.9, 0.11, 0.045, 0.72], [-0.68, 0, 0.915, 0.09, 0.025, 0.8]], { seg: 24, sub: 6 }), number, 0.005, 18), M.seat);
-  for (const z of [-0.18, -0.38, -0.53]) K.add(loft([[z, 0, 0.885, 0.117, 0.053, 0.72], [z - 0.045, 0, 0.885, 0.117, 0.053, 0.72]], { seg: 20, sub: 1 }), X.tape);
-  K.add(thick(dent(cut(sheet((u, v) => { const s = u * 2 - 1, w = 0.115 - v * 0.03; return [s * w, 0.9 + v * 0.1 - Math.pow(v, 3) * 0.02 - Math.pow(Math.abs(s), 2.5) * 0.045, -0.6 - v * 0.44]; }, 14, 16), (x, y, z) => z + 0.94 + (noise3(x * 40, 8, number) - 0.5) * 0.08), number + 2, 0.004, 13)), P);
-  // rebar rack and a roll
-  for (const s of [1, -1]) { K.add(tube([[s * 0.09, 0.84, -0.5], [s * 0.115, 0.95, -0.62], [s * 0.115, 0.995, -0.94]], (t) => 0.0065 + 0.0008 * Math.sin(t * 260), 60, 6), X.rusty); } for (const z of [-0.7, -0.8, -0.92]) K.add(rod([-0.115, 0.975 + (-0.7 - z) * 0.07, z], [0.115, 0.975 + (-0.7 - z) * 0.07, z], 0.0055, 6), X.rusty);
-  if (!R.bare) { bedroll(K, 0, 1.05, -0.79, 0.34, 0.062, number); }
-  K.add(rbox(0.075, 0.028, 0.02, 0.006, 0, 0.955, -0.95, 0.2), M.dark); K.add(rbox(0.06, 0.02, 0.012, 0.004, 0, 0.955, -0.963, 0.2), M.tail);
-  lump(K, M, { y: 0.44, z: 0.02, tilt: 0.12 }); podFilter(K, -0.11, 0.62, -0.1, -1);
-  K.add(thick(dent(sheet((u, v) => { const a = (u * 2 - 1) * 1.1; return [Math.sin(a) * 0.14, 0.275 - Math.cos(a) * 0.05 + Math.pow(1 - v, 3) * 0.12, 0.25 - v * 0.4]; }, 14, 12), 5, 0.006, 15), 0.005), X.plate);
-  drive(K, W, M, { f: M.steel, x: 0.08 });
-  const pipe = [[0.03, 0.6, 0.12], [0.06, 0.54, 0.26], [0.13, 0.4, 0.3], [0.165, 0.42, 0.14], [0.155, 0.58, 0.0], [0.145, 0.68, -0.18], [0.14, 0.72, -0.34]];
-  K.add(dent(tube(pipe, (t) => 0.02 + 0.043 * Math.pow(Math.sin(Math.min(1, t * 1.12) * Math.PI), 1.5) + (Math.abs((t * 9) % 1 - 0.5) > 0.47 ? 0.002 : 0), 80, 14), number, 0.004, 16), X.rusty); clampOn(K, pipe, 0.021, 0.02); clampOn(K, pipe, 0.024, 0.93);
-  const can = [[0.142, 0.727, -0.33], [0.142, 0.768, -0.62]]; wrapped(K, can, 0.036, 16, 60); K.add(rod(can[1], [0.142, 0.78, -0.68], 0.018, 10), M.burnt);
-  S.add(tube([[-0.36, 1.05, 0.36], [-0.22, 1.07, 0.4], [-0.09, 1.07, 0.42], [0, 1.065, 0.42], [0.09, 1.07, 0.42], [0.22, 1.07, 0.4], [0.36, 1.05, 0.36]], 0.0125, 24, 8), M.steel);
-  S.add(tube([[-0.14, 1.12, 0.415], [0, 1.12, 0.417], [0.14, 1.12, 0.415]], (t) => 0.019 + 0.003 * ((t * 9) % 1), 50, 9), X.wrap);
-  for (const s of [1, -1]) {
-    S.add(rod([s * 0.1, 1.07, 0.42], [s * 0.14, 1.12, 0.415], 0.009, 6), M.steel); S.add(tube([[s * 0.25, 1.067, 0.39], [s * 0.31, 1.059, 0.375], [s * 0.37, 1.049, 0.357]], (t) => 0.0165 + 0.003 * ((t * 10) % 1), 44, 9), X.leather);
-    S.add(thick(dent(cut(sheet((u, v) => { const a = u * 1.5; return [s * (0.37 - Math.sin(a) * 0.17), 1.115 - v * 0.12, 0.37 + Math.sin(u * 2.4) * 0.085]; }, 16, 8), (x, y) => (s === q ? 1 : 0.1) * 0.2 + y - 1.03 - (noise3(x * 30, 2, 2) - 0.5) * 0.03), s + 9, 0.004, 16)), s === q ? P : X.plate);
-    cable(K, M, [[s * 0.2, 1.07, 0.43], [s * 0.15, 1.0, 0.56], [s * 0.13, 0.8, 0.56], [s * 0.09, 0.42, 0.62]]);
-  }
-  loom(S, [0.02, 0.88, 0.6], [0.06, 1.06, 0.43], number, 3, 0.03); loom(K, [-0.05, 0.84, 0.36], [-0.12, 0.5, 0.05], number + 3, 4, 0.05);
-  const nm = numberMat(number, true); decal(R.steer, nm, 0.15, 0, 1.0, 0.597, -0.4, 0);
-  numPlate(K, grp, nm, [0.19, 0.83, -0.42], 1, fin(0x8f866f, 0.65, 0.1, 0.4, 0, 1), 0.2, 0.17, number + 41, 0.06);
-  if (number % 3) { numPlate(K, grp, nm, [-0.15, 0.8, -0.36], -1, odd, 0.19, 0.17, number + 43, -0.08); jerry(K, [-0.19, 0.72, -0.62, 0.05, 0, 0], fin(0x565b42, 0.7, 0.05, 0.45, 0, 1), 0.085, 0.22, 0.17); K.add(rod([-0.08, 0.62, -0.6], [-0.2, 0.608, -0.62], 0.008, 6), X.rusty); } else numPlate(K, grp, nm, [-0.15, 0.78, -0.42], -1, X.plate, 0.22, 0.18, number + 43, -0.08);
-}
-
-// ---- the prototype, thirty years after its last factory service ------------------
-function buildAkiraBody(R, grp, mat, M, number) {
-  const { K, S, L, A: W } = R, r = rng(number), P = M.paint, A = M.accent, odd = oddPaint(r);
-  const wob = (k, s) => (x, y, z) => (noise3(x * k + s, y * k, z * k) - 0.5), n1 = wob(14, 2), n2 = wob(55, 5);
-  // front shell: boxy, wheel arch cut out with a torch, plates over the holes
-  const shell = dent(cut(loft([[1.12, 0, 0.6, 0.09, 0.05, 0.5], [1.05, 0, 0.63, 0.135, 0.085, 0.45], [0.88, 0, 0.66, 0.165, 0.11, 0.42], [0.66, 0, 0.68, 0.19, 0.125, 0.42], [0.45, 0, 0.685, 0.2, 0.105, 0.45], [0.3, 0, 0.68, 0.17, 0.065, 0.55]], { seg: 44, sub: 6 }),
-    (x, y, z) => Math.hypot(y - 0.3, z - 0.95) - 0.378 - n1(x, y, z) * 0.02), number, 0.0045, 9, [[0.19, 0.7, 0.62, 0.07, 0.02], [-0.17, 0.72, 0.8, 0.06, 0.016], [0.06, 0.78, 0.9, 0.05, 0.012]]);
-  const ss = new Skin([shell]); K.add(thick(shell, 0.004), P);
-  ss.patch(K, X.plate, [0.5, 0.68, 0.78], [-1, 0, 0], 0.17, 0.12, 0.15, { bolt: X.bolt, seed: number + 1 }).patch(K, odd, [-0.5, 0.7, 0.56], [1, 0, 0], 0.2, 0.13, -0.1, { bolt: X.bolt, seed: number + 2 }).patch(K, X.rusty, [0.06, 1.2, 0.72], [0, -1, 0], 0.13, 0.17, 0.2, { bolt: X.bolt, seed: number + 3 });
-  ss.patch(K, A, [-0.075, 1.2, 0.72], [0, -1, 0], 0.05, 0.6, 0, { nu: 4, nv: 28, chop: 0, t: 0.0006, lift: 0.0012 }); // old race stripe
-  for (const s of [1, -1]) ss.bead(K, X.weld, [[s * 0.5, 0.725, 1.0], [s * 0.5, 0.74, 0.7], [s * 0.5, 0.74, 0.4]], [-s, 0, 0]);
-  ss.bead(K, X.weld, [[-0.2, 1.2, 0.99], [0, 1.2, 0.985], [0.2, 1.2, 0.99]], [0, -1, 0]).bead(K, X.weld, [[-0.2, 1.2, 0.5], [0, 1.2, 0.506], [0.2, 1.2, 0.5]], [0, -1, 0]);
-  lampCan(K, M, -0.07, 0.625, 1.125, 0.058, true); lampCan(K, M, 0.075, 0.62, 1.12, 0.05, number % 3 === 1);
-  K.add(tube([[-0.16, 0.56, 0.96], [-0.13, 0.55, 1.13], [0, 0.548, 1.185], [0.13, 0.55, 1.13], [0.16, 0.56, 0.96]], 0.011, 26, 8), X.rusty); // bull bar
-  L.add(thick(dent(guard(0.3, 0.95, 0.338, 0.1, -1.1, 0.35, 0.03), 4, 0.004, 13)), X.plate);
-  // steel screen with a slit's worth of old visor
-  K.add(thick(dent(cut(sheet((u, v) => { const s = u * 2 - 1; return [Math.sin(s * 1.25) * (0.17 + v * 0.01), 0.75 + v * 0.17 - (1 - Math.cos(s * 1.25)) * 0.07, 0.58 - v * 0.17 - (1 - Math.cos(s * 1.25)) * 0.12]; }, 18, 12), (x, y, z) => 0.905 + n1(x, y, z) * 0.05 - y), 6, 0.003, 14)), X.plate);
-
-  // exposed hub-steer arms, springs, deck rails
-  for (const s of [1, -1]) {
-    K.add(loft([[0.9, s * 0.135, 0.31, 0.018, 0.035, 0.6], [0.7, s * 0.15, 0.34, 0.02, 0.05, 0.6], [0.4, s * 0.17, 0.36, 0.02, 0.05, 0.6]], { seg: 10, sub: 3 }), M.steel);
-    W.add(loft([[-0.98, s * 0.155, 0.34, 0.018, 0.035, 0.6], [-0.7, s * 0.165, 0.34, 0.02, 0.05, 0.6], [-0.4, s * 0.17, 0.36, 0.02, 0.05, 0.6]], { seg: 10, sub: 3 }), M.steel);
-    for (const [a, b] of [[[s * 0.165, 0.375, 0.6], [s * 0.15, 0.6, 0.46]], [[s * 0.18, 0.38, -0.62], [s * 0.17, 0.66, -0.52]]]) {
-      K.add(rod(a, b, 0.012, 8), M.chrome); const A0 = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A0), l = D.length(), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize());
-      K.add(tube(Array.from({ length: 36 }, (_, i) => { const t = i / 35, w = t * 6 * 6.283; return [Math.cos(w) * 0.03, (0.12 + t * 0.76) * l, Math.sin(w) * 0.03]; }), 0.006, 110, 5).applyQuaternion(Q).translate(...a), fin(0x5c2a1e, 0.6, 0.4, 0.6));
-    }
-    K.add(rbox(0.1, 0.016, 0.26, 0.006, s * 0.275, 0.278, 0.27), M.steel); for (let i = 0; i < 5; i++) K.add(rbox(0.09, 0.006, 0.012, 0.002, s * 0.275, 0.288, 0.19 + i * 0.04), X.rusty);
-    K.add(tube([[s * 0.17, 0.36, 0.5], [s * 0.215, 0.26, 0.4], [s * 0.22, 0.245, 0.0], [s * 0.215, 0.25, -0.4], [s * 0.17, 0.35, -0.56]], 0.019, 30, 9), X.rusty);
-    for (const z of [0.3, 0, -0.32]) K.add(rod([s * 0.218, 0.25, z], [s * 0.12, 0.33, z], 0.011, 6), M.steel);
-    // pipes: wrapped down the flank, cut off square behind the seat
-    const e = [[s * 0.1, 0.52, 0.2], [s * 0.2, 0.44, 0.17], [s * 0.225, 0.34, 0.0], [s * 0.225, 0.31, -0.4]]; wrapped(K, e, 0.024, 26, 90); K.add(tube([[s * 0.225, 0.31, -0.4], [s * 0.23, 0.3, -0.7], [s * 0.225, 0.29, -1.1]], 0.03, 14, 12), X.rusty); clampOn(K, [[s * 0.225, 0.31, -0.4], [s * 0.23, 0.3, -0.7], [s * 0.225, 0.29, -1.1]], 0.03, 0.08); K.add(turn([[0.024, 0.02], [0.031, 0], [0.024, 0]], 14, 'z').translate(s * 0.225, 0.29, -1.1), M.dark);
-    K.add(rod([s * 0.225, 0.31, -0.78], [s * 0.17, 0.6, -0.7], 0.007, 6), M.steel);
-  }
-  // deck: a box frame around a bigger engine than it was born with
-  K.add(dent(loft([[0.42, 0, 0.35, 0.13, 0.075, 0.45], [0.3, 0, 0.34, 0.15, 0.085, 0.42], [-0.35, 0, 0.33, 0.15, 0.085, 0.42], [-0.58, 0, 0.36, 0.13, 0.08, 0.45]], { seg: 28, sub: 4 }), 8, 0.004, 12), M.cast);
-  for (const s of [1, -1]) { bolted(K, 0.3, 0.11, number + s + 4, s > 0 ? P : odd, X.bolt, [s * 0.168, 0.36, -0.16, 0, s * HP, 0], { bend: 0.004 }); K.add(tube([[s * 0.14, 0.66, 0.34], [s * 0.15, 0.55, 0.0], [s * 0.15, 0.46, -0.3], [s * 0.16, 0.6, -0.56]], 0.0145, 22, 8), M.steel); }
-  lump(K, M, { y: 0.45, z: 0.12 }); podFilter(K, 0.12, 0.6, 0.02, 1); podFilter(K, -0.12, 0.6, 0.02, -1);
-  K.add(dent(loft([[-0.06, 0, 0.49, 0.12, 0.03, 0.75], [-0.3, 0, 0.5, 0.17, 0.045, 0.7], [-0.5, 0, 0.54, 0.17, 0.06, 0.7], [-0.58, 0, 0.62, 0.16, 0.07, 0.75]], { seg: 24, sub: 5 }), number, 0.006, 16), M.seat);
-  for (const z of [-0.2, -0.4]) K.add(loft([[z, 0, z < -0.3 ? 0.516 : 0.495, z < -0.3 ? 0.174 : 0.15, z < -0.3 ? 0.056 : 0.044, 0.7], [z - 0.055, 0, z < -0.3 ? 0.527 : 0.499, z < -0.3 ? 0.174 : 0.163, z < -0.3 ? 0.06 : 0.047, 0.7]], { seg: 22, sub: 1 }), X.tape);
-
-  // tail: angular box over the wheel, arch hacked out, luggage lashed on
-  const tail = dent(cut(loft([[-0.58, 0, 0.7, 0.13, 0.1, 0.5], [-0.66, 0, 0.71, 0.18, 0.135, 0.42], [-0.9, 0, 0.72, 0.195, 0.125, 0.4], [-1.12, 0, 0.7, 0.18, 0.1, 0.42], [-1.26, 0, 0.67, 0.14, 0.06, 0.48]], { seg: 44, sub: 6 }),
-    (x, y, z) => Math.min(Math.hypot(y - 0.34, z + 0.95) - 0.41 - n1(x, y, z) * 0.02, y - 0.57 - n2(x, y, z) * 0.012)), number + 3, 0.0045, 9, [[0.19, 0.76, -0.85, 0.07, 0.02], [-0.18, 0.74, -1.05, 0.07, 0.022]]);
-  const sk = new Skin([tail]); K.add(thick(tail, 0.004), P);
-  sk.patch(K, X.plate, [-0.5, 0.77, -0.86], [1, 0, 0], 0.24, 0.1, 0.05, { bolt: X.bolt, seed: number + 5 }).patch(K, odd, [0.5, 0.76, -1.08], [-1, 0, 0], 0.16, 0.1, 0.1, { bolt: X.bolt, seed: number + 6 }).patch(K, X.rusty, [0.03, 1.3, -1.1], [0, -1, 0], 0.18, 0.13, 0.1, { bolt: X.bolt, seed: number + 7 });
-  for (const s of [1, -1]) sk.bead(K, X.weld, [[s * 0.5, 0.8, -0.68], [s * 0.5, 0.8, -0.9], [s * 0.5, 0.77, -1.14]], [-s, 0, 0]);
-  if (!R.bare) { bedroll(K, 0, 0.9, -0.84, 0.38, 0.066, number); for (const s of [1, -1]) K.add(tube([[s * 0.09, 0.96, -0.84], [s * 0.16, 0.92, -0.9], [s * 0.2, 0.8, -0.92], [s * 0.19, 0.68, -0.9]], 0.0045, 14, 5), X.rope); }
-  W.add(thick(dent(guard(0.34, -0.95, 0.372, 0.125, -1.0, 0.2, 0.03), 9, 0.004, 12)), X.plate);
-  jerry(K, [0.265, 0.56, -0.62, 0, 0, 0], fin(0x565b42, 0.7, 0.05, 0.45, 0, 1), 0.09, 0.25, 0.19); ammoBox(K, [-0.265, 0.55, -0.62, 0, 0, 0], X.rusty);
-  for (const s of [1, -1]) for (const z of [-0.56, -0.68]) K.add(rod([s * 0.31, 0.43, z], [s * 0.15, 0.44, z], 0.008, 6), M.steel);
-  K.add(rod([-0.1, 0.63, -1.2], [-0.1, 0.57, -1.3], 0.007, 6), M.steel); K.add(rod([0.1, 0.63, -1.2], [0.1, 0.57, -1.3], 0.007, 6), M.steel);
-  K.add(place(slab(0.27, 0.075, 12, { bend: 0.006 }), 0, 0.57, -1.305, 0, Math.PI, 0.03), X.plate); K.add(rbox(0.06, 0.03, 0.02, 0.006, -0.085, 0.572, -1.316), M.tail); K.add(rbox(0.06, 0.03, 0.02, 0.006, 0.085, 0.568, -1.316), M.tail);
-
-  S.add(tube([[-0.3, 0.75, 0.33], [-0.15, 0.77, 0.4], [0, 0.77, 0.42], [0.15, 0.77, 0.4], [0.3, 0.75, 0.33]], 0.0125, 16, 8), M.steel);
-  for (const s of [1, -1]) S.add(tube([[s * 0.21, 0.76, 0.365], [s * 0.26, 0.755, 0.346], [s * 0.31, 0.748, 0.325]], (t) => 0.0165 + 0.003 * ((t * 10) % 1), 44, 9), X.leather);
-  for (const x of [-0.06, 0.05]) { K.add(turn([[0.001, 0.012], [0.032, 0.01], [0.038, 0], [0.036, -0.04], [0.001, -0.045]], 18, 'y').rotateX(-0.5).translate(x, 0.8, 0.455), M.cast); K.add(turn([[0.001, 0.0135], [0.031, 0.0115]], 18, 'y').rotateX(-0.5).translate(x, 0.8, 0.455), fin(0xa39a80, 0.4)); }
-  loom(K, [0.05, 0.76, 0.42], [0.13, 0.5, 0.05], number, 4, 0.05); loom(K, [-0.05, 0.76, 0.42], [-0.13, 0.5, -0.1], number + 1, 4, 0.06);
-  const nm = numberMat(number); numPlate(K, grp, nm, [0.232, 0.5, 0.52], 1, odd, 0.24, 0.19, number + 51, 0.05); numPlate(K, grp, nm, [-0.232, 0.5, 0.52], -1, X.plate, 0.24, 0.19, number + 53, -0.06);
-  for (const s of [1, -1]) K.add(rod([s * 0.23, 0.52, 0.52], [s * 0.15, 0.6, 0.5], 0.008, 6), M.steel);
-}
 
 // ---- assembly ----------------------------------------------------------------
-const FORK_UP = new THREE.Vector3(0, Math.cos(RAKE), -Math.sin(RAKE)), UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 
 export function createBikeMesh(colors, style = 'sport', number = 0, look = null, light = false) { // light: somebody else's machine, never looked at from arm's length
+  if (!CUSTOMS[style]) style = 'sport'; // a kind nobody knows
   const grp = new THREE.Group();
   grp.rotation.order = 'YXZ'; // yaw, then pitch (wheelie), then roll (lean)
-  const C = CUSTOMS[style], M = palette(colors), mat = machineMat(C?.coat), akira = style === 'akira', cross = style === 'cross';
-  light ||= lvl.rank < 2; C?.grade?.(light);
-  const chassis = new THREE.Group(), steer = new THREE.Group(), lower = new THREE.Group(), arm = new THREE.Group(), front = new THREE.Group(), rear = new THREE.Group();
-  const wm = () => new Mold({ worn: !C?.clean, fine: true }), R = { K: wm(), S: wm(), L: wm(), A: wm(), steer: new THREE.Group(), bare: !!look?.bare };
-  const rig = C ? { ...C.rig } : akira
-    ? { axis: UP, pivot: new THREE.Vector3(0, 0.76, 0.4), slide: UP, wf: 0.95, wr: -0.95, rf: 0.3, rr: 0.34, armP: new THREE.Vector3(0, 0.36, -0.4), sag: 0.02, maxF: 0.05, maxR: 0.05, maxSteer: 0.42 }
-    : { axis: FORK_UP, pivot: new THREE.Vector3(0, 0.9, 0.72 - 0.58 * Math.tan(RAKE) - 0.03), slide: FORK_UP, wf: 0.72, wr: -0.68, rf: 0.32, rr: 0.32, armP: new THREE.Vector3(0, 0.41, -0.22), sag: cross ? 0.05 : 0.025, maxF: cross ? 0.13 : 0.06, maxR: cross ? 0.12 : 0.055, maxSteer: cross ? 0.7 : 0.46 };
-  let wf, wr, tailOffset;
-  if (C) {
-    [wf, wr] = C.wheels(mat, M); C.build(R, chassis, mat, M, number); tailOffset = new THREE.Vector3(...C.tail);
-  } else if (akira) { // long, low, wheels shrouded in full disc covers
-    wf = makeWheel(mat, M, { r: 0.3, w: 0.15, discs: 0, rim: M.steel }); wr = makeWheel(mat, M, { r: 0.34, w: 0.22, discs: 0, rim: M.steel });
-    for (const [w, Rr, x] of [[wf, 0.215, 0.062], [wr, 0.255, 0.094]]) {
-      const K = new Mold({ worn: true }); // moon discs: beaten flat again, bolted through the rim
-      for (const s of [1, -1]) {
-        K.add(dent(turn([[0.001, s * (x + 0.02)], [Rr * 0.3, s * (x + 0.02)], [Rr * 0.34, s * (x + 0.008)], [Rr * 0.62, s * (x + 0.005)], [Rr * 0.9, s * x], [Rr, s * (x - 0.012)]], 40), number + s, 0.0035, 13, [[s * x, Rr * 0.5, Rr * 0.3, 0.05, 0.012]]), s > 0 ? M.accent : X.plate);
-        for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283; K.add(turn([[0.008, 0], [0.008, s * 0.009], [0.001, s * 0.01]], 6).translate(s * x, Math.cos(a) * Rr * 0.86, Math.sin(a) * Rr * 0.86), X.bolt); }
-      }
-      w.add(K.mesh(mat));
-    }
-    buildAkiraBody(R, chassis, mat, M, number); tailOffset = new THREE.Vector3(0, 0.57, -1.3);
-  } else {
-    wf = makeWheel(mat, M, cross ? { w: 0.1, kind: 'cross', discs: 1, rim: M.dark } : { w: 0.125, rim: M.cast });
-    wr = makeWheel(mat, M, cross ? { w: 0.135, kind: 'cross', discs: 1, rim: M.dark } : { w: 0.175, discs: 1, rim: M.steel });
-    (cross ? buildCrossBody : buildSportBody)(R, chassis, mat, M, number); tailOffset = new THREE.Vector3(0, 0.96, -0.92);
-  }
+  const C = CUSTOMS[style], M = palette(colors), mat = machineMat(C.coat);
+  light ||= lvl.rank < 2; C.grade?.(light);
+  const chassis = new THREE.Group(), steer = new THREE.Group(), lower = new THREE.Group(), arm = new THREE.Group(), nose = new THREE.Group(), front = new THREE.Group(), rear = new THREE.Group();
+  const wm = () => new Mold({ worn: !C.clean, fine: true }), R = { K: wm(), S: wm(), L: wm(), A: wm(), F: wm(), give: [], steer: new THREE.Group(), low: new THREE.Group(), bare: !!look?.bare }; // steer, low: for what is not of metal and turns with the bars, or slides with the front wheel
+  const rig = { ...C.rig }, [wf, wr] = C.wheels(mat, M), tailOffset = new THREE.Vector3(...C.tail); C.build(R, chassis, mat, M, number);
   front.add(wf); rear.add(wr);
   const hang = (parent, o, p, things) => { o.position.copy(p); parent.add(o); const inner = new THREE.Group(); inner.position.copy(p).negate(); o.add(inner); for (const t of things) if (t) inner.add(t); return inner; };
   const mesh = (K) => (K.parts.length ? K.mesh(mat) : null);
-  const body = mesh(R.K); chassis.add(body); front.position.set(0, rig.rf, rig.wf); rear.position.set(0, rig.rr, rig.wr);
-  const si = hang(chassis, steer, rig.pivot, [mesh(R.S), R.steer]);
-  if (!rig.slide.z) hang(chassis, lower, new THREE.Vector3(0, rig.rf, rig.wf), [front, mesh(R.L)]); else hang(si, lower, new THREE.Vector3(), [front, mesh(R.L)]);
-  hang(chassis, arm, rig.armP, [rear, mesh(R.A)]);
-  Object.assign(rig, { steer, lower, arm, home: lower.position.clone(), steerQ: new THREE.Quaternion() });
+  const limp = limber(R), body = mesh(R.K), turns = mesh(R.S), slides = mesh(R.L); chassis.add(body); front.position.set(0, rig.rf, rig.wf); rear.position.set(0, rig.rr, rig.wr);
+  const si = hang(chassis, steer, rig.pivot, [turns, R.steer]);
+  rig.hub ??= !rig.slide.z; if (rig.hub) hang(chassis, lower, new THREE.Vector3(0, rig.rf, rig.wf), [front, slides, R.low]); else hang(si, lower, new THREE.Vector3(), [front, slides, R.low]);
+  hang(chassis, arm, rig.armP, [rear, mesh(R.A)]); if (R.F.parts.length) { hang(chassis, nose, rig.noseP || new THREE.Vector3(), [mesh(R.F)]); rig.nose = nose; } // arms or legs in front as well, on a wheel steered at the hub
+  Object.assign(rig, { steer, lower, arm, home: lower.position.clone(), steerQ: new THREE.Quaternion(), give: limp?.({ K: body, S: turns, L: slides }, rig) });
   // nobody out here has new leathers either
   const old = (c, k, l) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, h.s * k, Math.min(0.46, h.l * l)); return mix(q.getHex(), 0x3a2c1e, 0.2); };
   const rider = buildRider({ ...colors, body: old(colors.body, 0.72, 0.5), accent: old(colors.accent, 0.65, 0.52), helmet: old(colors.helmet, 0.74, 0.52) }, M, style, look); chassis.add(rider.group); grp.add(chassis);
+  rider.rest = lieOn(rider, style, body); // how low that chest gets before it meets the tank
   maskMotion(grp);
-  const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C?.rack, wide: C?.wide, live: mat.userData.live, light };
+  const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C.rack, whip: C.whip, wide: C.wide, live: mat.userData.live, light };
   poseBike(pm, 0, 0, 0);
   return pm;
 }
@@ -290,9 +58,10 @@ export function poseBike(pm, angle, cf, cr) {
   const r = pm.rig, c = pm.chassis, wb = r.wf - r.wr, k = (cf - cr) / wb;
   c.rotation.x = Math.atan(k); c.position.y = -(cr - k * r.wr); // nose drops as the fork dives
   r.steerQ.setFromAxisAngle(r.axis, angle); r.steer.quaternion.copy(r.steerQ);
-  if (!r.slide.z) r.lower.quaternion.setFromAxisAngle(UP, Math.max(-(r.turn ?? 0.16), Math.min(r.turn ?? 0.16, angle)));
-  r.lower.position.copy(r.home).addScaledVector(r.slide, cf / r.slide.y);
+  if (r.hub) r.lower.quaternion.setFromAxisAngle(UP, Math.max(-(r.turn ?? 0.16), Math.min(r.turn ?? 0.16, angle)));
+  r.lower.position.copy(r.home).addScaledVector(r.slide, cf / r.slide.y); r.give?.(angle, cf / r.slide.y);
   r.arm.rotation.x = Math.asin(Math.max(-0.4, Math.min(0.4, cr / Math.abs(r.wr - r.armP.z))));
+  if (r.nose) { if (r.noseP) r.nose.rotation.x = -Math.asin(Math.max(-0.4, Math.min(0.4, cf / (r.wf - r.noseP.z)))); else r.nose.position.copy(r.slide).multiplyScalar(cf / r.slide.y); }
   pm.live?.pose(angle, cf, cr, r.turn ?? 0.16); // what stretches between the frame and the wheels
 }
 
@@ -348,7 +117,7 @@ function engineGear(K, engineLvl) {
 // tyres by level: fresh blocks -> wider and deeper -> widest, bolts through the tread
 const TYRE_W = [1, 1.06, 1.14, 1.2];
 function tyreFor(mat, M, spec, L, front = false) {
-  const w = spec.w * (front ? 1 + (TYRE_W[L] - 1) * 0.35 : TYRE_W[L]), // the front has a fork and a mudguard to clear
+  const w = spec.w * (front || spec.slim ? 1 + (TYRE_W[L] - 1) * 0.35 : TYRE_W[L]), // the front has a fork and a mudguard to clear, a slim machine both
     g = makeWheel(mat, M, { ...spec, w, tread: L });
   const K = new Mold();
   if (L >= 2) for (const s of [1, -1]) K.add(turn([[spec.r - 0.066, s * w * 0.4], [spec.r - 0.066, s * w * 0.43], [spec.r - 0.088, s * w * 0.41]], 44), M.chrome); // clamped bead ring
@@ -386,7 +155,7 @@ function focusGear(K, M, L) {
 // tyres, brakes and focus: only rebuilt when a level changes, since a weapon
 // swap mid-race comes through here too
 function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
-  const u = pm.group.userData, { M, mat, rig } = pm, C = CUSTOMS[pm.style], hub = !rig.slide.z, cross = pm.style === 'cross';
+  const u = pm.group.userData, { M, mat, rig } = pm, C = CUSTOMS[pm.style], hub = rig.hub;
   if ((u.tireLvl || 0) !== tires) {
     for (const w of pm.wheels) {
       const spec = w.userData.spec, old = w.userData.tyre || [w.children[0]]; for (const m of old) { w.remove(m); m.geometry.dispose(); }
@@ -394,32 +163,33 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
     }
     u.tireLvl = tires;
   }
-  if (C?.brakes && (u.brakeLvl || 0) !== brakes) { // a machine with brakes of its own kind
+  if (C.brakes && (u.brakeLvl || 0) !== brakes) { // a machine with brakes of its own kind
     for (const [host, key, what] of [[pm.wheels[0], 'gearDisc', 'front wheel'], [rig.lower.children[0], 'gearCaliper', 'front caliper'], [pm.wheels[1], 'gearDisc', 'rear wheel'], [rig.arm.children[0], 'gearCaliper', 'rear caliper']]) mount(host, key, (K) => { if (brakes) C.brakes(K, brakes, what); }, mat);
     u.brakeLvl = brakes;
   }
   if ((u.brakeLvl || 0) !== brakes) {
-    const Rd = DISC[brakes] * (C ? C.discs[2] : cross ? 0.86 : 1), xs = C ? (C.oneDisc ? [C.discs[0]] : [C.discs[0], -C.discs[0]]) : hub ? [0.1, -0.1] : cross ? [0.06] : [0.066, -0.066], rx = C ? C.discs[1] : 0.066, leg = C ? C.discs[0] + 0.062 : 0.128,
-      dz = (y) => rig.wf - (y - rig.rf) * Math.tan(C?.rig.rake ?? RAKE) - 0.011, // down the fork leg
+    const Rd = DISC[brakes] * C.discs[2], xs = C.oneDisc ? [C.discs[0]] : [C.discs[0], -C.discs[0]], rx = C.discs[1], leg = C.leg ?? C.discs[0] + 0.062, fw = C.fore ? -1 : 1, // fore: a caliper of its own sits behind the fork, so these go ahead of it
+      dz = (y) => rig.wf - (y - rig.rf) * Math.tan(C.rig.rake ?? RAKE) - 0.011, // down the fork leg
       F = [rig.rf, rig.wf], B = [rig.rr, rig.wr];
     mount(pm.wheels[0], 'gearDisc', (K) => { if (brakes) for (const x of xs) brakeDisc(K, M, x, Rd); }, mat);
     mount(rig.lower.children[0], 'gearCaliper', (K) => { if (brakes) for (const x of xs) {
       const s = Math.sign(x); for (const t of brakes > 2 ? [-1.0, -1.85] : [-1.4]) {
-        const p = brakeCaliper(K, M, brakes, s, x + s * 0.004, ...F, Rd, t);
-        if (brakes > 1 && !hub) K.add(tube([p, [p[0] + s * 0.03, p[1] + 0.07, p[2] - 0.05], [s * leg, 0.56, dz(0.56)], [s * (leg - 0.003), 0.66, dz(0.66)]], 0.0055, 18, 6), X.plate); // braided line up the leg
+        const p = brakeCaliper(K, M, brakes, s, x + s * 0.004, ...F, Rd, t * fw);
+        if (hub && C.carrier) K.add(place(rbox(0.008, Rd * 0.8, 0.04, 0.003, 0, Rd * 0.4, 0), x + s * 0.0135, ...F, t * fw), M.cast); // held by the part of the hub that does not roll
+        if (brakes > 1 && !hub) K.add(tube(C.hose ? [p, [p[0] + s * 0.03, p[1] + 0.05, p[2] - 0.02], ...C.hose(K, M, t > -1.5)] : [p, [p[0] + s * 0.03, p[1] + 0.07, p[2] - 0.05], [s * leg, 0.56, dz(0.56)], [s * (leg - 0.003), 0.66, dz(0.66)]], 0.0055, 18, 6), X.plate); // braided line up the leg
       }
-      if (!hub) K.add(rod([s * (leg - 0.028), F[0] + 0.12, F[1] - 0.055], [x + s * 0.02, F[0] + 0.07, F[1] - Rd * 0.85], 0.011, 6), M.steel); // bracket off the slider
+      if (!hub) K.add(rod([s * (leg - 0.028), F[0] + 0.12, F[1] - (fw < 0 ? 0.03 : 0.055)], [x + s * 0.02, F[0] + 0.07, F[1] - fw * Rd * 0.85], 0.011, 6), M.steel); // bracket off the slider
     } }, mat);
     const rear = brakes > 1 && !hub; // the back gets one from the second level
     mount(pm.wheels[1], 'gearDisc', (K) => { if (rear) brakeDisc(K, M, rx, Rd * 0.78); }, mat);
-    mount(rig.arm.children[0], 'gearCaliper', (K) => { if (rear) { const p = brakeCaliper(K, M, 1, 1, rx + 0.004, ...B, Rd * 0.78, 0.9); K.add(rod(p, [rx + 0.049, B[0] + 0.03, B[1] + 0.2], 0.009, 6), M.steel); } }, mat);
+    mount(rig.arm.children[0], 'gearCaliper', (K) => { if (rear) { const p = brakeCaliper(K, M, 1, 1, rx + 0.004, ...B, Rd * 0.78, C.aft ?? 0.9); K.add(rod(p, [rx + 0.049, B[0] + 0.03, B[1] + 0.2], 0.009, 6), M.steel); } }, mat);
     u.brakeLvl = brakes;
   }
   if (pm.rider.head && (u.focusLvl || 0) !== focus) { mount(pm.rider.head, 'gearFocus', (K) => focusGear(K, M, focus), mat); u.focusLvl = focus; }
 }
 
 export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint = null, armourLvl = 0, engineLvl = 0, rank = 0, upgrades = {}, auto } = {}) {
-  CUSTOMS[pm.style]?.grade?.(pm.light); fitUpgrades(pm, upgrades);
+  CUSTOMS[pm.style].grade?.(pm.light); fitUpgrades(pm, upgrades);
   if (auto !== undefined) fitBikeGun(pm, auto); // left out: whatever is on there stays on
 
   // ---- the weapon itself, in the right fist
@@ -466,8 +236,8 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
 export function markBounty(pm) {
   if (pm.group.userData.bountyMark) return; // once per mesh
   const red = fin(0xd81c14, 0.5, 0, 0, 0.7), black = fin(0x141414, 0.6);
-  const K = new Mold(); // hazard-striped plate bolted over the tail
-  for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03, 0.15, 0, -0.35), i % 2 ? black : red);
+  const K = new Mold(), [ty, tz] = CUSTOMS[pm.style].mark || [pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03]; // hazard-striped plate bolted over the tail
+  for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, ty, tz, 0.15, 0, -0.35), i % 2 ? black : red);
   const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.chassis.add(g);
   if (pm.rider.back) { // red X — the part you stare at while chasing
     const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19 - (suitOf(pm.rider.look)?.deep || 0), 0, 0, r), red);

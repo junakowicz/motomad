@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { classOf } from './finish.js';
+import { classOf, CLS } from './finish.js';
 
 // ---------------------------------------------------------------------------
 // Mold — a tiny sculpting kit for hero props. Shapes are lofted, swept,
@@ -12,7 +12,7 @@ const tmpC = new THREE.Color();
 const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
 // finish: { c: hex | (x,y,z)=>hex, r, m, rust, e }
-export const fin = (c, r = 0.5, m = 0, rust = 0, e = 0, p = 0) => ({ c, r, m, rust, e, p }); // p: layered paint, see WORN in materials.js
+export const fin = (c, r = 0.5, m = 0, rust = 0, e = 0, p = 0) => ({ c, r, m, rust, e, p }); // p: layered paint, see WORN in materials.js; a finish may carry ew: how hard its edges were used (1)
 
 const crom = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
 
@@ -81,7 +81,15 @@ export function tube(points, r = 0.02, seg = 16, rad = 8) {
   }
   return g;
 }
-export const rod = (a, b, r, rad = 8) => tube([a, b], r, 1, rad);
+// straight, so there is no curve to follow: the same corners as tube([a, b], r, 1, rad), many times faster
+export function rod(a, b, r, rad = 8) {
+  const t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), x = Math.abs(t.x), y = Math.abs(t.y), z = Math.abs(t.z), n = new THREE.Vector3();
+  if (z <= Math.min(x, y)) n.z = 1; else if (y <= x) n.y = 1; else n.x = 1;
+  n.crossVectors(t, n.crossVectors(t, n).normalize()); const w = new THREE.Vector3().crossVectors(t, n), P = new Float32Array((rad + 1) * 6), N = new Float32Array((rad + 1) * 6), I = [];
+  for (let i = 0, k = 0; i < 2; i++) for (let j = 0; j <= rad; j++) { const f = (j / rad) * Math.PI * 2, s = Math.sin(f), c = -Math.cos(f), o = i ? b : a; for (const [h, p, q] of [[0, n.x, w.x], [1, n.y, w.y], [2, n.z, w.z]]) { N[k] = c * p + s * q; P[k++] = o[h] + r * (c * p + s * q); } }
+  for (let j = 1; j <= rad; j++) I.push(j - 1, rad + j, j, rad + j, rad + 1 + j, j);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(I); return g;
+}
 
 // turned part: profile [[radius, height]...] about `axis`
 export function turn(profile, seg = 20, axis = 'x') {
@@ -153,14 +161,15 @@ export class Mold {
     const P = g.attributes.position, n = P.count, col = new Float32Array(n * 3), sf = new Float32Array(n * 4);
     const fn = typeof f.c === 'function'; if (!fn) tmpC.set(f.c);
     for (let i = 0; i < n; i++) {
-      if (fn) tmpC.set(f.c(P.getX(i), P.getY(i), P.getZ(i)));
+      if (fn) tmpC.set(f.c(P.getX(i), P.getY(i), P.getZ(i), i));
       col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
       sf[i * 4] = f.r; sf[i * 4 + 1] = f.m; sf[i * 4 + 2] = f.rust; sf[i * 4 + 3] = f.e;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(sf, 4));
     if (this.worn || this.fine) {
-      const w = new Float32Array(n * 3), on = this.worn, ed = on && f.p ? exposure(g) : null, gr = !f.p && f.m >= 0.6 && g.userData.groove?.length === n ? g.userData.groove : null, k = classOf(f, !!gr);
-      for (let i = 0; i < n; i++) { w[i * 3] = on ? f.p || 0 : 0; w[i * 3 + 1] = ed ? ed[i] : gr ? gr[i] : 0; w[i * 3 + 2] = on ? 1 + k : -k; }
+      const w = new Float32Array(n * 3), on = this.worn, ed = on && f.p ? exposure(g) : null, gr = !f.p && f.m >= 0.6 && g.userData.groove?.length === n ? g.userData.groove : null, k = classOf(f, !!gr), lay = k === CLS.WEAVE && g.userData.lay; // lay: where on the weave a corner is, round the part and along it
+      for (let i = 0; i < n; i++) { w[i * 3] = on ? f.p || 0 : 0; w[i * 3 + 1] = ed ? ed[i] * (f.ew ?? 1) : gr ? gr[i] : 0; w[i * 3 + 2] = on ? 1 + k : -k; }
+      if (lay) for (let i = 0; i < n; i++) { w[i * 3] = lay[i * 2]; w[i * 3 + 1] = lay[i * 2 + 1]; w[i * 3 + 2] = -k; }
       g.setAttribute('aWear', new THREE.BufferAttribute(w, 3));
     }
     this.parts.push(g);

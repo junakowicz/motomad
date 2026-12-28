@@ -38,8 +38,6 @@ const VIEWS = {
   season: { sx: 2.1, dist: 5.9, yaw: -0.95, fov: 43, blur: 2.4, tilt: 0.035 }, // two plates cover the page: the machine waits outside
   options: { sx: 0.62, dist: 3.5, yaw: -0.5, fov: 38, blur: 3.2, tilt: 0 },
 };
-const ROOM = { sport: 1, cross: 1.08, akira: 1.24 }; // longer machines stand further back
-const LAMPS = { sport: [[0.083, 0.838, 0.91], [-0.083, 0.838, 0.91]], cross: [[0, 0.865, 0.72]], akira: [[0, 0.485, 1.14]] };
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const NOISE = `float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
@@ -265,7 +263,7 @@ export class MenuScene {
     const st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
     applyGearVisuals(pm, { weaponId: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: career.upgrades.armour, engineLvl: career.upgrades.engine, upgrades: career.upgrades, auto: fittedBikeGun(arsenal) });
     (this.livery ||= new Livery()).dress(pm, 'me', 2); pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    this.room = CUSTOMS[st]?.room || ROOM[st] || 1; this.lamps = (CUSTOMS[st]?.lamps || LAMPS[st] || LAMPS.sport).map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
+    this.room = CUSTOMS[st].room || 1; this.lamps = CUSTOMS[st].lamps.map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;
     for (let i = 0; i < 40; i++) this._pose(0.1); // settled before anyone sees it
   }

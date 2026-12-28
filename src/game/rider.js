@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Mold, fin, loft, tube, turn, sheet, rbox } from './mold.js';
 import { grunge } from './materials.js';
+import { thick } from './scrap.js';
 import { figure } from './physique.js';
 import { bench, dress, Fly, flyBones, openLid, worn } from './wear.js';
 import { cutBody, tailor } from './fit.js';
@@ -118,12 +119,17 @@ class Kit {
 
   // a strap cut from the leathers' true cross-section, so it always fits:
   // slice the body with a plane, push the loop out, give it width
-  strap(o, nrm, bones, w, t, f, gap = 0.002) {
+  strap(o, nrm, bones, w, t, f, gap = 0.002, own = false) { // own: goes with these bones and no other, however the limb below it swings
     const L = section(o, nrm.clone().normalize(), bones); if (!L) return null;
+    let edge = null; // how far the body falls away under the lower and the upper rim
+    if (own) {
+      const ok = new Set(bones.map((b) => D.bi[b])), home = D.bi[bones[0]], n = nrm.clone().normalize(); L.si = L.si.map((r) => r.map((b) => (ok.has(b) ? b : home)));
+      edge = [-1, 1].map((s) => { const m = L.c.clone().addScaledVector(n, s * w / 2), E = section(m, n, bones, m), k = L.R.length, d = L.R.map((R, i) => (E ? Math.max(-0.03, Math.min(0.006, E.R[i] - R)) : 0)); return d.map((_, i) => (d[(i + k - 2) % k] + d[(i + k - 1) % k] + d[i] * 2 + d[(i + 1) % k] + d[(i + 2) % k]) / 6); });
+    }
     const N = L.pts.length, pos = [], idx = [], si = new Uint8Array(N * 16), sw = new Uint8Array(N * 16), ax = nrm.clone().normalize();
     for (let i = 0; i < N; i++) {
       const p = L.pts[i], out = L.out[i], q = [[-w / 2, gap - 0.004], [-w / 2 * 0.82, gap + t], [w / 2 * 0.82, gap + t], [w / 2, gap - 0.004]];
-      q.forEach(([a, b], k) => { pos.push(p.x + ax.x * a + out.x * b, p.y + ax.y * a + out.y * b, p.z + ax.z * a + out.z * b); for (let c = 0; c < 4; c++) { si[(i * 4 + k) * 4 + c] = L.si[i][c]; sw[(i * 4 + k) * 4 + c] = L.sw[i][c]; } });
+      q.forEach(([a, b0], k) => { const b = b0 + (edge ? edge[k >> 1][i] * (k % 3 ? 0.82 : 1) : 0); pos.push(p.x + ax.x * a + out.x * b, p.y + ax.y * a + out.y * b, p.z + ax.z * a + out.z * b); for (let c = 0; c < 4; c++) { si[(i * 4 + k) * 4 + c] = L.si[i][c]; sw[(i * 4 + k) * 4 + c] = L.sw[i][c]; } });
       for (let k = 0; k < 3; k++) { const a = i * 4 + k, b = ((i + 1) % N) * 4 + k; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
@@ -144,7 +150,7 @@ class Kit {
 }
 const mergeAll = (parts) => mergeGeometries(parts.map((p) => { if (!(p.index.array instanceof Uint32Array)) p.setIndex(new THREE.BufferAttribute(Uint32Array.from(p.index.array), 1)); return p; }));
 
-function section(o, n, bones) {
+function section(o, n, bones, mid = null) { // mid: measure from here, to lay one cut over another
   const g = D.lods[0], P = g.attributes.position, I = g.index.array, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight, ok = new Set(bones.map((b) => D.bi[b])), S = [];
   const dom = (i) => { let b = 0; for (let k = 1; k < 4; k++) if (SW.array[i * 4 + k] > SW.array[i * 4 + b]) b = k; return SI.array[i * 4 + b]; };
   const p = [V(), V(), V()], c = V();
@@ -153,14 +159,14 @@ function section(o, n, bones) {
     v.forEach((i, k) => p[k].fromBufferAttribute(P, i)); const d = p.map((q) => q.clone().sub(o).dot(n));
     for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; if (d[k] * d[m] < 0) { const f = d[k] / (d[k] - d[m]); const q = p[k].clone().lerp(p[m], f), i = f < 0.5 ? v[k] : v[m]; S.push({ q, i }); c.add(q); } }
   }
-  if (S.length < 8) return null; c.divideScalar(S.length);
+  if (S.length < 8) return null; if (mid) c.copy(mid); else c.divideScalar(S.length);
   const u = V(Math.abs(n.x) > 0.8 ? 0 : 1, Math.abs(n.x) > 0.8 ? 1 : 0, 0).addScaledVector(n, 0); u.addScaledVector(n, -u.dot(n)).normalize(); const w = V().crossVectors(n, u), N = 40, bin = new Array(N).fill(null);
   for (const s of S) { const r = s.q.clone().sub(c), a = Math.atan2(r.dot(w), r.dot(u)), k = ((Math.round((a / (2 * Math.PI)) * N) % N) + N) % N, R = r.length(); if (!bin[k] || R > bin[k].R) bin[k] = { R, i: s.i }; }
   for (let k = 0; k < N; k++) if (!bin[k]) { let a = 1; while (!bin[(k + a) % N] && !bin[(k - a + N) % N]) a++; bin[k] = { ...(bin[(k + a) % N] || bin[(k - a + N) % N]) }; }
-  const out = { c, pts: [], out: [], si: [], sw: [] };
+  const out = { c, R: [], pts: [], out: [], si: [], sw: [] };
   for (let k = 0; k < N; k++) { // webbing spans hollows instead of sinking into them
     const R = Math.max(bin[k].R, (bin[(k + 1) % N].R + bin[(k + N - 1) % N].R) / 2, (bin[(k + 2) % N].R + bin[(k + N - 2) % N].R) / 2 * 0.99), a = (k / N) * 2 * Math.PI, d = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w, Math.sin(a));
-    out.pts.push(c.clone().addScaledVector(d, R)); out.out.push(d); const i = bin[k].i; out.si.push([0, 1, 2, 3].map((x) => SI.array[i * 4 + x])); out.sw.push([0, 1, 2, 3].map((x) => SW.array[i * 4 + x]));
+    out.R.push(R); out.pts.push(c.clone().addScaledVector(d, R)); out.out.push(d); const i = bin[k].i; out.si.push([0, 1, 2, 3].map((x) => SI.array[i * 4 + x])); out.sw.push([0, 1, 2, 3].map((x) => SW.array[i * 4 + x]));
   }
   return out;
 }
@@ -191,34 +197,45 @@ function helmet(H, colors, style, M) {
 }
 
 // seats: where the body and its contact points live on each machine
+// rest: the point on top of the footrest the sole lies on. sole: how far the toes point up, radians (0: flat). at: which
+// part of the sole lies there, metres ahead of the ankle: 0.12 the ball, 0.03 the arch, -0.05 the heel. From these the
+// ankle follows, so a boot is always on its rest and never hovers over it. foot, toe: the same said by hand
+// wall: 0..1, how firmly a high back rest holds the body: it neither slides about nor folds over the bars
 const SEAT = {
-  sport: { hip: V(0, 0.93, -0.3), pel: 0, chest: 0.02, foot: V(0.215, 0.475, -0.29), toe: 0, grip: V(0.255, 0.985, 0.41), knee: V(0.25, 0.25, 1), elbow: V(0.46, -0.88, -0.12), crouch: 0.52, neck: 0.22, down: V(0.36, 0.09, -0.22), wrist: 0 },
-  cross: { hip: V(0, 0.985, -0.27), pel: -0.2, chest: -0.26, foot: V(0.225, 0.465, -0.17), toe: 0.12, grip: V(0.31, 1.058, 0.375), knee: V(0.34, 0.3, 1), elbow: V(0.72, -0.72, -0.2), crouch: 0.44, neck: 0.18, down: V(0.4, 0.09, -0.12), wrist: -0.1 },
-  akira: { hip: V(0, 0.645, -0.34), pel: -0.18, chest: -0.2, foot: V(0.285, 0.37, 0.2), toe: 0.32, grip: V(0.26, 0.755, 0.345), knee: V(0.42, 1, 0.35), elbow: V(0.55, -0.82, -0.25), crouch: 0.5, neck: 0.18, down: V(0.42, 0.09, -0.02), wrist: 0.12 },
+  sport: { hip: V(0, 0.9, -0.33), pel: -0.08, chest: -0.08, rest: V(0.232, 0.369, -0.195), sole: -0.06, at: 0.1, grip: V(0.32, 0.962, 0.316), knee: V(0.36, 0.45, 1), elbow: V(0.62, -0.78, -0.2), crouch: 0.42, neck: 0.2, down: V(0.42, 0.09, -0.2), wrist: 0 },
+  cross: { hip: V(0, 0.79, -0.34), pel: -0.06, chest: -0.04, rest: V(0.2, 0.3155, -0.24), sole: -0.03, at: 0.1, grip: V(0.303, 0.901, 0.256), knee: V(0.33, 0.4, 1), elbow: V(0.72, -0.68, -0.18), crouch: 0.36, neck: 0.24, down: V(0.38, 0.09, -0.2), wrist: 0 },
+  akira: { hip: V(0, 0.852, -0.375), pel: -0.08, chest: 0, rest: V(0.235, 0.288, -0.03), sole: 0, at: 0.06, grip: V(0.308, 0.928, 0.295), knee: V(0.34, 0.4, 1), elbow: V(0.7, -0.7, -0.2), crouch: 0.46, neck: 0.2, down: V(0.42, 0.09, -0.12), wrist: 0.02 },
   // customs.js. Feet forward and hands high on the cruisers, folded up on the racers
-  rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, foot: V(0.255, 0.465, 0.27), toe: 0.36, grip: V(0.355, 1.184, 0.122), knee: V(0.46, 0.85, 0.6), elbow: V(0.62, -0.78, -0.1), crouch: -0.14, neck: 0.3, down: V(0.42, 0.09, -0.08), wrist: 0.02 }, // sits up and hangs on
-  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, foot: V(0.26, 0.44, 0.02), toe: 0.2, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, neck: 0.2, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
-  fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, foot: V(0.285, 0.395, 0.1), toe: 0.28, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, neck: 0.2, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
-  motard: { hip: V(0, 0.975, -0.26), pel: -0.12, chest: -0.14, foot: V(0.225, 0.56, -0.19), toe: 0.06, grip: V(0.32, 1.044, 0.375), knee: V(0.32, 0.3, 1), elbow: V(0.66, -0.76, -0.18), crouch: 0.46, neck: 0.2, down: V(0.4, 0.09, -0.14), wrist: -0.06 },
-  board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, foot: V(0.2, 0.515, -0.17), toe: 0, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, neck: 0.18, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
-  saint: { hip: V(0, 0.83, -0.4), pel: 0.04, chest: 0.06, foot: V(0.205, 0.455, -0.2), toe: 0, grip: V(0.285, 0.838, 0.375), knee: V(0.26, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
-  regent: { hip: V(0, 0.8, -0.38), pel: 0.04, chest: 0.08, foot: V(0.25, 0.44, -0.18), toe: 0.04, grip: V(0.27, 0.79, 0.385), knee: V(0.34, 0.32, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.22), wrist: 0.05 },
-  fever: { hip: V(0, 0.62, -0.315), pel: -0.22, chest: -0.26, foot: V(0.262, 0.345, 0.2), toe: 0.3, grip: V(0.268, 0.922, 0.318), knee: V(0.5, 1, 0.3), elbow: V(0.6, -0.76, -0.25), crouch: 0.3, neck: 0.2, down: V(0.42, 0.09, 0.04), wrist: 0.12 },
-  volt: { hip: V(0, 0.84, -0.4), pel: 0.04, chest: 0.06, foot: V(0.245, 0.425, -0.24), toe: 0, grip: V(0.27, 0.876, 0.38), knee: V(0.34, 0.32, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
+  rat: { hip: V(0, 0.8, -0.44), pel: -0.3, chest: -0.34, rest: V(0.255, 0.379, 0.334), sole: 0.5, at: 0.03, grip: V(0.375, 1.17, 0.23), sweep: 0.2, knee: V(0.46, 0.85, 0.6), elbow: V(0.3, -0.95, -0.1), crouch: -0.14, neck: 0.3, down: V(0.42, 0.09, -0.08), wrist: -0.42 }, // sits up and hangs on
+  bob: { hip: V(0, 0.795, -0.36), pel: -0.12, chest: -0.1, rest: V(0.258, 0.345, 0.06), sole: 0.1, at: 0.05, grip: V(0.32, 0.937, 0.322), knee: V(0.42, 0.7, 0.8), elbow: V(0.6, -0.8, -0.2), crouch: 0.44, neck: 0.2, down: V(0.4, 0.09, -0.1), wrist: 0.02 },
+  fat: { hip: V(0, 0.75, -0.38), pel: -0.16, chest: -0.16, rest: V(0.29, 0.288, 0.12), sole: 0.06, at: 0.03, grip: V(0.34, 0.955, 0.282), knee: V(0.5, 0.8, 0.7), elbow: V(0.66, -0.74, -0.2), crouch: 0.36, neck: 0.2, down: V(0.44, 0.09, -0.1), wrist: 0.05 },
+  motard: { hip: V(0, 0.795, -0.355), pel: 0.04, chest: 0.06, rest: V(0.226, 0.3405, -0.402), sole: -0.14, at: 0.1, grip: V(0.25, 0.746, 0.4345), knee: V(0.42, 0.2, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.05 },
+  board: { hip: V(0, 0.945, -0.38), pel: 0.06, chest: 0.1, rest: V(0.2, 0.412, -0.17), sole: -0.14, at: 0.11, grip: V(0.295, 0.8, 0.345), knee: V(0.24, 0.25, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.5, neck: 0.18, down: V(0.38, 0.09, -0.24), wrist: 0.08 },
+  saint: { hip: V(0, 0.83, -0.4), pel: 0.04, chest: 0.06, rest: V(0.205, 0.352, -0.2), sole: -0.14, at: 0.11, grip: V(0.285, 0.838, 0.375), knee: V(0.26, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
+  regent: { hip: V(0, 0.8, -0.38), pel: 0.04, chest: 0.08, rest: V(0.25, 0.333, -0.195), sole: -0.1, at: 0.1, grip: V(0.27, 0.79, 0.385), knee: V(0.34, 0.32, 1), elbow: V(0.5, -0.86, -0.14), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.22), wrist: 0.05 },
+  fever: { hip: V(0, 0.61, -0.31), pel: -0.45, chest: -1.36, rest: V(0.27, 0.36, 0.566), sole: 0.65, at: 0.06, grip: V(0.27, 0.891, 0.142), knee: V(0.55, 1, 0.3), elbow: V(0.7, -0.7, -0.1), crouch: 0, neck: 0.5, down: V(0.42, 0.09, 0.1), wrist: 0.05, wall: 0.8 }, // hips and back against the wall, shoulders on the pad, legs out in front
+  volt: { hip: V(0, 0.84, -0.4), pel: 0.04, chest: 0.06, rest: V(0.245, 0.332, -0.16), sole: -0.14, at: 0.1, grip: V(0.27, 0.876, 0.38), knee: V(0.34, 0.32, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.54, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
   // bitoBikes.js
-  tissue: { hip: V(0, 0.878, -0.35), pel: 0.02, chest: 0.04, foot: V(0.238, 0.428, -0.225), toe: 0, grip: V(0.27, 0.977, 0.374), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.52, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
-  nature: { hip: V(0, 0.862, -0.375), pel: 0.02, chest: 0.05, foot: V(0.232, 0.434, -0.322), toe: 0, grip: V(0.264, 0.884, 0.356), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.56, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: 0.03 },
-  ten: { hip: V(0, 0.862, -0.345), pel: 0.03, chest: 0.05, foot: V(0.232, 0.422, -0.246), toe: 0, grip: V(0.272, 0.913, 0.440), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.5, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
+  milk: { hip: V(0, 0.862, -0.365), pel: 0.03, chest: 0.05, rest: V(0.232, 0.373, -0.2), sole: -0.14, at: 0.11, grip: V(0.283, 0.888, 0.397), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.47, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
+  tissue: { hip: V(0, 0.8, -0.39), pel: 0.05, chest: 0.11, rest: V(0.2, 0.351, -0.214), sole: -0.14, at: 0.11, grip: V(0.277, 0.79, 0.406), knee: V(0.28, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, neck: 0.18, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
+  nature: { hip: V(0, 0.862, -0.375), pel: 0.02, chest: 0.05, rest: V(0.232, 0.375, -0.29), sole: -0.14, at: 0.11, grip: V(0.264, 0.884, 0.356), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.43, neck: 0.18, down: V(0.42, 0.09, -0.26), wrist: -0.22 },
+  ten: { hip: V(0, 0.775, -0.330), pel: -0.04, chest: -0.06, rest: V(0.236, 0.339, -0.122), sole: 0, at: 0.09, grip: V(0.276, 0.899, 0.367), knee: V(0.3, 0.3, 1), elbow: V(0.56, -0.80, -0.20), crouch: 0.18, neck: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
 };
 // the boot's outer edge from the ankle: x outward, y up, z to the toe
 const EDGE = [[0.034, -0.095, -0.075], [0.034, -0.095, 0.02], [0.049, -0.096, 0.13], [0.034, -0.087, 0.205], [0.056, -0.062, 0.15], [0.049, -0.05, 0.13], [0.044, -0.028, -0.045]];
+// where the ankle is, and how the boot is turned, when its sole lies on the footrest
+function stand(seat, J) {
+  if (!seat.rest) return seat; const toe = V().subVectors(J.ball_l, J.foot_l).normalize(), rx = Math.asin(toe.y) - (seat.sole || 0), xx = V(1, 0, 0).addScaledVector(toe, -toe.x).normalize();
+  const c = V(0, -0.096, seat.at ?? 0.08).applyMatrix4(new THREE.Matrix4().makeBasis(xx, V().crossVectors(toe, xx), toe)).applyQuaternion(E3(rx, 0, 0, new THREE.Quaternion()));
+  return { ...seat, foot: seat.rest.clone().sub(c), toe: rx };
+}
 const NECK = 0.84; // a helmet and a collar hide most of a neck: the bare one reads as a stalk
 const HOLD = V(0.255, 0.985, 0.41); // the bar inside the bind pose's fists
 
 // look (optional, see physique.js): another body, helmet, scarf, braid
 export function buildRider(colors, M, style, look = null) {
   if (!D) throw new Error('loadRider() has not finished');
-  const J = D.J, seat = SEAT[style] || SEAT.sport, group = new THREE.Group(), bones = {};
+  const J = D.J, seat = stand(SEAT[style] || SEAT.sport, J), group = new THREE.Group(), bones = {};
   const cut = suitOf(look), fig = look?.build ? figure(D, look.build) : null, Jf = fig ? fig.J : J, lods = cut ? cutBody(D, fig, look.suit, cut) : fig ? fig.lods : D.lods; // kit is sculpted on the standard body, then worn
   for (const b of D.bones) { const o = new THREE.Bone(); o.position.copy(Jf[b]); o.name = b; bones[b] = o; group.add(o); }
   const loose = Array.from({ length: flyBones(look) }, () => { const o = new THREE.Bone(); group.add(o); return o; }); // hair, capes, coat tails (wear.js)
@@ -230,7 +247,7 @@ export function buildRider(colors, M, style, look = null) {
   const strapF = fin(0x4a3420, 0.72), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05), dark = fin(dk, 0.62), boot = cut ? fin(cut.boot, cut.heavy ? 0.5 : 0.72, cut.heavy ? 0.6 : 0, 0.2) : fin(0x17171a, 0.5, 0.05, 0.05), stripe = cut ? fin(cut.trim, 0.7, 0, 0.15) : fin(mix(colors.body, 0x2a2420, 0.25), 0.45, 0, 0.15), scuff = fin(0x6e6a62, 0.5, 0.3, 0.25);
   const K = new Kit(), kit = kitMat();
   K.on('head', new THREE.Matrix4().makeTranslation(0, 1.432, 0.224).scale(V(0.93, 0.93, 0.93)), (H) => { const id = lidOf(look, style); if (id === 'open') openLid(H, colors, M, look.scarf ?? undefined); else if (LIDS[id].build) LIDS[id].build(H, colors, M); else helmet(H, colors, id, M); });
-  { const d = J.head.clone().sub(J.neck_01), F = M4(J.neck_01.clone(), d.clone().negate(), V(0, -0.5, 1)); K.on('neck_01', F, (T) => { T.add(loft([[-0.035, 0, 0.0, 0.088, 0.09, 1], [0.01, 0, 0, 0.076, 0.078, 1], [0.1, 0, 0.005, 0.062, 0.066, 1]], { axis: 'y', seg: 20, sub: 3 }), fin(0x111113, 0.9)); }); }
+  { const d = J.head.clone().sub(J.neck_01), F = M4(J.neck_01.clone(), d.clone().negate(), V(0, -0.5, 1)); K.on('neck_01', F, (T) => { T.add(loft(seat.wall ? [[-0.02, 0, 0.028, 0.066, 0.058, 1], [0.02, 0, 0.018, 0.064, 0.061, 1], [0.1, 0, 0.008, 0.062, 0.062, 1]] : [[-0.035, 0, 0.0, 0.088, 0.09, 1], [0.01, 0, 0, 0.076, 0.078, 1], [0.1, 0, 0.005, 0.062, 0.066, 1]], { axis: 'y', seg: 20, sub: 3 }), fin(0x111113, 0.9)); }); }
   // torso: spine protector over the hump, chest strap, belt
   const up = J.neck_01.clone().sub(J.spine_03).normalize(), FB = M4(J.spine_03.clone(), up.clone().negate(), V(0, -1, 0.6)); // y along the spine, z out of the chest
   const probe = (y, zs) => { const F1 = FB.clone().invert(), P = D.lods[0].attributes.position, q = V(); let z = 0; for (let i = 0; i < P.count; i++) { q.fromBufferAttribute(P, i).applyMatrix4(F1); if (Math.abs(q.x) < 0.045 && Math.abs(q.y - y) < 0.025 && Math.abs(q.z) < 0.3) z = zs > 0 ? Math.max(z, q.z) : Math.min(z, q.z); } return z; };
@@ -240,7 +257,7 @@ export function buildRider(colors, M, style, look = null) {
     if (!worn(look).length && (look?.hump ?? style === 'sport')) T.add(loft([[0.1, 0, zb[2][1] + 0.01, 0.03, 0.012, 0.9], [0.17, 0, zb[1][1] - 0.012, 0.066, 0.04, 0.85], [0.26, 0, zb[0][1] - 0.02, 0.078, 0.055, 0.85], [0.325, 0, zb[0][1] + 0.005, 0.05, 0.045, 0.9]], { axis: 'y', seg: 18, sub: 4 }), { ...stripe, c: (x) => (Math.abs(x) < 0.013 ? 0xc9c2b0 : stripe.c) });
   });
   const TB = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'neck_01'];
-  if (!cut) K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), -0.02), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02', 'thigh_l', 'thigh_r'], 0.055, 0.006, strapF);
+  if (!cut) K.strap(J.spine_01.clone().addScaledVector(V(0, 0.8, 0.5).normalize(), 0.012), V(0, 0.86, 0.5), ['pelvis', 'spine_01', 'spine_02'], 0.055, 0.006, strapF, 0.002, true);
   const bd = !cut && K.strap(J.spine_03.clone().addScaledVector(up, 0.1), up.clone().multiplyScalar(0.72).add(V(0.69, 0, 0)), TB, 0.036, 0.006, strapF);
   if (bd) for (let i = 0; i < bd.pts.length; i++) if (bd.out[i].dot(FB.getPosition ? V(0, -1, 0.6).normalize() : V(0, -1, 0)) > 0.35 && i % 2 === 0) { const p = bd.pts[i].clone().addScaledVector(bd.out[i], 0.016), z = bd.out[i], y = up; K.on('spine_03', new THREE.Matrix4().makeBasis(V().crossVectors(y, z).normalize(), y, z).setPosition(p), (T) => T.add(rbox(0.022, 0.05, 0.02, 0.006), i % 4 ? buckle : strapF)); }
 
@@ -264,7 +281,10 @@ export function buildRider(colors, M, style, look = null) {
       if (!cut) A.add(rbox(0.024, 0.085, 0.062, 0.011, s * 0.072, -0.03, 0.022, 0, 0, s * 0.08), scuff); // knee slider, ground flat
       // boot shaft with a hinged ankle and buckles
       A.add(loft([[-L * 0.42, 0, -0.016, 0.066, 0.073, 0.92], [-L * 0.5, 0, -0.014, 0.066, 0.073, 0.92], [-L * 0.7, 0, -0.008, 0.055, 0.062, 0.92], [-L * 0.88, 0, 0, 0.047, 0.056, 0.95], [-L * 1.0, 0, 0.0, 0.044, 0.056, 0.95]], { axis: 'y', seg: 22, sub: 3 }), boot);
-      A.add(loft([[-L * 0.4, 0, 0.042, 0.04, 0.022, 0.8], [-L * 0.62, 0, 0.044, 0.038, 0.02, 0.8], [-L * 0.84, 0, 0.044, 0.028, 0.016, 0.8]], { axis: 'y', seg: 14, sub: 2 }), stripe);
+      { // shin plate: a thin shell bent round the front of the boot, rounded off at the top and narrow at the ankle
+        const at = (y, a, o) => { const k = Math.min(1, Math.max(0, (y - 0.42) / 0.46)), rx = 0.066 - k * 0.019 + o, rz = 0.073 - k * 0.017 + o; return [Math.sin(a) * rx, -L * y, -0.016 + k * 0.016 + Math.cos(a) * rz]; }, wide = (v) => (0.84 - 0.24 * v) * (1 - 0.72 * Math.abs(v * 2 - 1) ** 5) ** 0.75;
+        A.add(thick(sheet((u, w) => { const q = 1 - u * 2, v = 0.5 - 0.5 * Math.cos(w * Math.PI); return at(0.41 + v * 0.44 - 0.012 * q * q * (1 - 2 * v), q * wide(v), 0.0075 + 0.004 * Math.exp(-q * q * 22) - 0.003 * q ** 4); }, 12, 8), 0.004), stripe);
+      }
       for (const y of [0.55, 0.68, 0.8]) { A.add(loft([[-L * y, 0, -0.01, 0.066 - (y - 0.55) * 0.06, 0.071 - (y - 0.55) * 0.05, 0.92], [-L * y - 0.018, 0, -0.01, 0.065 - (y - 0.55) * 0.06, 0.07 - (y - 0.55) * 0.05, 0.92]], { axis: 'y', seg: 18, sub: 1 }), strapF); A.add(rbox(0.012, 0.022, 0.03, 0.004, s * (0.066 - (y - 0.55) * 0.06), -L * y - 0.009, 0.01), buckle); }
       A.add(turn([[0.02, 0], [0.02, 0.012], [0.001, 0.014]].map(([a, q]) => [a, q * s]), 14).translate(s * 0.042, -L * 0.98, 0), M.steel);
     });
@@ -310,7 +330,7 @@ export function buildRider(colors, M, style, look = null) {
   const rider = {
     group, bones, skel, suit, kitMesh, back, head, gunMount, muzzle, gun: null, style, seat, bind, edge, J: Jf, lods, look, lod: 0, mats: [suit.material, kit],
     gunUp: 0, aim: V(0, 0, 1), pts: null, fly,
-    dispose() { kitMesh.geometry.dispose(); kit.dispose(); suit.material.dispose(); skel.dispose(); },
+    dispose() { for (const g of this.lods) if (g.userData.own) g.dispose(); kitMesh.geometry.dispose(); kit.dispose(); suit.material.dispose(); skel.dispose(); },
   };
   if (fig) settle(rider, seat, fig); else if (fly) poseRider(rider, {});
   return rider;
@@ -318,6 +338,7 @@ export function buildRider(colors, M, style, look = null) {
 // same machine, other body: lean until the elbows are as bent as everyone else's
 function settle(r, seat, { lift, slide }) {
   const at = seat.hip.clone(); at.y += lift; at.z += slide; // short riders sit up against the tank
+  if (seat.wall) at.z = Math.max(at.z, seat.foot.z - Math.sqrt(Math.max(0, (0.965 * (r.bind.gl.L1 + r.bind.gl.L2)) ** 2 - (seat.foot.x - r.J.thigh_l.x) ** 2 - (seat.foot.y - at.y) ** 2))); // or, lying back, as far forward as it takes to reach the pedals
   const J = D.J, B = r.bones, own = r.J, arm = r.bind.al.L1 + r.bind.al.L2, arm0 = J.upperarm_l.distanceTo(J.lowerarm_l) + J.lowerarm_l.distanceTo(J.hand_l);
   r.J = J; poseRider(r, {}); const W = V(seat.grip.x, seat.grip.y, seat.grip.z).sub(V(HOLD.x, HOLD.y, HOLD.z).sub(J.hand_l)), want = B.upperarm_l.position.distanceTo(W) / arm0; r.J = own;
   let best = 0, e = 1e9; for (let c = -0.4; c <= 0.401; c += 0.02) { r.seat = { ...seat, chest: seat.chest + c, hip: at }; poseRider(r, {}); const q = Math.abs(B.upperarm_l.position.distanceTo(W) / arm - want) + Math.abs(c) * 0.02; if (q < e) { e = q; best = c; } }
@@ -365,7 +386,7 @@ export function poseRider(r, S) {
   B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
   let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.22], ['spine_02', 0.55], ['spine_03', 1], ['neck_01', 1]]) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
-    if (b === 'neck_01') { E3(S.hp || 0, S.hy || 0, S.hr || 0, qh); B[b].quaternion.slerpQuaternions(qC, qh, 0.5 + (st.neck - 0.5) * (S.race || 0));
+    if (b === 'neck_01') { E3(S.hp || 0, S.hy || 0, S.hr || 0, qh); B[b].quaternion.slerpQuaternions(qC, qh, 0.5 + (st.neck - 0.5) * Math.max(S.race || 0, st.wall || 0));
       // crouched, the head goes forward and down between the shoulders, not up
       // on a stalk: only part of the bend in the back is taken out by the neck
       tmp.subVectors(J.head, J.neck_01).applyQuaternion(B[b].quaternion); B[b].quaternion.premultiply(E3((0.4 * (S.race || 0) - 0.5) * Math.atan2(tmp.z, Math.max(tmp.y, 0.01)), 0, 0, qs)); } else B[b].quaternion.slerpQuaternions(qP, qC, k);
@@ -401,7 +422,7 @@ export function poseRider(r, S) {
     cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position);
     cl.quaternion.copy(qC).multiply(E3(0, s * ((S.shrug || 0) + (gun ? gun * -0.12 : 0)), s * (S.hunch || 0), _q));
     sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position);
-    E3(st.wrist + (s < 0 ? -(S.twist || 0) : 0), 0, 0, qh); if (S.steerQ) qh.premultiply(S.steerQ);
+    E3(st.wrist + (s < 0 ? -(S.twist || 0) : 0), s * (st.sweep || 0), 0, qh); if (S.steerQ) qh.premultiply(S.steerQ);
     wr.set(st.grip.x * s, st.grip.y, st.grip.z); if (S.steerQ) wr.sub(S.pivot).applyQuaternion(S.steerQ).add(S.pivot);
     wr.sub(tmp.set(HOLD.x * s, HOLD.y, HOLD.z).sub(D.J[`hand_${sd}`]).applyQuaternion(qh));
     pole.copy(st.elbow); pole.x *= s;

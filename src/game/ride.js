@@ -28,7 +28,7 @@ const _inv = new THREE.Matrix4(), _a = new THREE.Vector3(), _s = new THREE.Vecto
 export class RideBody {
   constructor(pm, { dirt = false, seed = 0, hang = 1 } = {}) {
     this.hang = hang; // how far this rider climbs off in a bend
-    this.pm = pm; this.dirt = dirt; this.mx = pm.style === 'cross' || pm.style === 'motard'; this.seed = seed * 17.3; this.t = seed * 3.7;
+    this.pm = pm; this.dirt = dirt; this.mx = pm.style === 'cross'; this.seed = seed * 17.3; this.t = seed * 3.7;
     const S = (w, d, x) => new Spring(w, d, x);
     this.cf = S(this.mx ? 11 : 14, 0.38); this.cr = S(this.mx ? 11 : 13, 0.42); this.steer = S(20, 0.62);
     // each part of the body on its own clock: hips early and unhurried, the
@@ -101,7 +101,7 @@ export class RideBody {
     const hipT = off(plan, 0.17, 0.62) * one, chestT = off(L * 0.75 + plan * 0.25, this.mx ? 0.04 : 0.12, 0.76) * one;
     this.axB += (ax - this.axB) * (1 - Math.exp(-dt * 5)); // the body feels the push, not every twitch of the throttle
     const acc = clamp(ax / 9, 0, 1), brk = Math.max(clamp(-ax / 10, 0, 1), (i.brake || 0) * 0.25 * sm(V, 3, 12)), up = i.airborne ? 1 : this.mx ? Math.min(0.75, rough * 0.55 * sm(V, 6, 20)) : dirt ? 0.35 * sm(V, 6, 20) : 0;
-    const chassisP = pm.chassis.rotation.x + (i.pitch || 0), go = sm(V, 2, 13);
+    const chassisP = pm.chassis.rotation.x + (i.pitch || 0), go = sm(V, 2, 13), free = 1 - (r.seat.wall || 0); // free: how much of all this a back rest leaves him
     const kick = clamp(-(this.cf.v + this.cr.v) * 0.5, -2, 2);
     for (let q = 0; q < n; q++) {
       const c = this.shift.go(hipT, h), ch = this.lead.go(chestT, h), ac = Math.min(1, Math.max(Math.abs(c), Math.abs(ch)));
@@ -109,10 +109,10 @@ export class RideBody {
       this.tuck.go(i.stun ? 0 : sm(frac, 0.35, 0.95) * (1 - ac) * (1 - brk) * (i.oneHand ? 0.4 : 1), h); this.brace.go(brk, h); this.stand.go(up, h);
       this.bob.go(0, h, kick * (i.airborne ? 6 : 1.5));
       // mass: the chest keeps going when the bike does not
-      const intent = go * r.seat.crouch + this.tuck.x * 0.2 - this.brace.x * 0.46 - (i.oneHand ? 0.33 * go : 0) + acc * 0.07 + (i.wheelie || 0) * 0.35; // over the bars when the front comes up
-      this.pitch.go(intent, h, clamp(-this.axB, -12, 12) * 0.42 + (i.airborne ? -2 : 0)); this.sway.go(0, h, clamp(this.lr, -2.5, 2.5) * (this.mx ? 1.5 : 4) + // the bike rolls under them, the chest is late
+      const intent = go * r.seat.crouch + (this.tuck.x * 0.2 - this.brace.x * 0.46 - (i.oneHand ? 0.33 * go : 0) + acc * 0.07) * free + (i.wheelie || 0) * 0.35; // over the bars when the front comes up
+      this.pitch.go(intent, h, clamp(-this.axB, -12, 12) * 0.42 * (0.3 + 0.7 * free) + (i.airborne ? -2 : 0)); this.sway.go(0, h, clamp(this.lr, -2.5, 2.5) * (this.mx ? 1.5 : 4) + // the bike rolls under them, the chest is late
          noise(this.t * 1.1 + this.seed) * slow * 0.8);
-      this.twist.go(0, h); this.seatZ.go(brk * 0.05 - acc * 0.02 - go * 0.06 - this.tuck.x * 0.04, h);
+      this.twist.go(0, h); this.seatZ.go((brk * 0.05 - acc * 0.02 - go * 0.06 - this.tuck.x * 0.04) * free, h);
       this.headP.go(-chassisP * 0.8 + 0.05 + go * 0.07 + this.tuck.x * 0.05, h, // chin down, eyes through the top of the visor
          clamp(-this.axB, -12, 12) * 0.35 + (dirt ? kick : 0)); this.headR.go(0, h);
       this.headY.go(clamp(i.look || 0, -0.85, 0.85), h);
@@ -140,10 +140,13 @@ export class RideBody {
       S.x = -0.05 * ho; S.pr = 0.2 * ho * max * 0.8; S.py = 0; S.cr = 0.56 * ho + this.sway.x; S.cy = 0.08 * ho; S.z = this.seatZ.x + 0.05 * st + 0.09 * Math.abs(ho) * (1 - st); S.y = 0.2 * st + this.bob.x - 0.012 * ac;
       S.kneeL = S.kneeR = 0; S.elbow = 0.1; S.pp = 0.18 * st;
     } else { // road: a cheek off the seat, chest beside the tank, knee looking for the road
-      S.x = 0.155 * c; S.y = 0.012 * ac + 0.1 * st + this.bob.x + 0.034 * this.rise.x; S.z = this.seatZ.x + 0.02 * ac; S.pr = -0.09 * c; S.py = 0.17 * c; S.pp = 0.1 * st + 0.05 * this.rise.x;
+      S.x = 0.155 * c * (0.35 + 0.65 * free); S.y = 0.012 * ac + 0.1 * st + this.bob.x + 0.034 * this.rise.x; S.z = this.seatZ.x + 0.02 * ac; S.pr = -0.09 * c; S.py = 0.17 * c; S.pp = 0.1 * st + 0.05 * this.rise.x;
       S.cr = -0.06 * c - 0.15 * ch + this.sway.x; S.cy = 0.05 * c + 0.1 * ch; S.kneeL = c > 0 ? kn : 0; S.kneeR = c < 0 ? kn : 0; S.elbow = Math.min(1, Math.abs(ch));
     }
     S.y += soak; S.cp = this.pitch.x + 0.1 * Math.abs(ch) * (cross ? 0.4 : 1) + 0.24 * st * (cross ? 1 : 0.3); S.pp += this.pitch.x * 0.22; S.cy += this.twist.x + at; S.cr += i.stun ? Math.sin(this.t * 9) * 0.05 : 0;
+    const over = r.rest ? S.cp - r.rest(S.z, S.y) : 0;
+    if (over > 0) { S.cp -= over; S.pp -= over * 0.22; this.pitch.x -= over; if (this.pitch.v > 0) this.pitch.v *= -0.12; } // the tank is in the way: that is as low as it goes
+    if (r.seat.wall && S.cp < -0.03) { this.pitch.x -= S.cp + 0.03; if (this.pitch.v < 0) this.pitch.v *= -0.12; S.cp = -0.03; } // and here the wall is behind him
     // eyes stay on the horizon and lead the corner; with a gun up they are on the sights
     S.hr = i.lean * (cross ? 0.75 : 0.6) + this.headR.x - this.sway.x * 0.5 - 0.08 * ch; S.hy = this.headY.x * (1 - gu) + clamp(ya * 0.6, -1.4, 1.1) * gu + this.twist.x * 0.5; S.hp = this.headP.x - (gu ? Math.asin(clamp(r.aim.y, -1, 1)) * 0.4 * gu : 0);
     if (dn > 0.01) { S.x += 0.035 * dn; S.y -= 0.03 * dn; S.cr += -0.03 * dn; S.cp -= 0.1 * dn; }

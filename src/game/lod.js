@@ -86,10 +86,10 @@ export class Double {
     this.pm = pm; this.level = 0; this.awake = true; const r = pm.rider, own = [], tags = [], joints = [...r.skel.bones], inv = r.skel.boneInverses.map((m) => m.clone()); this.whole = true;
     pm.group.updateMatrixWorld(true);
     pm.group.traverse((o) => { if (o === r.suit || o === r.kitMesh || o.userData.double || !(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; const m = o.material; if (!gun && under(o, r.gunMount)) { this.whole = false; return; }
-      if (o.isMesh && !m.transparent && o.geometry.attributes.aSurf) own.push(o); else if (o.isMesh && m.isMeshStandardMaterial && !m.transparent && m.map) tags.push(o); else if (under(o, pm.chassis)) this.whole = false; });
+      if (o.isMesh && !m.transparent && o.geometry.attributes.aSurf) own.push(o); else if (o.isMesh && m.isMeshStandardMaterial && (!m.transparent || m.userData.tag) && m.map) tags.push(o); else if (under(o, pm.chassis)) this.whole = false; });
     this.own = own; this.tags = tags; this.real = [r.suit, r.kitMesh, ...own]; const keys = own.map((o) => Object.keys(o.parent.userData).find((k) => o.parent.userData[k] === o)); this.hosts = own.map((o, i) => keys[i] && [o.parent, keys[i]]);
     let n = 0, m = 0; const count = (g) => { n += g.attributes.position.count; m += g.index ? g.index.count : g.attributes.position.count; };
-    for (const o of [r.suit, r.kitMesh, ...own, ...tags]) count(o === r.suit ? r.lods[0] : o.geometry);
+    for (const o of [r.suit, r.kitMesh, ...own, ...tags]) count(o === r.suit ? r.lods[0] : o.userData.far || o.geometry);
     let art = false; const A = soup(n, m), pour = (g, piece, joint, paint, skin) => { const E = g.attributes.aDec, T = skin?.userData.tile?.value; const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.aSurf, W = g.attributes.aWear, J = g.attributes.skinIndex, K = g.attributes.skinWeight, v0 = A.n;
       for (let v = 0; v < P.count; v++) { const a = v0 + v; A.p[a * 3] = P.getX(v); A.p[a * 3 + 1] = P.getY(v); A.p[a * 3 + 2] = P.getZ(v); A.N[a * 3] = N.getX(v); A.N[a * 3 + 1] = N.getY(v); A.N[a * 3 + 2] = N.getZ(v); A.g[a] = piece;
         if (paint) paint(v, a); else { A.c[a * 3] = C.getX(v); A.c[a * 3 + 1] = C.getY(v); A.c[a * 3 + 2] = C.getZ(v); A.s[a * 4] = S.getX(v); A.s[a * 4 + 1] = S.getY(v); A.s[a * 4 + 2] = S.getZ(v); A.s[a * 4 + 3] = S.getW(v); }
@@ -99,8 +99,8 @@ export class Double {
       if (g.index) for (let t = 0; t < g.index.count; t++) A.i[A.m++] = v0 + g.index.array[t]; else for (let t = 0; t < P.count; t++) A.i[A.m++] = v0 + t; A.n += P.count; };
     const suit = suitPaint(r); pour(r.lods[0], 0, 0, (v, a) => { suit(v, rgb); A.c[a * 3] = rgb.r; A.c[a * 3 + 1] = rgb.g; A.c[a * 3 + 2] = rgb.b; A.s[a * 4] = suit.rough; }, r.suit.material); pour(r.kitMesh.geometry, 1, 0, null, r.kitMesh.material);
     this.first = joints.length; own.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + i, joints.length - 1, null, o.material); });
-    // a number plate is a grey rectangle by the time its number cannot be read
-    tags.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + own.length + i, joints.length - 1, (v, a) => { A.c[a * 3] = A.c[a * 3 + 1] = A.c[a * 3 + 2] = 0.3; A.s[a * 4] = 0.7; }); });
+    // a number plate is a grey rectangle by the time its number cannot be read. far: what is left of a mesh by then, without the glass in it
+    tags.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.userData.far || o.geometry, 2 + own.length + i, joints.length - 1, (v, a) => { A.c[a * 3] = A.c[a * 3 + 1] = A.c[a * 3 + 2] = 0.3; A.s[a * 4] = 0.7; }); });
     this.lods = []; let B = A; for (const c of CELLS) { B = thin(B, c); this.lods.push(pack(B, art)); }
     const skel = (this.skel = new THREE.Skeleton(joints, inv)), nb = r.skel.bones.length, armed = joints.map((o) => under(o, r.gunMount)); this.joints = joints;
     skel.update = () => {}; // `sync` does it, and only when there is a new pose
