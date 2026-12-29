@@ -203,6 +203,10 @@ whole scene draws in a few hundred calls.
   sold in Tomorrow. Three riders never leave those roads and a fourth keeps to
   the ones round Tomorrow (`LOCALS` in `wildcards.js`): there they take
   the place of regulars, on the bikes you cannot see anywhere else.
+- **Winning a road** — a road into a town only counts for its flag if you come
+  first yourself on its own contract, WIN THE ROAD TO … (`roadClaim` in `rpg.js`).
+  No other ride and no win by your crew counts. Banner races and saving a town
+  under attack stay team jobs.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
   (`powers.js`) hold eight towns at the start, and nobody can plant a flag under
   their banner: win the banner race on a road that touches the town first. Their

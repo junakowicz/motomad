@@ -325,6 +325,14 @@ export function errand(key, state, at = state.location) {
   return { ...c, key, by, desc: k.ask, reward: Math.round(c.reward * 0.4), ...(k.town ? { trust: k.town } : { partId: key, partName: PARTS[key].name }) };
 }
 
+// The one job that wins a road for a flag. It hangs in the town the road starts from
+// until you have come first on it yourself; no other ride counts (afterLeg in faction.js).
+export function roadClaim(road, s) {
+  if (s.flags?.[road.dest] || s.won?.[legKey(road.trackId, road.dest)]) return null; const to = SETTLEMENTS[road.dest].name, name = low(to).replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase());
+  return { type: 'milkrun', pos: 1, claim: road.dest, road, reward: 60, xp: 90, title: `WIN THE ROAD TO ${to}`, goal: 'Come first yourself',
+    desc: `Everybody races for this one. If you cross the line first, the road into ${name} is yours. Your crew rides with you, but they can’t win it for you.` };
+}
+
 // quests are parameterized race modes on a specific road out of town
 const WAGE = 0.5; // what a job pays of the sums above it: the one number to turn if everybody gets rich or nobody does
 export function contractsAt(loc, state) {
@@ -429,6 +437,7 @@ export function contractsAt(loc, state) {
   const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; }; r2();
   const kinds = ['purge', 'duel', 'purge', 'escort'], jobs = [...slots.values(), fieldJob(kinds[(state.legsRidden + loc.length) % 4], roads[Math.floor(r2() * roads.length)], r2)];
   if (state.gear?.includes('guildpapers')) jobs[jobs.length - 1].reward = Math.round(jobs[jobs.length - 1].reward * 1.25);
+  jobs.unshift(...roads.map((r) => roadClaim(r, state)).filter(Boolean)); // the roads still to win from here
   // and the jobs that pay with a part somebody has asked you for: they stay up until you have it
   const list = wares(state), known = (item) => list.some((w) => w.id === item && w.known && !w.own);
   for (const id of partJobs(loc, state, known)) {
@@ -580,7 +589,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
   news.power = afterPower(s, contract, !!contractOk);
   news.echo = echo(s);
-  news.siege = afterSiege(s, road, !!news.won, !!sweep && !!contract.defend);
+  news.siege = afterSiege(s, road, !!news.first, !!sweep && !!contract.defend);
   const time = keepBest(s, road, wrecked ? null : earned?.ride); s.best = time.best;
   rollRoad(s, { from: state.location, to: road.dest, track: road.trackId, contract, wrecked, news: { ...news, won: !!news.won } }); // and who is standing in the road before you get there
 

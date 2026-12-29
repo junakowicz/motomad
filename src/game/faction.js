@@ -176,8 +176,10 @@ export const fuelPrice = (s) => (s.flags?.[s.location] ? 0 : heldBy(s, s.locatio
 // results rows carry side and id; earned.friendly = { id: { hits, wrecked } } is
 // what YOU did to your own. Returns what the results page should say about it.
 export function afterLeg(s, { road, contract }, results, earned) {
-  const news = { won: false, legsLeft: null, arena: false, plant: false, crew: [], quit: [] }, me = results.find((r) => r.isPlayer), first = results.find((r) => r.pos === 1 && !r.out);
-  if (first && (first.isPlayer || first.side === 'crew')) { s.won = { ...s.won, [legKey(road.trackId, road.dest)]: 1 }; news.won = first.isPlayer ? 'you' : first.name; }
+  const news = { won: false, first: false, legsLeft: null, arena: false, plant: false, crew: [], quit: [] }, me = results.find((r) => r.isPlayer), first = results.find((r) => r.pos === 1 && !r.out);
+  if (first && (first.isPlayer || first.side === 'crew')) news.first = first.isPlayer ? 'you' : first.name; // enough to hold a town (siege.js)
+  if (first?.isPlayer && contract?.claim) { s.won = { ...s.won, [legKey(road.trackId, road.dest)]: 1 }; news.won = 'you'; } // but a road, and with it the flag, only goes to whoever leads, on the contract for it (roadClaim in rpg.js)
+  news.open = !s.won?.[legKey(road.trackId, road.dest)]; // still to be won
   const f = flagState(s, road.dest); news.legsLeft = f.need - f.won; news.arena = f.roads && !f.boss; news.plant = !!s.founded && f.ready;
   const rode = new Map(results.filter((r) => r.side === 'crew').map((r) => [r.id, r])); // the ones who were there
   s.crew = (s.crew || []).map((m) => {

@@ -208,6 +208,9 @@
 .wl .wl-row.defend b { color: #ffb08c; } .wl-row.defend svg { stroke: #ff6a3c; } .wl .wl-row.defend small { color: #ff8a5c; } .wl .wl-row.defend.on b, .wl .wl-row.defend.on small { color: #1c0e05; } .wl-row.defend.on svg { stroke: #1c0e05; } .wl-alarm { margin-top: calc(var(--u) * .8); font-size: calc(var(--u) * 2.1); color: #ffab86; }
 @media (max-height: 520px) and (orientation: landscape) { .wl-alarm { font-size: calc(var(--u) * 3.2); } } @media (max-aspect-ratio: 9/10) { .wl-alarm { font-size: calc(var(--u) * 3.6); } }
 
+/* the contract that wins a road */
+.wl .wl-row.claim b { color: #ffd884; } .wl-row.claim svg { stroke: #ffc04a; } .wl .wl-row.claim small { color: #e0b766; } .wl .wl-row.claim.on b, .wl .wl-row.claim.on small { color: #1c0e05; } .wl-row.claim.on svg { stroke: #1c0e05; }
+
 /* a town under somebody else's banner, and the jobs that are about them */
 .wl-held { display: flex; align-items: center; gap: calc(var(--u) * .8); margin-top: calc(var(--u) * .7); font-size: calc(var(--u) * 2.1); color: #f0c9a4; } .wl-held img { flex: none; width: calc(var(--u) * 3.6); }
 .wl .wl-row.power b { color: #f3d9b4; } .wl-row.power svg { stroke: #e8b27a; } .wl .wl-row.power.on b, .wl .wl-row.power.on small { color: #1c0e05; } .wl-row.power.on svg { stroke: #1c0e05; }

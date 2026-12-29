@@ -551,7 +551,7 @@ export class Game {
       } else if (c.type === 'vertibirds' || c.type === 'hunters' || c.type === 'drones' || c.type === 'kills') {
         this.hud.objective = { kind: c.type, need: c.n, have: 0, label: 'SHOOT THEM DOWN' };
       } else if (c.type === 'milkrun') {
-        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}`, sweep: !!c.defend };
+        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.claim ? 'WIN THE ROAD' : c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}`, sweep: !!c.defend };
       } else if (c.type === 'delivery' && c.needHits) {
         // relic deliveries want the crate first AND blood on the road
         this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };

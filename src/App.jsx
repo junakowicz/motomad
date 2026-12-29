@@ -244,7 +244,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       contract={rpgLeg?.contract
         ? {
           type: rpgLeg.contract.type, n: rpgLeg.contract.n,
-          pos: rpgLeg.contract.pos, defend: !!(rpgLeg.contract.defend || rpgLeg.contract.team), needHits: rpgLeg.contract.needHits, things: rpgLeg.contract.things,
+          pos: rpgLeg.contract.pos, defend: !!(rpgLeg.contract.defend || rpgLeg.contract.team), claim: !!rpgLeg.contract.claim, needHits: rpgLeg.contract.needHits, things: rpgLeg.contract.things,
         }
         : null}
       grid={rpgLeg?.grid || season?.grid || null}

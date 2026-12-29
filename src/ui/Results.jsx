@@ -111,14 +111,15 @@ function News({ sum, dest }) {
   if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'THERE IS SOMETHING TO DECIDE', `${cap(pw.who)} wants to talk to you in ${cap(POWERS[pw.id].from.town)} before you ride again.`] : ['big', pw.next ? 'THERE IS ONE MORE THING TO DO' : `${them} ARE FINISHED`, pw.next ? `Next: ${cap(pw.next)}. It is in the ledger.` : `${cap(pw.who)} is waiting for you in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens now.`]);
   if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap} scrap.` : ''}`]);
   if (sum.sweep) lines.push(['big', 'NOT ONE OF THEM GOT HOME', `+${sum.sweep.scrap} scrap and +${sum.sweep.xp} xp on top.${sg?.all ? ' Nobody will be in a hurry to try that again.' : ''}`]);
-  if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.won === 'you' ? 'You' : cap(n.won)} got there first. ${gang} went home.`]);
+  if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.first === 'you' ? 'You' : cap(n.first)} got there first. ${gang} went home.`]);
   if (sg?.what === 'fell') lines.push(['big bad', `${SETTLEMENTS[sg.town].name} HAS FALLEN`, `${gang} pulled the flag down and kept one road. Win it back, then plant again.`]);
   if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE COMING`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
   if (sg?.what === 'waits') lines.push(['bad', `${cap(sg.town)} is still waiting for you.`, `${ridesLeft(sg.left).replace(/^./, (c) => c.toUpperCase())} before ${gang} take it.`]);
   if (n?.plant) lines.push(['big', 'THE TOWN IS READY FOR A FLAG', `${town} has seen enough. ${sum.back ? 'Ride there' : 'Go in'} and plant it.`]);
   else if (n?.won && n.arena) lines.push(['big', 'EVERY ROAD IS OURS. THE ARENA IS OPEN.', `${BOSSES[idOf(dest)]?.name || 'Something'} is waiting in ${town}.`]);
-  else if (n?.won && !held) lines.push(['', n.won === 'you' ? `You won the road into ${town}.` : `${cap(n.won)} won it, and that counts as yours.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
-  if (n?.won && sum.from && !sum.both) lines.push(['', `It counts for ${town} only.`, `To win it for ${cap(sum.from)} too, come first riding back.`]);
+  else if (n?.won && !held) lines.push(['', `You won the road into ${town}.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
+  if (n?.first && !n.won && !held && n.open) lines.push(n.first === 'you' ? ['', 'You came first.', `To win the road into ${town}, ride it on its own contract.`] : ['', `${cap(n.first)} came first.`, `To win the road into ${town}, it has to be you.`]);
+  if (n?.won && sum.from && !sum.both) lines.push(['', `It counts for ${town} only.`, `To win it for ${cap(sum.from)} too, take the contract for riding back.`]);
   if (n?.arena && !n.won && !sum.back) lines.push(['', `The arena in ${town} is still open.`, '']);
   if (sum.partWon) lines.push(['', `${sum.partWon} is in your bag.`, '']);
   const goal = useMemo(saving, [sum]); if (goal) lines.push(goal);
