@@ -38,7 +38,7 @@ export class Dummy {
   top(x, z) { let h = 0; const { S, I } = this; for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, d = (S[b + 2] - S[c + 2]) * (S[a] - S[c]) + (S[c] - S[b]) * (S[a + 2] - S[c + 2]); if (abs(d) < 1e-12) continue; const u = ((S[b + 2] - S[c + 2]) * (x - S[c]) + (S[c] - S[b]) * (z - S[c + 2])) / d, v = ((S[c + 2] - S[a + 2]) * (x - S[c]) + (S[a] - S[c]) * (z - S[c + 2])) / d; if (u < 0 || v < 0 || u + v > 1) continue; h = max(h, u * S[a + 1] + v * S[b + 1] + (1 - u - v) * S[c + 1]); } return h; }
 
   // how a corner hangs: with the body right under it, or, below the hips, between the hips and each leg
-  skirt(p, w) { const b = this.D.bi, k = 0.86 * ss(this.hip + 0.06, this.hip - 0.24, p.y), l = ss(-0.07, 0.07, p.x); w.push([b.pelvis, 1 - k], [b.thigh_l, k * l], [b.thigh_r, k * (1 - l)]); }
+  skirt(p, w) { const b = this.D.bi, k = 0.92 * ss(this.hip + 0.1, this.hip - 0.13, p.y), l = ss(-0.07, 0.07, p.x); w.push([b.pelvis, 1 - k], [b.thigh_l, k * l], [b.thigh_r, k * (1 - l)]); }
   under(p, w) { const o = [0, 0, 0]; if (!this.near.read(p.x, p.y, p.z, this.trunk, this.none, o)) return w.push([this.D.bi.spine_02, 1]); for (let q = 0; q < 3; q++) { const v = this.near.i[q], s = this.near.d[q] / this.near.s; if (q >= this.near.n) break; for (let c = 0; c < 4; c++) if (this.SW[v * 4 + c]) w.push([this.SI[v * 4 + c], (s * this.SW[v * 4 + c]) / 255]); } }
 
   // geometry modelled on the dummy -> the same in the crouch it is bound in, skinned. hang: (p, w) pushes [bone, share]

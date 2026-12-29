@@ -29,6 +29,12 @@ const AO = 0, LIP = 1, BROW = 2, EYE = 3, LASH = 4, BEARD = 5, HAIR = 6, FLUSH =
 // ---- made once: the plain head as the hatter sees it ------------------------------------------------
 function ready(D) {
   const F = D.folk; if (F.skull) return F; const to = F.bones.map((b) => D.bi[b]); for (const m of [...F.head, ...F.hand]) m.ji = m.ji.map((b, i) => (m.we[i] ? to[b] : 0));
+  { // the hand was modelled with its fingers spread: hanging at somebody's side they lie next to each other, bent a little, with the thumb in
+    const ax = V(-0.125, -0.553, 0.823).normalize(), wd = V(0.985, -0.168, 0.037), up = V(0.118, 0.816, 0.566), J = D.J.hand_l, q = V(), go = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }; // along the fingers, across them towards the little one, out of the back
+    for (const h of F.hand) for (let i = 0; i < h.n; i++) { q.fromArray(h.P, i * 3).sub(J); let t = q.dot(ax), w = q.dot(wd), u = q.dot(up); if (t < 0.045) continue; const thumb = w < -0.04 && t < 0.108;
+      if (thumb) { w = -0.04 + (w + 0.04) * (1 - 0.45 * go(0.045, 0.08, t)); u -= 0.006 * go(0.05, 0.09, t); } else { const k = go(0.075, 0.135, t), c = max(0, t - 0.085); w = 0.004 + (w - 0.004) * (1 - 0.33 * k); u -= c * c * 3.6; t -= c * c * 0.9; }
+      q.copy(J).addScaledVector(ax, t).addScaledVector(wd, w).addScaledVector(up, u).toArray(h.P, i * 3); }
+  }
   F.back = F.frame.clone().invert(); F.turn = new THREE.Matrix3().setFromMatrix4(F.frame); const p = V(), a = V(), b = V(), c = V();
   for (const m of F.head) { m.Q = new Float32Array(m.P.length); for (let i = 0; i < m.n; i++) p.fromArray(m.P, i * 3).applyMatrix4(F.back).toArray(m.Q, i * 3);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.Q, 3)); g.setIndex(new THREE.BufferAttribute(m.ix, 1)); g.computeVertexNormals(); m.N = g.attributes.normal.array;

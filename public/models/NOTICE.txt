@@ -17,3 +17,9 @@ corner like rider.bin.
 The bones, the joint positions and the difference training makes to a body come
 from the MakeHuman / MPFB 2 base mesh, which is CC0:
 https://github.com/makehumancommunity/mpfb2
+
+How people walk and jog in the towns (src/game/gaitData.js) is averaged from
+recordings in the Carnegie Mellon motion library, which is free to use in
+research and commercial projects. The scripts that did it are in tools/gait.
+"The data used in this project was obtained from mocap.cs.cmu.edu. The database
+was created with funding from NSF EIA-0196217."

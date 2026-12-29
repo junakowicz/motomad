@@ -84,40 +84,54 @@ export function buildFolk({ who = null, suit = 0x4a4034, trim = 0x5c4630, dark =
   const bareskin = [], f = faceOf(D, me, { head, mask, hat, cloth, trim, machine, goggles, lit: cloth === 0xe8ecec ? trim : 0xffc890 }, { lod, fig, stands }); bareskin.push(f.skin); if (f.worn) parts.push(f.worn); if (bare) bareskin.push(handsOf(D, me, { lod, fig, machine }));
   const kit = new THREE.SkinnedMesh(mergeGeometries(parts), mat); kit.bind(skel, new THREE.Matrix4()); const flesh = new THREE.SkinnedMesh(mergeGeometries(bareskin), skinMat()); flesh.bind(skel, new THREE.Matrix4()); for (const p of [...parts, ...bareskin]) p.dispose(); group.add(body, kit, flesh); for (const m of [body, kit, flesh]) { m.castShadow = m.receiveShadow = true; m.boundingSphere = sphere; }
   const big = me.frame === 'heavy' || me.frame === 'strong' ? 0.45 : 0.7, wide = 1 + (build[1] - 1) * big; group.scale.set(wide, build[0], wide); // tall, short, broad, thin: most of it is in the body already
-  return { group, bones, suit: body, kitMesh: kit, skel, J, skull: { position: V(0, 0.06, 0.005), scale: { x: 0.5 } }, neck: 0.97, nod: -0.16, upright: stands, dispose() { this.vox?.dispose(); kit.geometry.dispose(); flesh.geometry.dispose(); flesh.material.dispose(); mat.dispose(); body.material.dispose(); skel.dispose(); } };
+  return { me, group, bones, suit: body, kitMesh: kit, skel, J, skull: { position: V(0, 0.06, 0.005), scale: { x: 0.5 } }, neck: 0.97, nod: -0.16, upright: stands, dispose() { this.vox?.dispose(); kit.geometry.dispose(); flesh.geometry.dispose(); flesh.material.dispose(); mat.dispose(); body.material.dispose(); skel.dispose(); } };
 }
 
 const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Quaternion(), qF = new THREE.Quaternion(), hip = V(), foot = V(), hand = V(), sh = V(), pole = V(), k_ = V(), e_ = V(), off = V();
-// group origin between the feet, +z forward. phase in cycles; go 0..1 walking,
-// run 0..1; sit = seat height or 0; arms hang|warm|gun|work|point; t seconds
-export function poseFolk(r, { phase = 0, go = 0, stride = 0.3, run = 0, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
-  const J = r.J || riderModel().J, B = r.bones, W = Math.PI * 2, w = phase * W, still = 1 - go, br = Math.sin(t * 1.7) * 0.012;
+// group origin between the feet, +z forward. g: how they move (gait.js), or nothing for somebody who stands still.
+// sit = seat height or 0; arms hang|warm|gun|work|point; t seconds
+const PALM = -0.8, SPINE = [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]], SIDES = [['l', 1], ['r', -1]], qT = new THREE.Quaternion(), foots = { l: V(), r: V() }, hips = { l: V(), r: V() };
+export const legOf = (r) => { if (!r.walkBind) poseFolk(r); return r.walkBind.gl.L1 + r.walkBind.gl.L2; };
+export function poseFolk(r, { g = null, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
+  const J = r.J || riderModel().J, B = r.bones, br = Math.sin(t * 1.7) * 0.012; if (sit) g = null;
   r.walkBind ||= Object.fromEntries([['l'], ['r']].flatMap(([d]) => [['a' + d, limbBind(J[`upperarm_${d}`], J[`lowerarm_${d}`], J[`hand_${d}`])], ['g' + d, limbBind(J[`thigh_${d}`], J[`calf_${d}`], J[`foot_${d}`])]]));
-  const reach = (A) => A.L1 + A.L2; r.size ||= r.J && r.J !== riderModel().J ? reach(r.walkBind.al) / 0.5166 : 1; const ka = r.size; // arms against the standard body
-  const lean = go * (0.04 + run * 0.13) + (sit ? 0.22 : 0) + (arms === 'work' ? 0.4 : 0), yaw = Math.sin(w) * 0.16 * go, sway = Math.sin(t * 0.7) * 0.02 * still;
+  const reach = (A) => A.L1 + A.L2, go = g ? g.go : 0; r.size ||= r.J && r.J !== riderModel().J ? reach(r.walkBind.al) / 0.5166 : 1; const ka = r.size; // arms against the standard body
+  const lean = (sit ? 0.22 : 0) + (arms === 'work' ? 0.4 : 0), sway = g ? 0 : Math.sin(t * 0.7) * 0.02;
   // the bones are bound in the riding crouch, hips tipped 30 degrees and ribs 53: undo exactly that and they stand as they were modelled
-  if (sit) E3(-0.45 + lean * 0.35, yaw, sway * 0.5, qP); else E3(-0.524 + lean * 0.35, yaw, sway * 0.5, qP); E3((sit ? -0.86 : -0.925) + lean + br, -yaw * 1.2, -sway, qC); E3(headP + br + (r.nod || 0), headY, 0, qH);
-  const L = r.walkBind.gl.L1 + r.walkBind.gl.L2; hip.set(sway * 0.6, sit ? sit + 0.1 : 0.09 + L * (0.99 - 0.036 * go) - run * go * 0.045 + Math.cos(w * 2) * (0.014 + 0.016 * run) * go, 0);
+  if (sit) E3(-0.45 + lean * 0.35, 0, sway * 0.5, qP); else E3(-0.524 + lean * 0.35, 0, sway * 0.5, qP); E3((sit ? -0.86 : -0.925) + lean + br, 0, -sway, qC); E3(headP + br + (r.nod || 0), headY, 0, qH);
+  if (g) { qP.premultiply(E3(g.pel[1], g.pel[0], g.pel[2], qT)); qC.premultiply(E3(g.chest[1], g.chest[0], g.chest[2], qT)); E3(headP + br * 0.5 + (r.nod || 0) + g.head[1], headY + g.head[0], g.head[2], qH); }
+  const L = reach(r.walkBind.gl); if (g) hip.set(g.hip[0], g.hip[1], g.hip[2]); else hip.set(sway * 0.6, sit ? sit + 0.1 : 0.09 + L * 0.99, 0);
+  if (g) { // no higher than the legs they stand on reach
+    let top = hip.y; for (const [sd] of SIDES) { const o = g.f[sd].out; foots[sd].set(o.x, o.y, o.z); hips[sd].set(J[`thigh_${sd}`].x, J.thigh_l.y, J.thigh_l.z).sub(off.set(0, J.thigh_l.y, J.thigh_l.z)).applyQuaternion(qP); if (g.f[sd].lift > 0.004) continue; const h = hips[sd], dx = hip.x + h.x - o.x, dz = hip.z + h.z - o.z, R = 0.994 * L; top = Math.min(top, o.y - h.y + Math.sqrt(Math.max(0.2, R * R - dx * dx - dz * dz))); }
+    hip.y = top;
+  }
   off.set(0, J.thigh_l.y, J.thigh_l.z).sub(J.pelvis).applyQuaternion(qP); B.pelvis.quaternion.copy(qP); B.pelvis.position.copy(hip).sub(off);
-  let prev = 'pelvis'; for (const [b, k] of [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]]) {
+  let prev = 'pelvis'; for (const [b, k] of SPINE) {
     B[b].position.subVectors(J[b], J[prev]).applyQuaternion(B[prev].quaternion).add(B[prev].position);
     if (b === 'neck_01') B[b].quaternion.slerpQuaternions(qC, qH, 0.415); else B[b].quaternion.slerpQuaternions(qP, qC, k); prev = b;
   }
   B.head.position.subVectors(J.head, J.neck_01).multiplyScalar(r.neck || NECK).applyQuaternion(B.neck_01.quaternion).add(B.neck_01.position); B.head.quaternion.copy(qH);
-  for (const [sd, s] of [['l', 1], ['r', -1]]) {
-    const u = (((phase + (s > 0 ? 0 : 0.5)) % 1) + 1) % 1, sw = u > 0.5 ? (u - 0.5) * 2 : -1; // stance, then swing
-    const z = (sw < 0 ? 1 - u * 4 : -Math.cos(sw * Math.PI)) * stride * go, lift = sw < 0 ? 0 : Math.sin(sw * Math.PI) * (0.09 + run * 0.16) * go;
+  for (const [sd, s] of SIDES) {
     hip.subVectors(J[`thigh_${sd}`], J.pelvis).applyQuaternion(qP).add(B.pelvis.position);
-    if (sit) foot.set(s * 0.17, 0.09, 0.42 + s * 0.04); else foot.set(s * Math.min(r.feet || 1, 0.125 - 0.04 * go), 0.09 + lift, z - 0.02 + (s > 0 ? 0.05 : -0.05) * still);
-    pole.set(s * 0.22, 0.1, 1); limb(r, `thigh_${sd}`, `calf_${sd}`, r.walkBind['g' + sd], hip, foot, pole, k_, e_);
-    E3(-0.46 + (sw < 0 ? 0 : (0.75 - sw * 1.1) * go * (0.5 + run * 0.5)), s * 0.12, 0, qF); B[`foot_${sd}`].position.copy(e_); B[`foot_${sd}`].quaternion.copy(qF);
+    if (g) { // the knee goes where the foot points
+      const o = g.f[sd].out, ty = (r.toeOut ??= 0.2), a = o.yaw * 0.6 + g.pel[0] * 0.4; foot.copy(foots[sd]); pole.set(Math.sin(a) + s * 0.03, 0.1, Math.cos(a)); limb(r, `thigh_${sd}`, `calf_${sd}`, r.walkBind['g' + sd], hip, foot, pole, k_, e_); E3(-0.46 - o.pitch, o.yaw - s * ty, 0, qF);
+    } else {
+      if (sit) foot.set(s * 0.17, 0.09, 0.42 + s * 0.04); else foot.set(s * Math.min(r.feet || 1, 0.125), 0.09, -0.02 + (s > 0 ? 0.05 : -0.05));
+      pole.set(s * 0.22, 0.1, 1); limb(r, `thigh_${sd}`, `calf_${sd}`, r.walkBind['g' + sd], hip, foot, pole, k_, e_); E3(-0.46, s * 0.12, 0, qF);
+    }
+    B[`foot_${sd}`].position.copy(e_); B[`foot_${sd}`].quaternion.copy(qF);
     const cl = B[`clavicle_${sd}`]; cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position); cl.quaternion.copy(qC).multiply(E3(0, s * 0.244, 0, qF)).premultiply(E3(0, s * 0.122, 0, qF)); // shoulders back from the bars
     sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position);
-    const a = -z / Math.max(stride, 0.01) * go; // arms answer the legs
-    hand.set(s * (0.085 - run * go * 0.06), -0.497 + run * go * 0.2 + Math.abs(a) * 0.03, 0.05 + a * (0.17 + run * 0.08) + run * go * 0.16); pole.set(s * 0.35, -0.1, -1);
+    hand.set(s * 0.085, -0.497, 0.05); pole.set(s * 0.35, -0.1, -1);
+    if (go) { // they swing as they were seen to, a little further out than that: there are pockets and plates on these hips
+      const A = g.a[sd], c = Math.cos(0.1), n = Math.sin(0.1) * s, l1 = r.walkBind['a' + sd].L1 / ka, l2 = r.walkBind['a' + sd].L2 / ka, x1 = A[0] * c - A[1] * n, y1 = A[0] * n + A[1] * c, x2 = A[3] * c - A[4] * n, y2 = A[3] * n + A[4] * c; off.set(x1 * l1 + x2 * l2, y1 * l1 + y2 * l2, A[2] * l1 + A[5] * l2);
+      k_.set(x1 * l1, y1 * l1, A[2] * l1); e_.copy(off).normalize(); k_.addScaledVector(e_, -k_.dot(e_)); if (k_.lengthSq() > 1e-5) pole.normalize().lerp(k_.normalize(), go); hand.lerp(off, go);
+    }
     if (arms === 'warm') hand.set(-s * 0.06, -0.24 + Math.sin(t * 1.3 + s) * 0.015, 0.36); else if (arms === 'gun') { hand.set(s > 0 ? -0.1 : 0.03, s > 0 ? -0.2 : -0.36, s > 0 ? 0.3 : 0.22); pole.set(s, -0.4, -0.3); } else if (arms === 'work') hand.set(-s * 0.05 + Math.sin(t * 5 + s) * 0.035, -0.3 + Math.sin(t * 7) * 0.02, 0.42); else if (sit) hand.set(-s * 0.03, -0.36, 0.26);
     if (talk && s < 0) hand.lerp(off.set(0.02 + Math.sin(t * 2.3) * 0.05, -0.2 + Math.sin(t * 3.1) * 0.05, 0.33), talk);
     hand.multiplyScalar(ka).add(sh); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, r.walkBind['a' + sd], sh, hand, pole, k_, e_);
-    B[`hand_${sd}`].position.copy(e_); B[`hand_${sd}`].quaternion.copy(B[`lowerarm_${sd}`].quaternion);
+    const turn = (arms === 'hang' ? PALM : 0) * (talk && s < 0 ? 1 - talk * 0.6 : 1); // off the bars the palm turns in to the thigh, and takes the forearm along half of the way
+    if (turn) { off.subVectors(e_, k_).normalize(); B[`lowerarm_${sd}`].quaternion.premultiply(qT.setFromAxisAngle(off, s * turn * 0.45)); }
+    B[`hand_${sd}`].position.copy(e_); B[`hand_${sd}`].quaternion.copy(B[`lowerarm_${sd}`].quaternion); if (turn) B[`hand_${sd}`].quaternion.premultiply(qT.setFromAxisAngle(off, s * turn * 0.55));
   }
 }

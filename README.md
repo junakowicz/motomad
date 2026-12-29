@@ -246,6 +246,9 @@ whole scene draws in a few hundred calls.
   builds with real faces, in suits that lie close to the body. `heroes.js` says which build
   somebody has. You pick your own body, build, height and skin tone (`BODY` in `physique.js`).
   It’s only looks, everybody rides alike.
+- How people walk is `gait.js`: averaged steps of real people (`gaitData.js`, made by `tools/gait`
+  from the Carnegie Mellon motion library), played at the speed somebody goes, with feet that stay
+  where they are put. `styleOf` decides who walks how; `HubWorld.onward` gives them somewhere to go.
 - **Rider or machine** — a shot counts as what you see it hit (`aimshape.js`). Metal
   gives sparks and costs nobody any life; only the rider can be hurt. A blast next to
   them still hurts, whatever it went off against.
