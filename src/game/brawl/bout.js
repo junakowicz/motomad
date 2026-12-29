@@ -16,9 +16,9 @@ import { play as click } from '../../ui/uiSound.js';
 // ---------------------------------------------------------------------------
 const FAST = 4.2, Cap = (s) => s[0].toUpperCase() + s.slice(1);
 export class Bout {
-  constructor(mount, { town, R, seed, hue, you, look, flesh, host = null, onChange = () => {}, onOver = () => {}, says = null, touch = false }) {
-    this.R = R; this.touch = touch; this.onChange = onChange; this.onOver = onOver; const ground = lay(seed, R.ground), foes = foesOf(R); if (flesh) you.flesh = flesh; this.f = new Brawl({ seed, ground, you, foes }); this.you = this.f.you; this.log = []; this.n = 0; this.says = says;
-    this.world = new BrawlWorld(mount, { town, ground, hue, fight: this.f, you: look, host, watchers: 3 }); this.stage = new Stage(this.world, this.f, { gun: look.gun, gunLvl: look.gunLvl, tell: (t, k) => this.tell(t, k), show: () => this.changed() });
+  constructor(mount, { town, R, seed, hue, you, look, flesh, host = null, onChange = () => {}, onOver = () => {}, says = null, touch = false, open = null }) { // open: a fight by the road, { foes, mates: as mates.js has them, story }
+    this.R = R; this.touch = touch; this.onChange = onChange; this.onOver = onOver; const ground = lay(seed, R.ground), foes = open ? open.foes : foesOf(R), mates = open?.mates || []; if (flesh) you.flesh = flesh; this.f = new Brawl({ seed, ground, you, mates: mates.map((m) => m.a), foes }); this.you = this.f.you; this.log = []; this.n = 0; this.says = says;
+    this.world = new BrawlWorld(mount, { town, ground, hue, fight: this.f, you: look, mates, host, watchers: open ? 0 : 3, story: open?.story }); this.stage = new Stage(this.world, this.f, { gun: look.gun, gunLvl: look.gunLvl, tell: (t, k) => this.tell(t, k), show: () => this.changed() });
     this.mode = 'act'; this.fist = !you.gun; this.hover = null; this.cursor = null; this.by = 'mouse'; this.mine = false; this.over = null; this.aimed = null; this.hurrying = false; this.said = {}; this.state = this.shot();
     this.input(mount);
   }
@@ -28,22 +28,22 @@ export class Bout {
   // everything the panel needs, as plain values
   shot() {
     const a = this.you, S = this.stage?.shown[0] || a, g = a.gun, who = this.stage?.whose, w = who != null ? this.f.all[who] : null;
-    return { mine: this.mine, over: this.over, mode: this.mode, fist: this.fist, ap: this.mine ? a.ap : 0, apMax: a.apMax, cost: this.cost || 0, hp: S.hp, hpMax: S.hpMax, armor: S.armor, armorMax: S.armorMax, gun: g ? { name: g.name, left: Math.round(g.left), pool: Math.round(g.pool), cost: g.cost, ap: g.ap, shots: Math.floor(g.left / g.cost) } : null, iron: { name: a.fist.name, ap: a.fist.ap }, bag: { ...a.bag }, bad: { ...a.bad }, turn: this.f.turns, whose: w ? (w.foe ? w.name : 'YOU') : '', left: this.stage ? this.f.all.filter((x) => x.foe && !this.stage.shown[x.i].out).length : 0, log: this.log.slice(-6), aim: this.aimed != null && this.mode === 'aim' ? this.aims() : null, way: !!this.way, gate: this.f.g.gates.has(a.at), marks: this.stage?.marks.length || 0, inMark: this.markedAt(a.at), hurry: this.hurrying, line: this.line || null };
+    return { mine: this.mine, over: this.over, mode: this.mode, fist: this.fist, ap: this.mine ? a.ap : 0, apMax: a.apMax, cost: this.cost || 0, hp: S.hp, hpMax: S.hpMax, armor: S.armor, armorMax: S.armorMax, gun: g ? { name: g.name, left: Math.round(g.left), pool: Math.round(g.pool), cost: g.cost, ap: g.ap, shots: Math.floor(g.left / g.cost) } : null, iron: { name: a.fist.name, ap: a.fist.ap }, bag: { ...a.bag }, bad: { ...a.bad }, turn: this.f.turns, whose: w ? (w.i ? w.name : 'YOU') : '', open: !!this.f.g.open, pals: this.stage ? this.f.all.filter((x) => x.i && !x.foe).map((x) => { const q = this.stage.shown[x.i]; return { id: x.id, name: x.name, life: q.hp / q.hpMax, armor: q.armorMax ? q.armor / q.armorMax : 0, out: q.out }; }) : [], left: this.stage ? this.f.all.filter((x) => x.foe && !this.stage.shown[x.i].out).length : 0, log: this.log.slice(-6), aim: this.aimed != null && this.mode === 'aim' ? this.aims() : null, way: !!this.way, gate: this.f.g.gates.has(a.at), marks: this.stage?.marks.length || 0, inMark: this.markedAt(a.at), hurry: this.hurrying, line: this.line || null };
   }
   markedAt(h) { return (this.stage?.marks || []).some((m) => dist(m.at, h) <= m.r); }
 
   // ---- how it goes
-  async begin() { const W = this.world; if (W.camera.aspect < 0.8) W.along(W.cast[0], W.cast.slice(1)); this.stage.all(); W.framed(9, W.camera.aspect); W.focus.copy(W.want); W.paused = false; await this.world.wait(this.world.still ? 0.1 : 1.5); await this.pass(this.f.take()); }
+  async begin() { const W = this.world; if (W.camera.aspect < 0.8) W.along(W.cast[0], W.cast.filter((c) => c.a.foe)); this.stage.all(); W.framed(9, W.camera.aspect); W.focus.copy(W.want); W.paused = false; await this.world.wait(this.world.still ? 0.1 : 1.5); await this.pass(this.f.take()); }
   // play it out, let the others have their turns, and give it back
   async pass(list) {
     if (!list) return false; this.mine = false; this.way = false; this.cost = 0; this.mode = 'act'; this.aimed = null; this.hint(); this.changed(); await this.stage.play(list); if (this.world.disposed) return true;
-    while (!this.f.over && this.f.who.foe) { const all = []; while (!this.f.over && this.f.who.foe) { const l = this.f.act(); if (!l) break; all.push(...l); } this.world.rate = this.hurrying ? FAST : 1.15; await this.stage.play(all); if (this.world.disposed) return true; } this.world.rate = 1;
+    while (!this.f.over && this.f.who.i) { const all = []; while (!this.f.over && this.f.who.i) { const l = this.f.act(); if (!l) break; all.push(...l); } this.world.rate = this.hurrying ? FAST : 1.15; await this.stage.play(all); if (this.world.disposed) return true; } this.world.rate = 1;
     if (this.f.over) return this.finish(); this.hurrying = false; this.mine = true; this.map = this.f.reach(); if (this.cursor != null && !this.f.g.all.has(this.cursor)) this.cursor = null; this.stage.all(); this.repoint(); this.changed(); this.teach();
     if (this.you.ap < 1) { await this.world.wait(0.25); if (this.mine && this.you.ap < 1) this.end(); } return true;
   }
   finish() { if (this.over) return true; this.over = this.f.over; this.mine = false; this.world.gridOn = 0; if (this.world.camera.aspect > 1.2) this.world.asideT = 0.2; this.stage.tags.forEach((_, k) => this.stage.untag(k)); if (this.over === 'won') for (const c of this.world.crowd) c.cheer(2); this.changed(); this.onOver(this.over, this); return true; }
   end() { if (!this.mine) return false; click('move'); return this.pass(this.f.end()); }
-  hurry(on = true) { if (this.mine || this.over) return; this.hurrying = on; if (this.f.who.foe || this.stage.whose) this.world.rate = on ? FAST : 1.15; this.changed(); }
+  hurry(on = true) { if (this.mine || this.over) return; this.hurrying = on; if (this.f.who.i || this.stage.whose) this.world.rate = on ? FAST : 1.15; this.changed(); }
 
   // ---- what you can do
   walk(h) { if (!this.mine) return false; const r = this.map.get(h); if (!r || !r.cost || r.cost > this.you.ap) return false; return this.pass(this.f.walk(h, this.map)); }
@@ -54,8 +54,8 @@ export class Bout {
   charge() { if (!this.mine) return false; const g = this.you.gun, l = this.f.charge(); if (!l) { this.no(!g ? null : g.left >= g.pool ? 'THE GUN IS FULL' : 'NOT ENOUGH AP'); return false; } return this.pass(l); }
   use(id, h = null) { if (!this.mine) return false; const l = this.f.use(id, h); if (!l) { this.no(this.you.ap < COST.bag ? 'NOT ENOUGH AP' : h == null ? 'YOU DON’T NEED IT NOW' : 'NOT THERE'); return false; } return this.pass(l); }
   leave() { if (!this.mine) return false; if (this.f.g.gates.has(this.you.at)) { const l = this.f.leave(); if (!l) { this.no('NOT ENOUGH AP'); return false; } return this.pass(l); } const [to, d] = [...this.f.g.gates].filter((h) => !this.f.on(h)).map((h) => [this.f.field(h, this.you), h]).map(([m, h]) => [[...this.map.keys()].reduce((q, x) => ((m.get(x) ?? 99) < (m.get(q) ?? 99) ? x : q), this.you.at), m.get(this.you.at) ?? 99, h]).sort((a, b) => a[1] - b[1])[0] || [null, 99];
-    if (d > 90 || to === this.you.at) { this.tell(d > 90 ? 'They’re in the way. You can’t get to a gate from here.' : 'You can only leave through a gate, and you’ve no points left to walk.', 'warn'); return false; }
-    if (this.way) return this.walk(to); this.way = true; this.tell(`You can only leave through a gate. The nearest is ${d} ${d === 1 ? 'step' : 'steps'} away. Press again to walk there.`, 'warn'); this.cursor = to; this.by = 'keys'; this.show(to); this.changed(); return false; // once shows the way, twice goes
+    if (d > 90 || to === this.you.at) { this.tell(d > 90 ? `They’re in the way. You can’t get to ${this.f.g.open ? 'the road' : 'a gate'} from here.` : `You can only leave ${this.f.g.open ? 'at either end of the road' : 'through a gate'}, and you’ve no points left to walk.`, 'warn'); return false; }
+    if (this.way) return this.walk(to); this.way = true; this.tell(`You can only leave ${this.f.g.open ? 'at either end of the road. The nearest' : 'through a gate. The nearest'} is ${d} ${d === 1 ? 'step' : 'steps'} away. Press again to walk there.`, 'warn'); this.cursor = to; this.by = 'keys'; this.show(to); this.changed(); return false; // once shows the way, twice goes
   }
   swap(fist = !this.fist) { if (!this.you.gun || !this.you.armed) fist = true; if (this.fist === fist) return; this.fist = fist; click('move'); this.repoint(); this.changed(); }
   no(why) { if (!why) return; click('back'); this.stage.over(0, why, 'arm'); }
@@ -67,12 +67,14 @@ export class Bout {
 
   // ---- pointing. what: a hex, somebody, or nothing; then the chalk and the words follow
   repoint() { const h = this.by === 'keys' ? this.cursor : null; if (h != null) this.show(h); else if (this.last) this.point(...this.last); else this.hint(); }
-  point(x, y, wide = 0) { this.last = [x, y, wide]; this.by = 'mouse'; const p = this.world.pick(x, y, wide); this.sure = p.sure; this.show(p.h, p.i || null); return p; }
+  point(x, y, wide = 0) { this.last = [x, y, wide]; this.by = 'mouse'; const p = this.world.pick(x, y, wide), a = p.i && this.f.all[p.i]; if (a && !a.foe) { p.h = a.at; p.i = null; } this.sure = p.sure; // one of yours is not something to press on
+    this.show(p.h, p.i || null); return p; }
   show(h, i = null) { if (i == null && h != null) { const b = this.f.on(h); if (b?.foe) i = b.i; } this.hover = { h, i }; this.hint(); }
   hint() {
     const S = this.stage, W = this.world, f = this.f, me = this.you; W.gridOn = this.mine ? 1 : S.marks.length ? 0.8 : 0; const marks = S.marks.flatMap((m) => disc(m.at, m.r)); this.cost = 0; this.line = null; S.untag('hex');
-    if (!this.mine) { for (const a of f.all) if (a.foe) S.untag(a.i); W.chalk({ marks }); this.changed(); return; }
+    if (!this.mine) { for (const a of f.all) S.untag(a.i); W.chalk({ marks }); this.changed(); return; }
     const { h, i } = this.hover || {}, thr = this.mode === 'powder' || this.mode === 'cans', hexTag = (h2, html, cls) => { const t = S.tag('hex', cls), [x, z] = at(h2); t.on = null; t.x = x; t.z = z; t.y = 0.25; if (t.html !== html) { t.html = html; t.el.innerHTML = html; } }; let path = null, would = null, theirs = null;
+    for (const a of f.all) { if (!a.i || a.foe) continue; if (a.out) { S.untag(a.i); continue; } const s = S.shown[a.i], t = S.tag(a.i, 'pal'), html = `<em>${a.name}</em><i class="bw-life"><s style="width:${Math.round((s.hp / s.hpMax) * 100)}%"></s><u style="width:${Math.round((s.armor / s.armorMax) * 100)}%"></u></i>`; t.on = W.cast[a.i]; if (t.html !== html) { t.html = html; t.el.innerHTML = html; } }
     for (const a of f.all) { if (!a.foe) continue; if (a.out) { S.untag(a.i); continue; } const m = this.means(a), on = a.i === i && !thr, s = S.shown[a.i], t = S.tag(a.i, `${on ? 'on' : ''} ${m.ok && !m.why ? '' : 'no'}`); t.on = W.cast[a.i]; const life = `<i class="bw-life"><s style="width:${Math.round((s.hp / s.hpMax) * 100)}%"></s>${s.armorMax ? `<u style="width:${Math.round((s.armor / s.armorMax) * 100)}%"></u>` : ''}</i>`, word = thr ? '' : on ? (m.ok ? `<b>${m.chance}%</b><em>${m.why || `${m.ap} AP`}</em>` : `<em>${m.why}</em>`) : m.ok ? `<b>${m.chance}%</b>` : ''; const html = word + life; if (t.html !== html) { t.html = html; t.el.innerHTML = html; }
       if (on) { theirs = a.at; if (m.ok) { this.cost = m.ap; this.line = { name: Cap(called(a)), list: m.list, lo: m.lo, hi: m.hi, chance: m.chance, fist: m.fist }; } else this.line = { name: Cap(called(a)), why: m.why, list: [] }; } }
     if (thr) { const ok = h != null && dist(h, me.at) <= THROW && !f.tall.has(h) && (this.mode === 'powder' || !f.solid(h)); if (ok) { would = disc(h, this.mode === 'powder' ? 2 : 0); hexTag(h, `<em>${COST.bag} AP</em>`, 'hex'); this.cost = COST.bag; } else if (h != null) hexTag(h, '<em>TOO FAR</em>', 'hex no'); W.chalk({ marks, would, mine: me.at }); this.changed(); return; }
@@ -83,7 +85,7 @@ export class Bout {
   press(h, i, touch = false) {
     if (this.over) return; if (!this.mine) { this.hurry(true); return; } if (this.mode === 'powder' || this.mode === 'cans') { if (h != null) this.use(this.mode, h); return; }
     if (i) { if (this.mode === 'aim') { this.aimed = i; click('move'); this.changed(); return; } if (touch && !this.sure && this.armedFoe !== i) { this.armedFoe = i; click('move'); return; } this.armedFoe = null; this.hit(i); return; } if (this.mode === 'aim') { this.back(); return; } if (h == null || h === this.you.at) return; const again = !touch || this.armedHex === h; this.armedHex = h; if (!again) { click('move'); return; }
-    if (this.f.fuel.has(h) && !this.fist) this.shootAt(h); else if (!this.walk(h)) { if (!this.f.solid(h) && !this.map.has(h)) this.no('TOO FAR'); } this.armedHex = null;
+    if (this.f.fuel.has(h) && !this.fist) this.shootAt(h); else if (!this.walk(h)) { if (!this.f.solid(h) && !this.map.has(h) && !this.f.on(h)) this.no('TOO FAR'); } this.armedHex = null;
   }
 
   // ---- hands

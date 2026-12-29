@@ -1,6 +1,7 @@
 import { comeOut, goIn, lifeOf } from '../life.js';
 import { levelFromXp, saveRpg } from '../rpg.js';
 import { PITS } from './ladder.js';
+import { WINS, trusts } from '../quarry.js';
 
 // What a fight in the pit does to your save: ladder.js says what is in it
 const whole = (v, most) => (Number.isFinite(v) ? Math.min(most, Math.max(0, Math.floor(v))) : 0), obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -18,6 +19,7 @@ export function settle(s, town, { how, out = null, used = {} }, keep = saveRpg) 
   const body = comeOut(q, spent, { wrecked: how === 'lost' }); if (how === 'left') { body.news.left = Math.min(body.news.was, body.news.now); body.news.back = 0; } // and is not spoken of either
   const pay = won ? p.pay : 0, xp = won ? Math.round(p.R.xp * (p.again ? 0.5 : 1)) : 0, top = won ? p.top : null, old = obj(s.pit);
   if (top) for (const [id, n] of Object.entries(top)) bag[id] = (bag[id] || 0) + n;
-  const n = { ...body.state, bag, scrap: s.scrap + pay, xp: s.xp + xp, pit: { rung: { ...obj(old.rung), [town]: won && !p.again ? p.rung + 1 : p.rung }, last: { ...obj(old.last), [town]: s.legsRidden } } }, up = levelFromXp(n.xp) - levelFromXp(s.xp);
-  if (up > 0) n.pendingPerks = (n.pendingPerks || 0) + up; keep(n); return { state: n, summary: { how, pay, xp, top, last: won && !p.again && p.rung + 1 === p.n, life: body.news, levelUp: up > 0 ? levelFromXp(n.xp) : null } };
+  const known = won && p.rung + (p.again ? 0 : 1) >= WINS && !trusts(s, town); // they have all seen you win twice, so the town trusts you: quarry.js
+  const n = { ...body.state, bag, ...(known ? { vouch: { ...s.vouch, [town]: 1 } } : null), scrap: s.scrap + pay, xp: s.xp + xp, pit: { rung: { ...obj(old.rung), [town]: won && !p.again ? p.rung + 1 : p.rung }, last: { ...obj(old.last), [town]: s.legsRidden } } }, up = levelFromXp(n.xp) - levelFromXp(s.xp);
+  if (up > 0) n.pendingPerks = (n.pendingPerks || 0) + up; keep(n); return { state: n, summary: { how, pay, xp, top, trust: known, last: won && !p.again && p.rung + 1 === p.n, life: body.news, levelUp: up > 0 ? levelFromXp(n.xp) : null } };
 }

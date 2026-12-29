@@ -39,5 +39,5 @@ export const PITS = {
 export const foesOf = (R) => R.them.map(([k, o]) => foe(k, o));
 
 // a name on a poster, in the middle of a sentence
-const KNOWN = /\b(redline|clearcut|doorman|landlord|floodgate)\b/g;
+const KNOWN = /\b(redline|clearcut|doorman|landlord|floodgate|bailiff)\b/g;
 export const inWords = (n) => n.toLowerCase().replace(KNOWN, (m) => m[0].toUpperCase() + m.slice(1));

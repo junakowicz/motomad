@@ -29,6 +29,10 @@ export const trusts = (s, town = s.location) => !!s.vouch?.[town];
 export const paysHunt = (s) => s.hunted !== s.legsRidden || stranded(s);
 export const canHunt = (s, town = s.location) => paysHunt(s) || !trusts(s, town);
 export const toHit = (town) => { const k = quarryOf(town); return `hit ${needOf(k)} of ${QUARRY[k].n} ${QUARRY[k].many.toLowerCase()}`; };
+// The other ways to the same thing. In STANDS somebody asks you to stand up for them on foot (brawl/stand.js), and where there is a pit
+// (brawl/ladder.js), WINS fights won in it will do. The hunt counts everywhere all the same. howTrust: said in half a sentence, for notes
+export const STANDS = ['gorge', 'pinehollow', 'highcliff', 'gullport', 'noon', 'kampong', 'marrow'], WINS = 2, RINGS = ['ember', 'neon', 'lowwater'];
+export const howTrust = (town, at = 'there') => `${STANDS.includes(town) ? 'stand up for them in a fight, or ' : RINGS.includes(town) ? `win ${WINS === 2 ? 'two' : WINS} fights in the pit, or ` : ''}go hunting ${at} and ${toHit(town)}`;
 export const huntPay = (s, kind, hits) => Math.round(hits * QUARRY[kind].pay * (s.perks.includes('scraprat') ? 1.3 : 1));
 export function payHunt(s, kind, hits, town = s.location) {
   const n = { ...s, scrap: s.scrap + (paysHunt(s) ? huntPay(s, kind, hits) : 0), hunted: s.legsRidden };

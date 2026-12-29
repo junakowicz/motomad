@@ -18,7 +18,8 @@ import { Gore } from '../wounds.js';
 import { onFoot } from '../voxel.js';
 import { STEP, W, at, under } from './hex.js';
 import { CORNER, PLACES, buildPit } from './pit.js';
-import { castOf, crowdOf } from './cast.js';
+import { buildOpen, openPlace } from './open.js';
+import { castOf, crowdOf, park } from './cast.js';
 
 // ---------------------------------------------------------------------------
 // The pit as you see it: the same air, sun, surfaces and people as the towns
@@ -69,9 +70,9 @@ const GRID_F = `varying vec2 vP; uniform sampler2D tH; uniform float uT,uK,uOn;
   }`;
 
 export class BrawlWorld {
-  constructor(container, { town = 'ember', ground, hue, title, fight, you, host = null, watchers = 3 }) {
+  constructor(container, { town = 'ember', ground, hue, title, fight, you, mates = [], host = null, watchers = 3, story = null }) { // ground.open: by a road, and story says what happened there (open.js)
     onFoot(true); this.container = container; this.disp = []; this.G = ground; this.fight = fight;
-    const C = (this.def = PLACES[town] || PLACES.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
+    const C = (this.def = ground.open ? openPlace(town, story) : PLACES[town] || PLACES.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
     this.pr = Math.min(window.devicePixelRatio, q ? 1.5 : 1.25); this.prCap = this.pr; this.res = set.res; if (this.res === 'auto' && lvl.lines) this.pr = Math.min(this.pr, lvl.lines / (container.clientHeight || innerHeight)); this.up = { renderer: R, auto: set.detail === 'auto', res: this.res }; this.gov = new Governor((k) => this.stepDown(k)); this.n = 0; R.shadowMap.enabled = true; R.shadowMap.type = lvl.rank > 1 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; R.toneMapping = THREE.NoToneMapping; container.appendChild(R.domElement);
     const scene = (this.scene = new THREE.Scene());
@@ -89,7 +90,7 @@ export class BrawlWorld {
     this.fires = []; HubWorld.prototype.land.call(this, bk, grime); this.trodden();
     const kit = new Kit(bk, null, { night: !!C.night }), flora = (this.flora = new Flora(R, look, { dir: sky.sunDir, color: new THREE.Color(look.sun).multiplyScalar(look.sunK * 0.5) }, {}));
     const T = (this.T = new TownBuilder(this, `${town}${ground.seed}`, C, title || 'THE PIT', kit, flora)); T.colliders.push({ x: 0, z: 0, r: CORNER + 1.4 }); // nothing grows in here
-    const { fuel, seats } = buildPit(T, ground, C, { hue, title }), keys = [...kit.chunks.keys()]; kit.build(scene, this.disp); this.heap = kit.heap; this.heap.texel = (SHADE * 2) / sun.shadow.mapSize.x; shadowGate(R).add(this.heap); flora.build(scene);
+    const { fuel, seats } = C.open ? buildOpen(T, ground) : buildPit(T, ground, C, { hue, title }), keys = [...kit.chunks.keys()]; kit.build(scene, this.disp); this.heap = kit.heap; this.heap.texel = (SHADE * 2) / sun.shadow.mapSize.x; shadowGate(R).add(this.heap); flora.build(scene);
     this.drums = new Map(); for (const [h, k] of fuel) this.drums.set(h, kit.group.children.filter((_, i) => keys[i].startsWith(`${k}|`)));
     this.U = { uHole: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, uLens: { value: new THREE.Vector3() }, uNear: { value: new THREE.Vector2() } };
     for (const m of [...Object.values(kit.mats), ...Object.values(flora.M)]) opened(m, this.U); for (const m of flora.meshes) if (!m.material.customProgramCacheKey().startsWith('pit|')) opened(m.material, this.U);
@@ -113,18 +114,19 @@ export class BrawlWorld {
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb060 })); this.shell.visible = false; scene.add(this.shell); this.disp.push(this.shell.geometry, this.shell.material); this.flying = [];
 
     // ---- everybody
-    this.cast = castOf(this, fight, { you }); this.crowd = crowdOf(this, seats, { host, n: Math.min(watchers, 8 - fight.all.length) });
+    this.cast = castOf(this, fight, { you, mates }); if (T.bikes) park(this, T.bikes); this.crowd = crowdOf(this, seats, { host, n: Math.min(watchers, 8 - fight.all.length) });
 
     this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; if (this.res !== 'auto') this.pr = fitPixels(R, h, this.prCap, this.res); else R.setPixelRatio(this.pr); this.dust.material.uniforms.uK.value = this.pr * 2.6; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.resize(w, h); this.gdepth.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
     this.clock = 0; this.time = 0; this.frames = 0; this.disposed = false; this.paused = true; this.waits = []; this._last = performance.now(); this._tick = this._tick.bind(this); requestAnimationFrame(this._tick);
   }
 
   // ---- ground: flat where they fight
-  onRoad() { return 0; }
-  height(x, z) { const C = this.def, d = Math.hypot(x, z), k = sm(d, 13, 24); let y = k * ((vnoise(x * 0.21 + 9, z * 0.21) - 0.5) * 0.5 + (C.flat || C.paved ? 0 : sm(d, 22, 60) * (vnoise(x * 0.06, z * 0.06 + 5) * 5 - 1))); for (const p of C.pools || []) { const e = Math.min(p[2] / 2 - Math.abs(x - p[0]), p[3] / 2 - Math.abs(z - p[1])); if (e > -0.6) y = e > 0 ? THREE.MathUtils.lerp(y, -0.55, sm(e, 0, 0.35)) : Math.max(y, 0.2 * sm(e, -0.6, -0.2)); } return y; }
+  onRoad(x, z, pad = 0) { let k = 0; for (const [ax, o, w] of this.def.road) k = Math.max(k, w / 2 + pad - Math.abs((ax === 'x' ? z : x) - o)); return k; }
+  height(x, z) { const C = this.def, d = Math.hypot(x, z), k = sm(d, 13, 24); let y = k * ((vnoise(x * 0.21 + 9, z * 0.21) - 0.5) * 0.5 + (C.flat || C.paved ? 0 : sm(d, 22, 60) * (vnoise(x * 0.06, z * 0.06 + 5) * 5 - 1))); const rd = this.onRoad(x, z, 3); if (rd > 0) { y *= 1 - sm(rd, 0, 2.8); y = THREE.MathUtils.lerp(y, -0.08, sm(rd, 3.1, 3.8)); } // flat where the road runs, and a little lower than the road itself
+    for (const p of C.pools || []) { const e = Math.min(p[2] / 2 - Math.abs(x - p[0]), p[3] / 2 - Math.abs(z - p[1])); if (e > -0.6) y = e > 0 ? THREE.MathUtils.lerp(y, -0.55, sm(e, 0, 0.35)) : Math.max(y, 0.2 * sm(e, -0.6, -0.2)); } return y; }
 
   // the floor of the pit is darker than what is outside: many feet, and what they left
-  trodden() { const g = this.groundMesh.geometry, P = g.attributes.position, c = g.attributes.color; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), d = Math.hypot(x, z), k = 1 - sm(d, 11.5, 9.5) * (0.1 + vnoise(x * 0.32 + 3, z * 0.32) * 0.3); if (k < 1) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.99, c.getZ(i) * k * 0.97); } }
+  trodden() { const g = this.groundMesh.geometry, P = g.attributes.position, c = g.attributes.color; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), d = Math.hypot(x, z), k = 1 - sm(d, 11.5, 9.5) * (0.1 + vnoise(x * 0.32 + 3, z * 0.32) * 0.3) * (this.def.open ? 0.35 : 1); if (k < 1) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.99, c.getZ(i) * k * 0.97); } }
 
   // ---- time. Everything that happens waits on this clock, so it can be slowed, hurried or stopped
   wait(s) { return s <= 0 ? Promise.resolve() : new Promise((done) => this.waits.push({ at: this.time + s, done })); }

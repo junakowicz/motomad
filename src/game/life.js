@@ -14,8 +14,10 @@
 //                        in step with it: half of what is missing, half of them. Nobody whole has any
 //              Read it through lifeOf(): old saves and broken ones come out right.
 //
-//                crew    the same for those who ride with you, { id: wounds }. They have no bar: theirs
-//                        close when you are healed, or at any healer (healers.js)
+//                crew    the same for those who ride with you, { id: wounds }. Theirs close when you
+//                        are healed, or at any healer (healers.js)
+//                fit     how much life they have on foot, { id: share }, for whoever has not got all of
+//                        it (brawl/mates.js). A ride with you gives some of it back, a healer all of it
 //
 // EVERY change of `at` goes through one of two functions, so whoever wants to
 // know about it (wounds on the body, for one) has two places to ask:
@@ -43,6 +45,7 @@ import { bled, heal as close } from './scars.js';
 export const LOW = 0.4;    // what you are patched up to for nothing, and the least anybody starts with
 export const BACK = 0.05;  // comes back by itself with every ride you finish
 export const WEAK = 0.6;   // below this the screens say so
+export const REST = 0.15;  // what your riders get back with every ride
 
 // what the three things in your bag do. Their names and prices are in goods.js
 export const CREAM = { each: 0.1, rides: 4 }, BANDAGE = { now: 0.3, bad: 0.1 }; // bad: a hit that takes this much of you, or whatever is left
@@ -50,10 +53,11 @@ export const CARE = ['cream', 'bandage', 'filler'];
 
 const num = (v, a, b, or) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : or), round = (v) => { const r = Math.round(v * 1000) / 1000; return r > 0.995 ? 1 : r; };
 const mates = (c, fn = bled) => Object.fromEntries(Object.entries(c && typeof c === 'object' ? c : {}).map(([k, v]) => [k, fn(v)]).filter(([, v]) => v.length));
+const shares = (c, fn = (v) => v) => Object.fromEntries(Object.entries(c && typeof c === 'object' && !Array.isArray(c) ? c : {}).map(([k, v]) => [k, round(num(fn(num(v, 0, 1, 1)), LOW, 1, 1))]).filter(([, v]) => v < 1));
 export function lifeOf(s) {
   const l = s?.life && typeof s.life === 'object' ? s.life : {};
   const at = num(l.at, LOW, 1, 1);
-  return { at, cream: Math.round(num(l.cream, 0, CREAM.rides, 0)), hold: +(l.hold === 1), set: +(l.set === 1), wounds: at < 1 ? bled(l.wounds) : [], crew: mates(l.crew) };
+  return { at, cream: Math.round(num(l.cream, 0, CREAM.rides, 0)), hold: +(l.hold === 1), set: +(l.set === 1), wounds: at < 1 ? bled(l.wounds) : [], crew: mates(l.crew), fit: shares(l.fit) };
 }
 const put = (s, o) => ({ ...s, life: { ...lifeOf(s), ...o } });
 export const percent = (v) => (v >= 1 ? 100 : Math.max(0, Math.min(99, Math.round(v * 100))));
@@ -61,7 +65,7 @@ export const percent = (v) => (v >= 1 ? 100 : Math.max(0, Math.min(99, Math.roun
 // ---- the only two ways it changes
 export const take = (s, share) => put(s, { at: round(Math.max(LOW, lifeOf(s).at - Math.max(0, num(share, 0, 1, 0)))) });
 export function give(s, share) {
-  const l = lifeOf(s), at = round(Math.min(1, l.at + Math.max(0, num(share, 0, 1, 0)))); return at > l.at ? put(s, { at, wounds: close(l.wounds, (at - l.at) / (1 - l.at)), crew: mates(l.crew, (v) => close(v, (at - l.at) / (1 - l.at))) }) : put(s, {});
+  const l = lifeOf(s), at = round(Math.min(1, l.at + Math.max(0, num(share, 0, 1, 0)))); return at > l.at ? put(s, { at, wounds: close(l.wounds, (at - l.at) / (1 - l.at)), crew: mates(l.crew, (v) => close(v, (at - l.at) / (1 - l.at))), fit: shares(l.fit, (v) => v + ((1 - v) * (at - l.at)) / (1 - l.at)) }) : put(s, {});
 }
 
 // ---- into a fight, and out of it
@@ -71,12 +75,13 @@ export const goIn = (s) => { const l = lifeOf(s); return { share: l.at, hold: l.
 //   news  { was, left, back, now, wrecked, patched, held, cream }   all shares; cream: rides it still has
 export function comeOut(s, out, { wrecked = false } = {}) {
   const l = lifeOf(s), left = wrecked ? 0 : num(out?.left, 0, 1, l.at), own = left + (wrecked ? 0 : BACK + num(out?.grow, 0, 1, 0)), to = Math.min(1, Math.max(LOW, own) + (l.cream ? CREAM.each : 0));
-  let q = left > l.at ? give(s, left - l.at) : take(s, l.at - left); q = give(q, to - lifeOf(q).at); q = put(q, { cream: Math.max(0, l.cream - 1), hold: out?.held ? 0 : l.hold, set: 0, crew: mates({ ...l.crew, ...out?.crew }), wounds: close(bled(out?.wounds || l.wounds), left < 1 ? (lifeOf(q).at - left) / (1 - left) : 1) }); const now = lifeOf(q).at;
+  let q = left > l.at ? give(s, left - l.at) : take(s, l.at - left); q = give(q, to - lifeOf(q).at); q = put(q, { cream: Math.max(0, l.cream - 1), hold: out?.held ? 0 : l.hold, set: 0, crew: mates({ ...l.crew, ...out?.crew }), fit: shares(l.fit, (v) => v + REST), wounds: close(bled(out?.wounds || l.wounds), left < 1 ? (lifeOf(q).at - left) / (1 - left) : 1) }); const now = lifeOf(q).at;
   return { state: q, news: { was: l.at, left: round(left), back: round(Math.max(0, now - left)), now, wrecked, patched: own < LOW, held: !!out?.held, cream: lifeOf(q).cream } };
 }
 
-export const crewHurt = (s) => Object.keys(lifeOf(s).crew).length > 0;
-export const patchCrew = (s) => put(s, { crew: {} });
+export const crewHurt = (s) => Object.keys({ ...lifeOf(s).crew, ...lifeOf(s).fit }).length > 0;
+export const patchCrew = (s) => put(s, { crew: {}, fit: {} });
+export const crewFit = (s, fit) => put(s, { fit: { ...lifeOf(s).fit, ...shares(fit) } }); // after a fight on foot
 
 // ---- out of your own bag
 export function cannot(s, id) { // why not, in a sentence, or null

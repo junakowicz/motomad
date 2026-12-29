@@ -79,13 +79,7 @@ export function buildPit(T, G, P, { hue = 0x9c2f22, title = 'THE PIT' } = {}) {
     for (let k = 0; k < 6; k++) { if (k === 0) continue; const a = post(k), b = post(k + 1); bulbs(T, [a[0], tall(k), a[1]], [b[0], tall((k + 1) % 6), b[1]], 8, 0.7, P.neon ? pick(r, [0xff5a30, 0xffb040, 0x40d0ff]) : 0xffa040); }
     for (const k of [4, 2]) { const [x, z] = post(k), l = Math.hypot(x, z), ax = -x / l, az = -z / l; K.at(x, 5.3, z, Math.atan2(ax, az), () => { K.box('kit', 0.9, 0.5, 0.26, { y: 0, z: 0.1, rx: 0.5, ...STEEL }); K.box('kit', 0.78, 0.38, 0.05, { y: 0.03, z: 0.27, rx: 0.5, col: tint(hex(P.lamp), 0.9), surf: [0.5, 0, 0, P.night ? 7 : 3.4] }); }); T.light(x + ax * 1.8, 4.6, z + az * 1.8, P.lamp, 46); } });
 
-  // ---- inside: the things ground.js dealt, on the hexes it gave them
-  const fuel = new Map();
-  for (const t of G.things) {
-    const ps = t.hs.map(at), x = ps.reduce((s, p) => s + p[0], 0) / ps.length, z = ps.reduce((s, p) => s + p[1], 0) / ps.length, ry = -(t.d * Math.PI) / 3; let k = t.turn; const q = () => { k = (k * 1664525 + 1013904223) >>> 0; return k / 4294967296; };
-    if (t.kind === 'fuel') { fuel.set(t.hs[0], `fuel${t.hs[0]}`); K.key = `fuel${t.hs[0]}`; K.at(x, 0, z, q() * 6, () => { for (const [a, b] of [[-0.3, -0.12], [0.32, -0.16], [0.02, 0.36]]) K.at(a, 0, b, q() * 6, () => { barrel(K, q, { col: hex(0xb02a16) }); K.lathe('kit', [[0.297, 0.36], [0.297, 0.52]], 16, { col: hex(0xc8a02c), surf: S.paint, cap: false }); }); K.at(-0.5, 0, 0.42, 0.8, () => jerry(K, 0, 0, 0, 0)); }); continue; }
-    T.at(x, z, ry, () => THING[t.kind](K, q, t, ps));
-  }
+  const fuel = put(T, G); // ---- inside
   // what a hundred fights leave on the ground
   for (let i = 0; i < 26; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 9.4, x = Math.cos(a) * d, z = Math.sin(a) * d; T.at(x, z, r() * 6, () => { const u = r(); if (u < 0.5) K.rock(R(r, 0.04, 0.12), r, { y: 0.01, col: COL.concD }); else if (u < 0.75) K.box('planks', R(r, 0.3, 0.9), 0.02, 0.12, { y: 0.004, ry: r() * 3, col: [0.6, 0.5, 0.4] }); else K.box('kit', R(r, 0.15, 0.35), 0.015, R(r, 0.1, 0.25), { y: 0.004, ...STEEL }); }); }
   // by night the near side needs one too. The three that matter most come first: slow machines light only those
@@ -93,7 +87,18 @@ export function buildPit(T, G, P, { hue = 0x9c2f22, title = 'THE PIT' } = {}) {
   P.behind(T); return { fuel, seats };
 }
 
-const THING = {
+// the things ground.js dealt, on the hexes it gave them -> { hex: the name of the drums on it }
+export function put(T, G) {
+  const { K } = T, fuel = new Map();
+  for (const t of G.things) {
+    const ps = t.hs.map(at), x = ps.reduce((s, p) => s + p[0], 0) / ps.length, z = ps.reduce((s, p) => s + p[1], 0) / ps.length, ry = -(t.d * Math.PI) / 3; let k = t.turn; const q = () => { k = (k * 1664525 + 1013904223) >>> 0; return k / 4294967296; };
+    if (t.kind === 'fuel') { fuel.set(t.hs[0], `fuel${t.hs[0]}`); K.key = `fuel${t.hs[0]}`; K.at(x, 0, z, q() * 6, () => { for (const [a, b] of [[-0.3, -0.12], [0.32, -0.16], [0.02, 0.36]]) K.at(a, 0, b, q() * 6, () => { barrel(K, q, { col: hex(0xb02a16) }); K.lathe('kit', [[0.297, 0.36], [0.297, 0.52]], 16, { col: hex(0xc8a02c), surf: S.paint, cap: false }); }); K.at(-0.5, 0, 0.42, 0.8, () => jerry(K, 0, 0, 0, 0)); }); continue; }
+    T.at(x, z, ry, () => THING[t.kind](K, q, t, ps, T));
+  }
+  return fuel;
+}
+
+export const THING = { // open.js adds what lies about by a road
   // tall: nobody sees over them
   box: (K, r) => { const c = pick(r, [[1.0, 0.45, 0.32], [0.42, 0.58, 0.72], [0.5, 0.66, 0.52], [0.95, 0.74, 0.36]]); K.box('corr', 2.75, 2.2, 1.24, { col: c, capCol: tint(c, 0.32) }); for (const x of [-1.36, 1.36]) for (const z of [-0.6, 0.6]) K.box('kit', 0.1, 2.24, 0.1, { x, z, col: tint(c, 0.5), surf: S.rust }); K.box('kit', 0.06, 1.9, 0.05, { x: 1.4, y: 0.15, z: 0.2, ...STEEL }); if (r() < 0.6) K.at(R(r, -0.8, 0.8), 2.2, 0, r() * 3, () => tyres(K, r, 2)); else K.at(0.4, 2.2, 0, 0.3, () => crate(K, r, 0.6)); },
   stack: (K, r) => { K.at(0, 0, 0, R(r, -0.1, 0.1), () => crate(K, r, 1.12, { ry: 0 })); K.at(R(r, -0.08, 0.08), 0.92, R(r, -0.08, 0.08), R(r, -0.4, 0.4), () => crate(K, r, 1.0, { ry: 0 })); K.at(0.1, 1.74, 0, R(r, -0.6, 0.6), () => crate(K, r, 0.62, { ry: 0 })); K.at(0.72, 0, 0.3, r() * 3, () => jerry(K, 0, 0, 0, 0, COL.green)); },

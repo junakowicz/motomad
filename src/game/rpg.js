@@ -21,6 +21,7 @@ import { wildName } from './wildcards.js';
 import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { heldBy } from './barter.js';
 import { comeOut } from './life.js';
+import { rollRoad } from './brawl/road.js';
 
 const KEY = 'motomad-rpg';
 
@@ -507,6 +508,7 @@ const DEFAULTS = {
   powers: {}, freed: {}, // the three who are against us: powers.js
   bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
   pit: { rung: {}, last: {} }, // fights on foot: how many you have won in each town, and when the last one was: brawl/purse.js
+  road: { on: null, last: null, seen: {} }, // who is waiting for you on the way in, and who has been: brawl/road.js
 };
 
 export function loadRpg() {
@@ -580,6 +582,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   news.echo = echo(s);
   news.siege = afterSiege(s, road, !!news.won, !!sweep && !!contract.defend);
   const time = keepBest(s, road, wrecked ? null : earned?.ride); s.best = time.best;
+  rollRoad(s, { from: state.location, to: road.dest, track: road.trackId, contract, wrecked, news: { ...news, won: !!news.won } }); // and who is standing in the road before you get there
 
   saveRpg(s);
   return {

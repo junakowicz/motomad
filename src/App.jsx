@@ -22,6 +22,8 @@ import { loadCareer } from './game/career.js';
 import { equipWeapon, loadArsenal } from './game/weapons.js';
 import { lineup, notYours } from './game/faction.js';
 import { bestOn } from './game/best.js';
+import { pending } from './game/brawl/road.js';
+import { RoadScreen } from './ui/RoadDoor.jsx'; // whoever stands in the road
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
 
@@ -79,6 +81,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
   const [fromMap, setFromMap] = useState(false); // the garage was opened on the wasteland map, and goes back there
   const [hunting, setHunting] = useState(false); // into town with the gun already out
+  const [stopped, setStopped] = useState(false); // somebody is in the road between the results and the town
   const [met, setMet] = useState(null); // who you are back in front of, out of the pit: { town, id, how, top }
   const [trackId, setTrackId] = useState('riviera');
   const [season, setSeason] = useState(null); // the race of a championship that is on: nextRace in season.js
@@ -163,6 +166,8 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   if (screen === 'hub') {
     return <Towns><HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} /></Towns>;
   }
+
+  if ((screen === 'world' || screen === 'townvisit') && (stopped || pending(rpg))) return <Towns><Suspense fallback={<div className="race-screen" />}><RoadScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onStart={() => setStopped(true)} onDone={(m) => { setStopped(false); if (m?.stand) { setHunting(false); setMet({ town: m.stand, how: m.how, stand: 1 }); setScreen('townvisit'); } }} /></Suspense></Towns>;
 
   if (screen === 'world') {
     return (

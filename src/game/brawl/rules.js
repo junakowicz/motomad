@@ -8,11 +8,13 @@ import { think } from './minds.js';
 // the same moves always comes out the same.
 //
 //   const f = new Brawl({ seed, ground: lay(seed), you, foes });   you, foes: kinds.js
+//   mates: whoever fights beside you (mates.js). They have a mind of their own and
+//   take their turns by themselves; it is over when YOU go down, not when they do
 //   f.who            whose turn it is, f.over: null or 'won', 'lost', 'left'
 //   f.reach()        where they can walk to -> Map(hex -> { cost, from })
 //   f.odds(a, t, o)  what a shot or a blow would do, before anything is spent
 //   f.walk / f.hit / f.shootAt / f.charge / f.use / f.grab / f.leave / f.end
-//   f.act()          one thing the other side does; end() is part of it
+//   f.act()          one thing somebody does who is not you; end() is part of it
 // Every one of them returns the list of what happened, in order, for whoever
 // draws it. A thing that is not allowed returns null and changes nothing.
 //
@@ -29,30 +31,31 @@ const LOW_ODDS = 5, TOP_ODDS = 95, ROUND = 6; // seconds a turn stands for, for 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), r5 = (v) => Math.round(v);
 
 export class Brawl {
-  constructor({ seed = 1, ground, you, foes }) {
+  constructor({ seed = 1, ground, you, mates = [], foes }) {
     this.rnd = dice(seed * 31 + 7); this.g = ground; this.tall = new Set(ground.tall); this.low = new Set(ground.low); this.fuel = new Set(ground.fuel); this.guns = new Map(); this.marks = []; this.over = null; this.turns = 0; this.log = [];
-    this.all = [you, ...foes].map((k, i) => ({ i, foe: i > 0, out: null, down: false, knock: 0, slow: 0, burn: 0, venom: 0, strain: {}, bad: {}, turned: 0, kept: 0, seen: 0, armed: !!k.gun, ...k }));
-    this.you = this.all[0]; if (this.you.flesh) this.you.flesh.g = this.you; this.you.at = ground.you; const pool = ground.pool, taken = new Set();
-    for (const a of this.all) { if (a.at == null) { const want = a.start ?? 0, free = pool.filter((h) => !taken.has(h) && ![...taken].some((x) => dist(x, h) < 2)); a.at = free[Math.min(free.length - 1, Math.floor(want * 5 + this.rnd() * 6))] ?? pool.find((h) => !taken.has(h)); } taken.add(a.at); if (a.gun) a.gun.left ??= a.gun.pool; }
+    this.all = [you, ...mates, ...foes].map((k, i) => ({ i, foe: i > mates.length, out: null, down: false, knock: 0, slow: 0, burn: 0, venom: 0, strain: {}, bad: {}, turned: 0, kept: 0, seen: 0, armed: !!k.gun, ...k }));
+    this.you = this.all[0]; if (this.you.flesh) this.you.flesh.g = this.you; this.you.at = ground.you; const taken = new Set();
+    for (const a of this.all) { if (a.at == null) { const pool = a.foe ? ground.pool : ground.beside; const want = a.start ?? 0, free = pool.filter((h) => !taken.has(h) && ![...taken].some((x) => dist(x, h) < 2)); a.at = free[Math.min(free.length - 1, Math.floor(want * 5 + this.rnd() * 6))] ?? pool.find((h) => !taken.has(h)); } taken.add(a.at); if (a.gun) a.gun.left ??= a.gun.pool; }
     this.order = [...this.all].sort((a, b) => b.quick - a.quick || a.i - b.i).map((a) => a.i); this.n = -1; this.next();
   }
 
   // ---- asking
   get who() { return this.all[this.order[this.n]]; }
   get foes() { return this.all.filter((a) => a.foe && !a.out); }
+  get mates() { return this.all.filter((a) => a.i && !a.foe && !a.out); }
   on(h) { return this.all.find((a) => a.at === h && !a.out); }
   solid(h) { return !this.g.all.has(h) || this.tall.has(h) || this.low.has(h); }
   against(a) { return this.all.filter((b) => !b.out && b !== a && (a.turned ? b.foe : b.foe !== a.foe)); } // whoever they are fighting: spores turn them on their own
   pace(a) { return (a.step || 1) * (a.slow || a.bad.leg ? 2 : 1); }
   kept(a) { return a === this.who ? 0 : Math.min(KEEPS, a.kept) * KEEP; }
   reach(a = this.who, ap = a.ap) {
-    const p = this.pace(a), seen = new Map([[a.at, { cost: 0, from: null }]]); let ring = [a.at];
-    for (let c = p; c <= ap && ring.length; c += p) { const nx = []; for (const h of ring) for (const x of round(h)) if (!seen.has(x) && !this.solid(x) && !this.on(x)) { seen.set(x, { cost: c, from: h }); nx.push(x); } ring = nx; }
+    const p = this.pace(a), seen = new Map([[a.at, { cost: 0, from: null }]]), past = (seen.past = new Map()); let ring = [a.at]; // past: where one of your own stands. You get by, but you can’t stop there
+    for (let c = p; c <= ap && ring.length; c += p) { const nx = []; for (const h of ring) for (const x of round(h)) if (!seen.has(x) && !past.has(x) && !this.solid(x)) { const b = this.on(x); if (b && (a.foe || b.foe)) continue; (b ? past : seen).set(x, { cost: c, from: h }); nx.push(x); } ring = nx; }
     return seen;
   }
-  path(map, to) { const o = []; for (let h = to; h != null; h = map.get(h)?.from) o.unshift(h); return o; }
+  path(map, to) { const o = []; for (let h = to; h != null; h = (map.get(h) || map.past?.get(h))?.from) o.unshift(h); return o; }
   // how far it is on foot for everybody else, whatever it costs: Map(hex -> steps)
-  field(to, a = null) { const seen = new Map([[to, 0]]); let ring = [to]; for (let c = 1; ring.length; c++) { const nx = []; for (const h of ring) for (const x of round(h)) if (!seen.has(x) && !this.solid(x)) { const b = this.on(x); if (b && b !== a) continue; seen.set(x, c); nx.push(x); } ring = nx; } return seen; }
+  field(to, a = null) { const seen = new Map([[to, 0]]); let ring = [to]; for (let c = 1; ring.length; c++) { const nx = []; for (const h of ring) for (const x of round(h)) if (!seen.has(x) && !this.solid(x)) { const b = this.on(x); if (b && b !== a && !(a && !a.foe && !b.foe)) continue; seen.set(x, c); nx.push(x); } ring = nx; } return seen; }
   // what is between two hexes: { see, cover, by: the hex that hides them, bodies }
   between(p, q, me = null) {
     let best = null; for (const s of [1, -1]) {
@@ -88,7 +91,7 @@ export class Brawl {
   walk1(to, map = this.reach()) {
     const a = this.who, r = map.get(to); if (this.over || !r || !r.cost || r.cost > a.ap) return null; const path = this.path(map, to); a.ap -= r.cost; a.at = to; a.steps = (a.steps || 0) + path.length - 1; this.say('walk', { i: a.i, path, ap: r.cost }); return true;
   }
-  leave1() { const a = this.who; if (!this.g.gates.has(a.at) || !this.can(a, COST.leave)) return null; a.ap -= COST.leave; a.out = 'gone'; this.say('gone', { i: a.i, at: a.at }); if (!a.foe) this.over = 'left'; this.settle(); return true; }
+  leave1() { const a = this.who; if (!this.g.gates.has(a.at) || !this.can(a, COST.leave)) return null; a.ap -= COST.leave; a.out = 'gone'; this.say('gone', { i: a.i, at: a.at }); if (a === this.you) this.over = 'left'; this.settle(); return true; }
   charge1() { const a = this.who, g = a.gun; if (!a.armed || !g || g.left >= g.pool || !this.can(a, COST.charge)) return null; a.ap -= COST.charge; g.left = Math.min(g.pool, g.left + CHARGE * (a.recharge || 1)); this.say('charge', { i: a.i }); return true; }
   grab1() { const a = this.who, h = [a.at, ...round(a.at)].find((x) => this.guns.get(x) === a.i); if (h == null || !this.can(a, COST.grab)) return null; a.ap -= COST.grab; this.guns.delete(h); a.armed = true; this.say('grab', { i: a.i, at: h }); return true; }
   end1() { if (this.over) return null; const a = this.who; a.kept = Math.max(0, a.ap); a.slow = 0; if (a.turned) a.turned--; this.say('end', { i: a.i, kept: a.kept }); this.next(); return true; }
@@ -118,7 +121,7 @@ export class Brawl {
   stray(a, t, g, cover) { // where a miss lands. Whoever stands behind may be unlucky, and so may whatever they hide behind
     if (cover != null) { this.fuel.has(cover) && this.later(() => this.blow(cover, a)); return { at: cover, into: 'cover' }; }
     const d = dist(a.at, t.at), past = line(a.at, this.beyond(a.at, t.at, 4), this.rnd() < 0.5 ? 1 : -1).filter((h) => dist(a.at, h) > d && this.g.all.has(h)); let at = t.at;
-    for (const h of past) { if (this.tall.has(h)) return { at: h, into: 'wall' }; const b = this.on(h); if (b && b !== a && this.rnd() < 0.3) return { at: h, into: 'body', other: b.i, ...this.hurt(b, this.roll(g.dmg), { by: a, type: g.type, stun: g.stun }) }; if (this.fuel.has(h) && this.rnd() < 0.35) { this.later(() => this.blow(h, a)); return { at: h, into: 'cover' }; } at = h; if (this.rnd() < 0.45) break; }
+    for (const h of past) { if (this.tall.has(h)) return { at: h, into: 'wall' }; const b = this.on(h); if (b && b !== a && (a.foe || b.foe) && this.rnd() < 0.3) return { at: h, into: 'body', other: b.i, ...this.hurt(b, this.roll(g.dmg), { by: a, type: g.type, stun: g.stun }) }; if (this.fuel.has(h) && this.rnd() < 0.35) { this.later(() => this.blow(h, a)); return { at: h, into: 'cover' }; } at = h; if (this.rnd() < 0.45) break; }
     return { at, into: 'dirt', off: [this.rnd() - 0.5, this.rnd() - 0.5] };
   }
   beyond(p, q, n) { const L = Math.max(1, dist(p, q)), k = (L + n) / L, f = (h) => [(h % 64) - 32, Math.floor(h / 64) - 32], [a, b] = f(p), [c, d] = f(q); return (Math.round(b + (d - b) * k) + 32) * 64 + Math.round(a + (c - a) * k) + 32; }
@@ -178,7 +181,7 @@ export class Brawl {
       if (lost) this.say('shaken', { i: a.i, ap: lost }); if (a.marked != null) this.drop(); if (this.over || a.out) continue; this.slowed = a.slow; return;
     }
   }
-  // one thing the other side does
-  act() { const a = this.who; if (this.over || !a.foe) return null; if (!think(this, a) && !this.over) this.end1(); return this.take(); }
+  // one thing somebody else does: one of them, or one of yours
+  act() { const a = this.who; if (this.over || a === this.you) return null; if (!think(this, a) && !this.over) this.end1(); return this.take(); }
 }
 export const THROW = 8;

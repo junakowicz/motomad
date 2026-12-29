@@ -41,7 +41,7 @@ const SAY = {
 };
 export const hostOf = (town) => PITS[town]?.host || null;
 export const pitLine = (s, town) => { const p = pitOf(s, town), T = SAY[town]; return !p.ready ? T.wait : p.again ? T.again : T.tell[p.i]; };
-export const pitAfter = (town, m) => SAY[town][m.top ? 'top' : m.how];
+export const pitAfter = (town, m) => `${SAY[town][m.top ? 'top' : m.how]}${m.trust ? ' And that’s two. Everybody in town knows you now, so you’ll get a friend’s price from all of us.' : ''}`;
 export const prizes = (top) => Object.entries(top).map(([k, n]) => `${n > 1 ? `${n} ` : 'a '}${GOODS[k].name.toLowerCase()}${n > 1 ? 's' : ''}`).join(' and ');
 
 const title = (n) => n.toLowerCase().replace(/(^|[ -])[a-z]/g, (m) => m.toUpperCase());

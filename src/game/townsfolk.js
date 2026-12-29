@@ -90,7 +90,7 @@ export function buildFolk({ who = null, suit = 0x4a4034, trim = 0x5c4630, dark =
 const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Quaternion(), qF = new THREE.Quaternion(), hip = V(), foot = V(), hand = V(), sh = V(), pole = V(), k_ = V(), e_ = V(), off = V();
 // group origin between the feet, +z forward. g: how they move (gait.js), or nothing for somebody who stands still.
 // sit = seat height or 0; arms hang|warm|gun|work|point; t seconds
-const PALM = -0.8, SPINE = [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]], SIDES = [['l', 1], ['r', -1]], qT = new THREE.Quaternion(), foots = { l: V(), r: V() }, hips = { l: V(), r: V() };
+export const PALM = -0.8, SPINE = [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]], SIDES = [['l', 1], ['r', -1]], qT = new THREE.Quaternion(), foots = { l: V(), r: V() }, hips = { l: V(), r: V() };
 export const legOf = (r) => { if (!r.walkBind) poseFolk(r); return r.walkBind.gl.L1 + r.walkBind.gl.L2; };
 export function poseFolk(r, { g = null, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
   const J = r.J || riderModel().J, B = r.bones, br = Math.sin(t * 1.7) * 0.012; if (sit) g = null;

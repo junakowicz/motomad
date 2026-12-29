@@ -260,6 +260,15 @@ whole scene draws in a few hundred calls.
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
   action points, against animals, a gang or one heavy, for scrap and with the life and
   the clothes you really have. Nobody has to, and nothing else in the game needs it.
+  Two wins there are enough for the town to trust you.
+- **Somebody in the road** — after a ride in the wasteland, somebody may be standing between
+  you and the town (`src/game/brawl/road.js`). Fight them, pay them or go round. It happens
+  on about one ride in six where your flag flies, and on more than one in three where another
+  faction holds the town. Eight of the encounters happen only once. Your riders get off and
+  fight beside you, up to three of them, with their own gun and life; nobody dies. When you’ve
+  won, you go through what the others left: goods, clothes, scrap, and now and then a gun that
+  still works. In seven towns you earn trust by standing up for them in a fight like that.
+  Hunting still works everywhere.
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

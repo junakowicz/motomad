@@ -3,7 +3,7 @@
 // the game, one at a time, in the order a new rider needs them.
 //
 //   at      where it may show: road (any race), wild (a ride on the map),
-//           town, arena, pit (a fight on foot)
+//           town, arena, pit (a fight on foot in a town's ring), open (one outside)
 //   when    (c) => it is worth saying now; c = { rpg, track, mode, touch, season, net }
 //   now     it is about exactly this place or this moment: goes first
 //   text    {draw} {focus} {rear} {swap} {reset} {ledger} {barter} become the control
@@ -19,6 +19,7 @@ import { WEAK, lifeOf } from './life.js';
 import { alive, atFork, canEnd, IDS, stateOf, townsOf, heldBy } from './powers.js';
 import { isQuiet } from './threat.js';
 import { hostOf } from './brawl/pitTalk.js';
+import { STANDS, trusts } from './quarry.js';
 import { WEAK_SPOTS } from './bossTips.js';
 import { loadSettings } from './settings.js';
 
@@ -90,7 +91,9 @@ export const TIPS = [
   { id: 'life', at: ['wild', 'town'], title: 'YOUR LIFE COMES WITH YOU', text: 'Out here, what a ride takes from you stays gone for the next one. A little comes back with every ride you finish. If you get wrecked, somebody patches you up a bit, for nothing.' },
   { id: 'care', at: ['wild', 'town'], title: 'SOMETHING FOR THE ROAD', text: 'Every healer sells three things. The cream is cheap and slow. The bandage works at once and closes the next bad hit. The filler does everything, but your armour does not mend while it sets. {patch} puts them on, on the map or in a town.' },
   { id: 'parts', at: ['wild', 'town'], title: 'PARTS FIRST, THEN MONEY', text: 'Good bikes and strange guns have to be built. The seller tells you what is missing. Find it in other towns, bring it back, and then you pay.' },
-  { id: 'trust', at: ['town'], title: 'BE A FRIEND', text: 'No town trusts a stranger. Go hunting there and hit more than half of the animals, and it does: lower prices, and a few things that are only for friends. Tired of hunting? Ask whoever wants it done if there is anything else to do: they have a job on the road too.' },
+  { id: 'trust', at: ['town'], title: 'BE A FRIEND', text: 'No town trusts a stranger. Ask whoever speaks for it how to change that. Hit more than half of the animals on a hunt, or do a job for them on the road. Then there are lower prices, and a few things that are only for friends.' },
+  { id: 'standup', at: ['town'], when: (c) => STANDS.includes(town(c)) && !trusts(c.rpg), now: true, title: 'THEY COULD USE SOMEBODY', text: 'Somebody comes to this town and takes what they want. Ask how you can earn its trust, and you can be there the next time. You fight on foot, and your riders come along.' },
+  { id: 'pittrust', at: ['town'], when: (c) => !!hostOf(town(c)) && !trusts(c.rpg), title: 'PEOPLE WATCH', text: 'The whole town goes to its pit. Win two fights in there, and people here trust you as if you had cleared out their animals.' },
   { id: 'loot', at: ['town'], title: 'LOOK ROUND THE CORNERS', text: 'Some parts belong to nobody, but somebody is guarding them. Look for the glint and talk to whoever stands next to it. Most of them want something done on the road: stop a gang, catch a thief, win a run. Do it, and the part is yours. The cheaper ones only want the animals kept off.' },
   { id: 'mount', at: ['wild', 'town'], title: 'A GUN FOR THE BIKE', text: 'Towns sell guns that bolt to the bike. They pick the closest target ahead and fire by themselves, so you can watch the road.' },
   { id: 'clothes', at: ['wild', 'town'], title: 'DRESS FOR IT', text: 'In every town one of the dealers has clothes and helmets. A door on your chest stops bullets and turns slowly, a leather cap sees better than an iron bucket. Barter shows each piece against what you have on, and the garage is where you change.' },
@@ -146,10 +149,14 @@ export const TIPS = [
   { id: 'arenathird', at: ['arena'], title: 'THREE PARTS', text: 'Its bar has three parts. Each time one is gone, something falls off the machine, and it thinks of something new.' },
   { id: 'arenaarrow', at: ['arena'], title: 'WHERE DID IT GO?', text: 'When you cannot see the machine, the small arrow at the edge of the screen points at it. The number is how far away it is.' },
   { id: 'pit', at: ['town'], when: (c) => !!hostOf(town(c)) && !c.rpg?.pit?.rung?.[town(c)], title: 'A FIGHT, IF YOU WANT ONE', text: 'Somebody in this town runs a fighting pit. You go in on foot, you take turns, and they pay you if you win. Ask around. You never have to.' },
-  { id: 'pitlow', at: ['pit'], title: 'GET BEHIND SOMETHING LOW', text: 'Tyres, sandbags and barriers between you and somebody with a gun make you much harder to hit, and you can still shoot over them. You can’t shoot past anything tall, and neither can they.' },
-  { id: 'pitlegs', at: ['pit'], title: 'AIM AT THE LEGS', text: 'An aimed shot costs one more point and is harder to land. Legs slow them down, the gun arm makes them drop the gun, and the head hurts most.' },
+  { id: 'pitlow', at: ['pit', 'open'], title: 'GET BEHIND SOMETHING LOW', text: 'Tyres, sandbags and barriers between you and somebody with a gun make you much harder to hit, and you can still shoot over them. You can’t shoot past anything tall, and neither can they.' },
+  { id: 'pitlegs', at: ['pit', 'open'], title: 'AIM AT THE LEGS', text: 'An aimed shot costs one more point and is harder to land. Legs slow them down, the gun arm makes them drop the gun, and the head hurts most.' },
   { id: 'pitout', at: ['pit'], title: 'YOU CAN WALK OUT', text: 'There’s a gate behind you. If it goes badly, get to it and leave. You don’t get paid, but you keep the life you’ve got left. If they put you down, you come round with 40% of your life and no pay.' },
-  { id: 'pitbag', at: ['pit'], title: 'BRING YOUR BAG', text: 'What you carry works in here too. A bandage closes a bad hit, blasting powder can be thrown, and an animal will stop for tinned food. It’s gone from your bag afterwards.' },
+  { id: 'pitbag', at: ['pit', 'open'], title: 'BRING YOUR BAG', text: 'What you carry works in a fight on foot too. A bandage closes a bad hit, blasting powder can be thrown, and an animal will stop for tinned food. It’s gone from your bag afterwards.' },
+  { id: 'roadmeet', at: ['wild'], when: (c) => (c.rpg?.legsRidden || 0) > 1, title: 'SOMEBODY IN THE ROAD', text: 'After a ride, somebody may be standing between you and the town. You can fight, or pay, or take the long way round. The ride is won and paid for, whatever happens there.' },
+  { id: 'roadcrew', at: ['wild', 'open'], when: crew, title: 'THEY GET OFF TOO', text: 'On the road your riders fight beside you, with the gun they carry and the life they’ve got left. Whoever goes down is hurt, and stays at home for a ride. Nobody dies.' },
+  { id: 'roadloot', at: ['open'], title: 'LOOK AT WHAT THEY LEFT', text: 'When you’ve won, you can go through what they had on them. It’s what they fought with. Most of the guns are only good for scrap by then, but not all of them.' },
+  { id: 'openout', at: ['open'], title: 'YOU CAN GET AWAY', text: 'Get to either end of the road and leave. It costs a little fuel at most. If they put you down, you come round with 40% of your life and less scrap. You never lose a bike, a rider or a part.' },
 ];
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };

@@ -26,7 +26,7 @@ import { askable, RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, jo
 import { arenaState, bossPay } from './bosses.js';
 import { GANGS, gangOf, ridesLeft } from './siege.js';
 import { POWERS, IDS, waiting, atFork, canEnd, endsOf, heldBy, isGone, jobNow, stateOf } from './powers.js';
-import { toHit } from './quarry.js';
+import { howTrust } from './quarry.js';
 import { COPIER } from './copy.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
@@ -71,7 +71,7 @@ function partStep(id, s) {
   if (road) return step(s, { ...o, text: `Ask ${W2} in ${T} for ${X}.`, note: 'Look for the glint. There is a job on the road to do for it.', effort: 38 });
   if (p.seen) return step(s, { ...o, text: d.open ? `Take ${X} from ${cap(KEEPERS[id].name)} in ${T}.` : `Do ${W2} in ${T} a favour for ${X}.`, note: d.open ? 'You have earned it.' : `Look for the glint. ${jobOf(KEEPERS[id]).title.toLowerCase().replace(/^./, (q) => q.toUpperCase())}, without leaving the town.`, effort: d.open ? 4 : 10 });
   if (p.job) return step(s, { ...o, job: p.job, text: `Take the job in ${T} that pays with ${X}.`, note: JOB[p.job], effort: 34 });
-  if (p.trust) return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: go hunting there and ${toHit(p.town)}.` });
+  if (p.trust) return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: ${howTrust(p.town)}.` });
   if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${d.cost} scrap.` : ''}` });
   if (d.cost) return step(s, { ...o, effort: pays(s, d.cost), text: `Buy ${X} from ${W} in ${T} for ${d.cost} scrap.`, note: short(s.scrap, d.cost) });
   if (d.fuel) return step(s, { ...o, effort: d.fuel, text: `Swap ${d.fuel} fuel for ${X} with ${W} in ${T}.`, note: short(s.fuel, d.fuel) });
@@ -111,7 +111,7 @@ function letterMission(s) {
 export function joinText(id, s) { // what it takes for one of them to come along
   const r = RECRUITS[id], d = joinDeal(id, s), W = cap(r.name), T = cap(r.town), o = { key: id, town: r.town };
   if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${d.cost} scrap.`, note: 'You owe an apology.' });
-  if (d.trust) return step(s, { ...o, effort: 5, text: `Ask ${W} in ${T}.`, note: d.open ? '' : `Earn the town’s trust first: go hunting there and ${toHit(r.town)}.` });
+  if (d.trust) return step(s, { ...o, effort: 5, text: `Ask ${W} in ${T}.`, note: d.open ? '' : `Earn the town’s trust first: ${howTrust(r.town)}.` });
   if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[d.deed[0]] || 30), pays(s, d.cost)), text: `Ask ${W} in ${T}.`, note: `First ${DO[d.deed[0]](d.deed[1])}${d.left < d.deed[1] ? `, ${d.left} to go` : ''}. Or pay ${d.cost} scrap.` });
   return step(s, { ...o, effort: pays(s, d.cost), text: d.cost ? `Ask ${W} in ${T}. It takes ${d.cost} scrap.` : `Ask ${W} in ${T}.`, note: d.cost ? short(s.scrap, d.cost) : 'You did what it takes.' });
 }
