@@ -12,6 +12,7 @@ import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/p
 import { wares } from '../game/wares.js';
 import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, lentTo, takeBack, TOWNS_ALL } from '../game/faction.js';
 import { goalOf, both, DO } from '../game/missions.js';
+import { renew } from './renew.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import Preview from './Preview.jsx';
 import Ledger from './Ledger.jsx';
@@ -386,7 +387,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
     if (opt.favour) { oblige(opt.favour); return; }
     if (opt.road) { rideNow(opt.road); return; }
     if (opt.to === 'pit') fetchPit().catch(() => {});
-    if (opt.brawl) { if (out || dark || !onBrawl) return; play('launch'); setOut(true); Promise.all([fetchPit(), new Promise((r) => setTimeout(r, 420))]).then(onBrawl, () => { setOut(false); setTalk((q) => q && { ...q, at: 'root', line: 'The gate won’t open. Check your connection, and ask me again.' }); }); return; }
+    if (opt.brawl) { if (out || dark || !onBrawl) return; play('launch'); setOut(true); Promise.all([fetchPit(), new Promise((r) => setTimeout(r, 420))]).then(onBrawl, async () => { if (await renew('townvisit')) return; setOut(false); setTalk((q) => q && { ...q, at: 'root', line: 'The gate won’t open. Check your connection, and ask me again.' }); }); return; }
     if (opt.heal) { mend(); return; }
     if (opt.enlist) { play('launch'); save(joinIn(rpg, opt.enlist)); setPick(0); setTalk({ ...talk, at: 'job' }); return; }
     if (opt.meet) { const l = POWERS[opt.meet].lead; play('pick'); setPick(0); setTalk({ id: boId(opt.meet), name: l.name, role: l.role, at: 'root', asked: [], line: l.text }); return; }

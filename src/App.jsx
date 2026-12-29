@@ -15,6 +15,8 @@ import { loadTowns, townsHere } from './game/rider.js';
 import { loadProfile, saveProfile } from './game/profile.js';
 import { StartScreen, IdleWatch } from './ui/Cabinet.jsx';
 import { isCabinet, setCabinet, newPlayer } from './game/cabinet.js';
+import { arenaState } from './game/bosses.js';
+import { BACK } from './ui/renew.js';
 import { begin, nextRace } from './game/season.js';
 import { loadCareer } from './game/career.js';
 import { equipWeapon, loadArsenal } from './game/weapons.js';
@@ -40,7 +42,7 @@ const NEAR = !!place(window.location.host, 80); // only a page on this very netw
 // The machine around the game. A new `run` throws the whole session away, so
 // nothing from one player reaches the next.
 export default function App() {
-  const [run, setRun] = useState({ n: 0, service: false, to: CALL ? 'lan' : null, call: CALL }), [at, setAt] = useState(null), cabinet = isCabinet();
+  const [run, setRun] = useState({ n: 0, service: false, to: CALL ? 'lan' : BACK, call: CALL }), [at, setAt] = useState(null), cabinet = isCabinet();
   const [came, setCame] = useState(CALL ? null : CAME), [host, setHost] = useState(NEAR ? undefined : null); // host: what hosted() says, undefined until it has
   const restart = (service = false, to = null) => setRun((r) => ({ n: r.n + 1, service, to }));
   useEffect(() => { // F2: the operator's way to settings
@@ -66,7 +68,8 @@ export default function App() {
 
 function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onChanged, onCabinet }) {
   const open = !!host && !host.shut; // people come to this address to ride together
-  const first = () => (to === 'lan' || (open && !cabinet && to !== 'home') ? 'lan' : loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
+  const again = (to === 'arena' || to === 'townvisit') && !!loadProfile().name; // this page had to be loaded anew, and you stood there
+  const first = () => (again ? (to === 'arena' && arenaState(loadRpg(), loadRpg().location).state !== 'shut' ? 'arena' : 'townvisit') : to === 'lan' || (open && !cabinet && to !== 'home') ? 'lan' : loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
   const [screen, setScreen] = useState(() => (service ? 'menu' : TRIAL ? 'arena' : PIT ? 'brawl' : first()));
   // the line to the others lives here, so that it survives the lobby, the race and the garage in between
   const room = useRoom(() => setScreen('lanrace'), call), [calling, setCalling] = useState(!!call), // calling: came with the number of a room

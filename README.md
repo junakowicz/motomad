@@ -57,6 +57,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 | `lan/room.mjs` | the room: who is there, who said what, the time, the season |
 | `src/game/net/peer.js` | hosts a room in the page, and calls one by its number |
 | `lan/meet.mjs`, `api/meet.js` | introduces two browsers; the second is how the website does it (a Vercel function) |
+| `src/ui/renew.js` | a page left open during an update: loads the new copy when a boss or the pit is missing, and comes back to the same place |
 | `lan/relay.mjs`, `lan/serve.mjs` | the same room as a program, for the way without internet |
 | `src/game/net/link.js` | one rider's line to the others |
 | `src/game/net/shared.js` | the rules of a shared season |

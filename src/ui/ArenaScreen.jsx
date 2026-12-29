@@ -13,6 +13,7 @@ import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
 import { grunge } from './grunge.js';
+import { comeBack, newer, renew } from './renew.js';
 import './menu.css';
 import './race.css';
 import './arena.css';
@@ -28,13 +29,13 @@ const REVS = 22, HURT = /^(CRASHED|RIDER DOWN|SHOT|BLAST|THE BANDAGE|YOUR SUIT)/
 // ---------------------------------------------------------------------------
 export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial = false }) {
   const mount = useRef(null), game = useRef(null), was = useRef(rpg), told = useRef(false), opened = useRef(false);
-  const [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(null), [end, setEnd] = useState(null), [round, setRound] = useState(0), [boss, setBoss] = useState(BOSSES[town]);
+  const [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(null), [end, setEnd] = useState(null), [round, setRound] = useState(0), [boss, setBoss] = useState(BOSSES[town]), [stuck, setStuck] = useState(0); // stuck: the machine did not arrive, and how often you have asked
   const home = SETTLEMENTS[town]?.name || cap(town), chance = atStake(rpg, town) && !end ? attempt(rpg, town) : 0, last = chance === ATTEMPTS, save = (state) => { if (trial) saveRpg(was.current); else setRpg(state); };
 
   useEffect(() => {
     let off = false, G = null; told.current = opened.current = false;
     const t = setTimeout(async () => { // the card first, then the long build
-      const file = await loadBoss(town); if (off) return; const s = was.current, tries = s.tries?.[town] || 0;
+      const file = await loadBoss(town).catch(async (e) => { console.warn('the arena did not load', e); if (!off && !(await renew('arena')) && !off) setStuck(1); }); if (off || !file) return; const s = was.current, tries = s.tries?.[town] || 0;
       G = new ArenaGame(mount.current, { bikeId, file, rpgMods: perkMods(s.perks, s.gear), crew: crewOf(s), tries, stake: atStake(s, town), life: goIn(s) }); game.current = window.__game = G; G.paused = true; setBoss(file.def); setReady(true); // life: every attempt starts with what you came in with
     }, 120);
     return () => { off = true; clearTimeout(t); if (!G) return; G.dispose(); game.current = null; if (window.__game === G) window.__game = null; };
@@ -61,7 +62,14 @@ export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial =
       <div className="canvas-mount" ref={mount} />
       {ready && !end && !paused && <Hud key={round} game={game} chance={chance} />}
       {ready && up && !end && isTouchDevice() && <TouchControls gameRef={game} />}
-      <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>
+      {stuck > 0 && (
+        <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-stuck"><div className="rr-left">
+          <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">IT DID NOT LOAD</h2>
+          <p className="a-line">{stuck > 1 ? 'Still nothing. Check your connection and try again in a moment.' : 'Check your connection.'} This does not cost you an attempt.</p>
+          <Choices items={[{ name: 'TRY AGAIN', go: async () => { if ((await newer()) === null) setStuck((n) => n + 1); else comeBack('arena'); }, test: 'try-again' }, { name: 'LEAVE', line: `Back to ${cap(town)}`, go: onDone, test: 'quit' }]} />
+        </div></div>
+      )}
+      {!stuck && <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>}
       {paused && (
         <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-pause"><div className="rr-left">
           <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">{paused === 'sure' ? 'LEAVE NOW?' : 'PAUSED'}</h2>
