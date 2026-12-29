@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { comeBack, newer } from './renew.js';
 import './preview.css';
 
 // the turntable and all the little models come when the first of them is wanted: nobody waits for them before a race
@@ -11,11 +12,11 @@ let lib = null; const fetchLib = () => (lib ??= import('./showcase.js').catch((e
 //   still     one picture that does not turn, for lists
 //   onNone    there is nothing to be seen, ever: no model, or no WebGL
 export default function Preview({ thing, you, still = false, turn, name = '', onNone, onTap, className = '', children }) {
-  const canvas = useRef(null), box = useRef(null), show = useRef(null), hand = useRef(null), [state, setState] = useState('wait'), [note, setNote] = useState('');
+  const canvas = useRef(null), box = useRef(null), show = useRef(null), hand = useRef(null), [state, setState] = useState('wait'), [note, setNote] = useState(''), [old, setOld] = useState(false); // old: this page is from before an update, and the turntable of its day is gone
   const want = useRef(null); want.current = [thing, you];
   useEffect(() => {
     let gone = false; const el = box.current, wheel = (e) => { e.preventDefault(); show.current?.zoom(Math.exp(-e.deltaY * 0.0012)); }; if (turn) turn.current = (d) => show.current?.push(d); if (!still) el.addEventListener('wheel', wheel, { passive: false });
-    fetchLib().then(({ Showcase }) => { if (gone) return; show.current = new Showcase(canvas.current, { still, on: (k, m) => { setState(k); setNote(m?.note || ''); } }); show.current.show(...want.current); }).catch(() => { if (!gone) setState('none'); });
+    fetchLib().then(({ Showcase }) => { if (gone) return; show.current = new Showcase(canvas.current, { still, on: (k, m) => { setState(k); setNote(m?.note || ''); } }); show.current.show(...want.current); }).catch(async () => { if (gone) return; setState('none'); if (!still && await newer() && !gone) setOld(true); });
     return () => { gone = true; el.removeEventListener('wheel', wheel); if (turn) turn.current = null; show.current?.close(); show.current = null; };
   }, []);
   useEffect(() => { show.current?.show(thing, you); }, [thing, you]);
@@ -29,6 +30,7 @@ export default function Preview({ thing, you, still = false, turn, name = '', on
   return (
     <div className={`pv ${state} ${still ? 'still' : ''} ${className}`} ref={box} data-testid="preview" data-state={state} data-thing={thing || undefined} role="img" aria-label={name} {...drag}>
       <i>{children}</i><canvas ref={canvas} />{name && <b>{name}{note && <small>{note}</small>}</b>}
+      {old && <button className="pv-old" onPointerDown={(e) => e.stopPropagation()} onClick={() => comeBack('townvisit')} data-testid="preview-old">THE GAME HAS BEEN UPDATED<small>Load the new version to see this. You stay in this town.</small></button>}
     </div>
   );
 }

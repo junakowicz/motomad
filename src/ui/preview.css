@@ -11,3 +11,6 @@
 .wl-part .pv { flex: none; width: calc(var(--u) * 27); height: calc(var(--u) * 18); margin: calc(var(--u) * -1.3) 0 calc(var(--u) * -1.3) calc(var(--u) * -2); } @media (max-aspect-ratio: 9/10) { .wl-part .pv { align-self: stretch; width: calc(var(--u) * 23); height: auto; min-height: calc(var(--u) * 19); } } .wl-part.own .pv svg { stroke: #a5d27a; }
 .lg-parts.round li { grid-template-columns: calc(var(--u) * 13.5) 1fr; } .lg-parts.round .pv { grid-row: 1 / 3; width: calc(var(--u) * 13.5); height: calc(var(--u) * 9); }
 @media (prefers-reduced-motion: reduce) { .pv canvas, .pv > i { transition: none; } }
+/* a page from before an update: the picture is gone, and one press brings the new version */
+.pv > .pv-old { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--u, 7px) * 1.2) calc(var(--u, 7px) * 1.4); border: 0; font-family: var(--heavy); font-size: calc(var(--u, 7px) * 2.1); line-height: 1.1; text-align: left; color: var(--ink, #1b120a); background: var(--amber, #f0a32a); cursor: pointer; }
+.pv-old small { display: block; margin-top: calc(var(--u, 7px) * .3); font-family: var(--cond); font-size: .82em; }
