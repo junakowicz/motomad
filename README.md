@@ -246,11 +246,12 @@ whole scene draws in a few hundred calls.
   them still hurts, whatever it went off against.
 - **Shooting range** — on your own machine `/devsandbox` has a tab where every gun
   of the game can be fired at riders on a real road, close up, in slow motion, by
-  day or night (`src/dev/range.js`). It never touches your save.
+  day or night (`src/dev/range.js`), and one with all twelve pit fights, with any gun,
+  clothes, level and bag you like (`src/dev/Pit.jsx`). Neither touches your save.
 - **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
-  action points, against animals, a gang or one heavy, for scrap and with the life you
-  really have. Nobody has to, and nothing else in the game needs it.
+  action points, against animals, a gang or one heavy, for scrap and with the life and
+  the clothes you really have. Nobody has to, and nothing else in the game needs it.
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

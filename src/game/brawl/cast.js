@@ -131,7 +131,7 @@ export function castOf(w, f, { you }) {
   });
 }
 function mine(w, a, you = {}, steel) {
-  const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors), 'sport', 7, playerLook(), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
+  const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
   w.livery = new Livery({ px: lvl.rank > 1 ? 1024 : 512 }); w.livery.dress(pm, 'me', 2); r.group.removeFromParent(); w.disp.push(pm.mat); pm.group.traverse((o) => { o.geometry?.dispose(); }); r.afoot(); poseFolk(r);
   const P = new Person(w, a, r, r.gun, { iron: bar(steel), long: LONG.has(a.gun?.base), tall: 1.76 * (r.look?.build?.tall || 1) }); mend(r); putOn(r, you.wounds || []); return P;
 }
