@@ -10,7 +10,7 @@ import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
 import { RideBody } from '../game/ride.js';
 import { BIKES, getBike, bikeStats } from '../game/bikes.js';
 import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../game/style.js';
-import { BODY } from '../game/physique.js';
+import { BODY, plainly } from '../game/physique.js';
 import { SETTLEMENTS, loadRpg, saveRpg, roadsFrom, levelFromXp } from '../game/rpg.js';
 import { wares } from '../game/wares.js';
 import { lentTo } from '../game/faction.js';
@@ -93,14 +93,14 @@ export class Workshop {
   repaint(paint, team) { const L = this.livery; if (!L || !this.pm) return; L.paint = paint; L.team = team; L.dress(this.pm, this.who, 2); this.cubes(); } // while somebody paints
   cubes() { const r = this.pm.rider; cubes(r); mend(r); putOn(r, this.who === 'me' ? this.wounds : this.crew?.[this.who]); } // and what the last rides left on you
   hurt(list, crew) { this.wounds = list; this.crew = crew; if (this.pm) this.cubes(); }
-  near(k) { this.close = k; } // 0 the whole machine, 1 the rider
+  near(k) { this.close = k; } // 0 the whole machine, 1 the rider, 2 the face
   face(a) { this.want = a; } // swing round to show one side; a drag takes over
   drag(dx) { this.want = null; this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
   frame() {
     const now = performance.now(); if (now - this.last < this.room.gap) return; const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!this.pm) return;
     this.idle -= dt; this.spinV *= Math.exp(-3 * dt); this.spin += this.spinV * dt * (this.idle < 1.45 ? 1 : 0) + (this.idle < 0 && this.want == null ? 0.3 * dt : 0);
     if (this.want != null) this.spin += Math.atan2(Math.sin(this.want - this.spin), Math.cos(this.want - this.spin)) * (1 - Math.exp(-4 * dt));
-    if (Math.abs((this.close || 0) - (this.closed || 0)) > 0.002) { const c = this.cam, k = (this.closed = (this.closed || 0) + ((this.close || 0) - (this.closed || 0)) * (1 - Math.exp(-5 * dt))), tall = c.aspect < 0.9; c.zoom = 1 + k * (tall ? 0.12 : 0.55); c.position.y = 1.35 + k * 0.2; c.lookAt(0, (tall ? 0.8 : 0.78) + k * 0.2, 0); c.updateProjectionMatrix(); }
+    if (Math.abs((this.close || 0) - (this.closed || 0)) > 0.002 || this.closed > 1) { const c = this.cam, all = (this.closed = (this.closed || 0) + ((this.close || 0) - (this.closed || 0)) * (1 - Math.exp(-5 * dt))), k = Math.min(1, all), t = Math.max(0, all - 1), tall = c.aspect < 0.9; c.zoom = 1 + k * (tall ? 0.12 : 0.55) + t * (tall ? 2.2 : 2.6); c.position.y = 1.35 + k * 0.2; const at = new THREE.Vector3(0, (tall ? 0.8 : 0.78) + k * 0.2, 0); if (t) at.lerp(this.pm.rider.bones.head.getWorldPosition(new THREE.Vector3()), t); c.lookAt(at); c.updateProjectionMatrix(); }
     this.ride.wantGun = this.gun; const g = this.pm.group; g.rotation.y = 0; g.updateMatrixWorld(true); this.ride.update(dt, STILL); g.rotation.y = this.spin;
     this.livery?.use(); if (this.secret) this.veil(); else this.renderer.render(this.scene, this.cam);
   }
@@ -122,7 +122,8 @@ const STILL = { speed: 0, lean: 0, yaw: 0, top: 65, onRoad: true, look: 0 };
 const TABS = [['bike', 'MACHINE'], ['parts', 'UPGRADES'], ['guns', 'GUNS'], ['relics', 'RELICS'], ['paint', 'PAINT'], ['rider', 'RIDER']];
 const PARTS_OF = { paint: [['colours', 'COLOURS', 'body and trim'], ['draw', 'DECALS', 'put your mark on it']], rider: [['clothes', 'CLOTHES', 'what you have on'], ['body', 'BODY', 'who is in them']] };
 export const SLOTS = [['body', 'BODYWORK'], ['accent', 'TRIM'], ['helmet', 'HELMET'], ['rider', 'LEATHERS']];
-export const FORM = [['sex', 'BODY'], ['frame', 'BUILD'], ['height', 'HEIGHT'], ['hair', 'BRAID'], ['scarf', 'SCARF']];
+export const FORM = [['sex', 'BODY'], ['frame', 'BUILD'], ['height', 'HEIGHT'], ['skin', 'SKIN'], ['hair', 'BRAID'], ['scarf', 'SCARF']];
+export const FACING = 0.62; // how far they are turned when you want to see the face
 const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
 const gunStats = (s) => [['DAMAGE', s.pellets > 1 ? `${s.dmg} × ${s.pellets}` : s.dmg], ['SHOTS A SECOND', (1 / s.cd).toFixed(1)], ['CHARGE A SHOT', s.cost], ...(s.boom ? [['BLAST', `${s.blast} m`]] : [])];
 const near = (town) => { const t = [...new Set(roadsFrom(town).map((r) => cap(r.dest)))]; return t.length > 1 ? `${t.slice(0, -1).join(', ')} or ${t.at(-1)}` : t[0]; };
@@ -190,9 +191,9 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
         text: own ? `${u.blurb} ${WHAT[u.damageType]}.${h.say}` : gone ? `${u.blurb} You traded it in: ${cap(gone.who.name)} in ${cap(gone.town)} has it, and would part with it again.` : `A ${base} from ${cap(u.home)}. ${WHAT[u.damageType]}. The job that pays with it is a ride to ${cap(u.home)}, so ask in ${near(u.home)}.`,
         acts: own ? [on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; } }] : [] };
     });
-    if (tab === 'rider') return FORM.filter(([id]) => id !== 'hair' && id !== 'scarf').map(([id, name]) => ({ id, name, opts: BODY[id], def: id === 'sex' ? 'm' : BODY[id][0][0] === null ? null : 'mid' }));
+    if (tab === 'rider') return FORM.filter(([id]) => id !== 'hair' && id !== 'scarf').map(([id, name]) => ({ id, name, opts: BODY[id], def: plainly(id, style) }));
     return [...(rpg.ended || style.finish ? [{ id: 'finish', name: 'FINISH', def: null, opts: [[null, 'PAINT'], ['gold', 'KINDCAP GOLD']] }] : []), ...SLOTS.map(([id, name]) => ({ id, name, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))];
-  }, [tab, career, arsenal, bikeId, rpg]);
+  }, [tab, career, arsenal, bikeId, rpg, style.sex]);
   const mounted = tab === 'guns' && rows[sel]?.sec === 'bike';
   useEffect(() => { if (!shop.current) return; shop.current.gun = tab === 'relics' || (tab === 'guns' && !mounted); if (!sub) shop.current.face(mounted ? -0.95 : null); }, [tab, mounted, sub]);
   const picks = tab === 'paint' || tab === 'rider';
@@ -202,6 +203,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   const shown = tab === 'bike' ? row.id : bikeId, secret = tab === 'bike' && !row.own && !row.sold;
   useEffect(() => { const l = lifeOf(rpg); shop.current?.hurt(l.wounds, l.crew); }, [rpg]);
   useEffect(() => { if (sub) return; shop.current?.near(0); shop.current?.setBike(shown, career, arsenal, style, secret); }, [shown, secret, career, arsenal, style, sub]);
+  const skinned = tab === 'rider' && !sub && sel >= 0 && row.id === 'skin'; useEffect(() => { if (!skinned) return; const w = shop.current; w?.near(2); w?.face(FACING); return () => { w?.near(0); w?.face(null); }; }, [skinned, style, career, arsenal]); // a tone is picked looking them in the face
   const build = (as) => shop.current?.setBike(bikeId, career, arsenal, style, false, as);
 
   // whatever is picked is on the bike or in the hand, at the level picked; a relic nobody has seen stays a secret

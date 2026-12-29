@@ -44,9 +44,12 @@ export const BODY = {
   sex: [['m', 'MAN'], ['f', 'WOMAN']],
   frame: [['skinny', 'SLIM'], ['lean', 'LEAN'], ['mid', 'ATHLETIC'], ['strong', 'STRONG'], ['heavy', 'HEAVY']],
   height: [['short', 'SHORT'], ['mid', 'AVERAGE'], ['tall', 'TALL']],
+  skin: [[0xc79a7c], [0xb98a6c], [0xa97a5e], [0x96694c], [0x7f573b], [0x6a452e], [0x523322], [0x3b2418]],
   hair: [[null, 'TUCKED IN'], [0x15110e], [0x4a2a16], [0x54301c], [0xa88a55], [0x8a8780]],
   scarf: [[null, 'NONE'], [0x8c7f62], [0x3a2c22], [0x6e2a1e], [0x3e4430], [0x2f3b46]],
 };
+// what a row of BODY stands on while nothing has been picked
+export const plainly = (id, st = {}) => (id === 'sex' ? 'm' : id === 'skin' ? (st.sex === 'f' ? 0xa97a5e : 0x96694c) : BODY[id][0][0] === null ? null : 'mid');
 const FRAME = {
   skinny: { shoulder: 0.94, chest: [0.84, 0.82], waist: [0.76, 0.8], seat: [0.86, 0.88], arms: 0.74, legs: 0.78, neck: 0.85 },
   lean: { shoulder: 0.98, chest: [0.93, 0.92], waist: [0.88, 0.9], seat: [0.94, 0.95], arms: 0.88, legs: 0.9, neck: 0.93 },
@@ -56,13 +59,13 @@ const FRAME = {
 };
 const own = new Map();
 export function bodyLook({ sex = 'm', frame = 'mid', height = 'mid', hair = null, scarf = null, wear = null, suit = null, lid = null, skin = null } = {}) {
-  const key = `${sex}|${frame}|${height}`, plain = key === 'm|mid|mid'; const on = Object.values(wear || {}).filter(Boolean); if (plain && hair == null && scarf == null && !on.length && !suit && !lid) return null;
+  const key = `${sex}|${frame}|${height}`, plain = key === 'm|mid|mid', tone = BODY.skin.some(([c]) => c === skin) ? skin : null; const on = Object.values(wear || {}).filter(Boolean); if (plain && hair == null && scarf == null && !on.length && !suit && !lid && tone == null) return null;
   if (!plain && !own.has(key)) {
     const f = B(FRAME[frame] || {}), tall = { short: 0.9, tall: 1.1 }[height] || 1, w = woman({}), by = (a, b) => (Array.isArray(a) ? a.map((v, i) => v * b[i]) : a * b);
     const b = { ...f, tall }; if (sex === 'f') { for (const k of ['shoulder', 'hip', 'chest', 'waist', 'seat', 'arms', 'legs', 'neck', 'head']) b[k] = by(f[k], w[k]); b.tall *= 0.96; b.belly *= 0.6; b.bust = { skinny: 0.04, heavy: 0.075 }[frame] || 0.055; }
     own.set(key, b);
   }
-  return { build: plain ? null : own.get(key), braid: hair, scarf, ...(suit && { suit, skin }), ...(lid && { lid }), ...(on.length && { wear: on }) };
+  return { build: plain ? null : own.get(key), braid: hair, scarf, ...(suit && { suit }), ...(tone != null && { skin: tone }), ...(lid && { lid }), ...(on.length && { wear: on }) };
 }
 
 const NEXT = { pelvis: 'spine_01', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01', neck_01: 'head', upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };

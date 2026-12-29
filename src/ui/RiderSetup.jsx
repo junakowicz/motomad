@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCareer, ownedBikes } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
-import { BODY } from '../game/physique.js';
+import { BODY, plainly } from '../game/physique.js';
 import { SWATCHES, loadStyle, saveStyle } from '../game/style.js';
 import { NAME_MAX, cleanName, loadProfile, saveProfile } from '../game/profile.js';
-import { Workshop, FORM, SLOTS } from './Garage.jsx';
+import { Workshop, FACING, FORM, SLOTS } from './Garage.jsx';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import { isTouchDevice } from './TouchControls.jsx';
@@ -36,8 +36,9 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
 
   const own = useMemo(() => ownedBikes(save.career), [save]);
   const rows = useMemo(() => (step === 1
-    ? FORM.map(([id, label]) => ({ id, label, opts: BODY[id], def: id === 'sex' ? 'm' : BODY[id][0][0] === null ? null : 'mid' }))
-    : [...(own.length > 1 ? [{ id: 'bike', label: 'MACHINE', opts: own.map((b) => [b.id, b.name]) }] : []), ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))]), [step, own]);
+    ? FORM.map(([id, label]) => ({ id, label, opts: BODY[id], def: plainly(id, style) }))
+    : [...(own.length > 1 ? [{ id: 'bike', label: 'MACHINE', opts: own.map((b) => [b.id, b.name]) }] : []), ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))]), [step, own, style.sex]);
+  const skinned = step === 1 && rows[sel]?.id === 'skin'; useEffect(() => { shop.current?.near(skinned ? 2 : 0); shop.current?.face(skinned ? FACING : null); }, [skinned]); // a tone is picked looking them in the face
   const valueOf = (r) => (r.id === 'bike' ? bikeId : style[r.id] ?? r.def);
   const set = (r, v) => { play('move'); if (r.id === 'bike') onBike(v); else { const st = { ...style, [r.id]: v }; saveStyle(st); setStyle(st); } };
 
@@ -103,7 +104,7 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
             </div>
           </>
         ) : (
-          <div className="mm-sheet gx-paint">
+          <div className={`mm-sheet gx-paint ${step === 1 ? 'su-body' : ''}`}>
             {rows.map((r, i) => (
               <div key={r.id} className={i === sel ? 'on' : ''}>
                 <b>{r.label}</b>

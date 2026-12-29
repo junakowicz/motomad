@@ -60,14 +60,14 @@ const hash = (l) => l.reduce((a, v) => Math.imul(a ^ Math.round(v * 1000), 16777
 const h1 = (n) => { let x = (n ^ 0x9e3779b9) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
 export function complexion(look, sex) {
   const b = look?.build, s = look?.seed ?? (look?.rider != null ? hash([look.rider, b?.tall ?? 1, b?.shoulder ?? 1, b?.arms ?? 1]) : null), skin = look?.skin ?? (s == null ? (sex === 'f' ? SKINS[1] : SKINS[2]) : SKINS[Math.floor(h1(s) * SKINS.length)]), dark = new THREE.Color(skin).getHSL({}).l < 0.2;
-  return { skin, hair: look?.hair ?? look?.braid ?? (s == null ? (sex === 'f' ? HAIRS[2] : HAIRS[1]) : HAIRS[Math.floor(h1(s + 7) * (dark ? 2 : HAIRS.length))]), beard: sex === 'f' ? 0 : look?.beard ?? (s == null ? 0.34 : 0.12 + 0.6 * h1(s + 13)), iris: [0x4c6470, 0x5c4a2c, 0x3f2a18, 0x56604a][s == null ? (sex === 'f' ? 1 : 0) : dark ? 2 : Math.floor(h1(s + 19) * 4)] };
+  return { skin, hair: look?.hair ?? look?.braid ?? (s == null ? (sex === 'f' ? HAIRS[2] : HAIRS[1]) : HAIRS[Math.floor(h1(s + 7) * (dark ? 2 : HAIRS.length))]), beard: sex === 'f' ? 0 : look?.beard ?? (s == null ? 0.34 : 0.12 + 0.6 * h1(s + 13)), iris: [0x4c6470, 0x5c4a2c, 0x3f2a18, 0x56604a][dark ? 2 : s == null ? (sex === 'f' ? 1 : 0) : Math.floor(h1(s + 19) * 4)] };
 }
 
 const h3 = (x, y, z) => { const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return n - Math.floor(n); };
 const soft = (x, y, z) => { const i = Math.floor, a = i(x), b = i(y), c = i(z), f = (t) => t * t * (3 - 2 * t), u = f(x - a), v = f(y - b), w = f(z - c), L = (p, q, t) => p + (q - p) * t; return L(L(L(h3(a, b, c), h3(a + 1, b, c), u), L(h3(a, b + 1, c), h3(a + 1, b + 1, c), u), v), L(L(h3(a, b, c + 1), h3(a + 1, b, c + 1), u), L(h3(a, b + 1, c + 1), h3(a + 1, b + 1, c + 1), u), v), w); };
-// colour and finish of every corner
+// colour and finish of every corner. deep: lips and cheeks go down with the skin, or they glow on a dark one
 function painted(p, who) {
-  const { n, up: P, kind, eye } = p, C = new Float32Array(n * 3), F = new Float32Array(n * 4), c = new THREE.Color(), q = new THREE.Color(), man = p.sex === 'm', skin = new THREE.Color(who.skin), hair = new THREE.Color(who.hair), lip = skin.clone().lerp(new THREE.Color(man ? 0x6e3a30 : 0x7c2f30), 0.55), warm = skin.clone().lerp(new THREE.Color(0x8a3a28), 0.45), pale = skin.clone().lerp(new THREE.Color(0xffe2c4), 0.3), ex = 0.0282, rim = V();
+  const { n, up: P, kind, eye } = p, C = new Float32Array(n * 3), F = new Float32Array(n * 4), c = new THREE.Color(), q = new THREE.Color(), man = p.sex === 'm', skin = new THREE.Color(who.skin), light = (q) => q.r * 0.21 + q.g * 0.72 + q.b * 0.07, deep = 0.3 + 0.7 * Math.min(1, light(skin) / light(new THREE.Color(SKINS[2]))), of = (h, k) => skin.clone().lerp(new THREE.Color(h).multiplyScalar(deep), k), hair = new THREE.Color(who.hair), lip = of(man ? 0x6e3a30 : 0x7c2f30, 0.55), warm = of(0x8a3a28, 0.45), pale = of(0xffe2c4, 0.3), ex = 0.0282, rim = V();
   for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1] - eye.y, z = P[i * 3 + 2], ax = Math.abs(x), k = kind[i * 4 + 3]; let r = 0.55;
     if (k) { c.set(k === 1 ? 0xb9b1a6 : k === 2 ? who.iris : 0x050505); r = 0.16; }
     else {

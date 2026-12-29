@@ -240,7 +240,8 @@ whole scene draws in a few hundred calls.
   and build of their own (`folkKit.js`) and clothes that hang on them (`folkDress.js`).
   Riders are figures of their own (`tools/blender/hero`): athletic men and women in four
   builds with real faces, in suits that lie close to the body. `heroes.js` says which build
-  somebody has. It’s only looks, everybody rides alike.
+  somebody has. You pick your own body, build, height and skin tone (`BODY` in `physique.js`).
+  It’s only looks, everybody rides alike.
 - **Rider or machine** — a shot counts as what you see it hit (`aimshape.js`). Metal
   gives sparks and costs nobody any life; only the rider can be hurt. A blast next to
   them still hurts, whatever it went off against.
