@@ -11,34 +11,40 @@
 //              n      how many there are    price  what one counts for, here and now
 //              lock   why it cannot go on the table, in three words; why: in a sentence
 //              fuel   litres they want for it instead of scrap
+//              have   yours: how many you own, with your riders' ones. to: the level it
+//                     will be once it is with the others you have
 //   save     rpg.bag { good: n }, rpg.stalls { person: { t, scrap, d, hold } }
 //              t      which delivery that was; a new one every few rides fills the
 //                     shelf and the purse, and forgets scrap and d (what you changed)
-//              hold   what you traded in: theirs until you want it back. A machine
-//                     stands next to them in the town for as long (hub.js)
+//              hold   what you traded in: theirs until you want it back, key -> level,
+//                     or a list of levels when they have several. A machine stands
+//                     next to them in the town for as long (hub.js)
 //
 // What keeps it honest: nobody pays as much as they ask, not even two people in
 // the same town; a purse is a purse, so a gun is swapped, not turned into a heap
 // of scrap; parts are never for sale, or you could not finish a build. Only for a
 // machine everybody finds the scrap: it pays what it is worth, whoever takes it.
-// There is one of each machine, so a sold one is not built a second time.
+// Whoever builds a machine builds one, so a sold one is not built a second time.
+// More of the same only come out of the machine in Tomorrow (copy.js), which asks
+// more than any of these people pay, so nothing here turns copies into money.
 // ---------------------------------------------------------------------------
 import { SETTLEMENTS } from './rpg.js';
 import { TOWNSFOLK, folkOf } from './townTalk.js';
-import { GOODS, MARKET, localWorth } from './goods.js';
+import { GOODS, MARKET, PLAIN, careIn, localWorth } from './goods.js';
 import { GEAR, DEEDS, bikePrice, deedLeft, gearPrice } from './gear.js';
 import { offers, getBike, BIKES } from './bikes.js';
-import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, lostGunIn, lostGunPrice } from './weapons.js';
+import { bikeCount } from './career.js';
+import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, gunCount, lostGunIn, lostGunPrice } from './weapons.js';
 import { PARTS, missing, partDeal, partWith } from './parts.js';
 import { SECTIONS, item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
-import { lentTo, RECRUITS } from './faction.js';
+import { lentCount, lentTo, RECRUITS } from './faction.js';
 import { toHit } from './quarry.js';
 
 export const BAG = 24; // pieces of plain goods that fit on a motorcycle
 const RESALE = 0.4, BACK = 0.6; // of the list price: what they give for your things, and what they want to part with them again
 const RIDES = 4; // between deliveries
 const RELIC = { pistol: 420, smg: 480, scatter: 540, rail: 680, thumper: 760 }; // nobody sells one, so somebody had to put a number on them
-const TRADE = { dealer: { kinds: 6, much: 1, purse: 120, pop: 1 }, maker: { kinds: 3, much: 0.7, purse: 70, pop: 0.5 }, elder: { kinds: 3, much: 0.6, purse: 40, pop: 0.35 }, rider: { kinds: 2, much: 0.6, purse: 25, pop: 0.15 } };
+const TRADE = { dealer: { kinds: 6, much: 1, purse: 120, pop: 1 }, maker: { kinds: 3, much: 0.7, purse: 70, pop: 0.5 }, elder: { kinds: 3, much: 0.6, purse: 40, pop: 0.35 }, rider: { kinds: 2, much: 0.6, purse: 25, pop: 0.15 }, healer: { kinds: 2, much: 0.5, purse: 40, pop: 0.3 } };
 
 const hash = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
 const dice = (seed) => { let s = seed >>> 0; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; r(); r(); r(); return r; };
@@ -50,9 +56,10 @@ export const nextDelivery = (s, id) => RIDES - (((s.legsRidden || 0) + (hash(id)
 
 function crate(town, id, t) { // what came with that delivery -> { goods, purse }
   const T = TRADE[slotOf(town, id)] || TRADE.rider, r = dice(hash(`${id}:${t}`)), M = MARKET[town], goods = {};
-  const pool = Object.keys(GOODS).filter((g) => !M.makes.includes(g) && (!M.wants.includes(g) || r() < 0.12)), draw = (l) => l.splice(Math.floor(r() * l.length), 1)[0];
+  const pool = PLAIN.filter((g) => !M.makes.includes(g) && (!M.wants.includes(g) || r() < 0.12)), draw = (l) => l.splice(Math.floor(r() * l.length), 1)[0];
   const kinds = T === TRADE.dealer ? [...M.makes] : [M.makes[Math.floor(r() * M.makes.length)]]; while (kinds.length < T.kinds && pool.length) kinds.push(draw(pool));
   for (const g of kinds) goods[g] = Math.max(1, Math.round((22 / GOODS[g].worth) * T.much * (M.makes.includes(g) ? 1.6 : 0.8) * (0.7 + r() * 0.7)));
+  Object.assign(goods, careIn(slotOf(town, id), dice(hash(`care ${id}:${t}`)))); // and what heals you
   return { goods, purse: Math.round((T.purse + SETTLEMENTS[town].pop * T.pop) * (0.8 + r() * 0.4)) };
 }
 export function shelf(s, town, id) { // -> { t, goods: { id: n }, purse, hold: { key: lvl } } as it is right now
@@ -61,38 +68,48 @@ export function shelf(s, town, id) { // -> { t, goods: { id: n }, purse, hold: {
   return { t, goods, purse: Math.max(0, c.purse + (now?.scrap || 0)), hold: q?.hold || {} };
 }
 // everybody has a weakness, and pays a little more for it
-export function likes(town, id) { const l = Object.keys(GOODS).filter((g) => !MARKET[town].makes.includes(g)); return l[hash(`likes ${id}`) % l.length]; }
+export function likes(town, id) { const l = PLAIN.filter((g) => !MARKET[town].makes.includes(g)); return l[hash(`likes ${id}`) % l.length]; }
 export const askFor = (g, town, s) => Math.ceil(localWorth(g, town) * 1.15 * (s.vouch?.[town] ? 0.92 : 1) - 1e-9);
 export const payFor = (g, town, id) => Math.max(1, Math.floor(localWorth(g, town) * 0.85 * (likes(town, id) === g ? 1.15 : 1) + 1e-9));
 
 export const bagged = (s) => Object.entries(s.bag || {}).filter(([g, n]) => GOODS[g] && n > 0);
 export const bagCount = (s) => bagged(s).reduce((a, [, n]) => a + n, 0);
-// who has something of yours -> { who, town } or null
+// the levels of what somebody has on the shelf for one key, best first
+const levelsOf = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((l) => Math.min(3, Math.max(1, Math.round(+l) || 1))).sort((a, b) => b - a);
+const onShelf = (l) => (l.length > 1 ? l : l[0]); // one of a thing is written down as it always was
+const homeOf = (who) => { for (const [town, set] of Object.entries(TOWNSFOLK)) for (const p of Object.values(set)) if (p.id === who) return { who: p, town }; return null; };
+// who has something of yours -> { who, town, lvl, n } or null
 export function heldBy(s, key) {
-  for (const [who, q] of Object.entries(s.stalls || {})) if (q?.hold?.[key]) for (const [town, set] of Object.entries(TOWNSFOLK)) for (const p of Object.values(set)) if (p.id === who) return { who: p, town, lvl: q.hold[key] };
+  for (const [who, q] of Object.entries(s.stalls || {})) { const l = levelsOf(q?.hold?.[key]), h = l.length && homeOf(who); if (h) return { ...h, lvl: l[0], n: l.length }; }
   return null;
 }
 
-// everything you left on somebody's shelf -> [{ key, name, lvl, who, town, price }]
-export function leftWith(s) {
-  const out = []; for (const q of Object.values(s.stalls || {})) for (const key of Object.keys(q?.hold || {})) if (real(key) && !out.some((x) => x.key === key)) { const h = heldBy(s, key); if (h) out.push({ ...thing(key, h.lvl), ...h, price: backPrice(key, h.lvl, h.town, s) }); }
+// everything you left on somebody's shelf -> [{ key, name, lvl, n, who, town, price }], price for one
+export function leftWith(s, ctx = null) {
+  const out = []; for (const [who, q] of Object.entries(s.stalls || {})) { const h = homeOf(who); if (h) for (const [key, v] of Object.entries(q?.hold || {})) { const l = levelsOf(v); if (l.length && real(key)) out.push({ ...thing(key, l[0]), ...h, n: l.length, price: backPrice(key, l[0], h.town, s) + alike(key, l[0], ctx).extra }); } }
   return out;
 }
 // money that is only there for the machines on the table, on top of the purse
-const tinFor = (give) => Object.entries(give || {}).reduce((a, [k, n]) => a + (n > 0 && k.startsWith('bike:') ? Math.floor(listPrice(k) * RESALE) : 0), 0);
-// what you leave on when the one you came on is gone: the best of these that no rider of yours is on
-export const homeOn = (s, bikes) => BIKES.filter((b) => bikes.includes(b.id) && !lentTo(s, 'bike', b.id)).at(-1)?.id || null;
+const tinFor = (give) => Object.entries(give || {}).reduce((a, [k, n]) => a + (n > 0 && k.startsWith('bike:') ? Math.floor(listPrice(k) * RESALE) * n : 0), 0);
+// what you leave on when the one you came on is gone: the best of these that is not under a rider of yours. many: how many there are of each
+export const homeOn = (s, bikes, many = {}) => BIKES.filter((b) => bikes.includes(b.id) && (many[b.id] ?? 1) > lentCount(s, 'bike', b.id)).at(-1)?.id || null;
+export function rideHome(s, ctx, give = {}) { // with the one under you gone as well as what is on the table: another of the same, or the best of the rest
+  const own = ctx.career.bikes, many = Object.fromEntries(own.map((id) => [id, bikeCount(id, ctx.career) - Math.max(give[`bike:${id}`] || 0, id === ctx.bikeId ? 1 : 0)]));
+  return many[ctx.bikeId] > lentCount(s, 'bike', ctx.bikeId) ? ctx.bikeId : homeOn(s, own, many);
+}
 // somebody rides off with you: what you had left with them stays in the town, with whoever runs the place
 export function handOver(s, id) {
   const hold = s.stalls?.[id]?.hold; if (!hold || !Object.keys(hold).length) return s;
   const town = Object.keys(TOWNSFOLK).find((t) => Object.values(TOWNSFOLK[t]).some((p) => p?.id === id)), to = TOWNSFOLK[town]?.elder?.id; if (!to || to === id) return s;
-  return { ...s, stalls: { ...s.stalls, [id]: { ...s.stalls[id], hold: {} }, [to]: { t: delivery(s, to), scrap: 0, d: {}, ...s.stalls[to], hold: { ...s.stalls[to]?.hold, ...hold } } } };
+  const all = { ...s.stalls[to]?.hold }; for (const [k, v] of Object.entries(hold)) all[k] = all[k] && several(k) ? onShelf([...levelsOf(all[k]), ...levelsOf(v)]) : v;
+  return { ...s, stalls: { ...s.stalls, [id]: { ...s.stalls[id], hold: {} }, [to]: { t: delivery(s, to), scrap: 0, d: {}, ...s.stalls[to], hold: all } } };
 }
 const backPrice = (key, lvl, town, s) => Math.ceil(listPrice(key, lvl) * BACK * (s.vouch?.[town] ? 0.75 : 1));
 
 // ---- what a thing is ------------------------------------------------------------------
 const split = (key) => { const i = key.indexOf(':'); return i < 0 ? [key, ''] : [key.slice(0, i), key.slice(i + 1)]; };
 export const SECS = [['money', null], ['part', 'PARTS'], ['bike', 'MACHINES'], ['gun', 'GUNS'], ['gear', 'FOR THE BIKE'], ['wear', 'CLOTHES'], ['good', 'GOODS'], ['keep', 'NOT FOR TRADE']];
+const several = (key) => { const [kind, id] = split(key); return kind === 'bike' || kind === 'auto' || (kind === 'gun' && !UNIQUES[id]); }; // there can be more than one of it
 const levels = (g, lvl) => g.price + g.more.slice(0, Math.max(0, lvl - 1)).reduce((a, b) => a + b, 0);
 export function listPrice(key, lvl = 1) {
   const [kind, id] = split(key);
@@ -107,6 +124,13 @@ function thing(key, lvl = 1) {
   return { key, id, kind, sec, name, n: 1, lvl: kind === 'auto' || (kind === 'gun' && !UNIQUES[id]) ? lvl : 0 };
 }
 const owned = (key, s, ctx) => { const [kind, id] = split(key); return kind === 'bike' ? ctx.career.bikes.includes(id) : kind === 'gear' ? s.gear.includes(id) : kind === 'wear' ? owns(s, id) : kind === 'auto' ? !!ctx.arsenal.mounts[id] : kind === 'gun' ? !!ctx.arsenal.owned[id] : !!s.parts?.[id]; };
+const count = (key, ctx) => (split(key)[0] === 'bike' ? bikeCount(split(key)[1], ctx.career) : gunCount(key, ctx.arsenal));
+// All of a kind are one level. So whatever comes back to the others is brought up to
+// them, or they to it, and the work is in the price -> { to: level, extra: scrap }
+function alike(key, lvl, ctx) {
+  const n = ctx && several(key) && !key.startsWith('bike:') ? count(key, ctx) : 0, [kind, id] = split(key), have = n ? (kind === 'auto' ? ctx.arsenal.mounts : ctx.arsenal.owned)[id] : lvl, to = Math.max(have, lvl);
+  return { to, extra: n * (listPrice(key, to) - listPrice(key, have)) + listPrice(key, to) - listPrice(key, lvl) };
+}
 
 // ---- their side -------------------------------------------------------------------------
 // ctx: { arsenal, career, style, bikeId }, what you own, wear and came on
@@ -124,11 +148,17 @@ export function theirs(s, town, id, ctx, give = null) {
     else add(`part:${pid}`, { price: 0, lock: p.trust ? 'FOR FRIENDS ONLY' : 'EARN IT', why: p.trust ? `Only for friends of the town. Go hunting here and ${toHit(town)}, and you are one.` : `First ${d.left} more ${DEEDS[p.deed[0]]}.` });
   }
   for (const [b] of offers(c, town)) if (!heldBy(s, `bike:${b.id}`) && !owned(`bike:${b.id}`, s, ctx)) add(`bike:${b.id}`, { price: bikePrice(b, s), ...needs(b.id) });
-  const g = c?.gun && bikeGunIn(town), gl = g ? ctx.arsenal.mounts[g] || 0 : 0; if (g && !held(`auto:${g}`) && gl < 3) add(gl ? `up:auto:${g}` : `auto:${g}`, { price: bikeGunPrice(g, gl, s), ...(gl ? {} : needs(g)) }, gl + 1);
-  const a = c?.arm && lostGunIn(town), al = a ? ctx.arsenal.owned[a] || 0 : 0; if (a && !held(`gun:${a}`) && al < 3) add(al ? `up:gun:${a}` : `gun:${a}`, { price: lostGunPrice(a, al, s), ...(al ? {} : needs(a)) }, al + 1);
+  const better = (key) => { const n = count(key, ctx); return n > 1 ? { why: `You have ${n} of them. All ${n} get better, and that is the price for all ${n}.` } : {}; };
+  const g = c?.gun && bikeGunIn(town), gl = g ? ctx.arsenal.mounts[g] || 0 : 0; if (g && (gl || !held(`auto:${g}`)) && gl < 3) add(gl ? `up:auto:${g}` : `auto:${g}`, { price: bikeGunPrice(g, gl, s, gl ? count(`auto:${g}`, ctx) : 1), ...(gl ? better(`auto:${g}`) : needs(g)) }, gl + 1);
+  const a = c?.arm && lostGunIn(town), al = a ? ctx.arsenal.owned[a] || 0 : 0; if (a && (al || !held(`gun:${a}`)) && al < 3) add(al ? `up:gun:${a}` : `gun:${a}`, { price: lostGunPrice(a, al, s, al ? count(`gun:${a}`, ctx) : 1), ...(al ? better(`gun:${a}`) : needs(a)) }, al + 1);
   if (c?.gear && !held(`gear:${c.gear}`) && !s.gear.includes(c.gear)) { const left = deedLeft(c.gear, s), d = GEAR[c.gear].deed; add(`gear:${c.gear}`, { price: gearPrice(c.gear, s), ...(left ? { lock: `${d[1] - left}/${d[1]} ${DEEDS[d[0]].toUpperCase()}`, why: `They want to see ${d[1]} ${DEEDS[d[0]]} first. You have ${d[1] - left}.` } : {}) }); }
   if (TOWNSFOLK[town]?.dealer?.id === id) for (const q of stock(town)) if (!owns(s, q.id) && !held(`wear:${q.id}`)) add(`wear:${q.id}`, { price: wearPrice(q, town, s) });
-  for (const [key, lvl] of Object.entries(S.hold)) if (real(key)) out.push({ ...thing(key, lvl), key: `held:${key}`, held: true, price: backPrice(key, lvl, town, s), ...(owned(key, s, ctx) ? { lock: 'YOU HAVE ONE', why: 'This one was yours. You have another one now.' } : { why: 'It was yours. They would like to keep it.' }) });
+  for (const [key, v] of Object.entries(S.hold)) {
+    const l = levelsOf(v), lvl = l[0]; if (!l.length || !real(key)) continue; const have = owned(key, s, ctx), row = { ...thing(key, lvl), key: `held:${key}`, held: true, price: backPrice(key, lvl, town, s) };
+    if (!several(key)) { out.push({ ...row, ...(have ? { lock: 'YOU HAVE ONE', why: 'This one was yours. You have another one now.' } : { why: 'It was yours. They would like to keep it.' }) }); continue; }
+    const same = l.filter((x) => x === lvl).length, { to, extra } = alike(key, lvl, ctx), up = extra && to === lvl, rest = l.length - same; // the best ones first, and one at a time while they make yours better
+    out.push({ ...row, n: up ? 1 : same, to, price: row.price + extra, why: [!have ? (same > 1 ? 'They were yours. They would like to keep them.' : 'It was yours. They would like to keep it.') : up ? 'This one is better than yours. All of a kind are the same level, so the price brings yours up to it.' : extra ? `Yours are MK${to} by now. The price brings this one up to them.` : 'It was yours, and you still have one like it.', rest ? `They have ${rest} more, MK${l.at(-1)}.` : ''].filter(Boolean).join(' ') });
+  }
   for (const [k, n] of Object.entries(S.goods)) if (n > 0) add(`good:${k}`, { n, price: askFor(k, town, s) });
   return order(out);
 }
@@ -139,10 +169,14 @@ export function yours(s, town, id, ctx) {
   if (s.scrap > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'SCRAP', n: s.scrap, price: 1, lvl: 0 });
   const pid = partWith(id), want = pid && !s.parts?.[pid] ? partDeal(pid, s).fuel : 0; if (want && s.fuel > 0) out.push({ key: 'fuel', id: 'fuel', kind: 'fuel', sec: 'money', name: 'FUEL', n: s.fuel, price: 0, lvl: 0 });
   for (const [k, n] of bagged(s)) add(`good:${k}`, { n, price: payFor(k, town, id) });
-  const lent = (slot, x) => { const n = lentTo(s, slot, x); return n ? { lock: `WITH ${n}`, why: 'You lent it out. Take it back in the ledger first.' } : null; };
-  for (const x of ctx.career.bikes) { const b = BIKES.find((q) => q.id === x); if (b) add(`bike:${x}`, !b.price ? { lock: 'NOBODY WANTS IT', why: 'Everybody out here started on one of these.', under: x === ctx.bikeId } : x !== ctx.bikeId ? lent('bike', x) || {} : homeOn(s, ctx.career.bikes.filter((q) => q !== x)) ? { under: true } : { lock: 'YOU CAME ON IT', why: 'Your riders have all the others, and it is a long walk home.', under: true }); }
-  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, lent('gun', x) || {}, a.owned[x]); else if (WEAPONS[x]) add(`gun:${x}`, { lock: 'GARAGE ISSUE', why: 'It came out of the garage, for points. Nobody in the wasteland pays for those.' }, a.owned[x]); }
-  for (const x of Object.keys(a.mounts)) if (a.mounts[x] && BIKE_GUNS[x]) add(`auto:${x}`, lent('mount', x) || {}, Math.min(3, a.mounts[x]));
+  // you sell the ones that are not out with your riders; the one you use yourself goes last
+  const some = (slot, key, x, on) => { const have = count(key, ctx), out2 = lentCount(s, slot, x), n = Math.max(slot === 'bike' && on ? 1 : 0, have - out2), who = lentTo(s, slot, x); return n ? { n, have, ...(out2 && have > 1 ? { why: `You have ${have}, and ${out2 === 1 ? `${who.toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase())} is using one` : `your riders are using ${out2}`}.` } : {}) } : { have, lock: out2 > 1 ? 'WITH YOUR RIDERS' : `WITH ${who}`, why: 'You lent it out. Take it back in the ledger first.' }; };
+  for (const x of ctx.career.bikes) {
+    const b = BIKES.find((q) => q.id === x), key = `bike:${x}`, under = x === ctx.bikeId; if (!b) continue; if (!b.price) { add(key, { lock: 'NOBODY WANTS IT', why: 'Everybody out here started on one of these.', under }); continue; }
+    const o = { ...some('bike', key, x, under), under }; if (under && !rideHome(s, ctx, { [key]: o.n })) { if (o.n > 1) o.n--; else Object.assign(o, { lock: 'YOU CAME ON IT', why: 'Your riders have all the others, and it is a long walk home.' }); } add(key, o);
+  }
+  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, some('gun', `gun:${x}`, x), a.owned[x]); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'GARAGE ISSUE', why: 'It came out of the garage, for points. Nobody in the wasteland pays for those.' }, a.owned[x]); }
+  for (const x of Object.keys(a.mounts)) if (a.mounts[x] && BIKE_GUNS[x]) add(`auto:${x}`, some('mount', `auto:${x}`, x), Math.min(3, a.mounts[x]));
   for (const x of s.gear) if (GEAR[x]) add(`gear:${x}`);
   for (const x of s.wear || []) if (item(x)?.price) { const m = (s.crew || []).find((q) => worn(q.dress).includes(x)); add(`wear:${x}`, m && RECRUITS[m.id] ? { lock: `ON ${RECRUITS[m.id].name}`, why: 'One of your riders has it on. Change them in the garage first.' } : {}); }
   for (const x of Object.keys(PARTS)) if (s.parts?.[x] && !built(PARTS[x].for, s, ctx)) add(`part:${x}`, { lock: 'SOMEBODY NEEDS IT', why: 'It goes into something you want to have. You will be glad you kept it.' });
@@ -173,22 +207,24 @@ export function strike(s, town, id, give, take, ctx) {
   const mine = yours(s, town, id, ctx), their = theirs(s, town, id, ctx, give), no = (why, by = 0) => ({ ok: false, why, by });
   const clean = (t) => Object.entries(t).filter(([, n]) => n > 0), G = clean(give), T = clean(take); if (!G.length && !T.length) return no('empty');
   for (const [list, rows] of [[G, mine], [T, their]]) for (const [k, n] of list) { const r = rows.find((q) => q.key === k); if (!r || !Number.isInteger(n) || n > r.n) return no('gone'); if (r.lock) return no('locked'); }
-  if (G.some(([k]) => take[`up:${k}`])) return no('both'); // to be made better and handed over at once
+  if (G.some(([k]) => take[`up:${k}`]) || T.some(([k]) => k.startsWith('up:') && take[k.replace('up:', 'held:')])) return no('both'); // to be made better and handed over at once
   const w = weigh(give, take, mine, their), fuel = give.fuel || 0; if (fuel < w.fuel) return no('fuel', w.fuel - fuel); if (w.give < w.take) return no('short', w.take - w.give);
   const goods = (l) => l.filter(([k]) => k.startsWith('good:')).reduce((a, [, n]) => a + n, 0), full = bagCount(s) - goods(G) + goods(T) - Math.max(BAG, bagCount(s)); if (full > 0) return no('bag', full);
 
   const S = shelf(s, town, id), old = s.stalls?.[id], stall = { t: S.t, scrap: old?.t === S.t ? old.scrap || 0 : 0, d: { ...(old?.t === S.t ? old.d : null) }, hold: { ...S.hold } };
-  const n = { ...s, bag: { ...s.bag }, parts: { ...s.parts }, gear: [...s.gear], wear: [...(s.wear || [])], met: { ...s.met, [id]: 1 } }, a = { ...ctx.arsenal, owned: { ...ctx.arsenal.owned }, mounts: { ...ctx.arsenal.mounts } }, career = { ...ctx.career, bikes: [...ctx.career.bikes] };
+  const n = { ...s, bag: { ...s.bag }, parts: { ...s.parts }, gear: [...s.gear], wear: [...(s.wear || [])], met: { ...s.met, [id]: 1 } }, a = { ...ctx.arsenal, owned: { ...ctx.arsenal.owned }, mounts: { ...ctx.arsenal.mounts }, extra: { ...ctx.arsenal.extra } }, career = { ...ctx.career, bikes: [...ctx.career.bikes], extra: { ...ctx.career.extra } };
+  // n of a kind that can be several change hands. Of what you lent, only as much stays lent as there is
+  const set = (key, now) => { const [kind, x] = split(key), more = kind === 'bike' ? career.extra : a.extra, id2 = kind === 'bike' ? x : key, slot = kind === 'auto' ? 'mount' : kind; if (now > 1) more[id2] = now - 1; else delete more[id2]; let free = Math.max(0, now); n.crew = n.crew?.map((m) => (m[slot] === x && free-- <= 0 ? { ...m, [slot]: null } : m)); return now - lentCount(n, slot, x); };
   let style = { ...ctx.style }; const got = [], gone = [];
   for (const [k, q] of G) {
     const [kind, x] = split(k), row = mine.find((r) => r.key === k); gone.push({ ...row, n: q });
     if (kind === 'scrap') { n.scrap -= q; stall.scrap += q; } else if (kind === 'fuel') n.fuel -= w.fuel; // whatever else is on the table goes back in the tank
     else if (kind === 'good') { n.bag[x] -= q; if (n.bag[x] <= 0) delete n.bag[x]; stall.d[x] = (stall.d[x] || 0) + q; }
     else {
-      stall.hold[k] = row.lvl || 1;
-      if (kind === 'bike') { career.bikes = career.bikes.filter((b) => b !== x); if (n.crew?.some((m) => m.bike === x)) n.crew = n.crew.map((m) => (m.bike === x ? { ...m, bike: null } : m)); }
-      else if (kind === 'gun') { delete a.owned[x]; if (a.equipped === x) a.equipped = 'pistol'; }
-      else if (kind === 'auto') { delete a.mounts[x]; if (a.mount === x) a.mount = null; }
+      const now = several(k) ? row.have - q : 0; stall.hold[k] = several(k) ? onShelf([...levelsOf(stall.hold[k]), ...Array(q).fill(row.lvl || 1)]) : row.lvl || 1;
+      if (kind === 'bike') { if (!now) career.bikes = career.bikes.filter((b) => b !== x); set(k, now); }
+      else if (kind === 'gun') { if (!now) delete a.owned[x]; if (set(k, now) < 1 && a.equipped === x) a.equipped = 'pistol'; }
+      else if (kind === 'auto') { if (!now) delete a.mounts[x]; if (set(k, now) < 1 && a.mount === x) a.mount = null; }
       else if (kind === 'gear') { n.gear = n.gear.filter((q2) => q2 !== x); n.fuelMax -= GEAR[x].tank || 0; n.fuel = Math.min(n.fuel, n.fuelMax); }
       else if (kind === 'wear') { n.wear = n.wear.filter((q2) => q2 !== x); if (worn(style).includes(x)) style = takeOff(style, item(x).slot); }
     }
@@ -197,15 +233,16 @@ export function strike(s, town, id, give, take, ctx) {
     const row = their.find((r) => r.key === k0), held = k0.startsWith('held:'), k = k0.replace(/^(held|up):/, ''), [kind, x] = split(k); got.push({ ...row, n: q });
     if (kind === 'scrap') { n.scrap += q; stall.scrap -= Math.max(0, q - tinFor(give)); } else if (kind === 'good') { n.bag[x] = (n.bag[x] || 0) + q; stall.d[x] = (stall.d[x] || 0) - q; }
     else {
-      if (held) delete stall.hold[k];
-      if (kind === 'part') n.parts[x] = 1; else if (kind === 'bike') { if (!career.bikes.includes(x)) career.bikes.push(x); }
-      else if (kind === 'gun') { const had = a.owned[x]; a.owned[x] = held ? row.lvl || 1 : (had || 0) + 1; if (!had) a.equipped = x; }
-      else if (kind === 'auto') { const had = a.mounts[x]; a.mounts[x] = held ? row.lvl : (had || 0) + 1; if (!had) a.mount = x; }
+      if (held) { const l = levelsOf(stall.hold[k]).slice(several(k) ? q : 1); if (l.length && several(k)) stall.hold[k] = onShelf(l); else delete stall.hold[k]; }
+      const had = kind === 'bike' ? bikeCount(x, career) : gunCount(k, a); if (held && several(k)) set(k, had + q);
+      if (kind === 'part') n.parts[x] = 1; else if (kind === 'bike') { if (!had) career.bikes.push(x); }
+      else if (kind === 'gun') { a.owned[x] = held ? row.to || row.lvl || 1 : (a.owned[x] || 0) + 1; if (!had) a.equipped = x; }
+      else if (kind === 'auto') { a.mounts[x] = held ? row.to : (a.mounts[x] || 0) + 1; if (!had) a.mount = x; }
       else if (kind === 'gear') { n.gear.push(x); n.fuelMax += GEAR[x].tank || 0; }
       else if (kind === 'wear') { n.wear.push(x); style = putOn(style, x); } // paid for, and you keep it on
     }
   }
-  let ride = got.filter((q) => q.kind === 'bike').at(-1)?.id || ctx.bikeId; if (ride && !career.bikes.includes(ride)) ride = homeOn(n, career.bikes); if (ctx.bikeId && !ride) return no('walk');
+  const own = ctx.career.bikes, ride = got.filter((q) => q.kind === 'bike').at(-1)?.id || (ctx.bikeId && (give[`bike:${ctx.bikeId}`] > 0 || !own.includes(ctx.bikeId)) ? rideHome(s, ctx, give) : ctx.bikeId); if (ctx.bikeId && !ride) return no('walk');
   n.stalls = { ...s.stalls, [id]: stall };
   return { ok: true, rpg: n, arsenal: a, career, style, got, gone, ride };
 }
@@ -229,7 +266,7 @@ const LINES = {
   far: ['You can’t be serious. That’s nowhere near enough.', 'No. It’s worth a lot more than that.', 'Come on. Make me a real offer.'],
   fuel: ['I don’t want scrap for that one. I need fuel.'],
   bag: ['You can’t carry all that. Your bags are full.'],
-  both: ['Do you want to upgrade it or sell it? You can’t do both.'],
+  both: ['Do you want to upgrade it or trade it? You can’t do both at once.'],
   walk: ['That’s your only bike. How would you get home? Keep one.', 'All of them? No. You’d be stuck here.'],
   sold: ['I’ll keep it here. You can buy it back if you change your mind.', 'Thanks. I’ll take good care of it.', 'Leave it there. If you miss it, come back with scrap.', 'It’ll be right here if you want to see it.'],
   over: ['That’s too much, and I’ve got no scrap left for change. Take something else as well.'],

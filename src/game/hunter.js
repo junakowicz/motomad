@@ -156,7 +156,7 @@ export class HunterSquad {
     const to = hit ? end : end.clone().add(V().subVectors(end, from).normalize().multiplyScalar(6)); if (!hit) to.y = sm.y + 0.05;
     const tr = this.tracers[Math.abs(v.left) % 3]; tr.visible = true; tr.life = 0.05; stretch(tr, from, to, 0.028); g.audio.gunshot(0.45, from, 'hunter');
     g.sparks.burst({ x: to.x, y: to.y, z: to.z }, hit ? 9 : 5, 6); if (!hit) g.dust.burst({ x: to.x, y: to.y, z: to.z }, 2, 2);
-    if (hit) { if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else if (!this.follow) g.aiHit(v.foe, DAMAGE, 0, 'kinetic', false); }
+    if (hit) { g.harm.mark(from); if (mine) { g.damagePlayer(DAMAGE, 0); g.shake = Math.max(g.shake, 0.22); } else if (!this.follow) g.aiHit(v.foe, DAMAGE, 0, 'kinetic', false); }
     if (--v.left <= 0 && !this.follow) { v.act = 'idle'; v.foe = null; v.cd = 3.2 + Math.random() * 1.2; v.hopT = 0; this._dark(v); }
   }
 

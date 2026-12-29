@@ -163,7 +163,7 @@
   .mm .mm-notches button { width: calc(var(--u) * 6); padding: calc(var(--u) * 1.5) 0; font-size: calc(var(--u) * 2.8); } .mm .mm-notches button:nth-last-child(11) { width: calc(var(--u) * 8); } .mm .mm-notches.wide button { width: calc(var(--u) * 9); } .mm .mm-notches.views button { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .mm *, .mm *::before { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } .mm-grain { animation: none; } }
-@media (min-height: 521px) and (min-aspect-ratio: 9/10) { .view-options .mm-logo { opacity: 0; } .mm .mm-options { --u: min(.8vh, .56vw); margin-top: calc(var(--u) * -5.4); } .mm-options .mm-sheet:not(.mm-controls) { display: grid; grid-template-columns: 1fr 1fr; } .mm-dial { grid-column: 1 / -1; } .mm-dial.half { grid-column: auto; } } /* the two switches share a row */
+@media (min-height: 521px) and (min-aspect-ratio: 9/10) { .view-options .mm-logo { opacity: 0; } .mm .mm-options { --u: min(.745vh, .56vw); margin-top: calc(var(--u) * -5.4); } .mm-options .mm-sheet:not(.mm-controls) { display: grid; grid-template-columns: 1fr 1fr; } .mm-dial { grid-column: 1 / -1; } .mm-dial.half { grid-column: auto; } } /* the two switches share a row */
 /* six dials on a phone on its side: two columns, and what is left can be pushed up with a thumb */
 @media (max-height: 520px) and (orientation: landscape) {
   .mm .mm-options { width: calc(100% - var(--u) * 11); bottom: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; } .mm-options .mm-sheet { width: auto; } .mm-options .mm-sheet:not(.mm-controls) { display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--u) * 3); }

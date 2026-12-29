@@ -20,6 +20,7 @@ import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled }
 import { wildName } from './wildcards.js';
 import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { heldBy } from './barter.js';
+import { comeOut } from './life.js';
 
 const KEY = 'motomad-rpg';
 
@@ -451,9 +452,10 @@ export function settlePower(state, id, how) {
 }
 
 // a machine lies on its side in the arena of the town you are in -> { state, summary }
-export function applyBoss(state) {
-  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], s = { ...state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
-  const up = levelFromXp(s.xp) - levelFromXp(state.xp); s.pendingPerks += up; saveRpg(s); return { state: s, summary: { scrap, xp, first, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
+// out: what the fight left of you (Flesh.out() in life.js). Losing one costs no life: the attempt is the price
+export function applyBoss(state, out = null) {
+  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], after = comeOut(state, out), s = { ...after.state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
+  const up = levelFromXp(s.xp) - levelFromXp(state.xp); s.pendingPerks += up; saveRpg(s); return { state: s, summary: { scrap, xp, first, life: after.news, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
 }
 
 // it won, or you left in the middle -> { state, summary: { road: { trackId, from } | null, tries, chances } }
@@ -500,9 +502,11 @@ const DEFAULTS = {
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
   founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
   best: {}, // your own time on every leg: best.js
+  life: { at: 1, cream: 0, hold: 0, set: 0 }, // what is left of you, from one ride to the next: life.js
   ended: 0, siege: null, fallen: {}, held: 0, // after the last page: siege.js
   powers: {}, freed: {}, // the three who are against us: powers.js
   bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
+  pit: { rung: {}, last: {} }, // fights on foot: how many you have won in each town, and when the last one was: brawl/purse.js
 };
 
 export function loadRpg() {
@@ -522,9 +526,9 @@ export function saveRpg(state) {
 // apply a finished leg: travel, fuel, scrap/xp rewards, level-ups.
 // Returns { state, summary } — summary feeds the map's "last ride" readout.
 export function applyLegResult(state, { road, contract }, results, earned) {
-  const s = { ...state, perks: [...state.perks] };
   const me = results.find((r) => r.isPlayer);
-  const pos = me ? me.pos : 13, wrecked = !!me?.out;
+  const pos = me ? me.pos : 13, wrecked = !!me?.out, body = comeOut(state, earned?.life, { wrecked }); // what the ride left of you
+  const s = { ...body.state, perks: [...state.perks] };
   if (!wrecked) s.location = road.dest; // killed on the way: you wake up where you set out
   s.legsRidden += 1;
   s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
@@ -581,7 +585,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   return {
     state: s,
     summary: {
-      pos, scrap, xp, best: time.news, contractOk, defend: !!contract?.defend, sweep, relicWon, partWon, trustWon, told, news,
+      pos, scrap, xp, life: body.news, best: time.news, contractOk, defend: !!contract?.defend, sweep, relicWon, partWon, trustWon, told, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
       from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
       back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there

@@ -61,15 +61,17 @@ export function installFog(sunDir, sunGlow, haloP = 9) {
 }
 
 // LOW looks at the grime from the one side the wall faces most, not from three at once
-const TRI = () => /* glsl */ `
+// calm: [x, y, z, inner, outer], a place on a rider where the grime is only seen from far off: broad and soft, no cracks and no spots
+const TRI = (calm) => /* glsl */ `
   uniform sampler2D tGrime; uniform vec3 uDust; uniform float uWetK; uniform vec4 uGr;
   varying vec3 vGW; varying vec3 vGN;
-  vec4 gG; float gUp; float gRustM;
+  vec4 gG; float gUp; float gRustM;${calm ? `
+  vec4 broad(vec2 u,float s){ float m=exp2(s)/float(textureSize(tGrime,0).x); vec2 a=dFdx(u), b=dFdy(u); return textureGrad(tGrime,u,a*max(1.0,m/max(length(a),1e-6)),b*max(1.0,m/max(length(b),1e-6))); } // never finer than that, however close the eye is` : ''}
   void triGrime(){
-    vec3 n=normalize(vGN); vec3 w=pow(abs(n),vec3(5.0)); w/=(w.x+w.y+w.z); vec3 p=vGW*uGr.w;
+    vec3 n=normalize(vGN); vec3 w=pow(abs(n),vec3(5.0)); w/=(w.x+w.y+w.z); vec3 p=vGW*uGr.w; ${calm ? `float soft=4.6*(1.0-smoothstep(${calm[3].toFixed(3)},${calm[4].toFixed(3)},length((vGW-vec3(${calm.slice(0, 3).map((x) => x.toFixed(3)).join(',')}))*vec3(0.75,1.0,1.0))));` : ''}
     vec4 far=texture2D(tGrime,p.xz*0.13+p.y*0.09);
-    ${lvl.rank > 1 ? `vec4 a=texture2D(tGrime,p.zy), b=texture2D(tGrime,p.xz), c=texture2D(tGrime,p.xy);
-    gG=a*w.x+vec4(b.rg,0.0,b.a)*w.y+c*w.z;` : 'bool top=w.y>0.5; gG=texture2D(tGrime,top?p.xz:w.x>w.z?p.zy:p.xy); if(top) gG.b=0.0;'} gG.r=mix(gG.r,far.r,0.45); gUp=n.y;
+    ${lvl.rank > 1 ? `vec4 a=${calm ? 'broad(p.zy,soft)' : 'texture2D(tGrime,p.zy)'}, b=${calm ? 'broad(p.xz,soft)' : 'texture2D(tGrime,p.xz)'}, c=${calm ? 'broad(p.xy,soft)' : 'texture2D(tGrime,p.xy)'};
+    gG=a*w.x+vec4(b.rg,0.0,b.a)*w.y+c*w.z;` : `bool top=w.y>0.5; gG=${calm ? 'broad(top?p.xz:w.x>w.z?p.zy:p.xy,soft)' : 'texture2D(tGrime,top?p.xz:w.x>w.z?p.zy:p.xy)'}; if(top) gG.b=0.0;`} gG.r=mix(gG.r,far.r,0.45); gUp=n.y;
   }
   vec3 gBump(vec3 N, float h, float k){
     vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition); vec3 r1=cross(sy,N), r2=cross(N,sx); float det=dot(sx,r1);
@@ -128,7 +130,7 @@ const DEC = /* glsl */ `
       gDec=d.a*smoothstep(0.25,0.6,vDec.z)*(1.0-0.45*smoothstep(0.5,0.85,gG.r));
       diffuseColor.rgb=mix(diffuseColor.rgb,d.rgb*(0.8+0.3*gG.a),gDec); } }`;
 
-export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false, fine = false } = {}) {
+export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false, fine = false, calm = null } = {}) {
   fine &&= worn && attr && lvl.rank > 1; // the grain of things costs up to three more looks at a picture: not on a small machine
   const rides = worn || local === 'bind'; // a machine, or somebody on one
   if (art) mat.userData.tile = { value: new THREE.Vector2(-1, -1) };
@@ -150,7 +152,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
         ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} ${art ? 'vDec=vec4(aDec.xyz/8192.0,aDec.w<0.5?uTile.x:aDec.w<1.5?uTile.y:aDec.w-2.0);' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI()}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}${fine ? FINE : ''}`)
+      .replace('#include <common>', `#include <common>\n${TRI(calm)}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}${fine ? FINE : ''}`)
       .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
@@ -182,7 +184,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
     if (rides) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBounce;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float dn=0.5-0.5*inverseTransformDirection(normal,viewMatrix).y; reflectedLight.indirectDiffuse+=uBounce*dn*BRDF_Lambert(material.diffuseColor); }');
     if (fine) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=fA; reflectedLight.indirectSpecular*=fA*fA; reflectedLight.directSpecular*=mix(1.0,fA,0.6);');
   };
-  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}`;
+  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}|${calm}`;
   mat.customProgramCacheKey = () => key;
   return mat;
 }

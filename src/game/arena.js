@@ -20,12 +20,12 @@ function empty(G) { // what a race has and an arena has not
 
 export class ArenaGame extends Game {
   // file: what loadBoss(town) gave. crew: who watches. tries: losses in a row
-  constructor(container, { bikeId, file, rpgMods = null, quality = null, crew = [], tries = 0, stake = null }) {
+  constructor(container, { bikeId, file, rpgMods = null, quality = null, crew = [], tries = 0, stake = null, life = null }) {
     const sp = file.arena, C = TOWNS[sp.town || file.town] || TOWNS.ember, base = sp.floor === 'dirt' ? 'mojave' : 'riviera', road = getTrack(base);
     const def = { id: `arena-${file.town}`, name: file.def.name, fogDist: sp.fogDist ?? 620, surface: road.surface, offroad: road.offroad, bikeMods: road.bikeMods, night: !!(sp.night ?? C.night), wet: (sp.wet ?? C.wet ?? 0) > 0.5 };
     const floor = new Floor(def, sp.shape || { r: 98 }); let place = null; floor.make = (scene, renderer, o) => (place = new Place(scene, renderer, o, sp, floor, file.town, file.def));
-    super(container, { bikeId, trackId: base, rpgMods, quality, arena: { def, floor, empty } });
-    this.mendMul *= MEND; floor.rider = this.player; this.place = place; if (sp.dust) { const u = this.smoke.mat.uniforms; u.uDustLit.value.set(sp.dust[0]); u.uDustDark.value.set(sp.dust[1]); } const read = this.input.update.bind(this.input); this.input.update = (dt) => (this.fight ? this.fight.drive(read(dt)) : read(dt));
+    super(container, { bikeId, trackId: base, rpgMods, quality, life, arena: { def, floor, empty } });
+    this.mendMul *= MEND; this.flesh.pace = MEND; floor.rider = this.player; this.place = place; if (sp.dust) { const u = this.smoke.mat.uniforms; u.uDustLit.value.set(sp.dust[0]); u.uDustDark.value.set(sp.dust[1]); } const read = this.input.update.bind(this.input); this.input.update = (dt) => (this.fight ? this.fight.drive(read(dt)) : read(dt));
     this.fight = new Fight(this, file, { crew, tries, stake });
     this._hide = () => this.fight.sound.hush(document.hidden || this._paused); document.addEventListener('visibilitychange', this._hide);
   }

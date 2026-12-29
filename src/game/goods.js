@@ -5,6 +5,10 @@
 //   worth   scrap, on an ordinary day in an ordinary town
 //   MARKET  makes: cheap there. wants: they pay more for it there
 // Who has how many of them, and what they pay: barter.js.
+//
+// Three of them do something: the ones with `care` heal you (life.js says how
+// much, and use() there puts them on). They are not in anybody's MARKET. Every
+// healer has all three and most dealers a few, whatever came with the delivery.
 // ---------------------------------------------------------------------------
 export const GOODS = {
   rounds: { name: 'ODD CARTRIDGES', worth: 3, text: 'Nobody has a gun that fits them. Everybody keeps a few.', glyph: 'M12 58V26l6-12 6 12v32zM28 58V26l6-12 6 12v32zM44 58V26l6-12 6 12v32zM12 48h12M28 48h12M44 48h12' },
@@ -26,7 +30,15 @@ export const GOODS = {
   powder: { name: 'BLASTING POWDER', worth: 10, text: 'Keep it dry, keep it still, and keep your voice down.', glyph: 'M14 22c0-7 36-7 36 0v30c0 7-36 7-36 0zM14 30c0 7 36 7 36 0M14 44c0 7 36 7 36 0M32 17V8c0-5 8-5 10-1M46 4l4-2M47 9l5 1M44 12l2 5' },
   valves: { name: 'RADIO VALVES', worth: 11, text: 'Little glass bottles with a sunset inside. They still warm up.', glyph: 'M20 44V22c0-18 24-18 24 0v22zM16 44h32v8H16zM22 52v8M32 52v8M42 52v8M27 40V26l5-6 5 6v14M27 32h10' },
   pills: { name: 'FEVER PILLS', worth: 12, text: 'Made by somebody who read the whole book first. Take two, then lie down.', glyph: 'M20 6h24v10H20zM16 16h32v42H16zM16 28h32M16 46h32M32 31v12M26 37h12' },
+  // ---- what heals you
+  cream: { name: 'MYCELIUM CREAM', worth: 9, care: 1, text: 'It grows in slowly: 10% of your life after each of your next four rides.', glyph: 'M14 24h36v28c0 4-3 6-6 6H20c-3 0-6-2-6-6zM11 14h42v10H11zM23 42c1-10 17-10 18 0zM30 42c1 4 0 6-1 9h6c-1-3-2-5-1-9' },
+  bandage: { name: 'SELF-HEALING BANDAGE', worth: 20, care: 1, text: '30% of your life at once. It stays on, and closes the next bad hit by itself.', glyph: 'M9 41 41 9a10 10 0 0 1 14 14L23 55A10 10 0 0 1 9 41zM22 28l14 14M28 22l14 14M29 32a1 1 0 1 0 .1 0M35 32a1 1 0 1 0 .1 0M32 29a1 1 0 1 0 .1 0M32 35a1 1 0 1 0 .1 0' },
+  filler: { name: 'FILLER PASTE', worth: 35, care: 1, text: 'Fills up all of your life at once. It takes a ride to set, and until then your armour doesn’t mend.', glyph: 'M18 22h28v36H18zM22 22l4-8h12l4 8M29 14l1-10h4l1 10M18 30h28M18 50h28M12 58h40M26 36h12M26 43h8' },
 };
+export const PLAIN = Object.keys(GOODS).filter((g) => !GOODS[g].care); // what there is a market for
+// how many a healer or a dealer has: [at least, and up to that many more]
+const CARES = { healer: { cream: [4, 3], bandage: [3, 2], filler: [2, 2] }, dealer: { cream: [2, 2], bandage: [1, 2] } };
+export const careIn = (slot, r) => Object.fromEntries(Object.entries(CARES[slot] || {}).map(([g, [a, b]]) => [g, a + Math.floor(r() * (b + 1))])); // r: dice of its own, so that nobody else's delivery changes
 
 export const MARKET = {
   ember: { makes: ['coffee', 'plugs'], wants: ['fish', 'pills', 'soap', 'salt'] },

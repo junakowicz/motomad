@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+import { GameAudio } from '../audio.js';
+import { inWords } from './ladder.js';
+import { voiceOf } from '../physique.js';
+import { play } from '../../ui/uiSound.js';
+import { Beast } from './cast.js';
+import { at, dist, round } from './hex.js';
+
+// ---------------------------------------------------------------------------
+// Plays out what the rules say happened. rules.js answers a move with a list of
+// events; play(list) walks everybody through it, in order, and comes back when
+// it is over. What is on the screen (life, armour, points, who is down) is kept
+// in `shown` and changes at the moment you see it happen, not before.
+//   tell(line, kind)   a line for the log
+//   show()             something in `shown` has changed
+// ---------------------------------------------------------------------------
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rr = (a, b) => a + Math.random() * (b - a), _d = V(), _p = V(), _q = V();
+const LAMP = { kinetic: 0xffd890, incendiary: 0xff9a40, shock: 0x9ad8ff, corrosive: 0xc8e060, cryo: 0xc8e4ff };
+const CRY = { coyote: 'yelp', rat: 'squeak', lizard: 'yelp', scorpion: 'crack' };
+const WHERE = { man: { head: 0.92, body: 0.7, arm: 0.66, leg: 0.3 }, beast: { head: 0.75, body: 0.6, leg: 0.3 }, scorpion: { head: 0.5, body: 0.5, arm: 0.9, leg: 0.2 } };
+const LIMB = { head: 'head', arm: 'lowerarm_r', leg: 'thigh_r' };
+const proper = (n) => n.toLowerCase().replace(/(^|[ .])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+export const called = (a) => (a.foe ? (a.who ? proper(a.name) : a.name.startsWith('THE ') ? inWords(a.name) : `the ${a.name.toLowerCase()}`) : 'you');
+const Cap = (s) => s[0].toUpperCase() + s.slice(1), PART = { head: 'the head', arm: 'the arm', leg: 'the leg' };
+
+export class Stage {
+  constructor(world, fight, { gun = 'pistol', gunLvl = 1, tell = () => {}, show = () => {} } = {}) {
+    this.w = world; this.f = fight; this.tell = tell; this.show = show; this.gun = gun; this.gunLvl = gunLvl; this.audio = new GameAudio('volt'); this.audio.arm([gun, ...fight.all.filter((a) => a.gun && a.foe).map((a) => a.gun.base), 'launcher']); world.sound = (k, v, p) => this.audio[k]?.(v, p);
+    this.shown = fight.all.map((a) => ({ hp: a.hp, hpMax: a.hpMax, armor: a.armor, armorMax: a.armorMax, out: false, tags: [] })); this.marks = []; this.voices = fight.all.map((a, i) => (a.shape === 'man' ? { id: `pit${i}`, own: !i, ...voiceOf(world.cast[i].r.look?.build), at: () => ({ x: world.cast[i].x, y: 1.6, z: world.cast[i].z }) } : null));
+    this.layer = document.createElement('div'); this.layer.className = 'bw-layer'; world.container.appendChild(this.layer); this.floats = []; this.tags = new Map(); this.o = { x: 0, y: 0 }; world.onFrame = (dt) => this.frame(dt); this.last = 0; this.busy = false;
+  }
+  dispose() { this.w.onFrame = null; this.layer.remove(); this.audio.dispose(); }
+
+  // ---- words in the air: numbers that go up, and whatever bout.js pins on somebody
+  float(x, y, z, text, cls = '') { const el = document.createElement('b'); el.className = `bw-float ${cls}`; el.textContent = text; this.layer.appendChild(el); const near = this.floats.filter((q) => Math.hypot(q.x - x, q.z - z) < 0.6 && q.t < 0.5).length; this.floats.push({ el, x, y: y + near * 0.42, z, t: 0 }); }
+  over(i, text, cls) { const c = this.w.cast[i]; this.float(c.x, c.tall + 0.25, c.z, text, cls); }
+  tag(key, cls = '') { let t = this.tags.get(key); if (!t) { t = { el: document.createElement('div'), x: 0, y: 0, z: 0 }; this.layer.appendChild(t.el); this.tags.set(key, t); } if (t.cls !== cls) { t.cls = cls; t.el.className = `bw-tag ${cls}`; } return t; }
+  untag(key) { const t = this.tags.get(key); if (t) { t.el.remove(); this.tags.delete(key); } }
+  frame(dt) {
+    const w = this.w, o = this.o, sp = Math.max(1, w.rate * 0.6); for (const q of this.floats) { q.t += dt * sp; w.spot(q.x, q.y + q.t * 0.55, q.z, o); q.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; q.el.style.opacity = q.t < 1 ? 1 : Math.max(0, 1 - (q.t - 1) / 0.45); if (q.t > 1.5) q.el.remove(); } this.floats = this.floats.filter((q) => q.t <= 1.5);
+    for (const t of this.tags.values()) { if (t.on) { t.x = t.on.x; t.z = t.on.z; t.y = t.on.tall + 0.2; } w.spot(t.x, t.y, t.z, o); if (t.on) { const W = w.container.clientWidth; o.x = Math.min(W - 26, Math.max(26, o.x)); o.y = Math.max(34, o.y); } t.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; }
+    if ((this.airT = (this.airT || 0) - dt) < 0) { this.airT = 0.3; this.audio.setWind?.(0.3); } // a little wind over the wall, so that nothing is ever dead quiet
+    const C = w.camera, F = w.focus; this.audio.updateListener(_p.copy(C.position).sub(F).normalize().multiplyScalar(5).add(F), C.getWorldDirection(_q));
+  }
+  // whoever is watching has something to say about it
+  yell(k = 0.6) { const q = this.w.crowd[Math.floor(Math.random() * this.w.crowd.length)]; if (!q || Math.random() > k) return; q.voice ||= { id: `watch${q.x}`, ...voiceOf(Math.random() < 0.5 ? null : { bust: 1 }), at: () => ({ x: q.x, y: 1.6, z: q.z }) }; this.audio.say('shout', q.voice, 0.35); }
+  gesture() { this.audio.ensure(); }
+
+  // ---- the lens goes where it happens, and you are always in it
+  at(x, z) { this.w.frame([this.w.cast[0], { x, z }]); }
+  watch(...cs) { this.w.frame([this.w.cast[0], ...cs]); }
+  all() { this.w.frame(this.f.all.filter((a) => !a.out).map((a) => this.w.cast[a.i])); }
+
+  // ---- the list
+  async play(list) {
+    if (!list?.length) return; this.busy = true; this.list = list; const tail = this.f.all.map(() => Promise.resolve()); let hits = Promise.resolve();
+    for (let n = 0; n < list.length; n++) {
+      if (this.w.disposed) return; const e = list[n], fn = this[`on_${e.t}`]; if (!fn) continue; this.n = n; if (e.t === 'end' && this.f.all[e.i].foe) { tail[e.i] = tail[e.i].then(() => this.on_end(e)); continue; } if (e.t === 'turn' && this.f.all[e.i].foe) { const p = this.on_turn(e); if (p && !(this.w.cast[e.i] instanceof Beast)) await p; continue; } const who = [e.i, e.to, ...(e.hits || []).map((h) => h.i), ...(e.shots || []).map((s) => s.other)].filter((i) => i != null && i >= 0);
+      await Promise.all(who.map((i) => tail[i])); if (e.t !== 'walk') await hits; const p = fn.call(this, e) || Promise.resolve(); for (const i of who) tail[i] = p;
+      if (e.t === 'walk' && this.f.all[e.i].foe) { if (this.w.cast[e.i] instanceof Beast) await this.w.wait(0.22); else await p; } else { hits = p; await p; }
+    }
+    await Promise.all(tail); for (const a of this.f.all) { const c = this.w.cast[a.i]; if (a.out === 'down' && !c.lying) this.down(a.i, _d.set(0, 0, 1)); if (!a.out && !c.lying) { const [x, z] = at(a.at); if (Math.hypot(c.x - x, c.z - z) > 0.05) { c.x = x; c.z = z; } } } // whatever was drawn, this is where they are
+    this.sync(); this.busy = false;
+  }
+  sync() { this.f.all.forEach((a, i) => { const s = this.shown[i]; s.hp = Math.round(a.hp); s.armor = Math.round(a.armor); s.out = !!a.out; }); this.show(); }
+  ends(from = this.n) { return this.list.slice(from).find((e) => e.t === 'over')?.how; }
+
+  on_turn(e) { this.whose = e.i; const c = this.w.cast[e.i]; this.show(); if (c.away || c.lying) return null; if (e.i === 0) return null; this.watch(c); return this.w.wait(0.12); }
+  async on_walk(e) {
+    const c = this.w.cast[e.i], a = this.f.all[e.i]; c.upT = 0; c.lowT = 0; const pts = e.path.slice(1).map(at), [x, z] = pts[pts.length - 1]; if (e.i === 0) this.at(x, z); if (c instanceof Beast && Math.hypot(x - c.x, z - c.z) > 3) this.w.puff(c.x, 0, c.z, 4, 1.4);
+    await c.walk(pts, c instanceof Beast ? c.B.v * (c.limp ? 0.6 : 0.95) : (a.foe ? 4.3 : 4.1) * (c.limp ? 0.6 : 1) * (a.mind === 'heavy' ? 0.52 : 1)); if (!(c instanceof Beast)) this.crouch(e.i);
+  }
+  // behind something low people make themselves small
+  crouch(i) { const a = this.f.all[i], c = this.w.cast[i]; if (c instanceof Beast || c.lying) return; const [hx, hz] = [c.x, c.z], foe = this.f.all.filter((b) => b.foe !== a.foe && !this.w.cast[b.i].lying && !this.w.cast[b.i].away); let low = 0; for (const h of round(a.at)) if (this.f.low.has(h)) { const [x, z] = at(h); for (const b of foe) { const t = this.w.cast[b.i], dx = t.x - hx, dz = t.z - hz, l = Math.hypot(dx, dz); if (l > 2 && ((x - hx) * dx + (z - hz) * dz) / (l * 1.5) > 0.75) low = 1; } } c.lowT = low && a.mind !== 'heavy' ? 1 : 0; }
+
+  // ---- shots
+  spotOn(i, part, o = V()) { const c = this.w.cast[i], a = this.f.all[i], k = (WHERE[a.shape]?.[part] ?? 0.65) * (c.low > 0.5 ? 0.78 : 1); return o.set(c.x + rr(-0.07, 0.07), c.flat > 0.5 ? 0.25 : c.tall * (a.beast ? k * 0.8 : k), c.z + rr(-0.07, 0.07)); }
+  async on_shot(e) {
+    const A = this.w.cast[e.i], a = this.f.all[e.i], T = e.to != null ? this.w.cast[e.to] : null, th = e.thing != null ? at(e.thing) : null, to = T ? this.spotOn(e.to, e.part, V()) : V(th[0], 0.5, th[1]), g = a.gun; A.lowT = 0; this.watch(A, T || { x: th[0], z: th[1] });
+    if (T && e.shots[0]?.out && this.ends() === 'won') { this.w.closeT = 1; } A.look(to.x, to.y, to.z); A.upT = 1; await A.turned(to.x, to.z); await this.w.wait(A.up > 0.8 ? 0.05 : 0.2); const from = V(), sum = new Map(), id = a.foe ? g.base : this.gun, many = e.shots.length > 1;
+    for (const [k, s] of e.shots.entries()) {
+      const end = V(); let other = null; if (s.ok && T) this.spotOn(e.to, e.part, end); else if (s.ok) end.copy(to); else if (s.into === 'body') { this.spotOn(s.other, 'body', end); other = s.other; } else { const [x, z] = at(s.at), past = _d.copy(to).sub(A.at).setY(0).normalize(); if (s.into === 'dirt') end.set(x + (s.off?.[0] || 0) * 1.1, 0.02, z + (s.off?.[1] || 0) * 1.1); else end.set(x - past.x * 0.55, s.into === 'wall' ? rr(0.9, 1.7) : rr(0.35, 0.8), z - past.z * 0.55); if (T && s.into === 'dirt' && Math.hypot(end.x - T.x, end.z - T.z) < 0.5) { end.x += past.z * 0.7; end.z -= past.x * 0.7; } }
+      A.barrel(from); _d.subVectors(end, from).normalize(); this.w.flash.fire(from, _d, g.pellets ? 1.5 : g.base === 'rail' ? 1.3 : 0.9, g.type === 'shock' || g.type === 'cryo', A.muzzle); A.fired(); this.audio.gunshot(a.foe ? 0.8 : 0.95, from, id, a.foe ? 1 : this.gunLvl); if (g.base === 'thumper') play('launch');
+      if (g.blast == null && g.base !== 'thumper') { this.w.trace(from, end, LAMP[g.type], g.base === 'rail' ? 1.8 : 1); if (g.pellets) for (let p = 0; p < 4; p++) this.w.trace(from, _q.set(end.x + rr(-0.5, 0.5), Math.max(0.05, end.y + rr(-0.5, 0.5)), end.z + rr(-0.5, 0.5)), LAMP[g.type], 0.7); } else { this.w.trace(from, end, 0xffb060, 1.6); }
+      if (s.ok && T) this.hurt(e.to, s, { from: from.clone(), to: end.clone(), size: g.pellets ? 1.5 : g.base === 'rail' ? 1.6 : many ? 0.75 : 1, sum, quiet: many }); else if (other != null) this.hurt(other, s, { from: from.clone(), to: end.clone(), sum, quiet: many }); else if (!s.ok || th) this.lands(end, s.into || 'cover', g);
+      if (many && k < e.shots.length - 1) await this.w.wait(0.085);
+    }
+    if (many) this.total(sum); this.words(e, a, T && this.f.all[e.to]); if (T && !e.shots.some((s) => s.ok)) this.over(e.to, 'MISS', 'miss'); await this.w.wait(this.w.closeT ? 1.5 : 0.42); if (a.foe) A.upT = 0; if (e.i && !A.lying) this.crouch(e.i);
+  }
+  // where a miss goes
+  lands(p, into, g) { if (into === 'dirt') { this.w.puff(p.x, 0, p.z, g.base === 'rail' ? 16 : 9, 2.2); this.audio.thud?.(0.25); } else { this.w.sparks.burst(p, 8, 5); this.w.puff(p.x, p.y - 0.4, p.z, 5, 1.6); this.audio.hit('clank', 0.35); } }
+
+  // ---- blows
+  async on_swing(e) {
+    const A = this.w.cast[e.i], T = this.w.cast[e.to], a = this.f.all[e.i], s = e.shots[0]; this.watch(A, T); if (s.out && this.ends() === 'won') this.w.closeT = 1; await A.turned(T.x, T.z); if (T && !T.lying) T.face(A.x, A.z);
+    const from = V(A.x, 1.2, A.z), land = () => { if (s.ok) this.hurt(e.to, s, { from, to: this.spotOn(e.to, e.part, V()), size: a.beast ? 0.7 : 1.15, blunt: !a.beast }); else { this.over(e.to, 'MISS', 'miss'); const l = Math.hypot(T.x - A.x, T.z - A.z) || 1; T.reachX = ((T.z - A.z) / l) * 0.35; T.reachZ = (-(T.x - A.x) / l) * 0.35; if (!a.beast) this.audio.thud(0.15); } if (a.beast && s.ok) play(a.beast === 'scorpion' ? 'crack' : 'bite'); this.words(e, a, this.f.all[e.to]); };
+    if (A instanceof Beast) { if (Math.random() < 0.5 && a.beast !== 'rat') play(a.beast === 'scorpion' ? 'crack' : 'snarl'); if (a.beast === 'scorpion' && e.shots[0].type && a.sting && e.gun == null && this.f.all[e.to].venom) await A.sting(T.x, T.z, land); else await A.spring(T.x, T.z, land); await this.w.wait(this.w.closeT ? 1.2 : 0.06); return; }
+    const was = A.fists; A.fists = true; A.upT = 0; const l = Math.hypot(T.x - A.x, T.z - A.z) || 1, far = Math.max(0, l - 0.95), go = A.strike(a.mind === 'heavy' ? 0.85 : 0.6), lean = this.w.every((t) => { const k = t < 0.3 ? t / 0.3 : Math.max(0, 1 - (t - 0.36) / 0.3); A.reachX = ((T.x - A.x) / l) * far * k; A.reachZ = ((T.z - A.z) / l) * far * k; return t > 0.66; });
+    await this.w.wait(a.mind === 'heavy' ? 0.43 : 0.3); land(); await Promise.all([go, lean]); A.fists = was; await this.w.wait(this.w.closeT ? 1.2 : 0.08);
+  }
+
+  // ---- what it does to them. sum: added up and said at the end of a burst
+  hurt(i, s, { from = null, to = null, size = 1, sum = null, quiet = false, blunt = false } = {}) {
+    const c = this.w.cast[i], a = this.f.all[i], S = this.shown[i]; S.hp = Math.max(0, S.hp - (s.hp || 0)); S.armor = Math.max(0, S.armor - (s.armor || 0)); if (from) _d.set(c.x - from.x, 0, c.z - from.z).normalize(); else _d.set(0, 0, 1); const dir = _d.clone(), any = (s.hp || 0) + (s.armor || 0) > 0;
+    if (any) { c.blow(dir, s.hp ? 1 : 0.6); const p = to || V(c.x, c.tall * 0.6, c.z), held = !s.hp;
+      if (a.beast) { this.w.puff(p.x, p.y - 0.4, p.z, 5, 1.5); if (held) this.w.sparks.burst(p, 6, 4); } else { this.w.gore.hit(c.r, { type: s.type || 'kinetic', size: size * (blunt ? 0.8 : 1), held, from: from ? from.clone().setY(1.3) : null, to: s.part && s.part !== 'body' ? undefined : p, limb: LIMB[s.part], alive: !s.out, vel: V() }); if (held) this.w.sparks.burst(p, 7, 4.5); }
+      if (held && !blunt) this.audio.hitBike(p); else this.audio.hitRider(p); if (blunt) this.audio.thud(0.7); if (s.hp > 0 && !s.out) this.cry(i, 'hurt'); if (i === 0) this.w.jolt(s.hp ? 0.16 : 0.07); }
+    if (sum) { const q = sum.get(i) || { hp: 0, armor: 0 }; q.hp += s.hp || 0; q.armor += s.armor || 0; q.crit ||= s.crit; sum.set(i, q); } if (!quiet) this.total(new Map([[i, s]]));
+    if (s.held) this.over(i, 'YOUR SUIT TOOK IT', 'good'); if (s.bare && !s.out) this.over(i, 'NO ARMOUR LEFT', 'warn');
+    if (s.bad === 'leg') { c.limp = 1; this.over(i, 'LEG HURT', 'warn'); } else if (s.bad === 'arm') { if (a.beast) this.over(i, 'NO STING', 'warn'); else if (a.foe) { c.drop?.(); this.gunDown(i); this.over(i, 'DROPPED THE GUN', 'warn'); } else this.over(i, 'ARM HURT', 'warn'); } else if (s.bad === 'daze') this.over(i, 'DAZED', 'warn');
+    if (s.out) this.down(i, dir, 1); else { if (s.floor && !a.beast) { c.flatT = 1; this.over(i, 'KNOCKED DOWN', 'warn'); this.audio.thud(0.7); } if (s.path) { const [x, z] = at(s.path[s.path.length - 1]); c.slide(x, z); } } this.show();
+  }
+  total(sum) { for (const [i, s] of sum) { if (s.hp > 0.4) this.over(i, `${Math.max(1, Math.round(s.hp))}`, `hp${s.crit ? ' crit' : ''}`); if (s.armor > 0.4) this.over(i, `${Math.max(1, Math.round(s.armor))}`, 'arm'); } }
+  cry(i, kind) { const a = this.f.all[i]; if (a.beast) play(CRY[a.beast]); else if (this.voices[i]) this.audio.say(kind, this.voices[i]); }
+  down(i, dir, k = 1) {
+    const c = this.w.cast[i]; if (c.lying) return; this.cry(i, 'die'); c.fall(dir.clone(), k); this.shown[i].out = true; this.shown[i].hp = 0; if (i) { for (const q of this.w.crowd) q.cheer(1); this.yell(this.ends() ? 1 : 0.6); } else for (const f of this.f.foes) if (this.voices[f.i]) { this.audio.say('laugh', this.voices[f.i], 0.9); break; } if (this.ends()) { this.w.frame([c]); this.w.closeT = 1; this.w.slow(0.32, 1.5); }
+  }
+  gunDown(i) { const c = this.w.cast[i]; if (!c.gun || c.dropped) return; const [x, z] = at(this.f.all[i].at), g = c.gun.group.clone(); g.visible = true; g.traverse((o) => { o.visible = true; }); g.position.set(x + 0.35, 0.05, z + 0.25); g.rotation.set(0, rr(0, 6), Math.PI / 2); this.w.scene.add(g); c.dropped = g; }
+
+  // ---- things that go off
+  async on_lob(e) {
+    const A = this.w.cast[e.i], a = this.f.all[e.i], [x, z] = at(e.at); if (e.big) { this.at(x, z); await this.w.wait(0.25); play('launch'); await this.w.lob(V(x + 1.6, 15, z + 1.2), V(x, 0.2, z), { high: 0, s: 0.42 }); this.marks = this.marks.filter((m) => m.i !== e.i); this.show(); return; }
+    A.lowT = 0; this.w.frame([this.w.cast[0], A, { x, z }]); A.look(x, 2.2, z); A.upT = 1; await A.turned(x, z); await this.w.wait(A.up > 0.8 ? 0.05 : 0.2); const from = A.barrel(V()); this.w.flash.fire(from, _d.set(x, 1.5, z).sub(from).normalize(), 1.2, false, A.muzzle); A.fired(); this.audio.gunshot(0.95, from, a.foe ? 'thumper' : this.gun, a.foe ? 1 : this.gunLvl); await this.w.lob(from, V(x, 0.3, z), { high: 1.2, s: 0.28 + dist(a.at, e.at) * 0.03 });
+  }
+  async on_boom(e) {
+    const [x, z] = at(e.at); this.at(x, z); this.w.bang(x, z, e.big); this.audio.explosion({ x, y: 0.6, z }, e.big ? 0.7 : 0.4, 'ground'); const sum = new Map(); if (e.hits.some((h) => h.out) && this.ends()) this.w.closeT = 1;
+    for (const h of e.hits) this.hurt(h.i, { ...h, type: h.type === 'kinetic' ? 'explosion' : h.type }, { from: V(x, 0.3, z), size: 1.5, sum }); if (e.hits.length) this.tell(`${e.hits.map((h) => Cap(called(this.f.all[h.i])) + (h.hp || h.armor ? ` ${h.i ? 'takes' : 'take'} ${Math.round((h.hp || 0) + (h.armor || 0))}` : ' slides in')).join('. ')}.`, 'hit'); await this.w.wait(0.7);
+  }
+  on_fuel(e) { this.w.burn(e.at); this.tell('The drums go up.', 'hit'); return null; }
+  async on_mark(e) {
+    const c = this.w.cast[e.i], [x, z] = at(e.at); this.watch(c, { x, z }); c.look(c.x + (x - c.x) * 0.25, 9, c.z + (z - c.z) * 0.25); c.upT = 1; await c.turned(x, z); await this.w.wait(0.35); const from = c.barrel(V()); this.w.flash.fire(from, _d.set(0, 1, 0), 1.4, false, c.muzzle); c.fired(); this.audio.gunshot(0.9, from, 'thumper', 2); play('launch'); this.w.lob(from, V(from.x + (x - from.x) * 0.2, 15, from.z + (z - from.z) * 0.2), { high: 0, s: 0.5 });
+    this.marks.push(e); this.show(); this.tell(`${Cap(called(this.f.all[e.i]))} fires one straight up. It comes down on the orange ground.`, 'warn'); await this.w.wait(0.75); c.upT = 0;
+  }
+  async on_wave(e) { const A = this.w.cast[e.i], T = this.w.cast[e.to]; A.look(T.x, 1.1, T.z); A.upT = 1; await A.turned(T.x, T.z); await this.w.wait(0.2); const from = A.barrel(V()); this.w.flash.fire(from, _d.set(T.x, 1, T.z).sub(from).normalize(), 1.8, true, A.muzzle); A.fired(); this.audio.gunshot(1, from, this.gun, this.gunLvl); for (let i = 1; i < 5; i++) this.w.puff(A.x + ((T.x - A.x) * i) / 4, 0, A.z + ((T.z - A.z) * i) / 4, 6, 3); for (const h of e.hits) this.hurt(h.i, h, { from, size: 0.9 }); await this.w.wait(0.6); }
+  on_link(e) { const a = this.w.cast[e.from], b = this.w.cast[e.to]; this.w.trace(V(a.x, a.tall * 0.6, a.z), V(b.x, b.tall * 0.6, b.z), 0x9ad8ff, 1.6); this.hurt(e.to, e, { from: V(a.x, 1, a.z), size: 0.7 }); return this.w.wait(0.25); }
+
+  // ---- the rest
+  async on_gone(e) { const c = this.w.cast[e.i], a = this.f.all[e.i], [x, z] = at(e.at), l = Math.hypot(x, z) || 1; this.tell(a.foe ? `${Cap(called(a))} has had enough and leaves.` : 'You walk out.', a.foe ? 'good' : ''); c.upT = 0; c.lowT = 0; await c.walk([[x + (x / l) * 3.4, z + (z / l) * 3.4]], c instanceof Beast ? 4.5 : 3.4); c.away = true; c.g.visible = false; this.shown[e.i].out = true; this.show(); }
+  async on_charge(e) { const c = this.w.cast[e.i]; c.upT = 0; play('reload'); this.tell(e.i ? `${Cap(called(this.f.all[e.i]))} charges the gun.` : 'You let the gun charge.'); this.show(); await this.w.wait(e.i ? 0.45 : 0.3); }
+  async on_grab(e) { const c = this.w.cast[e.i]; c.lowT = 1; await this.w.wait(0.35); c.dropped?.removeFromParent(); c.dropped = null; c.take?.(); c.lowT = 0; this.tell(`${Cap(called(this.f.all[e.i]))} picks the gun up again.`, 'warn'); await this.w.wait(0.25); }
+  on_end(e) { const c = this.w.cast[e.i]; c.upT = 0; this.crouch(e.i); if (e.i === 0 && e.kept > 0) this.over(0, `${e.kept} AP KEPT`, 'arm'); return null; }
+  async on_eat(e) { const c = this.w.cast[e.i]; c.head = 0.7; this.tell(`${Cap(called(this.f.all[e.i]))} stops to eat.`, 'good'); await this.w.wait(0.7); c.head = 0; }
+  async on_heal(e) { const c = this.w.cast[0], S = this.shown[0]; c.lowT = 1; c.upT = 0; await this.w.wait(0.35); S.hp = Math.min(S.hpMax, S.hp + e.hp); c.limp = 0; if (e.hp) this.over(0, `+${e.hp}`, 'good'); this.tell(e.id === 'filler' ? `The filler closes everything. ${e.hp} life back.` : `You put a bandage on. ${e.hp} life back.`, 'good'); this.show(); await this.w.wait(0.35); this.crouch(0); }
+  async on_throw(e) { const c = this.w.cast[0], [x, z] = at(e.at); c.upT = 0; await c.turned(x, z); const was = c.fists, iron = c.iron; c.fists = true; if (iron) iron.scale.setScalar(0.001); c.strike(0.5); await this.w.wait(0.26); await this.w.lob(V(c.x, 1.7, c.z), V(x, 0.15, z), { high: 1.8, s: 0.55 }); c.fists = was; if (iron) iron.scale.setScalar(1); if (e.id === 'cans') { this.audio.hit('clank', 0.4); this.w.puff(x, 0, z, 4, 1.2); this.tell(e.eat.length ? `The tins land. ${e.eat.length > 1 ? 'Two of them turn' : 'One of them turns'} round for a sniff.` : 'The tins land. Nobody cares.', e.eat.length ? 'good' : ''); await this.w.wait(0.3); } }
+  on_late(e) { this.hurt(e.i, e, { size: 0.9 }); return this.w.wait(0.35); }
+  on_burn(e) { this.hurt(e.i, { ...e, type: 'incendiary' }, { size: 0.6 }); this.tell(`${Cap(called(this.f.all[e.i]))} ${e.i ? 'is' : 'are'} on fire.`, e.i ? '' : 'warn'); return this.w.wait(0.25); }
+  on_venom(e) { const S = this.shown[e.i]; S.hp = Math.max(1, S.hp - e.hp); this.over(e.i, `${e.hp}`, 'venom'); if (e.i === 0) this.tell('The poison is still working.', 'warn'); this.w.cast[e.i].blow(_d.set(0, 0, 1), 0.5); this.show(); return this.w.wait(0.2); }
+  async on_up(e) { const c = this.w.cast[e.i]; c.flatT = 0; await this.w.wait(0.35); }
+  on_mend(e) { const S = this.shown[e.i]; S.hp = Math.min(S.hpMax, S.hp + e.hp); S.armor = Math.min(S.armorMax, S.armor + e.armor); this.show(); return null; }
+  on_shaken(e) { this.over(e.i, `SHAKEN  ${e.ap} AP LESS`, 'warn'); return null; }
+  on_over() { return this.w.wait(1.1); }
+
+  // one line about it, dry
+  words(e, a, t) {
+    const you = !a.foe, A = Cap(called(a)), T = t ? called(t) : '', hits = e.shots.filter((s) => s.ok), hp = Math.round(hits.reduce((n, s) => n + (s.hp || 0), 0)), ar = Math.round(hits.reduce((n, s) => n + (s.armor || 0), 0)), out = e.shots.some((s) => s.out && s.ok), crit = hits.some((s) => s.crit), S = you ? '' : 's';
+    if (!t) { this.tell(hits.length ? 'Right into the drums.' : 'You miss the drums.', hits.length ? 'hit' : 'miss'); return; } const verb = e.t === 'swing' ? (a.beast ? (a.beast === 'scorpion' ? 'get' : 'bite') : 'hit') : 'hit', bit = PART[e.part] && t.shape === 'man' ? ` in ${PART[e.part]}` : PART[e.part] ? ` in ${e.part === 'arm' ? 'the sting' : PART[e.part]}` : '';
+    if (!hits.length) { const c = e.shots.find((s) => s.into === 'cover'); this.tell(c ? `${A} miss${you ? '' : 'es'}. What ${T} ${t.foe ? 'is' : 'are'} hiding behind takes it.` : `${A} miss${you ? '' : 'es'} ${T}.`, 'miss'); return; }
+    const n = e.shots.length > 1 ? ` with ${hits.length} of ${e.shots.length}` : ''; this.tell(`${crit ? 'A bad one. ' : ''}${A} ${verb}${S} ${T}${bit}${n}${hp ? ` for ${hp}` : ''}${ar ? (hp ? `, and ${t.foe ? 'the' : 'your'} armour takes ${ar}` : `. ${t.foe ? 'The' : 'Your'} armour takes ${ar}`) : ''}.${out ? ` ${Cap(T)} ${t.foe ? 'goes' : 'go'} down.` : ''}`, t.foe ? 'hit' : 'warn');
+  }
+}

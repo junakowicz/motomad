@@ -27,6 +27,7 @@ import { arenaState, bossPay } from './bosses.js';
 import { GANGS, gangOf, ridesLeft } from './siege.js';
 import { POWERS, IDS, waiting, atFork, canEnd, endsOf, heldBy, isGone, jobNow, stateOf } from './powers.js';
 import { toHit } from './quarry.js';
+import { COPIER } from './copy.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
 export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
@@ -41,7 +42,7 @@ export const DO = { // deeds as something you go and do
 const PAINS = { contracts: 35, hits: 2, gunships: 45, launchers: 20, legs: 18, top3: 25, kills: 25, wins: 40 };
 const JOB = { escort: 'You bring one rider through alive.', duel: 'You against one rider, alone.', purge: 'You clear a few riders off the road.' };
 export const tester = (town) => Object.values(TOWNSFOLK[town] || {}).find((p) => p?.test) || null;
-export const owns = () => { const a = loadArsenal(); return { bikes: loadCareer().bikes, mounts: a.mounts, owned: a.owned }; };
+export const owns = () => { const a = loadArsenal(), c = loadCareer(); return { bikes: c.bikes, mounts: a.mounts, owned: a.owned, single: !Object.keys(c.extra || {}).length && !Object.keys(a.extra || {}).length }; }; // single: one of each thing, nothing copied yet
 
 // shortest way over the roads -> { hops, km, first: the road to take now, roads: all of them }
 // Give the flags as well and a road between two towns of ours counts for nothing:
@@ -125,6 +126,13 @@ function crewMission(s) {
   return mission({ ...m, name: n ? 'ANOTHER RIDER' : 'YOUR FIRST RIDER', does: met.length > 1 ? 'There is room for one. Any of these will do.' : 'There is room for one.' }, met);
 }
 
+// somebody rides with you, and you have one of each thing: there is a machine for that (copy.js)
+function copyMission(s, own) {
+  if (!own.single || !s.crew?.length || !(own.bikes.some((id) => getBike(id).price) || Object.values(own.mounts).some(Boolean))) return null; const T = cap(COPIER.town);
+  return mission({ id: 'copy', kind: 'crew', name: 'THE SAME FOR EVERYBODY', what: 'Crew', does: 'Your riders can have the same bike and the same gun as you. You only need more of them.' },
+    [step(s, { key: 'copy', town: COPIER.town, effort: 120, text: s.location === COPIER.town ? `Walk into ${T} and use the copy machine.` : `Ride to ${T} and use the copy machine.`, note: 'A copy costs what the first one cost, and 3 percent more.' })]);
+}
+
 const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
 // the road a machine took back when it beat you. The arena only opens with all of them won, so whatever is missing after a lost fight is that one
 export function lostRoad(s, town) {
@@ -177,7 +185,7 @@ export function nextFlag(s) { // the town that is closest to being ours
 // everything open, most useful first
 export function missions(s, own = owns()) {
   const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own && !w.sold).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
-  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
+  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s), copyMission(s, own)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
   if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
   for (const id of [...IDS].sort((a, b) => stateOf(s, b).on - stateOf(s, a).on)) { const m = powerMission(id, s); if (m) us.push(m); }

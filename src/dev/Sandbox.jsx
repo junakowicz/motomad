@@ -4,6 +4,8 @@ import { Stage, LIGHTS, LOOKS } from './stage.js';
 import { WEARS, RIDERS, FIT, BODY, css, dyes, how, myBody, nameIn, noRoom } from './fitting.js';
 import { UNIQUES } from '../game/weapons.js';
 import { GROUNDS } from '../game/ground.js';
+import { FINE, RACE, PACK, wish } from '../game/voxel.js';
+import { RANGE, RangeList, RangeStage } from './Range.jsx';
 import './sandbox.css';
 
 const KEEP = 'motomad-sandbox-notes', VIEW = 'motomad-sandbox-view', read = (store, k) => { try { return JSON.parse(store.getItem(k)) || {}; } catch { return {}; } }, write = (store, k, v) => { try { store.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -14,7 +16,9 @@ const KIND = { // what the engine is, so that you know what to listen for
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders' }, WORN = ['wear', 'rider'];
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range' }, WORN = ['wear', 'rider'];
+const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
+const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
 const nameOf = (q) => (WORN.includes(q.kind) ? { name: nameIn(q.kind, q.id) } : q.kind === 'bike' ? BIKES.find((b) => b.id === q.id) : q.kind === 'mount' ? BIKE_GUNS[q.id] : WEAPONS[q.id] || UNIQUES[q.id] || LOST[q.id])?.name;
 const cap = (t) => t[0] + t.slice(1).toLowerCase();
@@ -23,8 +27,9 @@ const hold = (go, end) => ({ onPointerDown: (e) => { e.currentTarget.setPointerC
 export default function Sandbox() {
   const kept = useMemo(() => read(sessionStorage, VIEW), []), bench = useMemo(() => Object.assign(new Bench(), { bike: BIKES.find((q) => q.id === (kept.bike || kept.sel?.id)) || BIKES[0] }), [kept]), [, again] = useReducer((n) => n + 1, 0), [notes, setNotes] = useState(() => read(localStorage, KEEP)), [copied, setCopied] = useState(false);
   const [tab, setTab] = useState(kept.tab || 'bikes'), [sel, setSel] = useState(kept.sel || { kind: 'bike', id: BIKES[0].id }), [lvl, setLvl] = useState(kept.lvl || 1);
-  const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [lean, setLean] = useState(0);
+  const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [cell, setCell] = useState(kept.cell ?? (wish().voxel ? FINE : 0)), [harm, setHarm] = useState({ type: 'kinetic', held: false, size: 1, ...kept.harm }), [lean, setLean] = useState(0);
   const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
+  const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = tab === 'range';
   const meter = useRef(null), mount = useRef(null), stage = useRef(null), pinEls = useRef({}), b = bench.bike;
   const set = (id, f) => setNotes((n) => { const q = f(n[id] || {}), all = { ...n, [id]: q }; if (!q.is && !q.say && !q.marks?.length) delete all[id]; return all; });
   const lookId = `look ${sel.kind} ${sel.id}`, look = notes[lookId] || {}, marks = look.marks || [];
@@ -37,14 +42,15 @@ export default function Sandbox() {
     const s = (stage.current = new Stage(mount.current, { bench, onMark: (m) => latest.current.set(latest.current.lookId, (n) => ({ ...n, marks: [...(n.marks || []), { ...m, ...(latest.current.posed && { how: latest.current.posed }), say: '' }] })) })); let first = kept.view; s.onReady = () => { if (first) s.setView(first); first = null; }; if (import.meta.env.DEV) window.__stage = s;
     const save = () => { const o = latest.current.view; write(sessionStorage, VIEW, { ...o, view: s.view() }); }; window.addEventListener('pagehide', save); return () => { save(); window.removeEventListener('pagehide', save); s.dispose(); };
   }, [bench, kept]);
-  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit };
+  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit, cell, harm, ask }; const people = clothes || (sel.kind === 'bike' ? rider : sel.kind === 'gun' && worn), wounds = tab === 'wounds';
+  useEffect(() => { stage.current.sleep(away); if (away) { bench.stop(); hush(); again(); } bench.away = away; }, [away]); useEffect(() => { stage.current.cubes(cell); }, [cell]); useEffect(() => { stage.current.aim = wounds ? harm : null; }, [wounds, cell, harm]); useEffect(() => { if (!wounds) return; if (!people) { setRider(true); setSel({ kind: 'bike', id: b.id }); } }, [wounds]);
   useEffect(() => { stage.current.show(wears || (sel.kind === 'bike' ? { ...sel, rider, parts } : { ...sel, lvl, worn, bike: b.id }), true); }, [sel, lvl, rider, parts, worn, b.id, fit]);
   useEffect(() => { stage.current.light(light); }, [light]); useEffect(() => { stage.current.turn(turn); }, [turn]); useEffect(() => { stage.current.lean = (lean * Math.PI) / 180; }, [lean]);
   useEffect(() => { stage.current.pins = marks.map((m, i) => [pinEls.current[i], m.how && !m.on && m.how !== posed ? null : m]); }); // a spot on the machine under a rider is only there while he sits on it
 
   useEffect(() => { // the needle, without asking React sixty times a second
     let id; const f = () => { id = requestAnimationFrame(f); const m = meter.current; if (!m) return; m.style.setProperty('--revs', bench.engineOn ? bench.revs : 0); m.querySelector('i').textContent = Math.round(bench.v * 3.6); m.querySelector('em').textContent = bench.engineOn ? (bench.road || bench.ride ? bench.gear : 'N') : '-'; }; f();
-    const key = (on) => (e) => { if (/^(text|search|)$/.test(e.target.type ?? 'x')) return; const k = { w: 'gas', W: 'gas', s: 'brake', S: 'brake' }[e.key]; if (!k || e.metaKey || e.ctrlKey) return; e.preventDefault(); if (on && !e.repeat && !bench.engineOn) { bench.sit(bench.bike); again(); } bench.held[k] = on ? 1 : 0; };
+    const key = (on) => (e) => { if (/^(text|search|)$/.test(e.target.type ?? 'x')) return; const k = { w: 'gas', W: 'gas', s: 'brake', S: 'brake' }[e.key]; if (!k || e.metaKey || e.ctrlKey || bench.away) return; e.preventDefault(); if (on && !e.repeat && !bench.engineOn) { bench.sit(bench.bike); again(); } bench.held[k] = on ? 1 : 0; };
     const d = key(true), u = key(false), off = () => { bench.held.gas = bench.held.brake = 0; bench.slide(null); hush(); }; window.addEventListener('keydown', d); window.addEventListener('keyup', u); window.addEventListener('blur', off);
     return () => { cancelAnimationFrame(id); window.removeEventListener('keydown', d); window.removeEventListener('keyup', u); window.removeEventListener('blur', off); };
   }, [bench]);
@@ -83,10 +89,10 @@ export default function Sandbox() {
       <header>
         <h1>SANDBOX</h1>
         <div className="sb-meter" ref={meter}><b>{b.name}</b><span><i>0</i> km/h</span><span>gear <em>-</em></span><div /></div>
-        <button className="big" data-testid="gas" {...hold(() => { if (!bench.engineOn) { bench.sit(bench.bike); again(); } bench.held.gas = 1; }, () => { bench.held.gas = 0; })}>GAS <small>W</small></button>
+        {!away && <><button className="big" data-testid="gas" {...hold(() => { if (!bench.engineOn) { bench.sit(bench.bike); again(); } bench.held.gas = 1; }, () => { bench.held.gas = 0; })}>GAS <small>W</small></button>
         <button className="big" {...hold(() => { bench.held.brake = 1; }, () => { bench.held.brake = 0; })}>BRAKE <small>S</small></button>
         <label><input type="checkbox" checked={bench.road} onChange={(e) => { const on = e.target.checked; if (!bench.engineOn) bench.sit(bench.bike); bench.road = on; again(); }} />On the road</label>
-        <label><input type="checkbox" checked={bench.tunnel} onChange={(e) => { bench.tunnel = e.target.checked; again(); }} />In a tunnel</label>
+        <label><input type="checkbox" checked={bench.tunnel} onChange={(e) => { bench.tunnel = e.target.checked; again(); }} />In a tunnel</label></>}
         <label>Volume<input type="range" min="0" max="1.6" step="0.05" value={bench.volume} onChange={(e) => { bench.loud(+e.target.value); again(); }} /></label>
         <button data-testid="silence" onClick={() => { bench.stop(); hush(); again(); }}>SILENCE</button>
         <button onClick={say} data-testid="copy">{copied ? 'COPIED' : `COPY MY NOTES (${Object.keys(notes).length})`}</button><a href="/">TO THE GAME</a>
@@ -105,16 +111,25 @@ export default function Sandbox() {
           {tab === 'lost' && <><p>{mk}</p><ul>{Object.entries(LOST).map((g) => gun(g, g[1].does))}</ul></>}
           {tab === 'wear' && <><p>Everything a rider can wear. Click a name to see it on somebody.</p>{worns('wear', WEARS)}</>}
           {tab === 'riders' && <><p>Everybody with a look of their own, as you meet them on the road.</p>{worns('rider', RIDERS)}</>}
+          {wounds && <><p>Pick what hits them, then click on the rider: that is where it lands.</p>
+            <div className="sb-pick">{pick('Armour', [[false, 'Through the armour'], [true, 'The armour held']], harm.held, (held) => setHarm({ ...harm, held }))}{pick('How hard', [[0.7, 'Light'], [1, 'Pistol'], [1.6, 'Heavy']], harm.size, (size) => setHarm({ ...harm, size }))}</div>
+            <ul>{HARM.map(([id, name, what, tint]) => <li key={id} className={`sb-row ${mood(`look wound ${id}`)} ${harm.type === id ? 'is-shown' : ''}`} data-testid={`row-wound ${id}`}>
+              <button className="sb-name" style={{ '--tint': tint }} onClick={() => setHarm({ ...harm, type: id })} aria-pressed={harm.type === id}><b>{name}</b><small>{what}</small></button>
+              <span className="sb-play"><button data-testid={`hit-${id}`} onClick={() => { const h = { ...harm, type: id }; setHarm(h); stage.current.shoot(h); }}>ANYWHERE</button>{verdict(`look wound ${id}`)}</span></li>)}</ul>
+            <div className="sb-pick"><button data-testid="wound-limb" onClick={() => stage.current.limb()}>TAKE SOMETHING OFF</button><button data-testid="wound-open" onClick={() => stage.current.open()}>CUT THEM OPEN</button><button data-testid="wound-half" onClick={() => stage.current.mend(0.5)}>HEAL HALF</button><button data-testid="wound-none" onClick={() => stage.current.mend()}>WHOLE AGAIN</button></div></>}
+          {away && <RangeList {...{ ask, game, verdict, mood, pick, hold }} set={aim} />}
           {tab === 'mounts' && <><p>{mk}</p><ul>{Object.entries(BIKE_GUNS).map(([id, w]) => row({ id: `mount ${id}`, name: w.name, what: `${w.what}. ${w.does}`, tint: w.color, on: sel.kind === 'mount' && sel.id === id, onSee: () => see('mount', id), children: <>
             <button onClick={() => { see('mount', id); bench.mount(id, ''); }}>SHOT</button>{(HAS[id] || ['!']).map((p) => <button key={p} className="low" onClick={() => { see('mount', id); bench.mount(id, p); }}>{BACK[p]}</button>)}</> }))}</ul></>}
         </section>
 
-        <section className="sb-stage">
+        {away && <RangeStage {...{ ask, game, pick }} set={aim} bike={b.id} volume={bench.volume} />}
+        <section className="sb-stage" hidden={away}>
           <div className="sb-view" ref={mount} data-testid="view">{marks.map((m, i) => <span key={i} className="sb-pin" ref={(el) => { pinEls.current[i] = el; }}><b>{i + 1}</b></span>)}</div>
           <div className="sb-bar">
             <span className="sb-pick" role="group" aria-label="Look from">{Object.keys(LOOKS).map((k) => <button key={k} onClick={() => stage.current.look(k)}>{ANGLE[k]}</button>)}</span>
             <span className="sb-pick" role="group" aria-label="Light">{Object.entries(LIGHTS).map(([k, [n]]) => <button key={k} className={light === k ? 'on' : ''} aria-pressed={light === k} onClick={() => setLight(k)}>{n}</button>)}</span>
           </div>
+          {people && <div className="sb-bar"><span className="sb-pick">Cubes{pick('Cubes', CUBES, cell, setCell)}</span></div>}
           {sel.kind === 'wear' && <div className="sb-bar">
             {pose}{pick('Outfit', [[false, 'Only this'], [true, 'With my outfit']], fit.mine, (mine) => dress({ mine, ...(mine && myBody()) }))}
             <span className="sb-pick">Armour{pick('Armour', [0, 1, 2, 3].map((n) => [n, n || 'none']), fit.plate, (plate) => dress({ plate }))}</span>
@@ -133,7 +148,7 @@ export default function Sandbox() {
             <label><input type="checkbox" checked={turn} onChange={(e) => setTurn(e.target.checked)} />Turn by itself</label>
           </div>
           <div className={`sb-look ${mood(lookId)}`}>
-            <h2>{nameOf(sel)} <small>{tight && <em>There is no room for it with {tight} on. </em>}Drag to turn, scroll to come closer, right drag to move. Click a spot on the model to mark it.</small></h2>
+            <h2>{nameOf(sel)} <small>{tight && <em>There is no room for it with {tight} on. </em>}Drag to turn, scroll to come closer, right drag to move. {wounds ? 'Click on the rider to shoot there.' : 'Click a spot on the model to mark it.'}</small></h2>
             {verdict(lookId, 'what is wrong with the look?')}
             {marks.map((m, i) => <div className="sb-spot" key={m.p.join()}><b>{i + 1}</b><input type="text" autoFocus={!m.say && i === marks.length - 1} defaultValue={m.say} placeholder="what is wrong here?" aria-label={`Mark ${i + 1}`} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); set(lookId, (n) => ({ ...n, marks: n.marks.map((x, j) => (j === i ? { ...x, say: v } : x)) })); }} />{m.how && m.how !== posed && <small>{m.how}</small>}<button onClick={() => set(lookId, (n) => ({ ...n, marks: n.marks.filter((_, j) => j !== i) }))}>REMOVE</button></div>)}
           </div>

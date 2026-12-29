@@ -214,7 +214,7 @@ export class AutoGun {
   }
   // o: what it costs them in pace, and whether this one is worth counting and hearing
   _rider(a, dmg, stun, p, o = null) {
-    const G = this.G, r = G.aiHit(a, dmg, stun, this.id === 'acid' ? 'corrosive' : 'kinetic'), flesh = r !== 'armor';
+    const G = this.G; G.harm.mark({ x: G.player.x, y: G.player.y + 1, z: G.player.z }, null, { laser: 'incendiary', plasma: 'incendiary', ice: 'cryo', acid: 'corrosive' }[this.id]); const r = G.aiHit(a, dmg, stun, this.id === 'acid' ? 'corrosive' : 'kinetic'), flesh = r !== 'armor';
     a.hitReactT = Math.max(a.hitReactT || 0, flesh ? 0.7 : 0.35); a.speed *= flesh ? o?.flesh ?? 0.86 : o?.plate ?? (this.id === 'ice' ? 0.93 : 0.97);
     if (o?.quiet) { if (flesh && o.count) G.statHits++; } else if (flesh) { G.statHits++; G.audio.hitRider(p); if (this.id === 'laser') { a.burnT = Math.max(a.burnT || 0, 1.4); a.burnDps = 8; } if (this.id === 'ice') a.slowT = Math.max(a.slowT || 0, 1.5); } else G.audio.hitBike(p); // on plate it pays nothing: only the gun in your hand does
     return flesh;

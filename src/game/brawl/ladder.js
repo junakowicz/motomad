@@ -1,0 +1,43 @@
+import { foe } from './kinds.js';
+
+// ---------------------------------------------------------------------------
+// THE PIT: three towns have one, and somebody there who asks if you want to
+// fight tonight. Four fights in each, one harder than the last. Win, and the
+// next one is waiting; lose or walk out, and the same one is. One fight a town,
+// and then not again until you have ridden a leg, as with the hunt (quarry.js).
+//
+//   the save   rpg.pit { rung: { town: how many you have won there }, last: { town: legs ridden when you last fought } }
+//              Read it through pitOf(): old saves and broken ones come out right.
+//
+// Nobody has to come here to finish anything.
+//   host   who asks      pay, xp   for a win. A leg pays 25 to 100 for as long a time
+//   top    what the last one gives you, once: things from the bag
+//   who    a rider of theirs you may know from the road (wildcards.js), and their name
+//   up     life, armour and limbs; hits: what they do to you
+// ---------------------------------------------------------------------------
+const some = (n, k, o) => Array.from({ length: n }, () => [k, o]);
+export const PITS = {
+  ember: { host: 'moth', hue: 0x9c2f22, top: { bandage: 2 }, rungs: [
+    { name: 'THREE COYOTES', pay: 18, xp: 20, ground: { low: 5, tall: 2 }, them: some(3, 'coyote') },
+    { name: 'THE OLD ONE', pay: 26, xp: 25, ground: { low: 5, tall: 2 }, them: [['old'], ...some(2, 'coyote')] },
+    { name: 'TWO OF THE REDLINE', pay: 36, xp: 35, power: 'red', ground: { low: 8, tall: 2 }, them: [['shooter', { up: 1.1, hits: 1.15, who: 'fuse', name: 'FUSE' }], ['rusher', { up: 1.1, hits: 1.15, who: 'double', name: 'DOUBLE SHIFT' }]] },
+    { name: 'THE DOORMAN', pay: 50, xp: 50, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.15, hits: 1.25, name: 'THE DOORMAN' }]] },
+  ] },
+  neon: { host: 'zero', hue: 0x7a2aa0, top: { filler: 1 }, rungs: [
+    { name: 'SIX PIT RATS', pay: 30, xp: 30, ground: { low: 5, tall: 2 }, them: some(6, 'rat', { up: 1.35, hits: 1.35 }) },
+    { name: 'THE NIGHT SHIFT', pay: 42, xp: 40, power: 'red', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.1, who: 'double', name: 'DOUBLE SHIFT' }], ['sprayer', { up: 1.1, who: 'blink', name: 'BLINK' }], ['shooter', { up: 1.1, who: 'twitch', name: 'TWITCH' }]] },
+    { name: 'TWO SCORPIONS', pay: 55, xp: 50, ground: { low: 5, tall: 2 }, them: some(2, 'scorpion', { up: 1.6, hits: 1.6 }) },
+    { name: 'THE LANDLORD', pay: 70, xp: 65, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.3, hits: 1.25, name: 'THE LANDLORD' }], ...some(2, 'rat', { up: 1.5, hits: 1.4 })] },
+  ] },
+  lowwater: { host: 'ballast', hue: 0x3a6a70, top: { filler: 1, bandage: 2 }, rungs: [
+    { name: 'THREE LIZARDS', pay: 45, xp: 45, ground: { low: 5, tall: 2 }, them: some(3, 'lizard', { up: 1.6, hits: 1.5 }) },
+    { name: 'THE CLEARCUT', pay: 60, xp: 55, power: 'cut', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.4, hits: 1.1, who: 'kindling', name: 'KINDLING' }], ['sprayer', { up: 1.4, hits: 1.1, who: 'clean', name: 'MR. CLEAN' }], ['shooter', { up: 1.4, hits: 1.1, aims: 1, who: 'stump', name: 'STUMP' }], ['marksman', { up: 1.4, hits: 1, aims: 1, who: 'ash', name: 'FOREMAN ASH' }]] },
+    { name: 'THREE SCORPIONS', pay: 75, xp: 70, ground: { low: 6, tall: 2 }, them: some(3, 'scorpion', { up: 1.4, hits: 1.1 }) },
+    { name: 'THE FLOODGATE', pay: 95, xp: 90, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.8, hits: 1.4, name: 'THE FLOODGATE' }], ['marksman', { up: 1.3, who: 'salt', name: 'SALT' }]] },
+  ] },
+};
+export const foesOf = (R) => R.them.map(([k, o]) => foe(k, o));
+
+// a name on a poster, in the middle of a sentence
+const KNOWN = /\b(redline|clearcut|doorman|landlord|floodgate)\b/g;
+export const inWords = (n) => n.toLowerCase().replace(KNOWN, (m) => m[0].toUpperCase() + m.slice(1));

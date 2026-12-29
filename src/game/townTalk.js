@@ -19,6 +19,7 @@
 //                 while you still owe them parts, `pitch` once it can be had
 //   arm           whoever builds a gun for the hand (LOST in weapons.js)
 //   rider         a fourth person, in some towns: may join you (southTalk.js)
+//   healer        one in every town (healTalk.js)
 //   part          whoever holds something another town is waiting for (parts.js
 //                 has what they want for it): `held` until you have earned it,
 //                 `gone` when it is yours
@@ -26,6 +27,7 @@
 // ---------------------------------------------------------------------------
 import { SOUTH, RIDERS } from './southTalk.js';
 import { BITO } from './bitoTalk.js';
+import { HEALERS } from './healTalk.js';
 
 export const TOWNSFOLK = {
   ember: {
@@ -219,4 +221,6 @@ export const TOWNSFOLK = {
   ...SOUTH, ...BITO,
 };
 for (const [town, rider] of Object.entries(RIDERS)) TOWNSFOLK[town].rider = rider;
+for (const [town, healer] of Object.entries(HEALERS)) TOWNSFOLK[town].healer = healer; // the fifth: patches people up
 export const folkOf = (town, id) => Object.values(TOWNSFOLK[town] || TOWNSFOLK.ember).find((c) => c.id === id);
+for (const town of Object.values(TOWNSFOLK)) for (const p of Object.values(town)) if (p?.look && p.id) p.look.who = p.id; // a face of their own: folkKit.js

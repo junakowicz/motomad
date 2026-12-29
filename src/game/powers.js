@@ -244,6 +244,7 @@ export function echo(s) { // on applyLegResult's own copy of the save
   const id = IDS.find((q) => { const p = stateOf(s, q); return ['kill', 'spare'].includes(p.fate) && !p.told && (s.legsRidden || 0) >= p.at + LATER; }); if (!id) return null;
   const q = stateOf(s, id), o = POWERS[id].lead[q.fate], n = felt(s, o); s.vouch = n.vouch; const scrap = Math.max(-s.scrap, o.scrap || 0); s.scrap += scrap; s.powers = { ...s.powers, [id]: { ...q, told: 1 } }; return { id, text: o.later, scrap };
 }
+for (const [id, p] of Object.entries(POWERS)) { p.from.look.who = `pw-${id}`; p.lead.look.who = `bo-${id}`; } // whose face it is (folkKit.js)
 
 // ---- people in the towns --------------------------------------------------------------
 // pw-<id>: whoever has the jobs. bo-<id>: the one who led them, afterwards. ch-<town>: one of theirs, under their banner

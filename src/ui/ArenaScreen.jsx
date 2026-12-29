@@ -4,18 +4,20 @@ import { loadBoss } from '../game/arena/index.js';
 import { arenaState, atStake, attempt, ATTEMPTS, BOSSES } from '../game/bosses.js';
 import { applyBoss, applyBossLoss, perkMods, saveRpg, SETTLEMENTS } from '../game/rpg.js';
 import { crewOf } from '../game/faction.js';
+import { goIn, lifeOf, percent } from '../game/life.js';
 import { cap } from '../game/missions.js';
 import { TRACKS } from '../game/tracks.js';
 import { Num, Ready, Bar } from './HUD.jsx';
 import { Choices } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
+import { LifeNews } from './Life.jsx';
 import { grunge } from './grunge.js';
 import './menu.css';
 import './race.css';
 import './arena.css';
 
-const REVS = 22, HURT = /^(CRASHED|RIDER DOWN|SHOT|BLAST)/;
+const REVS = 22, HURT = /^(CRASHED|RIDER DOWN|SHOT|BLAST|THE BANDAGE|YOUR SUIT)/;
 
 // ---------------------------------------------------------------------------
 // The arena on screen: loading card, the machine's entrance, the fight, and
@@ -33,13 +35,13 @@ export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial =
     let off = false, G = null; told.current = opened.current = false;
     const t = setTimeout(async () => { // the card first, then the long build
       const file = await loadBoss(town); if (off) return; const s = was.current, tries = s.tries?.[town] || 0;
-      G = new ArenaGame(mount.current, { bikeId, file, rpgMods: perkMods(s.perks, s.gear), crew: crewOf(s), tries, stake: atStake(s, town) }); game.current = window.__game = G; G.paused = true; setBoss(file.def); setReady(true);
+      G = new ArenaGame(mount.current, { bikeId, file, rpgMods: perkMods(s.perks, s.gear), crew: crewOf(s), tries, stake: atStake(s, town), life: goIn(s) }); game.current = window.__game = G; G.paused = true; setBoss(file.def); setReady(true); // life: every attempt starts with what you came in with
     }, 120);
     return () => { off = true; clearTimeout(t); if (!G) return; G.dispose(); game.current = null; if (window.__game === G) window.__game = null; };
   }, [town, bikeId]);
 
   // how it ended, once. A moment to see it, then the sheet
-  const won = () => { if (told.current) return; told.current = true; const { state, summary } = applyBoss(was.current); save(state); setEnd({ won: true, ...summary }); };
+  const won = () => { if (told.current) return; told.current = true; const { state, summary } = applyBoss(was.current, game.current?.flesh.out()); save(state); setEnd({ won: true, ...summary }); };
   const lost = (left) => { if (told.current) return; told.current = true; const risk = atStake(was.current, town), { state, summary } = applyBossLoss(was.current); save(state); setEnd({ won: false, left, risk, ...summary }); };
   useEffect(() => { const iv = setInterval(() => { const F = game.current?.fight; if (!F || told.current) return; if (F.phase === 'won') won(); else if (F.phase === 'lost') lost(false); }, 200); return () => clearInterval(iv); });
   const again = () => { was.current = rpg; const F = game.current.fight; F.tries = rpg.tries?.[town] || 0; told.current = false; setEnd(null); setRound((n) => n + 1); game.current.restart(); };
@@ -126,9 +128,11 @@ function Sheet({ end, boss, home, town, rpg, onAgain, onDone }) {
       <p className="a-line">{end.won ? boss.beaten : boss.lost}</p>
       {end.won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Scrap</td><td /><td>+{end.scrap}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
       {end.won && end.levelUp && <p className="a-road good"><b>LEVEL {end.levelUp}</b>There is a new skill to choose on the map.</p>}
+      {end.life && <LifeNews n={end.life} />}
       {flag && <p className="a-road good"><b>NOW THE FLAG CAN GO UP</b>Nothing in {cap(town)} is against it any more.</p>}
       {road && <p className="a-road" data-testid="road-lost"><b>THEY TOOK BACK {road.toUpperCase()}</b>Win it again and the arena opens.</p>}
       {end.chances > 0 && <p className="a-road good" data-testid="chances"><b>{end.chances === 1 ? 'ONE ATTEMPT LEFT' : `${end.chances} ATTEMPTS LEFT`}</b>{end.chances === 1 ? 'Lose that one too, and one road is theirs again.' : 'No road is lost yet.'}</p>}
+      {!end.won && lifeOf(rpg).at < 1 && <p className="life-news" data-testid="life-kept">Losing in here costs you no life. You still have the {percent(lifeOf(rpg).at)}% you came in with.</p>}
       {!end.won && !end.risk && <p className="a-road good"><b>NOTHING IS LOST</b>It was beaten before, and that still counts.</p>}
       <Choices items={!end.won && (!end.risk || end.chances > 0) ? [{ name: end.risk ? 'TRY AGAIN' : 'AGAIN', go: onAgain, test: 'again' }, back] : [back]} />
     </div></div>

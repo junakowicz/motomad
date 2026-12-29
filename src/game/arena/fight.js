@@ -95,7 +95,7 @@ export class Fight {
     const G = this.g, P = G.player; if (!this.live || this.grace > 0 || G.playerDowned) return false; if (P.crashed) return false;
     const lead = told ? this.t - told.t : 0; this.log.harms.push({ id, t: +this.t.toFixed(2), dmg: Math.round(dmg), lead: +lead.toFixed(2), contact }); if (!contact && lead < 0.7) this.log.bad.push(id); this.place.cheer = Math.max(this.place.cheer, 0.6);
     const off = throwUp > 0; if (off) { let x = 0, z = 0; if (push) [x, z] = push; else if (from) { const dx = P.x - from.x, dz = P.z - from.z, l = Math.hypot(dx, dz) || 1, v = 3 + throwUp; x = dx / l * v; z = dz / l * v; } this.kick = { x, z }; P.toss = throwUp; }
-    this._own = true; G.damagePlayer(dmg, off ? 0 : stun); if (off && !P.crashed) P.crash(); this._own = false; G.shake = Math.max(G.shake, 0.5 + dmg * 0.01); if (!off) G.playerRide.struck?.(1); return true;
+    G.harm.mark(from && { x: from.x, y: from.y ?? 1, z: from.z }, null, contact ? 'scrape' : null); this._own = true; G.damagePlayer(dmg, off ? 0 : stun); if (off && !P.crashed) P.crash(); this._own = false; G.shake = Math.max(G.shake, 0.5 + dmg * 0.01); if (!off) G.playerRide.struck?.(1); return true;
   }
   // off the bike, however it came about
   fellOff() {

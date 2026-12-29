@@ -3,6 +3,7 @@ import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
 import { barrelGeo, ironMat } from './hardware.js';
+import { Harm } from './harm.js';
 import { createBikeMesh, applyGearVisuals, markBounty } from './bikeMesh.js';
 import { RideBody, Casings, MuzzleFX } from './ride.js';
 import { Ragdoll, setRiderLod } from './rider.js';
@@ -22,6 +23,7 @@ import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
 import { TALLY, ahead, count, loadTally, roman, tallyMods } from './tally.js';
 import { touches } from './hitzone.js';
+import { landsOn, ready as outline } from './aimshape.js';
 import { TankerFleet, GunshipSquad, LauncherBattery, DroneSwarm } from './vehicles.js';
 import { VertibirdSquad } from './vertibird.js';
 import { HunterSquad, AirPatrol } from './hunter.js';
@@ -33,7 +35,7 @@ import { fork, bump, slideOff, fallOff } from './portal.js';
 import { threatOf } from './threat.js';
 import { vergeY } from './terrain.js';
 import { Tumble, Spray, ALONG, OUT } from './fall.js';
-import { PostFX, RoadDust, ExplosionFX, Wreckage, AirStorm, BlastStorm, GroundStamps, softDotTexture,
+import { PostFX, RoadDust, ExplosionFX, Wreckage, AirStorm, BlastStorm, GroundStamps, softDotTexture, glowTexture,
   GroundDepth, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
 import { loadCareer, addPoints, applyUpgrades, upgradesOn, racePayout, PAY } from './career.js';
 import { tuneBike, fitTownGear } from './gear.js';
@@ -43,6 +45,7 @@ import { RIVALS, coach } from './rivals.js';
 import { Livery } from './livery.js';
 import { NetRace } from './net/race.js';
 import { Pace } from './best.js';
+import { Flesh } from './life.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PKG_GRACE = 10; // s a carrier may be last before the package moves on
@@ -53,7 +56,7 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, life = null, rain = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
@@ -68,7 +71,7 @@ export class Game {
     // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
     // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
     // before anything reads it, the player's grip included
-    this.rain = arena ? !!arena.def.wet : net ? !!net.setup.rain : Math.random() < 0.2;
+    this.rain = arena ? !!arena.def.wet : net ? !!net.setup.rain : rain ?? Math.random() < 0.2; // rain: given only by the shooting range (src/dev)
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of the career upgrades
@@ -79,7 +82,7 @@ export class Game {
     this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });
     if (!net) this.missileMul *= pmod.skyfire ?? 1; // the sky is everybody's
     this.breachMul = pmod.breach ?? 1; // extra bite against machines
-    this.mendMul = pmod.mend ?? 1;
+    this.mendMul = life?.set ? 0 : pmod.mend ?? 1; this.mendWait = 4.5 * (pmod.wait ?? 1); // hard filler: it does not mend at all
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
     // damage; career gun upgrades and perks still multiply on top
     this.weapon = getEquippedWeapon();
@@ -98,7 +101,7 @@ export class Game {
     // life under the plate: hits past armour drain it; at zero the stage
     // is over for you
     this.hpMax = 100 + (pmod.life || 0);
-    this.hp = this.hpMax;
+    this.flesh = new Flesh(this, life, pmod); // life: what is left of you, out in the wasteland (life.js); null: full, like everybody
     this.playerDowned = false;
     this.gunStun = (1.8 + 0.25 * up.gun) * pmod.gunStun;
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
@@ -241,7 +244,7 @@ export class Game {
         if (m && m.emissive && !mats.includes(m)) mats.push(m);
       });
       this.aiMatLists.push(mats);
-      mesh.rig.tw = halfTyre(mesh.wheels[1]); mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); // people change guns on the road
+      mesh.rig.tw = halfTyre(mesh.wheels[1]); mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); outline(mesh); // people change guns on the road
       this.sunSees.add(mesh.double);
       const p = ai.pose();
       mesh.group.position.set(p.x, p.y, p.z);
@@ -369,7 +372,7 @@ export class Game {
     const flashMat = () => new THREE.MeshBasicMaterial({
       color: 0xffeeaa, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     });
-    this.impactFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDotTexture(), color: new THREE.Color(1.9, 1.05, 0.45), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.impactFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: new THREE.Color(2.4, 1.3, 0.55).multiplyScalar(clamp(1 / (this.fx?.exposure || 1), 0.4, 1)), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.impactFlash.visible = false;
     this.scene.add(this.impactFlash);
     this.impactT = 0;
@@ -468,6 +471,7 @@ export class Game {
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
     if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
     this.pace = best === undefined ? null : new Pace(this.track.finishS, best); // a leg of the map: you against your own time (best.js)
+    this.harm = new Harm(this, life?.wounds, life?.crew); // where the hits show (wounds.js)
     this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
     this._acc = 0;
@@ -531,7 +535,7 @@ export class Game {
     this.ammo = this.ammoMax;
     this.armor = this.armorMax;
     this.armorRegenDelay = 0;
-    this.hp = this.hpMax;
+    this.flesh.reset();
     this.hud.hunt = this.huntOpts
       ? { ...this.huntOpts, down: false, failed: false } : null;
     // live objective readout for counter contracts (towers, birds, escort)
@@ -551,7 +555,7 @@ export class Game {
         this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
       }
     }
-    this.playerDowned = false;
+    this.playerDowned = false; this.harm.clear();
     this.fall = null; // over a cliff (playerFell)
     this.statKills = 0; this.statCrewKills = 0; // the second: by your crew. It fills a contract and pays no points
     this.statIntercepts = 0;
@@ -859,6 +863,7 @@ export class Game {
     if (this.playerDowned) this.armorRegenDelay = 1; // nothing mends on the dead
     if (this.armorRegenDelay > 0) this.armorRegenDelay -= simDt;
     else this.armor = Math.min(this.armorMax, this.armor + 3 * this.mendMul * simDt);
+    this.flesh.tick(simDt);
     this.hud.ammo = this.ammo;
     this.hud.ammoMax = this.ammoMax;
     // reticle readiness ring: how close the NEXT shot is, and which gate
@@ -1013,7 +1018,7 @@ export class Game {
     this.storm.blast(p, scale * (secondary ? 0.6 : 1));
     this.swarm.blast(p, scale);
     if (secondary) return;
-    this.air.hit(p, scale);
+    this.harm.boom(p); this.air.hit(p, scale);
     this.wreckage.blast(p, groundY, scale);
     // burn a permanent scorch into the ground beneath the blast
     this.stamps.stamp(p.x, groundY, p.z, (2.4 + scale * 2.6) * (0.85 + Math.random() * 0.3));
@@ -1315,6 +1320,7 @@ export class Game {
       vertibirds: this.statBirds,
       hunters: this.statHunters,
       friendly: this.crew?.friendly || {}, // what you did to your own: id -> { hits, wrecked }
+      life: this.flesh.out(), // what is left of you, for whoever keeps it
       balance: bank.points,
       tally: loadTally(), perks: this.perksWon,
     };
@@ -1400,7 +1406,7 @@ export class Game {
   // brief wobble; with the plate beaten flat you take the full stun
   damagePlayer(dmg, stunDur) {
     if (this.net?.over) return true; // home: nobody can take that away again
-    this.armorRegenDelay = 4.5 / this.mendMul;
+    this.armorRegenDelay = this.mendWait / this.mendMul;
     if (this.armor >= 1) {
       const spill = dmg - this.armor; // overflow once the plate cracks
       this.armor = Math.max(0, this.armor - dmg);
@@ -1408,7 +1414,7 @@ export class Game {
         this.player.stun(stunDur * 0.35);
         if (stunDur > 0) this.audio.say('hurt', this.myVoice); // the plate held, the punch still lands
         if (this.armor <= 0) this.flash('ARMOR DOWN!');
-        return true; // fully absorbed
+        this.harm.me(dmg, true); return true; // fully absorbed
       }
       this.flash('ARMOR DOWN!');
       this._hurt(spill, stunDur * 0.7);
@@ -1419,7 +1425,8 @@ export class Game {
   }
 
   _hurt(dmg, stunDur) {
-    this.hp = Math.max(0, this.hp - dmg);
+    dmg = this.flesh.hit(dmg);
+    this.hp = Math.max(0, this.hp - dmg); this.harm.me(dmg, false);
     this.player.stun(stunDur);
     if (this.hp > 0 && stunDur > 0) this.audio.say('hurt', this.myVoice); // grazes pass in silence
     if (this.hp <= 0 && !this.playerDowned && !this.hud.finished) {
@@ -1438,13 +1445,13 @@ export class Game {
   // `ours`: false when a rocket, a grenade, an aircraft or another rider did it.
   // `by`: the rider who did it, if it was one of yours
   aiHit(ai, dmg, stunDur, type = 'kinetic', ours = true, by = null) {
-    if (ai.remote) return this.net.hit(ai, dmg, stunDur, type); // for their own computer to say
+    if (ai.remote) { const r = this.net.hit(ai, dmg, stunDur, type); this.harm.ai(ai, r, type, dmg, by, ours); return r; } // for their own computer to say
     if (type === 'shock') { dmg *= 0.7; stunDur *= 1.5; }
     else if (type === 'cryo') dmg *= 0.85;
     if (ours) { ai.mineT = this.raceT; if (this.net) ai.by = this.net.blame ?? this.net.me; } // our doing, whatever comes of it
     if (by?.side === 'crew') { ai.crewT = this.raceT; ai.crewBy = by.name; }
     if (ours && this.crew) { const k = this.crew.yours(ai); dmg *= k; stunDur *= k; } else if (this.crew && ai === this.crew.guest) dmg *= this.crew.stray(); // whatever comes down the road was meant for you
-    const r = ai.takeHit(dmg, stunDur, type);
+    const r = ai.takeHit(dmg, stunDur, type); this.harm.ai(ai, r, type, dmg, by, ours);
     if (!ai.eliminated && r !== 'dead') this.audio.say('hurt', ai.voice); // plate takes the bullet, not the punch
     if (r !== 'armor') {
       if (type === 'incendiary') {
@@ -1504,7 +1511,7 @@ export class Game {
     ai.eliminated = true; ai.outAt = this.raceT;
     this.audio.say('die', ai.voice);
     const p = ai.pose();
-    if (!ai.human) { this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7); this.audio.explosion(p, this.boomScale); }
+    if (!ai.human) { this.boom({ x: p.x, y: p.y + 0.5, z: p.z }, 0.7); this.audio.explosion(p, this.boomScale); } this.harm.down(ai);
     if (ai.friend) { this.crew.out(ai); return; }
     const mine = this.didIt(ai), crew = !mine && this.raceT - (ai.crewT ?? -99) < 4; // ours, or finished off right after we hit them
     const other = this.net && !mine ? this.net.who(this.net.credit(ai))?.name : null; this.net?.out(ai);
@@ -1633,16 +1640,18 @@ export class Game {
       const closest = Math.sqrt(Math.max(0, to.lengthSq() - t * t));
       return closest < r * (this.fat || 1) ? t : null;
     };
-    for (const ai of this.ais) {
-      if (ai.eliminated) continue; // no shooting parked riders
+    for (let i = 0; i < this.ais.length; i++) {
+      const ai = this.ais[i]; if (ai.eliminated) continue; // no shooting parked riders
+      // a ball round the pair of them says who is worth a closer look, and the
+      // outline of the two (aimshape.js) says whether that is flesh or metal
       const p = ai.pose();
       const tRider = hitSphere(p.x, p.y + 1.15, p.z, 0.65);
-      const tBike = hitSphere(p.x, p.y + 0.45, p.z, 1.35);
-      const t = tRider !== null ? tRider : tBike;
-      if (t !== null && t < bestT) {
+      if (tRider === null && hitSphere(p.x, p.y + 0.6, p.z, 1.6) === null) continue;
+      const at = landsOn(this.aiMeshes[i], p, origin, dir, tRider, this.fat || 1);
+      if (at && at.t > 3 && at.t < Math.min(bestT, RANGE)) {
         best = ai;
-        bestT = t;
-        bestZone = tRider !== null ? 'rider' : 'bike';
+        bestT = at.t;
+        bestZone = at.zone;
       }
     }
     for (const v of this.tankers.list) {
@@ -1746,7 +1755,7 @@ export class Game {
     const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
     if (!w.act) this.spawnTracer(muzzle, end); this._ends?.push(end.clone());
 
-    const stun = this.gunStun * w.stun;
+    const stun = this.gunStun * w.stun; if (bestZone === 'rider') this.harm.mark(origin, end);
     if (best?.friend) this.crew.shot(best, bestZone, end, w, stun);
     else if (best) {
       this.impactFlash.position.copy(end);
@@ -2410,8 +2419,12 @@ export class Game {
     mesh.rider.muzzle.getWorldPosition(muzzle);
     this.gunBlast(this.aiRides[i], muzzle, _dir.set(tp.x, tp.y, tp.z).sub(muzzle).normalize(), this.ais[i].speed);
     const hit = Math.random() < 0.6 * clamp(1.25 - dist / 75, 0.25, 1);
+    // where did it land? ~40% rider (stun), else the machine (sparks only)
+    const riderHit = hit && Math.random() < 0.42;
     const end = new THREE.Vector3(tp.x, tp.y, tp.z);
-    if (!hit) {
+    if (riderHit) end.y += 0.3; // chest high
+    else if (hit) { end.y -= 0.1 + Math.random() * 0.4; end.addScaledVector(_dir.subVectors(end, muzzle).normalize(), -0.45); } // on the metal, on the side it came from
+    else {
       end.x += (Math.random() - 0.5) * 6;
       end.y += Math.random() * 1.5;
       end.z += (Math.random() - 0.5) * 6;
@@ -2421,8 +2434,7 @@ export class Game {
     this.audio.gunshot(0.9, muzzle, this.ais[i].cast.gun || 'pistol', this.ais[i].cast.gunLvl || 1);
     { const you = c.target.isPlayer, q = Math.random(); // they enjoy it, most of all when it is you
       if (hit && you && q < 0.6) this.audio.say('laugh', this.ais[i].voice, 0.35); else if (q < (you ? 0.7 : 0.4)) this.audio.say(q < 0.12 ? 'laugh' : 'shout', this.ais[i].voice, 0.05); }
-    // where did it land? ~40% rider (stun), else the machine (sparks only)
-    const riderHit = hit && Math.random() < 0.42; this.net?.fired(this.ais[i], c.target, end, riderHit ? 2 : hit ? 1 : 0);
+    this.net?.fired(this.ais[i], c.target, end, riderHit ? 2 : hit ? 1 : 0); if (riderHit) this.harm.mark(muzzle);
     if (hit) {
       this.impactFlash.position.copy(end);
       this.impactFlash.scale.setScalar(0.8 + Math.random() * 0.6);
@@ -2564,7 +2576,7 @@ export class Game {
         if (tr.t <= 0) tr.mesh.visible = false;
       }
     }
-    this.casings.update(dt);
+    this.casings.update(dt); this.harm.update(dt);
     if (this.impactT > 0) {
       this.impactT -= dt;
       this.impactFlash.material.opacity = clamp(this.impactT / 0.12, 0, 1);
@@ -2771,7 +2783,7 @@ export class Game {
     // the ground costs a lot to ask for: only once it is close
     const g0 = W.ground(p.x, p.z), near = p.y - g0 < 4, bed = Math.max(g0, W.sea - 2.4); let cx = 1e9, cz = 0, cy = 0;
     rd.step(dt, (x, z) => { if (!near) return bed - 50; if (Math.abs(x - cx) > 0.4 || Math.abs(z - cz) > 0.4) { cx = x; cz = z; cy = Math.max(W.ground(x, z), W.sea - 2.4); } return cy; });
-    if (rd.hit > 3.5) { const k = clamp(rd.hit / 24, 0.2, 1); if (p.y > W.sea) { this.dust.spawn(p, 1); this.audio.thud(k); } if (k > 0.45) F.end ||= F.t + 1.2; }
+    this.harm.fall(this.playerRider, rd.hit, this.playerPM.double); if (rd.hit > 3.5) { const k = clamp(rd.hit / 24, 0.2, 1); if (p.y > W.sea) { this.dust.spawn(p, 1); this.audio.thud(k); } if (k > 0.45) F.end ||= F.t + 1.2; }
     rd.hit = 0;
     if (p.y < W.sea) { // the water takes the speed out of them
       if (!F.wet) { F.wet = true; F.end ||= F.t + 1.3; this.splash(p.x, p.z, 1, 1); }
@@ -2787,7 +2799,7 @@ export class Game {
     const w = this.wreck, m = this.playerMesh, rd = this.ragdoll; w.t += dt;
     rd.hint ??= w.hint; rd.step(dt, (x, z) => (this._rgY && Math.abs(x - this._rgX) < 0.6 && Math.abs(z - this._rgZ) < 0.6 ? this._rgY : (this._rgX = x, this._rgZ = z, this._rgY = this.roadY(x, z, rd))));
     this._rgY = 0; fallOff(this.track, rd, rd.hint);
-    if (rd.hit > 3.5) { const p = rd.p.pelvis; this.dust.spawn({ x: p.x, y: p.y, z: p.z }, 0.8); this.audio.thud(clamp(rd.hit / 14, 0.15, 0.9)); } rd.hit = 0;
+    this.harm.fall(this.playerRider, rd.hit, this.playerPM.double); if (rd.hit > 3.5) { const p = rd.p.pelvis; this.dust.spawn({ x: p.x, y: p.y, z: p.z }, 0.8); this.audio.thud(clamp(rd.hit / 14, 0.15, 0.9)); } rd.hit = 0;
     // machine
     w.v = Math.max(0, w.v - (this.trackDef.surface === 'dirt' ? 8.5 : 6.2) * dt); w.x += Math.sin(w.dir) * w.v * dt; w.z += Math.cos(w.dir) * w.v * dt;
     const q = this.track.nearest(w.x, w.z, w.hint); w.hint = q.index; const sm = q.sample, lim = ((q.lateral >= 0 ? sm.wallL : sm.wallR) ?? (sm.wallD || this.track.wallDist)) - 0.4;
@@ -2826,7 +2838,7 @@ export class Game {
   updateCamera(dt) {
     const P = this.player, E = this.eye, top = E.now.id === 'top' && !this.fall, was = this._bolted; this._bolted = false;
     // you do not see your own helmet from inside it
-    const head = this.playerRider.bones.head; this._headK ??= head.scale.x; head.scale.setScalar(E.now.id === 'eyes' && !this.btActive && !this.ragdoll ? 0.001 : this._headK);
+    const head = this.playerRider.bones.head; this._headK ??= head.scale.x; head.scale.setScalar(E.now.inside && !this.btActive && !this.ragdoll ? 0.001 : this._headK);
     if (this.camera.near !== 0.1 && (E.now.d || (!top && (this.btActive || this.ragdoll)))) { this.camera.near = 0.1; this.camera.updateProjectionMatrix(); } // only the bolted views cut anything away
 
     // bullet time: camera whips round to the front, facing back down the road
@@ -2873,7 +2885,7 @@ export class Game {
     // carry the camera along with the bike first, then ease the remainder:
     // plain easing trails v/k metres behind, which at 200 km/h left the rider
     // a speck in the distance. A little of that lag is kept on purpose.
-    const carry = P.speed * dt * 0.86;
+    const carry = P.speed * dt * (V.carry ?? 0.86);
     if (Math.abs(P.speed) > 1) {
       this.camera.position.x += Math.sin(P.heading - P.slip) * carry;
       this.camera.position.z += Math.cos(P.heading - P.slip) * carry;
@@ -2883,17 +2895,18 @@ export class Game {
     const travel = P.heading - P.slip, turn = Math.atan2(Math.sin(travel - (this.camYaw ?? travel)), Math.cos(travel - (this.camYaw ?? travel)));
     this.camYaw = Math.abs(turn) > 1 ? travel : (this.camYaw ?? travel) + turn * (1 - Math.exp(-dt * 6.5));
     const cy = this.camYaw;
-    const tx = P.x - Math.sin(cy) * dist;
-    const tz = P.z - Math.cos(cy) * dist;
+    const sx = -Math.cos(cy) * (V.side || 0), sz = Math.sin(cy) * (V.side || 0); // over the right shoulder
+    const tx = P.x - Math.sin(cy) * dist + sx;
+    const tz = P.z - Math.cos(cy) * dist + sz;
     const ty = P.y + height;
     const k = 1 - Math.exp(-dt * 6);
     this.camera.position.x += (tx - this.camera.position.x) * k;
     this.camera.position.z += (tz - this.camera.position.z) * k;
     this.camera.position.y += (ty - this.camera.position.y) * (1 - Math.exp(-dt * 4));
     this.camera.lookAt(
-      P.x + Math.sin(cy) * V.ahead,
+      P.x + Math.sin(cy) * V.ahead + sx,
       P.y + V.up + P.vy * 0.05,
-      P.z + Math.cos(cy) * V.ahead);
+      P.z + Math.cos(cy) * V.ahead + sz);
     this.camRoll = (this.camRoll || 0) + (P.visLean * V.roll - (this.camRoll || 0)) * (1 - Math.exp(-dt * 7));
     this.camera.rotation.z += this.camRoll; // subtle roll with the bike
     this.camKick = (this.camKick || 0) * Math.exp(-dt * 11); this.camera.rotation.x += this.camKick; // each shot lifts the picture
@@ -3103,7 +3116,7 @@ export class Game {
     window.removeEventListener('keydown', this._gesture);
     window.removeEventListener('pointerdown', this._gesture);
     this.track.dispose();
-    for (const m of [this.playerPM, ...this.aiMeshes]) m.double.dispose(); this.livery.dispose();
+    this.harm.dispose(); for (const m of [this.playerPM, ...this.aiMeshes]) m.double.dispose(); this.livery.dispose();
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       if (o.material) {

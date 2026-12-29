@@ -27,10 +27,13 @@ import { Arena, CHALLENGE, GATE, Ways } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { plateThumb, plateFull } from './menuScene.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
+import { LifeGauge, Patch } from './Life.jsx';
+import { lifeOf } from '../game/life.js';
 import { grunge } from './grunge.js';
 import { play, toggleMute } from './uiSound.js';
 import { MW, MH, CABLE, at, ROUTES, routePath, wayPath, roadMarks, mapSheet } from './wastelandMap.js';
 import { QUARRY, quarryOf, canHunt, paysHunt, trusts } from '../game/quarry.js';
+import { COPIER } from '../game/copy.js';
 import './menu.css';
 import './wasteland.css';
 
@@ -137,7 +140,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   const leave = (fn, sound, ms) => { if (out) return; play(sound); setOut(true); setTimeout(fn, ms); };
   const ride = () => { if (!road) go(to); else if (ok) leave(() => onRide(road, c), 'launch', 420); else play('back'); };
   const exit = () => leave(onExit, 'back', 240), town = () => leave(() => onVisit(rpg.location), 'pick', 240), garage = () => leave(onGarage, 'pick', 240);
-  const arena = arenaState(rpg, rpg.location), inside = onArena && arena.state !== 'shut', [pit, setPit] = useState(false), fight = () => leave(() => onArena(rpg.location), 'launch', 420), gate = () => { if (inside) { play('pick'); setPit(true); } };
+  const arena = arenaState(rpg, rpg.location), inside = onArena && arena.state !== 'shut', [pit, setPit] = useState(false), fight = () => leave(() => onArena(rpg.location), 'launch', 420), [care, setCare] = useState(false), hurt = lifeOf(rpg).at < 1, patch = () => { play('pick'); setCare(true); }, gate = () => { if (inside) { play('pick'); setPit(true); } };
   // between towns of ours: a second along the roads, and you are there. Any key or tap skips it
   const go = (dest2) => { if (out || trip || !fast.includes(dest2)) return; play('launch'); setTrip({ to: dest2, d: wayPath(wayTo(rpg.location, dest2, rpg.flags).roads) }); };
   const arrive = () => { const s = trip && fastTravel(rpg, trip.to); setTrip(null); if (!s) return; saveRpg(s); setRpg(s); setSel(firstRow(s, boardOf(s), goalOf(s))); };
@@ -151,8 +154,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   const next = () => { if (mail && goal?.mission.kind === 'letter') { play('pick'); setPaper('letter'); } else if (goal?.step.key === 'plant' && goal.here) town(); else if (goal?.step.key === 'arena' && goal.here && inside) gate(); else { play('pick'); setLedger('missions'); } };
   useKeys((e) => {
     if (trip) { e.preventDefault(); if (!e.repeat) arrive(); return; }
-    if (out || pending || ledger || paper || pit) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'g') go(fast.includes(to) ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
+    if (out || pending || ledger || paper || pit || care) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 'r') patch(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'g') go(fast.includes(to) ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
   if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 })} />;
@@ -179,6 +182,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     if (strangers) return `${strangers} ${strangers > 1 ? 'people' : 'person'} you have not met`;
     if (litter && !rpg.parts[litter]) return 'Somebody in there is guarding something';
     if (mineIn(t)) return `The ${mineIn(t).name} you sold is standing here`;
+    if (t === COPIER.town) return 'A machine in there copies bikes and guns';
     return upgrades ? `${upgrades} ${upgrades > 1 ? 'upgrades' : 'upgrade'} sold only here` : 'See who is talking';
   })();
   const party = c?.type === 'duel' ? [] : [...(rpg.founded ? ready(rpg) : []).map((m) => RECRUITS[m.id].name), c?.guest?.name].filter(Boolean), lead = (t) => t && goal?.town === t && !goal.here;
@@ -223,6 +227,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
                   {ours && <image href={flagArt()} x="-.62" y="-7.2" width="6.2" height="7.44" />}
                   {theirs && <g data-testid={`banner-${id}`}><title>{`${POWERS[theirs].name} hold ${s.name}`}</title><image href={bannerArt(theirs)} x="-.62" y="-7.2" width="6.2" height="7.44" /></g>}
                   <text y={ours || theirs ? -7.5 : -3.7}>{s.name}</text>
+                  {ours && hurt && <g transform="translate(7.1 -2.2)" className="wl-cross" data-testid={`cross-${id}`}><title>{`The healer in ${s.name} is free for you`}</title><path d="M-.62-1.7H.62V-.62H1.7V.62H.62V1.7H-.62V.62H-1.7V-.62H-.62z" /></g>}
                   {nuts(id).length > 0 && <g transform="translate(-3.6 -.3)" className="wl-nut" data-testid={`nut-${id}`}><title>{names(nuts(id))}</title><path d="M-.95-1.65H.95L1.9 0 .95 1.65H-.95L-1.9 0z" /><circle r=".75" /></g>}
                   {work2.length > 0 && <g transform={ours || theirs ? 'translate(3.3 1.5)' : 'translate(3.3 -.4)'} className={`wl-job ${work2.some((q) => q.relicId) ? 'relic' : ''} ${work2.some((q) => q.partId) ? 'part' : ''}`}><path d="M0-1.9 1.9 0 0 1.9-1.9 0z" /><path d="M0-1V.25M0 .85v.1" className="bang" /></g>}
                 </g>
@@ -249,6 +254,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         <div className="wl-gauge"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i></div>
         <div className="wl-gauge"><span>SCRAP</span><b data-testid="scrap">{rpg.scrap}</b></div>
         <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
+        <LifeGauge s={rpg} onOpen={press(patch)} />
         <div className="wl-serv">
           <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${each} scrap` : 'free, it is our town'}</span></button>
           <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'back after your next ride' : trusts(rpg) ? `${prey.pay} scrap each` : paysHunt(rpg) ? `${prey.pay} scrap each, and trust` : 'for their trust'}</span></button>
@@ -272,14 +278,14 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         </div>
         <section className="wl-brief" key={sel}>
           <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'OURS ALL THE WAY' : <>{road.reversed ? 'RETURN LEG, REVERSED' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div>{road && <div className="wl-best" data-testid="leg-best">{mine ? <><small>YOUR BEST<i>{getBike(mine.bike).name}</i></small><b>{formatTime(mine.t)}</b></> : <small>NO TIME YET</small>}</div>}</div>
-          {rpg.founded > 0 && <Ways f={flagState(rpg, to)} />}{heldBy(rpg, to) && !c && <p className="wl-held"><img src={bannerArt(heldBy(rpg, to))} alt="" />{POWERS[heldBy(rpg, to)].name} hold this town. Fuel costs more there.</p>}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are coming here: {ridesLeft(rpg.siege.left)}. {road ? 'Come first on this road and they are gone.' : 'Fast travel does not stop them. Ride in from next door, and come first.'}</p>}
+          {rpg.founded > 0 && <Ways f={flagState(rpg, to)} />}{heldBy(rpg, to) && !c && <p className="wl-held"><img src={bannerArt(heldBy(rpg, to))} alt="" />{POWERS[heldBy(rpg, to)].name} hold this town. Fuel and the healer cost more there.</p>}{rpg.flags[to] && !c && hurt && <p className="wl-held" data-testid="free-heal"><img src={flagArt()} alt="" />Our town. The healer takes nothing from you there.</p>}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are coming here: {ridesLeft(rpg.siege.left)}. {road ? 'Come first on this road and they are gone.' : 'Fast travel does not stop them. Ride in from next door, and come first.'}</p>}
           <div className="wl-text">
             {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}{c.trust && <p className="wl-goods hunt">Pays with the trust of {cap(SETTLEMENTS[c.trust].name)}</p>}<p>{c.by && <b className="by">{c.by} </b>}{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Nobody has to race here any more.'}</p><p>{dest.blurb}</p></>}
             {road && !rpg.flags[to] && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `Already won for ${cap(to)}. For ${cap(rpg.location)}, come first riding back.`) : `Come first, and this road is won for ${cap(to)}.`}</p>}
             {road && party.length > 0 && <p className="wl-goods crew">With you: {both(party.map(cap))}</p>}{c?.type === 'duel' && rpg.crew.length > 0 && <p className="wl-goods crew">This is between you two. Your crew stays at home.</p>}
             {!c?.partId && partsIn(to).length > 0 && <p className="wl-goods hunt">You need from {cap(to)}: {few(partsIn(to), 1)}</p>}
-            {goods && !c?.partId && <p className="wl-goods">{goods}</p>}
+            {goods && !c?.partId && <p className="wl-goods">{goods}</p>}{to === COPIER.town && !c && <p className="wl-goods" data-testid="copier-there">The copy machine there copies bikes and guns</p>}
           </div>
           <dl>
             <div><dt>DISTANCE</dt><dd>{(road ? road.km : job.way.reduce((a, r) => a + r.km, 0)).toFixed(1)} KM</dd></div><div className={ok ? '' : 'low'}><dt>FUEL</dt><dd>{cost}</dd></div>
@@ -298,8 +304,9 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         </div>
       </aside>
 
-      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{(fast.includes(to) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
+      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">Ride</Key><Key k="F">Refuel</Key><Key k="R">Patch up</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{(fast.includes(to) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="MAP" onTab={setLedger} onClose={() => { play('back'); setLedger(null); }} onEnding={() => { setLedger(null); setPaper('ending'); }} />}
+      {care && <Patch s={rpg} save={(s) => { saveRpg(s); setRpg(s); }} onClose={() => setCare(false)} />}
       {pit && <Arena rpg={rpg} town={rpg.location} onFight={() => { setPit(false); fight(); }} onClose={() => setPit(false)} />}
       {paper === 'letter' && <Letter onAnswer={answer} />}{paper === 'ending' && <Ending sheet={sheet} rpg={rpg} onClose={() => { play('launch'); setPaper(null); if (!rpg.ended) save({ ended: 1 }); }} />}
       {trip && <div className="wl-skip" onPointerDown={arrive} />}

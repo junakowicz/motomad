@@ -1,4 +1,4 @@
-import { loadCareer, saveCareer } from './career.js';
+import { extras, loadCareer, saveCareer } from './career.js';
 import { missing } from './parts.js';
 
 // ---------------------------------------------------------------------------
@@ -162,7 +162,8 @@ export const LOST = {
     levels: [{ cd: 0.15, pellets: 1, spread: 0.009, dmg: 0.5, stun: 0.4, learn: 0.16, most: 2.6, keep: 2.2, cost: 3.9 }, { cd: 0.14, pellets: 1, spread: 0.007, dmg: 0.54, stun: 0.45, learn: 0.18, most: 2.9, keep: 2.5, cost: 3.7 }, { cd: 0.13, pellets: 1, spread: 0.005, dmg: 0.58, stun: 0.5, learn: 0.2, most: 3.2, keep: 2.8, cost: 3.5 }] },
 };
 export const lostGunIn = (town) => Object.keys(LOST).find((id) => LOST[id].town === town) || null;
-export const lostGunPrice = (id, lvl, rpg) => { const g = LOST[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)); };
+// All guns of one kind are the same level, so the next level is paid for once for each of them (n, copy.js)
+export const lostGunPrice = (id, lvl, rpg, n = lvl ? gunCount(`gun:${id}`) || 1 : 1) => { const g = LOST[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)) * n; };
 // paid in scrap -> { arsenal, rpg }, or null
 export function buyLostGun(id, rpg) {
   const a = loadArsenal(), lvl = a.owned[id] || 0, cost = lostGunPrice(id, lvl, rpg);
@@ -213,7 +214,7 @@ export const BIKE_GUNS = {
 };
 export const bikeGunIn = (town) => Object.keys(BIKE_GUNS).find((id) => BIKE_GUNS[id].town === town) || null;
 // what the next level costs from its seller (level 1 is the gun), null when there is none
-export const bikeGunPrice = (id, lvl, rpg) => { const g = BIKE_GUNS[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)); };
+export const bikeGunPrice = (id, lvl, rpg, n = lvl ? gunCount(`auto:${id}`) || 1 : 1) => { const g = BIKE_GUNS[id], full = lvl ? g.more[lvl - 1] : g.price; return full == null ? null : Math.round(full * (rpg?.vouch?.[g.town] ? 0.75 : 1)) * n; };
 // paid in scrap -> { arsenal, rpg }, or null
 export function buyBikeGun(id, rpg) {
   const a = loadArsenal(), lvl = a.mounts[id] || 0, cost = bikeGunPrice(id, lvl, rpg);
@@ -238,17 +239,22 @@ export function upgradeCost(id, lvl) {
 
 const KEY = 'motomad-arsenal';
 
-const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null };
+// owned, mounts: id -> level, the same for every one of that kind. extra: 'gun:second' or
+// 'auto:laser' -> how many more than one (career.js)
+const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {} };
+export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
+const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || WEAPONS[id]?.price) && a.owned[id]); };
 
 export function loadArsenal() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const a = JSON.parse(raw);
-      return { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
+      const q = { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
+      return { ...q, extra: extras(a.extra, canBeMany(q)) };
     }
   } catch { /* fresh rider */ }
-  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {} };
+  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {} };
 }
 
 export function saveArsenal(a) {
@@ -264,7 +270,7 @@ export function buyOrUpgrade(id) {
   const c = loadCareer();
   const lvl = a.owned[id] || 0;
   if (lvl >= WEAPONS[id].levels.length) return null;
-  const cost = lvl === 0 ? WEAPONS[id].price : upgradeCost(id, lvl);
+  const cost = lvl === 0 ? WEAPONS[id].price : upgradeCost(id, lvl) * gunCount(`gun:${id}`, a);
   if (c.points < cost) return null;
   c.points -= cost;
   a.owned[id] = lvl + 1;
@@ -286,6 +292,11 @@ export function equipWeapon(id) {
 export function getEquippedWeapon() {
   const a = loadArsenal();
   const id = a.owned[a.equipped] && handGun(a.equipped) ? a.equipped : 'pistol';
+  return gunAt(id, a.owned[id] || 1);
+}
+
+// any of them, at any mark
+export function gunAt(id, mark = 1) {
   const u = UNIQUES[id];
   if (u) {
     return {
@@ -294,8 +305,8 @@ export function getEquippedWeapon() {
     };
   }
   const g = LOST[id];
-  if (g) { const lvl = Math.min(a.owned[id], g.levels.length); return { id, lvl, lost: true, base: g.base, act: g.act, name: g.name, damageType: g.damageType, special: null, color: g.color, ...g.levels[lvl - 1] }; }
-  const lvl = Math.min(a.owned[id] || 1, WEAPONS[id].levels.length);
+  if (g) { const lvl = Math.min(mark, g.levels.length); return { id, lvl, lost: true, base: g.base, act: g.act, name: g.name, damageType: g.damageType, special: null, color: g.color, ...g.levels[lvl - 1] }; }
+  const lvl = Math.min(mark, WEAPONS[id].levels.length);
   return {
     id, lvl, base: id, name: WEAPONS[id].name, damageType: 'kinetic',
     special: null, ...WEAPONS[id].levels[lvl - 1],

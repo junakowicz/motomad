@@ -11,6 +11,7 @@ import { mulberry, signTexture } from '../districts.js';
 import { softDotTexture } from '../fx.js';
 import { TOWNS } from '../towns.js';
 import { buildFolk, poseFolk } from '../townsfolk.js';
+import { cubes, afar } from '../voxel.js';
 import { circle, box } from './floor.js';
 import { now as lvl, sunTurn, sunLines } from '../detail.js';
 
@@ -194,7 +195,7 @@ export class Place {
 
   // your own people, on the wall beside the gate. They do not fight, and they do not sit down either
   watchers(crew) {
-    this.folk = crew.slice(0, 3).map((c, i) => { const l = c.look || {}, u = [-10.5, 10.5, -12.3][i], p = this.f.rim(u, -0.9), f = buildFolk({ suit: l.rider ?? 0x4a4034, cloth: l.scarf ?? 0x6b5a42, trim: l.scarf ?? 0x5c4630, head: i % 2 ? 'cap' : 'hood', mask: 'scarf', build: l.build ? [l.build.tall ?? 1, (l.build.shoulder ?? 1) * 0.5 + 0.5] : [1, 1], lod: 1 }); f.group.position.set(p.x, 2.05, p.z); f.group.rotation.y = f.h = p.ry; f.t = i * 2.1; this.scene.add(f.group); this.disp.push(f); return f; });
+    this.folk = crew.slice(0, 3).map((c, i) => { const l = c.look || {}, u = [-10.5, 10.5, -12.3][i], p = this.f.rim(u, -0.9), f = buildFolk({ suit: l.rider ?? 0x4a4034, cloth: l.scarf ?? 0x6b5a42, trim: l.scarf ?? 0x5c4630, head: i % 2 ? 'cap' : 'hood', mask: 'scarf', build: l.build ? [l.build.tall ?? 1, (l.build.shoulder ?? 1) * 0.5 + 0.5] : [1, 1], lod: 1 }); f.group.position.set(p.x, 2.05, p.z); f.group.rotation.y = f.h = p.ry; f.t = i * 2.1; poseFolk(f); cubes(f, afar()); this.scene.add(f.group); this.disp.push(f); return f; });
   }
   _watch(cam, focus, dt) { for (const f of this.folk || []) { const g = f.group.position, d = Math.hypot(cam.x - g.x, cam.z - g.z); f.group.visible = d < 95; f.t += dt; if (d > 60) continue; const a = Math.atan2(focus.x - g.x, focus.z - g.z) - f.h; poseFolk(f, { t: f.t, headY: clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1, 1), arms: this._cheer > 0.5 ? 'work' : 'warm' }); } }
 

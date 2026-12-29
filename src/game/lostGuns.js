@@ -89,7 +89,7 @@ export class LostGuns {
   }
   // the hit itself, by the same rules as a round out of any other gun
   hit(a, w, p, k = 1, stun = w.stun) {
-    const G = this.G, r = G.aiHit(a, w.dmg * 25 * k, G.gunStun * stun, w.damageType), flesh = r !== 'armor'; a.speed *= flesh ? 0.7 + 0.3 * (1 - Math.min(1, k)) : 0.96; a.hitReactT = Math.max(a.hitReactT || 0, flesh ? 0.9 : 0.45); G.sparks.burst(p, flesh ? 22 : 15, 6.5); G.hud.hitT = Math.max(G.hud.hitT, flesh ? 0.4 : 0.25);
+    const G = this.G; G.harm.mark({ x: G.player.x, y: G.player.y + 1.2, z: G.player.z }, p); const r = G.aiHit(a, w.dmg * 25 * k, G.gunStun * stun, w.damageType), flesh = r !== 'armor'; a.speed *= flesh ? 0.7 + 0.3 * (1 - Math.min(1, k)) : 0.96; a.hitReactT = Math.max(a.hitReactT || 0, flesh ? 0.9 : 0.45); G.sparks.burst(p, flesh ? 22 : 15, 6.5); G.hud.hitT = Math.max(G.hud.hitT, flesh ? 0.4 : 0.25);
     if (flesh) { G.statHits++; G.audio.hitRider(p, true); G.shake = Math.max(G.shake, 0.3); } else { G.statBikeHits++; G.audio.hitBike(p); } return r;
   }
   near(p) { return clamp(1.15 - p.distanceTo(this.G.camera.position) / 95, 0.2, 1); }

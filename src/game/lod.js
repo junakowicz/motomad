@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import './still.js';
 import { grunge, maskMotion } from './materials.js';
 import { suitPaint } from './rider.js';
+import { VoxelBody, PACK, RACE, slack, spill, wish } from './voxel.js';
+import { far } from './wounds.js';
+import { sheet } from './marks.js';
 
 // ---------------------------------------------------------------------------
 // Fewer triangles for things that are small on the screen.
@@ -15,6 +18,7 @@ import { suitPaint } from './rider.js';
 // A size is right when one cell covers less than a pixel: nobody can see it then.
 // ---------------------------------------------------------------------------
 const CELLS = [0.016, 0.034, 0.07, 0.14]; // metres; what is thinner than a cell melts away
+const MIP = [0, 1, 2, 2]; // and how many times the cubes of a voxel body have doubled by then
 
 // A soup of corners: p position, n normal, c colour, s surface, w wear, j joints,
 // k weights, d painted pictures, g which piece a corner belongs to (pieces never grow together), i triangles
@@ -60,14 +64,17 @@ export function thin(A, cell) {
   B.n = u; B.m = m; return B;
 }
 
-function pack(A, art) {
+const PIECE = 3000; // faces of a hurt rider's copy brought up to date in one frame
+// V: a rider of cubes (voxel.js) goes on the end, with room for the insides of a wound
+function pack(A, art, V = null) {
+  const v0 = A.n, i0 = A.m; if (V) { const f = slack(V.F.length), B = soup(v0 + f * 4, i0 + f * 6); for (const k of ['p', 'N', 'c', 's', 'w', 'd', 'j', 'k']) B[k].set(A[k].subarray(0, (A[k].length / A.g.length) * v0)); B.i.set(A.i.subarray(0, i0)); for (let q = 0, o = i0, v = v0; q < f; q++, v += 4) { B.i[o++] = v; B.i[o++] = v + 1; B.i[o++] = v + 2; B.i[o++] = v; B.i[o++] = v + 2; B.i[o++] = v + 3; } B.n = v0 + f * 4; B.m = i0 + f * 6; A = B; }
   const g = new THREE.BufferGeometry(), n = A.n, nn = new Int8Array(n * 4), cc = new Uint16Array(n * 4), ss = new Float32Array(n * 4), ww = new Uint8Array(n * 4);
   for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) { nn[v * 4 + h] = Math.round(A.N[v * 3 + h] * 127); cc[v * 4 + h] = Math.min(65535, Math.round(A.c[v * 3 + h] * 65535)); ww[v * 4 + h] = Math.round(Math.max(0, Math.min(1, A.w[v * 3 + h])) * 255); } }
   ss.set(A.s.subarray(0, n * 4));
   g.setAttribute('position', new THREE.BufferAttribute(A.p.slice(0, n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(cc, 4, true)); g.setAttribute('aSurf', new THREE.BufferAttribute(ss, 4)); g.setAttribute('aWear', new THREE.BufferAttribute(ww, 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(A.j.slice(0, n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(A.k.slice(0, n * 4), 4, true));
   if (art) { const dd = new Int16Array(n * 4); for (let v = 0; v < n; v++) { for (let h = 0; h < 3; h++) dd[v * 4 + h] = Math.max(-32767, Math.min(32767, Math.round(A.d[v * 4 + h] * 8192))); dd[v * 4 + 3] = A.d[v * 4 + 3]; } g.setAttribute('aDec', new THREE.BufferAttribute(dd, 4)); }
-  g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(A.i.subarray(0, A.m)) : A.i.slice(0, A.m), 1)); return g;
+  g.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(A.i.subarray(0, A.m)) : A.i.slice(0, A.m), 1)); if (V) { spill(V, g, v0); g.userData.body = { v0, i0, most: (A.n - v0) / 4, rev: 0 }; g.setDrawRange(0, i0 + V.F.length * 6); } return g;
 }
 
 // all doubles share one skin: machine, leathers and kit in the paint they really wear
@@ -82,13 +89,13 @@ const under = (o, top) => { for (let p = o; p; p = p.parent) if (p === top) retu
 export class Double {
   // gun: false leaves the gun out, for a rider who changes it on the road
   constructor(pm, { gun = true, scene = pm.group.parent } = {}) {
-    this.pm = pm; this.level = 0; this.awake = true; const r = pm.rider, own = [], tags = [], joints = [...r.skel.bones], inv = r.skel.boneInverses.map((m) => m.clone()); this.whole = true;
+    this.pm = pm; this.level = 0; this.awake = true; const r = pm.rider, vox = (this.vox = wish().voxel ? r.vox || new VoxelBody(r, pm.light ? PACK : RACE, 31000) : null), cubes = new Set(vox ? [...vox.seen, vox.mesh] : []), own = [], tags = [], joints = [...r.skel.bones], inv = r.skel.boneInverses.map((m) => m.clone()); this.whole = true;
     pm.group.updateMatrixWorld(true);
-    pm.group.traverse((o) => { if (o === r.suit || o === r.kitMesh || o.userData.double || !(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; const m = o.material; if (!gun && under(o, r.gunMount)) { this.whole = false; return; }
+    pm.group.traverse((o) => { if (o === r.suit || o === r.kitMesh || cubes.has(o) || o.userData.double || !(o.isMesh || o.isSprite || o.isPoints || o.isLine)) return; const m = o.material; if (!gun && under(o, r.gunMount)) { this.whole = false; return; }
       if (o.isMesh && !m.transparent && o.geometry.attributes.aSurf) own.push(o); else if (o.isMesh && m.isMeshStandardMaterial && (!m.transparent || m.userData.tag) && m.map) tags.push(o); else if (under(o, pm.chassis)) this.whole = false; });
-    this.own = own; this.tags = tags; this.real = [r.suit, r.kitMesh, ...own]; const keys = own.map((o) => Object.keys(o.parent.userData).find((k) => o.parent.userData[k] === o)); this.hosts = own.map((o, i) => keys[i] && [o.parent, keys[i]]);
+    this.own = own; this.tags = tags; this.real = vox ? [vox.mesh, vox.mesh, ...own] : [r.suit, r.kitMesh, ...own]; const keys = own.map((o) => Object.keys(o.parent.userData).find((k) => o.parent.userData[k] === o)); this.hosts = own.map((o, i) => keys[i] && [o.parent, keys[i]]);
     let n = 0, m = 0; const count = (g) => { n += g.attributes.position.count; m += g.index ? g.index.count : g.attributes.position.count; };
-    for (const o of [r.suit, r.kitMesh, ...own, ...tags]) count(o === r.suit ? r.lods[0] : o.userData.far || o.geometry);
+    for (const o of [...(vox ? [] : [r.suit, r.kitMesh]), ...own, ...tags]) count(o === r.suit ? r.lods[0] : o.userData.far || o.geometry);
     let art = false; const A = soup(n, m), pour = (g, piece, joint, paint, skin) => { const E = g.attributes.aDec, T = skin?.userData.tile?.value; const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.aSurf, W = g.attributes.aWear, J = g.attributes.skinIndex, K = g.attributes.skinWeight, v0 = A.n;
       for (let v = 0; v < P.count; v++) { const a = v0 + v; A.p[a * 3] = P.getX(v); A.p[a * 3 + 1] = P.getY(v); A.p[a * 3 + 2] = P.getZ(v); A.N[a * 3] = N.getX(v); A.N[a * 3 + 1] = N.getY(v); A.N[a * 3 + 2] = N.getZ(v); A.g[a] = piece;
         if (paint) paint(v, a); else { A.c[a * 3] = C.getX(v); A.c[a * 3 + 1] = C.getY(v); A.c[a * 3 + 2] = C.getZ(v); A.s[a * 4] = S.getX(v); A.s[a * 4 + 1] = S.getY(v); A.s[a * 4 + 2] = S.getZ(v); A.s[a * 4 + 3] = S.getW(v); }
@@ -96,11 +103,11 @@ export class Double {
         if (W) { A.w[a * 3] = W.getX(v); A.w[a * 3 + 1] = W.getY(v); A.w[a * 3 + 2] = W.getZ(v); }
         if (J) for (let h = 0; h < 4; h++) { A.j[a * 4 + h] = J.array[v * 4 + h]; A.k[a * 4 + h] = K.array[v * 4 + h]; } else { A.j[a * 4] = joint; A.k[a * 4] = 255; } }
       if (g.index) for (let t = 0; t < g.index.count; t++) A.i[A.m++] = v0 + g.index.array[t]; else for (let t = 0; t < P.count; t++) A.i[A.m++] = v0 + t; A.n += P.count; };
-    const suit = suitPaint(r); pour(r.lods[0], 0, 0, (v, a) => { suit(v, rgb); A.c[a * 3] = rgb.r; A.c[a * 3 + 1] = rgb.g; A.c[a * 3 + 2] = rgb.b; A.s[a * 4] = suit.rough; }, r.suit.material); pour(r.kitMesh.geometry, 1, 0, null, r.kitMesh.material);
+    if (!vox) { const suit = suitPaint(r); pour(r.lods[0], 0, 0, (v, a) => { suit(v, rgb); A.c[a * 3] = rgb.r; A.c[a * 3 + 1] = rgb.g; A.c[a * 3 + 2] = rgb.b; A.s[a * 4] = suit.rough; }, r.suit.material); pour(r.kitMesh.geometry, 1, 0, null, r.kitMesh.material); } else art = vox.art;
     this.first = joints.length; own.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.geometry, 2 + i, joints.length - 1, null, o.material); });
     // a number plate is a grey rectangle by the time its number cannot be read. far: what is left of a mesh by then, without the glass in it
     tags.forEach((o, i) => { joints.push(o); inv.push(new THREE.Matrix4()); pour(o.userData.far || o.geometry, 2 + own.length + i, joints.length - 1, (v, a) => { A.c[a * 3] = A.c[a * 3 + 1] = A.c[a * 3 + 2] = 0.3; A.s[a * 4] = 0.7; }); });
-    this.lods = []; let B = A; for (const c of CELLS) { B = thin(B, c); this.lods.push(pack(B, art)); }
+    this.lods = []; let B = A; CELLS.forEach((c, i) => { B = thin(B, c); this.lods.push(pack(B, art, vox?.size(MIP[i]))); });
     const skel = (this.skel = new THREE.Skeleton(joints, inv)), nb = r.skel.bones.length, armed = joints.map((o) => under(o, r.gunMount)); this.joints = joints;
     skel.update = () => {}; // `sync` does it, and only when there is a new pose
     this.bones = () => { const out = skel.boneMatrices; _i.copy(pm.group.matrixWorld).invert(); for (let i = 0; i < joints.length; i++) { if (!joints[i] || (armed[i] && !r.gunMount.visible)) out.set(ZERO, i * 16); else { _m.multiplyMatrices(_i, joints[i].matrixWorld); if (i < nb) _m.multiply(inv[i]); _m.toArray(out, i * 16); } } if (skel.boneTexture !== null) skel.boneTexture.needsUpdate = true; };
@@ -111,7 +118,7 @@ export class Double {
 
   // 0 the real thing, 1 to 4 thinner and thinner
   show(l) {
-    if (l === this.level) return; const was = this.level > 0, on = l > 0; this.level = l;
+    if (l === this.level) return; const was = this.level > 0, on = l > 0; this.level = l; if (this.pm.rider.marks) this.pm.rider.marks.mesh.layers.mask = on ? 0 : 1;
     if (on !== was) { for (const o of this.real) o.layers.mask = on ? 0 : 1; this.mesh.visible = on; }
     for (const o of this.tags) o.layers.mask = l > 1 ? 0 : 1; this.pm.chassis.visible = l < 2 || !this.whole; if (on) this.mesh.geometry = this.lods[l - 1];
   }
@@ -121,12 +128,21 @@ export class Double {
   sync(loose = false) {
     const g = this.pm.group, m = this.mesh; if (!this.level && !this.casts) { this.awake = true; m.visible = false; return; }
     if (this.awake) { g.updateMatrixWorld(); if (loose) this.pm.rider.group.updateMatrixWorld(); this.bones(); this.awake = false; } else { g.updateMatrix(); g.matrixWorld.copy(g.matrix); }
-    m.matrix.copy(g.matrixWorld); m.matrixWorldNeedsUpdate = true; m.visible = this.level > 0 && g.visible;
+    m.matrix.copy(g.matrixWorld); m.matrixWorldNeedsUpdate = true; m.visible = this.level > 0 && g.visible; if (this.pm.rider.marks) this.stained(this.pm.rider.marks);
+  }
+
+  // the marks on a smooth rider (marks.js), hung on these joints: however far away, they are still there
+  stained(M) { let s = this.stain; if (!s) { s = this.stain = sheet(M.geometry); s.bindMode = THREE.DetachedBindMode; s.bind(this.skel, new THREE.Matrix4()); this.mesh.add(s); M.mesh.layers.mask = this.level ? 0 : 1; } s.geometry = M.geometry; s.visible = M.ni > 0; }
+
+  // the rider has been hurt (wounds.js), and one of these does not show it yet: the one in use first. True when there was something to do, 'more' when it is half done: the larger cubes this frame, the copy with the next calls, a piece at a time
+  torn(all = false) {
+    const v = this.vox; if (!v) return false; const at = all ? [0, 1, 2, 3] : this.level ? [this.level - 1, ...(v.W?.cut.length ? [this.dark] : [])] : v.W?.cut.length ? [this.dark] : [];
+    let did = false; for (const i of at) { const g = this.lods[i], b = g.userData.body; if (b.rev === v.rev) continue; if (!all && v.W && MIP[i] && !(v.torn?.rev === v.rev && v.torn.L.length > MIP[i])) { far(v, MIP[i]); return 'more'; } const { S, U, n } = far(v, MIP[i]), m = Math.min(n, b.most), p = all ? 0 : b.at || 0, q = all ? m : Math.min(m, p + PIECE), w = b.v0 + p * 4; if (!p) b.to = v.rev; if (q > p) { spill(S, g, b.v0, U, q, p); for (const k in g.attributes) { const a = g.attributes[k]; a.addUpdateRange(w * a.itemSize, (q - p) * 4 * a.itemSize); a.needsUpdate = true; } } did = true; if (q < m) { b.at = q; return 'more'; } b.at = 0; b.rev = b.to; g.setDrawRange(0, b.i0 + m * 6); if (!all) return true; } return did;
   }
 
   // parts that were taken off and bolted on again: hold on to the new ones
   follow() {
-    const n = this.first; this.hosts.forEach((h, i) => { if (!h) return; const o = h[0].userData[h[1]] || null; if (o === this.joints[n + i]) return; this.joints[n + i] = o; if (!o) return; this.real[2 + i] = this.own[i] = o; o.castShadow = false; o.layers.mask = this.level ? 0 : 1; });
+    const n = this.first; this.hosts.forEach((h, i) => { if (!h) return; const o = h[0].userData[h[1]] || null; if (o === this.joints[n + i]) return; this.joints[n + i] = o; if (!o) return; this.real[2 + i] = this.own[i] = o; o.castShadow = false; o.layers.mask = this.level ? 0 : 1; }); this.vox?.follow();
   }
 
   // what the sun sees: called round the shadow pass by the gate

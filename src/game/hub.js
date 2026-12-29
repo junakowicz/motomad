@@ -14,13 +14,17 @@ import { getBike, bikesIn, offers } from './bikes.js';
 import { upgradesOn } from './career.js';
 import { styledColors, playerLook } from './style.js';
 import { TOWNS, dressTown, plate } from './towns.js';
+import { Copier } from './worlds/copier.js';
 import { Livery } from './livery.js';
 import { buildFolk, poseFolk } from './townsfolk.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { missing, lyingIn } from './parts.js';
 import { machineMat } from './bikeParts.js';
 import { buildLoot, buildBlock } from './loot.js';
+import { SOLID, buildSpot } from './healSpot.js';
 import { fitTownGear } from './gear.js';
+import { cubes, afar } from './voxel.js';
+import { mend, putOn } from './wounds.js';
 import { loadSettings, fitPixels } from './settings.js';
 import { Hunt } from './hunt.js';
 import { keeperId, keeperOf } from './keepers.js';
@@ -59,7 +63,7 @@ function cutaway(mat, U) {
 }
 
 // what towns.js builds with
-class TownBuilder {
+export class TownBuilder {
   constructor(world, id, def, name, kit, flora) { Object.assign(this, { w: world, def, name, K: kit, F: flora }); this.r = mulberry(id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0); this.colliders = []; this.decks = []; this.fires = []; this.lights = []; this.signs = []; }
 
   y(x, z) { return this.w.height(x, z); }
@@ -120,7 +124,7 @@ const EXTRAS = [
 
 const footprint = ([x, z, h]) => [-0.62, 0, 0.62].map((o) => ({ x: x + Math.sin(h) * o, z: z + Math.cos(h) * o, r: 0.42 })); // what a parked machine is solid by
 export class HubWorld {
-  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [], banner = null, standing = [] } = {}) {
+  constructor(container, townId = 'ember', name = 'EMBER FLAT', { bikeId = null, career = null, auto = null, weapon = 'pistol', gear = [], owned = [], parts = {}, crew = [], flag = false, sold = [], banner = null, standing = [], wounds = [] } = {}) {
     this.container = container; this.disp = [];
     const C = (this.def = TOWNS[townId] || TOWNS.ember), handheld = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820, set = loadSettings(); useLevel(levelOf(set, true)); const q = (this.q = handheld || lvl.rank < 1 ? 0 : 2);
     const R = (this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }));
@@ -153,19 +157,20 @@ export class HubWorld {
 
     // ---- the player: same leathers, same helmet, off the bike
     this.livery = new Livery(); this.kitted = { weaponId: weapon, auto }; this.worn = gear; const pm = this.park(bikeId, C.bike);
-    this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g);
+    this.player = { r: pm.rider, g: new THREE.Group(), x: C.spawn[0], z: C.spawn[1], y: 0, h: -Math.PI * 0.75, v: 0, phase: 0 }; this.player.y = this.floor(C.spawn[0], C.spawn[1]); pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; this.player.g.add(pm.rider.group); scene.add(this.player.g); this.stood(pm.rider); this.hurt(wounds);
     for (const o of [-0.62, 0, 0.62]) this.colliders.push({ x: C.bike[0] + Math.sin(C.bike[2]) * o, z: C.bike[1] + Math.cos(C.bike[2]) * o, r: 0.42 });
 
     // ---- everyone else
     const st = (s, x, z) => { const c = Math.cos(s[2] || 0), n = Math.sin(s[2] || 0); return [s[0] + x * c + z * n, s[1] - x * n + z * c]; };
     const [hx, hz] = st(C.fire, 1.25, -1.35), [wx, wz] = st(C.shop, -1.5, -0.5), [mx, mz] = st(C.stall, -1.2, 0.95);
-    this.folk = []; const add = (o, spec) => { const f = { ...buildFolk({ ...spec, lod: q ? spec.lod ?? 1 : 2 }), t: this.folk.length * 2.7, arms: 'hang', talk: 0, headY: 0, phase: 0, go: 0, ...o }; f.y = this.floor(f.x, f.z); f.face = f.h; f.group.position.set(f.x, f.y, f.z); f.group.rotation.y = f.h; scene.add(f.group); this.folk.push(f); return f; };
+    this.folk = []; const add = (o, spec) => { const f = { ...buildFolk({ ...spec, lod: q ? spec.lod ?? 1 : 2 }), t: this.folk.length * 2.7, arms: 'hang', talk: 0, headY: 0, phase: 0, go: 0, ...o }; f.y = this.floor(f.x, f.z); f.face = f.h; f.group.position.set(f.x, f.y, f.z); f.group.rotation.y = f.h; scene.add(f.group); poseFolk(f, { arms: f.arms }); cubes(f, afar()); this.folk.push(f); return f; };
     const F = TOWNSFOLK[townId] || TOWNSFOLK.ember, who = (c, x, z, h) => add({ id: c.id, name: c.name, role: c.role, x, z, h }, { ...c.look, lod: 0 });
     this.npcs = [
       who(F.elder, hx, hz, Math.atan2(C.fire[0] - hx, C.fire[1] - hz)), who(F.maker, wx, wz, (C.shop[2] || 0) + 0.3), who(F.dealer, mx, mz, C.stall[2] || 0),
     ];
     for (const n of this.npcs) { this.colliders = this.colliders.filter((c) => !hit(c, n.x, n.z, 0.05)); this.colliders.push({ x: n.x, z: n.z, r: 0.28 }); }
-    this.sales = []; for (const b of bikesIn(townId)) if (!owned.includes(b.id)) this.showroom(b, F, parts, townId); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); for (const c of standing) this.visitor(c, who, { ...C, rider: null }); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
+    if (T.copier) this.npcs.push((this.copier = new Copier(this, T.copier))); // not a person, but you walk up to it like one
+    if (F.healer) this.healer(F.healer, who, townId); this.sales = []; for (const b of bikesIn(townId)) if (!owned.includes(b.id)) this.showroom(b, F, parts, townId); if (F.rider && !crew.some((m) => m.id === F.rider.id)) this.visitor(F.rider, who, C); for (const c of standing) this.visitor(c, who, { ...C, rider: null }); this.scatterLoot(lyingIn(townId, parts), parts, C, who); this.lots = []; for (const q of sold) this.lot(q.id, q.who); this.crowd(add, st, C, T.r); this.pins();
     this.townId = townId; this.cut = (m) => { cutaway(m, this.U); return m; }; if (flag) raiseFlag(T, C); else if (banner) raiseFlag(T, C, { power: banner, table: false }); // one of ours, or one of theirs
 
     // ---- lens
@@ -183,14 +188,16 @@ export class HubWorld {
     for (let i = 0; i < 3; i++) this.separate(this.player); requestAnimationFrame(this._tick);
   }
 
-  auto(g) { this.kitted.auto = g; applyGearVisuals(this.pm, this.kitted); } // the gun that aims itself
-  gear(ids) { this.worn = ids; fitTownGear(this.pm, ids); this.livery.dress(this.pm, 'me', 2); } // a part goes on while you watch
+  auto(g) { this.kitted.auto = g; applyGearVisuals(this.pm, this.kitted); cubes(this.player.r, afar()); this.hurt(); } // the gun that aims itself
+  stood(r) { r.afoot(); poseFolk(r); r.fly?.afoot(r); cubes(r, afar()); } // on their feet, and then in cubes
+  gear(ids) { this.worn = ids; fitTownGear(this.pm, ids); this.livery.dress(this.pm, 'me', 2); if (this.player) { cubes(this.player.r, afar()); this.hurt(); } } // a part goes on while you watch
+  hurt(list = this.wounds) { this.wounds = list || []; const r = this.player.r; mend(r); putOn(r, this.wounds); } // what the last rides left on you (life.js)
 
   // the same person in something else, while you watch: only the rider is made anew, the bike stays where it is
   redress(look = playerLook()) {
     const P = this.player, b = getBike(undefined), pm = createBikeMesh(styledColors(this.pm.stock || b.colors), 'sport', 7, look), old = P.r; applyGearVisuals(pm, this.kitted); this.livery.dress(pm, 'me', 2);
     const junk = (g) => { const ms = new Set(); g.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); if (o.material) ms.add(o.material); }); ms.forEach((m) => { m.map?.dispose(); m.dispose(); }); };
-    pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; junk(pm.group); P.g.remove(old.group); junk(old.group); P.r = pm.rider; P.g.add(pm.rider.group); pm.rider.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    pm.rider.group.removeFromParent(); pm.rider.gunMount.visible = false; junk(pm.group); P.g.remove(old.group); junk(old.group); P.r = pm.rider; P.g.add(pm.rider.group); pm.rider.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); this.stood(pm.rider); this.hurt();
   }
 
   // your own machine on its stand, with everything you have bolted to it
@@ -260,12 +267,17 @@ export class HubWorld {
     }
     const n = who(c, at[0], at[1], at[2] ?? Math.atan2(C.spawn[0] - at[0], C.spawn[1] - at[1])); this.npcs.push(n); this.colliders.push({ x: n.x, z: n.z, r: 0.28 });
   }
+  // whoever patches people up, always in the same place, with what they work with around them (healSpot.js)
+  healer(c, who, townId) {
+    const [x, z, h] = c.stand, cs = Math.cos(h), sn = Math.sin(h), mat = machineMat(), m = buildSpot(townId, mat); m.position.set(x, this.floor(x, z), z); m.rotation.y = h; this.scene.add(m); this.disp.push(mat, m.geometry);
+    for (const [a, b, w, d] of SOLID) this.colliders.push({ x: x + a * cs + b * sn, z: z - a * sn + b * cs, w, d, c: cs, s: sn }); const n = who(c, x, z, h); this.npcs.push(n); this.colliders.push({ x, z, r: 0.28 }); for (const [a, b] of [[-1.15, 0.1], [0, 0.4], [1.1, 0]]) this.mow([x + a * cs + b * sn, z - a * sn + b * cs]);
+  }
   // something nobody has claimed, off to one side where a look round finds it, and whoever keeps an eye on it
   scatterLoot(id, parts, C, who) {
     if (!id || parts[id]) return;
     const near = (x, z) => this.colliders.reduce((m, c) => { let p = 0; while (p < 3 && !hit(c, x, z, p)) p += 0.2; return Math.min(m, p); }, 3), clear = (x, z) => [0.8, 1.6, 2.4, 3.2, 4].every((t) => !this.colliders.some((c) => hit(c, x + t * 0.707, z + t * 0.707, 0.1))); // not behind a wall from the lens
     const spots = []; for (let x = -15; x <= 15; x += 0.75) for (let z = -15; z <= 15; z += 0.75) {
-      const d = Math.hypot(x - C.spawn[0], z - C.spawn[1]); if (d < 8 || d > 19 || !this.walkable(x, z) || this.npcs.some((n) => Math.hypot(n.x - x, n.z - z) < 4) || Math.hypot(x - C.bike[0], z - C.bike[1]) < 3.5 || this.sales.some((s) => Math.hypot(x - s.pm.group.position.x, z - s.pm.group.position.z) < 3.5) || this.onRoad(x, z, 0.4) > 0) continue;
+      const d = Math.hypot(x - C.spawn[0], z - C.spawn[1]); if (d < 8 || d > 19 || !this.walkable(x, z) || this.npcs.some((n) => Math.hypot(n.x - x, n.z - z) < (n.wide || 4)) || Math.hypot(x - C.bike[0], z - C.bike[1]) < 3.5 || this.sales.some((s) => Math.hypot(x - s.pm.group.position.x, z - s.pm.group.position.z) < 3.5) || this.onRoad(x, z, 0.4) > 0) continue;
       const n = near(x, z); if (n < 1.1 || !clear(x, z)) continue; spots.push([Math.abs(n - 1.4) + Math.abs(d - 13) * 0.12, x, z]);
     }
     spots.sort((a, b) => a[0] - b[0]);
@@ -373,7 +385,7 @@ export class HubWorld {
   // the person, or your own bike, under a screen position
   aim(cx, cy) {
     const b = this.renderer.domElement.getBoundingClientRect(), ray = (this._ray ||= new THREE.Raycaster()); ray.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), this.camera);
-    const mid = new THREE.Vector3(); let who = null, bd = 0.9; for (const n of this.npcs) { mid.set(n.x, n.y + 1, n.z); const d = ray.ray.distanceToPoint(mid); if (d < bd) { bd = d; who = n; } }
+    const mid = new THREE.Vector3(); let who = null, bd = 0.9; for (const n of this.npcs) { mid.set(n.x, n.y + 1, n.z); const d = n.hit ? n.hit(ray.ray) : ray.ray.distanceToPoint(mid); if (d < bd) { bd = d; who = n; } }
     const B = this.pm.group.position, h = this.def.bike[2]; for (const o of [-0.6, 0, 0.6]) { mid.set(B.x + Math.sin(h) * o, B.y + 0.55, B.z + Math.cos(h) * o); const d = ray.ray.distanceToPoint(mid) + 0.15; if (d < Math.min(bd, 0.7)) { bd = d; who = 'bike'; } }
     for (const l of this.lots) { const p = l.pm.group.position, h = l.pm.group.rotation.y; for (const o of [-0.6, 0, 0.6]) { const d = ray.ray.distanceToPoint(mid.set(p.x + Math.sin(h) * o, p.y + 0.55, p.z + Math.cos(h) * o)) + 0.15; if (d < Math.min(bd, 0.7)) { const n = this.npcs.find((q) => q.id === l.who); if (n) { bd = d; who = n; } } } } // sold: ask whoever has it
     if (this.loot) { const d = ray.ray.distanceToPoint(mid.set(this.loot.x, this.loot.y + 0.35, this.loot.z)); if (d < Math.min(bd, 0.8)) who = 'loot'; }
@@ -422,8 +434,8 @@ export class HubWorld {
     if (this.def.night) this.lamps.forEach((l, i) => { if (i === 4) l.visible = Math.sin(this.clock * 31) + Math.sin(this.clock * 3.1) > -1.35; });
 
     // ---- lens: arrive low over the rooftops, settle at the old angle, lean in to listen
-    this.intro = Math.min(1, this.intro + dt / 3.4); const e = sm(this.intro, 0, 1), talk = this.locked && near, a = this.camera.aspect; this.zoom += ((talk ? this.closer ? 0.42 : 0.66 : 1) - this.zoom) * (1 - Math.exp(-dt * 3.5));
-    this._f ||= new THREE.Vector3(); this._f.set(P.x, P.y + 1, P.z); if (talk) { this._f.x = (P.x + near.x) / 2 + 1.9; this._f.z = (P.z + near.z) / 2 + 1.9; } this.focus.lerp(this._f, 1 - Math.exp(-dt * (talk ? 4 : 9)));
+    this.intro = Math.min(1, this.intro + dt / 3.4); const e = sm(this.intro, 0, 1), talk = this.locked && near, a = this.camera.aspect, view = talk && near.view; this.zoom += ((view ? view.zoom : talk ? this.closer ? 0.42 : 0.66 : 1) - this.zoom) * (1 - Math.exp(-dt * 3.5));
+    this._f ||= new THREE.Vector3(); this._f.set(P.x, P.y + 1, P.z); if (view) this._f.copy(view.at); else if (talk) { this._f.x = (P.x + near.x) / 2 + 1.9; this._f.z = (P.z + near.z) / 2 + 1.9; } this.focus.lerp(this._f, 1 - Math.exp(-dt * (talk ? 4 : 9)));
     const D = 36 * this.zoom * Math.max(1, 0.85 / a) * (1 + (1 - e) * 0.3), yaw = Math.PI / 4 + (1 - e) * 0.42; this._d ||= new THREE.Vector3(); const pitch = THREE.MathUtils.lerp(0.2, Math.asin(LENS.y), e); this._d.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const C = this.camera; C.position.copy(this.focus).addScaledVector(this._d, D); C.lookAt(this.focus.x, this.focus.y + (1 - e) * 5, this.focus.z);
     this.up4 = (this.up4 || 0) + ((talk ? this.lift || 0 : 0) - (this.up4 || 0)) * (1 - Math.exp(-dt * 4)); if (this.up4 > 1e-3) C.translateY(-this.up4 * 2 * D * Math.tan(THREE.MathUtils.degToRad(C.fov / 2))); // the lower part of the screen is taken: the two of you move up by that share of it
@@ -443,7 +455,7 @@ export class HubWorld {
 
   dispose() {
     if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopFavour(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
-    restoreFog(); this.scene.environment = null; for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
+    restoreFog(); this.scene.environment = null; this.player.r.vox?.mesh.material.dispose(); for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
     for (const o of [this.pm.group, ...this.sales.flatMap((s) => [s.pm.group, ...(s.bits || [])]), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

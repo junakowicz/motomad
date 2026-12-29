@@ -3,6 +3,8 @@ import { arenaState, atStake, attempt, ATTEMPTS, bossPay, REMATCH } from '../gam
 import { loadArsenal } from '../game/weapons.js';
 import { flagState } from '../game/faction.js';
 import { cap, lostRoad } from '../game/missions.js';
+import { WEAK, lifeOf, percent } from '../game/life.js';
+import { healPrice, healerOf } from '../game/healers.js';
 import { play } from './uiSound.js';
 
 // the arena's gate, a grille in an arch. 24 x 24, drawn in lines
@@ -37,6 +39,7 @@ export function Arena({ rpg: s0, town, onFight, onClose }) {
         <p className="pay">{again ? `Beaten already. Another go pays ${pay.scrap} scrap and risks nothing.` : `Beat it${s0.founded && !s0.flags[town] ? `, and ${cap(town)} takes your flag` : ''}. It pays ${pay.scrap} scrap, and ${later} after that.`}</p>
         {risk && <p className="ar-tries" data-testid="stake"><span aria-hidden="true">{Array.from({ length: ATTEMPTS }, (_, i) => <i key={i} className={i + 1 < tryNo ? 'gone' : i + 1 === tryNo ? 'now' : ''} />)}</span><b>{tryNo === ATTEMPTS ? 'LAST ATTEMPT' : `ATTEMPT ${tryNo} OF ${ATTEMPTS}`}</b>{tryNo === ATTEMPTS ? 'Lose, or leave in the middle, and one road is theirs again.' : 'Lose all three, and one road is theirs again. Leaving in the middle counts as one.'}</p>}
         {risk && poor && <p className="risk" data-testid="poor">All you have is a pistol. In there that is not shooting, it is knocking.</p>}
+        {lifeOf(s0).at < WEAK && <p className="risk" data-testid="weak">You only have {percent(lifeOf(s0).at)}% of your life. {cap(healerOf(town).name)} can heal you here{healPrice(s0, town) ? ` for ${healPrice(s0, town)} scrap` : ' for nothing'}.</p>}
         <nav><button className={`mm-start ${again ? '' : 'long'}`} onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'AGAIN' : CHALLENGE}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT TODAY</button></nav>
       </section>
     </div>

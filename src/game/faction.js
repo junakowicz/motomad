@@ -16,7 +16,8 @@
 import { dressed, wearMods } from './rack.js';
 import { SETTLEMENTS, ROADS, levelFromXp } from './rpg.js'; // each way round: only ever used inside functions
 import { getBike } from './bikes.js';
-import { BIKE_GUNS, handGun } from './weapons.js';
+import { bikeCount } from './career.js';
+import { BIKE_GUNS, gunCount, handGun } from './weapons.js';
 import { RIVALS } from './rivals.js';
 import { LOCALS, POWER_RIDERS } from './wildcards.js';
 import { person } from './physique.js';
@@ -85,24 +86,34 @@ const edit = (s, id, patch) => ({ ...s, crew: s.crew.map((m) => (m.id === id ? {
 export const restRider = (s, id, rest) => edit(s, id, { rest });
 
 // ---- who carries what ------------------------------------------------------------
-// One of each: a machine or a gun is with you or with one of them. slot is
+// As many as you have, and most things you have once: more of them come out of the
+// machine in Tomorrow (copy.js). You take one first, then your riders in the order
+// they joined, and whoever is left over rides their own. slot is
 // 'bike' | 'gun' | 'mount'; ctx = { career, arsenal, bikeId } (what you own, wear and ride).
-export function stock(s, slot, ctx) {
-  const { career, arsenal: a, bikeId } = ctx, mine = slot === 'bike' ? bikeId : slot === 'gun' ? a.equipped : a.mount;
-  const ids = slot === 'bike' ? career.bikes : slot === 'gun' ? Object.keys(a.owned).filter((id) => a.owned[id] && handGun(id)) : Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
-  return ids.map((id) => ({ id, name: slot === 'bike' ? getBike(id).name : slot === 'gun' ? handGun(id).name : BIKE_GUNS[id].name, lvl: slot === 'gun' ? a.owned[id] : slot === 'mount' ? a.mounts[id] : 0, with: id === mine ? 'you' : s.crew?.find((m) => m[slot] === id)?.id || null }));
+const countOf = (slot, id, { career, arsenal: a }) => (slot === 'bike' ? bikeCount(id, career) : gunCount(`${slot === 'gun' ? 'gun' : 'auto'}:${id}`, a));
+const askedFor = (s, slot, id) => (s.crew || []).filter((m) => m[slot] === id && RECRUITS[m.id]).map((m) => m.id);
+// -> { n, you, crew: [ids who have one], short: [ids you lent one that you use yourself], free }
+export function share(s, slot, id, ctx) {
+  const n = countOf(slot, id, ctx), you = n > 0 && id === (slot === 'bike' ? ctx.bikeId : slot === 'gun' ? ctx.arsenal.equipped : ctx.arsenal.mount), all = askedFor(s, slot, id), left = Math.max(0, n - (you ? 1 : 0));
+  return { n, you, crew: all.slice(0, left), short: all.slice(left), free: Math.max(0, left - all.length) };
 }
-export function lend(s, id, slot, item, ctx) { // item null = back to their own; taking it off another rider is fine, off yourself is not
-  if (item && !stock(s, slot, ctx).some((q) => q.id === item && q.with !== 'you')) return null;
-  return { ...s, crew: s.crew.map((m) => (m.id === id ? { ...m, [slot]: item } : item && m[slot] === item ? { ...m, [slot]: null } : m)) };
+export function stock(s, slot, ctx) {
+  const { career, arsenal: a } = ctx, ids = slot === 'bike' ? career.bikes : slot === 'gun' ? Object.keys(a.owned).filter((id) => a.owned[id] && handGun(id)) : Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
+  return ids.map((id) => ({ id, name: slot === 'bike' ? getBike(id).name : slot === 'gun' ? handGun(id).name : BIKE_GUNS[id].name, lvl: slot === 'gun' ? a.owned[id] : slot === 'mount' ? a.mounts[id] : 0, ...share(s, slot, id, ctx) }));
+}
+export function lend(s, id, slot, item, ctx) { // item null = back to their own. A spare goes first; with none left it comes off another rider, never off yourself
+  const h = item && share(s, slot, item, ctx); if (item && h.n - (h.you ? 1 : 0) < 1) return null;
+  const off = !item || h.free || h.crew.includes(id) ? [] : [h.crew.filter((q) => q !== id).at(-1), ...h.short];
+  return { ...s, crew: s.crew.map((m) => (m.id === id ? { ...m, [slot]: item } : off.includes(m.id) ? { ...m, [slot]: null } : m)) };
 }
 export const dressRider = (s, id, dress) => edit(s, id, { dress });
-export const lentTo = (s, slot, id) => { const m = s.crew?.find((q) => q[slot] === id); return m && RECRUITS[m.id] ? RECRUITS[m.id].name : null; }; // whose hands it is in, for screens that only ask
+export const lentCount = (s, slot, id) => askedFor(s, slot, id).length;
+export const lentTo = (s, slot, id, n = 1) => { const m = askedFor(s, slot, id)[Math.max(1, n) - 1]; return m ? RECRUITS[m].name : null; }; // who goes without if you use one of your n yourself, for screens that only ask
 export const plateCost = (m) => PLATE[m.plate] ?? null;
 export function plateRider(s, id) { const m = s.crew.find((q) => q.id === id), c = m && plateCost(m); return c == null || s.scrap < c ? null : edit({ ...s, scrap: s.scrap - c }, id, { plate: m.plate + 1 }); }
 // what they really turn up on: something you took back for yourself is not there
 export function kitOf(s, m, ctx) {
-  const has = (slot) => m[slot] && stock(s, slot, ctx).some((q) => q.id === m[slot] && q.with !== 'you') ? m[slot] : null, a = ctx.arsenal, bike = has('bike'), gun = has('gun'), mount = has('mount');
+  const has = (slot) => (m[slot] && share(s, slot, m[slot], ctx).crew.includes(m.id) ? m[slot] : null), a = ctx.arsenal, bike = has('bike'), gun = has('gun'), mount = has('mount');
   return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: wearMods(m.dress).plate || 0 }; // of what you dress them in, only the armour counts for them
 }
 

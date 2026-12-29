@@ -1,14 +1,17 @@
 import * as THREE from 'three';
+import { chest } from './aimshape.js';
 
 // ---------------------------------------------------------------------------
-// Ways of looking at the ride. C walks through them:
-//   chase   low and close behind, the game as it always was
-//   far     the same from further back
-//   eyes    through the rider's own eyes, over the bars
-//   road    just ahead of the front wheel, a hand above the ground
-//   high    from a roof behind you, looking down at the road ahead
+// Ways of looking at the ride. C walks through them, from the furthest to the closest:
 //   top     straight down. The road ahead always runs up the screen
-// chase, far and high hang on one spring behind the bike (Game.updateCamera);
+//   high    from a roof behind you, looking down at the road ahead
+//   far     the same as chase from further back
+//   chase   low and close behind, the game as it always was
+//   close   straight behind the rider, just high enough to see over the helmet
+//   eyes    through the rider's own eyes, over the bars
+//   steady  the same eyes, held still: no lean, no shake, no kick, the horizon stays level
+//   road    just ahead of the front wheel, a hand above the ground
+// chase, close, far and high hang on one spring behind the bike (Game.updateCamera);
 // the others are set here. Falls, tumbles and bullet time have views of their
 // own, which only `top` keeps out of.
 // ---------------------------------------------------------------------------
@@ -17,17 +20,21 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _c = new THREE.Color();
 
 // d, h: metres behind and above, at rest and what top speed adds; ahead, up: the
-// point looked at; fov the same way; roll: how much of the lean the picture takes
+// point looked at; fov the same way; roll: how much of the lean the picture takes;
+// side: metres to the right, so that the rider is not in front of what is ahead; carry: how firmly it is held at speed
 export const VIEWS = [
-  { id: 'chase', name: 'CHASE', d: [4.7, 0.5], h: [1.85, 0.2], ahead: 9, up: 1, fov: [60, 26], roll: 0.13 },
-  { id: 'far', name: 'FAR', d: [8.2, 1.4], h: [3.1, 0.5], ahead: 11, up: 1, fov: [56, 22], roll: 0.09 },
-  { id: 'eyes', name: 'RIDER', fov: [70, 18], roll: 0.42 },
-  { id: 'road', name: 'ROAD LEVEL', fov: [68, 26], roll: 0.46 },
-  { id: 'high', name: 'HIGH', d: [14, 5], h: [15, 5], ahead: 9, up: 0, fov: [48, 10], roll: 0.03 },
   { id: 'top', name: 'TOP DOWN', fov: [50, 0] },
+  { id: 'high', name: 'HIGH', d: [14, 5], h: [15, 5], ahead: 9, up: 0, fov: [48, 10], roll: 0.03 },
+  { id: 'far', name: 'FAR', d: [8.2, 1.4], h: [3.1, 0.5], ahead: 11, up: 1, fov: [56, 22], roll: 0.09 },
+  { id: 'chase', name: 'CHASE', d: [4.7, 0.5], h: [1.85, 0.2], ahead: 9, up: 1, fov: [60, 26], roll: 0.13 },
+  { id: 'close', name: 'CLOSE', d: [3.2, 0.2], h: [1.92, 0], ahead: 9, up: 1.15, fov: [58, 20], roll: 0.2, carry: 0.97 },
+  { id: 'eyes', name: 'RIDER', fov: [70, 18], roll: 0.42, inside: true },
+  { id: 'steady', name: 'RIDER STEADY', fov: [78, 0], inside: true },
+  { id: 'road', name: 'ROAD LEVEL', fov: [68, 26], roll: 0.46 },
 ];
+const CHASE = VIEWS.find((v) => v.id === 'chase'); // the usual one, and what everything falls back to
 // the one you ride with, from the settings page or from C: both keep it in the same place
-export const loadView = () => { let id = null; try { id = localStorage.getItem(KEY); } catch { /* chase, then */ } return (VIEWS.find((v) => v.id === id) || VIEWS[0]).id; };
+export const loadView = () => { let id = null; try { id = localStorage.getItem(KEY); } catch { /* chase, then */ } return (VIEWS.find((v) => v.id === id) || CHASE).id; };
 export const saveView = (id) => { try { localStorage.setItem(KEY, id); } catch { /* only for this ride */ } };
 const NEAR = 0.1, ROOF = 4.9; // under a roof, everything higher than this over the road is cut away
 
@@ -40,8 +47,8 @@ export class Eye {
     this.seat = new THREE.Vector3(); this.low = 0; this.cut();
   }
 
-  get now() { return this.hold ? VIEWS[0] : this.v; }
-  show(on) { if (on !== this.hold) { this.hold = on; if (this.v !== VIEWS[0]) this.g.snapCamera(); } }
+  get now() { return this.hold ? CHASE : this.v; }
+  show(on) { if (on !== this.hold) { this.hold = on; if (this.v !== CHASE) this.g.snapCamera(); } }
 
   // From above everybody is a few dots tall: a mark on the road says which are you,
   // and the wedge on it which way you point. Drawn over the dust, not lit by anything.
@@ -77,11 +84,11 @@ export class Eye {
   // chase, far, high: where the spring pulls to. There is no room for `high`
   // under a roof, so it comes down behind the bike until it is out again.
   rig(dt) {
-    const v = this.now.d ? this.now : VIEWS[0]; if (v.id !== 'high') return v;
+    const v = this.now.d ? this.now : CHASE; if (v.id !== 'high') return v;
     const t = this.g.track, s = this.g.player.info.s; let roof = false; for (let d = -24; d <= 48 && !roof; d += 8) roof = t.tunnelAt(s + d) > 0.3;
     if (this.g.camera.aspect < 1 && !this.low && !roof) return { ...v, ahead: -1 }; // a phone held upright has its buttons down there
     this.low = this.fresh ? +roof : clamp(this.low + (roof ? dt : -dt) * 1.7, 0, 1); if (!this.low) return v;
-    const f = VIEWS[1], k = this.low * this.low * (3 - 2 * this.low), m = (a, b) => a.map((x, i) => mix(x, b[i], k));
+    const f = VIEWS.find((q) => q.id === 'far'), k = this.low * this.low * (3 - 2 * this.low), m = (a, b) => a.map((x, i) => mix(x, b[i], k));
     return { ...v, d: m(v.d, f.d), h: m(v.h, f.h), ahead: mix(v.ahead, f.ahead, k), up: mix(v.up, f.up, k), fov: m(v.fov, f.fov) };
   }
 
@@ -93,7 +100,7 @@ export class Eye {
   // the views that are bolted to something. True when it has set the camera.
   frame(dt) {
     const P = this.g.player; this.frac = clamp(Math.abs(P.speed) / P.spec.topSpeed, 0, 1);
-    const id = this.now.id; if (id === 'eyes') this.eyes(dt); else if (id === 'road') this.road(dt); else if (id === 'top') this.top(dt); else return false;
+    const id = this.now.id; if (id === 'eyes') this.eyes(dt); else if (id === 'steady') this.steady(dt); else if (id === 'road') this.road(dt); else if (id === 'top') this.top(dt); else return false;
     this.fresh = false; return true;
   }
 
@@ -120,6 +127,15 @@ export class Eye {
     h.getWorldPosition(_v); m.worldToLocal(_v); const b = G.playerRider.seat.grip; _v.set(clamp(_v.x, -0.3, 0.3) * 0.7, clamp(_v.y + 0.2, b.y + 0.35, b.y + 0.41), clamp(_v.z - 0.17, b.z - 0.46, b.z - 0.41));
     if (this.fresh) this.seat.copy(_v); else this.seat.lerp(_v, 1 - Math.exp(-dt * 10)); // the neck takes the shaking out
     G.camera.position.copy(m.localToWorld(_v.copy(this.seat))); this.ride(dt, 0.17);
+  }
+
+  // over the bars, but upright while the bike leans under it. Only the way you ride and the slope of the road turn it
+  steady(dt) {
+    const G = this.g, P = G.player, m = G.playerMesh, c = G.camera, t = G.track, b = G.playerRider.seat.grip, s = P.info.s, x = Math.sin(P.heading), z = Math.cos(P.heading);
+    const way = Math.cos(P.heading - t.interpAt(s).angle), H = (d) => t.heightAt(clamp(s + d, 0, t.length - 5)), slope = G.fight ? 0 : clamp((H(14) - H(-4)) / 18, -0.4, 0.4) * way; this.tilt = mix(this.fresh ? 0 : this.tilt, slope, this.fresh ? 1 : 1 - Math.exp(-dt * 4));
+    m.localToWorld(_v.set(0, b.y, 0)).sub(m.position); const back = b.z - 0.43, side = _v.x * z - _v.z * x; // goes to the side with the bars, so that they stay in the picture, but not down with them
+    c.position.set(m.position.x + x * back + z * side, m.position.y + b.y + 0.4 + this.tilt * back, m.position.z + z * back - x * side);
+    c.lookAt(c.position.x + x, c.position.y + this.tilt - 0.17, c.position.z + z); this.lens(this.v.fov[0], 0.37); G.camKick = 0; G.shake = Math.max(0, G.shake - dt * 2.2);
   }
 
   road(dt) {
@@ -159,7 +175,8 @@ export class Eye {
     const G = this.g, P = G.player; if (dir.y > -0.06) return { origin, dir };
     G.fat = G.fight ? 1 : 1.7; const { best, bestT, bestZone } = G.pickTarget(origin, dir, 400); G.fat = 1; // small from up here
     const q = best && !G.fight && (best.pose ? best.pose() : best.headPos || best.mesh?.position || best.pos || best);
-    if (q && Number.isFinite(q.x)) _p.set(q.x, q.y + (best.pose ? (bestZone === 'rider' ? 1.12 : 0.3) : bestZone === 'tanker' ? 1.6 : bestZone === 'barrel' ? 0.5 : 0), q.z);
+    if (bestZone === 'rider') chest(G.aiMeshes[G.ais.indexOf(best)], q, _p);
+    else if (q && Number.isFinite(q.x)) _p.set(q.x, q.y + (best.pose ? 0.3 : bestZone === 'tanker' ? 1.6 : bestZone === 'barrel' ? 0.5 : 0), q.z);
     else if (best) _p.copy(origin).addScaledVector(dir, bestT);
     else { let y = P.y; for (let i = 0; i < 2; i++) { _p.copy(origin).addScaledVector(dir, (y + 0.1 - origin.y) / dir.y); if (!G.fight) y = G.track.heightAt(G.track.nearest(_p.x, _p.z, P.hintIdx).s); } }
     const from = new THREE.Vector3(P.x, P.y + 1.1, P.z), way = _p.clone().sub(from); if (way.lengthSq() < 0.5) way.set(Math.sin(P.heading), 0, Math.cos(P.heading)); way.normalize();

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BAG, SECS, askFor, bagCount, even, homeOn, likes, line, market, nextDelivery, payFor, strike, theirs, weigh, yours } from '../game/barter.js';
+import { BAG, SECS, askFor, bagCount, even, likes, line, market, nextDelivery, payFor, rideHome, strike, theirs, weigh, yours } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
 import { GEAR } from '../game/gear.js';
 import { PARTS, missing } from '../game/parts.js';
@@ -10,6 +10,7 @@ import { wares } from '../game/wares.js';
 import { both } from '../game/missions.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import { WearGlyph } from './Wardrobe.jsx';
+import Preview from './Preview.jsx';
 import { play } from './uiSound.js';
 import './barter.css';
 
@@ -30,6 +31,11 @@ const first = (t) => t.replace(/^./, (c) => c.toUpperCase());
 const priceOf = (r, side) => (r.lock ? r.lock : r.kind === 'scrap' || r.kind === 'fuel' ? '' : r.fuel ? `${r.fuel} FUEL` : r.gift ? 'A GIFT' : r.price || (side ? 'NOTHING' : ''));
 const nameOf = (r) => `${r.name}${r.lvl > 1 || r.key.startsWith('up:') ? ` MK${r.lvl}` : ''}`;
 const SLOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// what the turntable shows for a row (onshow.js). on: what else you are holding up to wear
+function thingOf(r, theirs, rpg, on = []) {
+  const lvl = Math.max(1, r.lvl); if (r.kind === 'scrap' || r.kind === 'fuel') return r.kind; if (r.kind === 'gun' || r.kind === 'auto') return `${r.kind}:${r.id}:${lvl}`; if (r.kind === 'wear') return `wear:${[...on.filter((x) => x !== r.id), r.id].join('+')}`;
+  return `${r.kind !== 'bike' ? r.kind : !theirs ? 'mine' : !r.held && missing(r.id, rpg).length ? 'bare' : 'bike'}:${r.id}`;
+}
 
 function Row({ r, n, on, side, hot, worn: isOn, onPick, onSee }) {
   return (
@@ -61,7 +67,7 @@ function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   else if (r.kind === 'fuel') text = 'Straight out of your tank. Leave enough to get home.';
   else if (r.kind === 'good') {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
-    small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
+    small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) && !GOODS[r.id].care ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
   } else if (r.kind === 'wear') { const q = item(r.id); extra = <><h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5><Versus q={q} st={ctx.style} on={!other && worn(ctx.style).includes(r.id)} trying={other && !r.lock} why={r.lock ? '' : r.why} /></>; }
   else if (r.kind === 'gear') { text = `${GEAR[r.id].does}.`; small = 'It counts on wasteland roads and in the arenas.'; }
   else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
@@ -76,7 +82,7 @@ function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   );
 }
 
-const COLS = ['mine', 'give', 'take', 'their'];
+const COLS = ['mine', 'give', 'take', 'their'], PHONE = '(max-aspect-ratio: 9/10), (max-height: 520px)'; // where the turntable is small, and a tap makes it big
 export default function Barter({ person, town, rpg, ctx, put = null, onStrike, onLook, onTalk, onClose }) {
   const [T, setT] = useState({ give: {}, take: {} }), id = person.id, mine = useMemo(() => yours(rpg, town, id, ctx), [rpg, town, id, ctx]), their = useMemo(() => theirs(rpg, town, id, ctx, T.give), [rpg, town, id, ctx, T.give]);
   const [at, setAt] = useState(() => ({ col: 'their', i: their[0]?.kind === 'scrap' && their.length > 1 ? 1 : 0 })), [many, setMany] = useState(null), [said, setSaid] = useState(() => ({ text: line('hello', id), n: 0 })), [half, setHalf] = useState('their'), [done, setDone] = useState(0);
@@ -85,10 +91,13 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
   // what is where, right now
   const left = (rows, t) => rows.map((r) => [r, r.n - (t[r.key] || 0)]).filter(([, n]) => n > 0), laid = (rows, t) => rows.filter((r) => t[r.key]).map((r) => [r, t[r.key]]);
   const L = { mine: left(mine, T.give), give: laid(mine, T.give), take: laid(their, T.take), their: left(their, T.take) }, w = weigh(T.give, T.take, mine, their), gap = w.take - w.give, any = L.give.length + L.take.length > 0;
-  const cell = at.col !== 'btn' ? L[at.col]?.[Math.min(at.i, L[at.col].length - 1)] : null, row = cell?.[0] || null, foreign = at.col === 'their' || at.col === 'take', home = L.take.filter(([r]) => r.kind === 'bike').at(-1)?.[0].id || homeOn(rpg, ctx.career.bikes.filter((x) => x !== ctx.bikeId && !T.give[`bike:${x}`]));
+  const cell = at.col !== 'btn' ? L[at.col]?.[Math.min(at.i, L[at.col].length - 1)] : null, row = cell?.[0] || null, foreign = at.col === 'their' || at.col === 'take', home = L.take.filter(([r]) => r.kind === 'bike').at(-1)?.[0].id || rideHome(rpg, ctx, T.give);
 
-  // things to wear go on you while you think about them
-  const trying = [...L.take.map(([r]) => r), ...(foreign && row && !row.lock ? [row] : [])].filter((r) => r.kind === 'wear').map((r) => r.id), key = trying.join();
+  // whatever you look at stands on the turntable, and stays there while you go for the buttons. Clothes are on you there;
+  // only a machine that cannot draw it tries them on out in the street
+  const last = useRef(null), turn = useRef(null), [big, setBig] = useState(false), [blind, setBlind] = useState(false), held = L.take.map(([r]) => r).filter((r) => r.kind === 'wear').map((r) => r.id);
+  if (row) last.current = { key: thingOf(row, foreign, rpg, foreign ? held : []), row }; const seen = last.current, you = useMemo(() => ({ style: ctx.style, bikeId: ctx.bikeId, gear: rpg.gear }), [ctx, rpg.gear]);
+  const key = blind ? [...held, ...(foreign && row?.kind === 'wear' && !row.lock ? [row.id] : [])].join() : '';
   useEffect(() => { const t = setTimeout(() => onLook(key ? key.split(',') : []), SLOW ? 0 : 160); return () => clearTimeout(t); }, [key]);
   useEffect(() => { box.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' }); }, [at.col, at.i]);
   useEffect(() => { const k = put && their.find((r) => r.key === put && !r.lock); if (!k) return; const e = even({}, { [put]: 1 }, mine, their); setT({ give: e.give, take: e.take }); setAt({ col: 'take', i: 0 }); if (e.short) say('short'); }, []);
@@ -116,8 +125,9 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
 
   const keys = useRef(null);
   keys.current = (e) => {
-    const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', Escape: 'esc', Backspace: 'esc', ' ': 'offer', e: 'even', t: 'talk' }[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', Escape: 'esc', Backspace: 'esc', ' ': 'offer', e: 'even', t: 'talk', z: 'z', x: 'x' }[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return;
     if ((k === 'ok' || k === 'offer') && document.activeElement?.matches?.('.bt button:focus-visible, .bt input')) return; e.preventDefault();
+    if (k === 'z' || k === 'x') { turn.current?.(k === 'z' ? 1 : -1); return; }
     if (many) { if (k === 'l' || k === 'r') count(k === 'l' ? -1 : 1); else if (k === 'u' || k === 'd') count(k === 'u' ? 10 : -10); else if (!e.repeat && k === 'ok') sure(); else if (k === 'esc') { play('back'); setMany(null); } return; }
     if (k === 'esc') { if (!e.repeat) onClose(); return; } if (k === 'talk') { if (!e.repeat) onTalk(); return; } if (k === 'even') { if (!e.repeat && any) level(); return; } if (k === 'offer') { if (!e.repeat) offer(); return; }
     if (at.col === 'btn') {
@@ -142,6 +152,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
       <div className="bt-halves"><button className={half === 'mine' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('mine'); setAt({ col: 'mine', i: 0 }); })} data-testid="bt-half-mine">YOURS</button><button className={half === 'their' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('their'); setAt({ col: 'their', i: 0 }); })} data-testid="bt-half-their">THEIRS</button></div>
       <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOURS</b><span className={full >= BAG ? 'full' : ''}>{full} of {BAG} in the bags</span></header><div>{shelfOf('mine')}</div></section>
       <section className="bt-mid">
+        {seen && <Preview className={`bt-show taps ${big ? 'big' : ''} ${row?.kind === 'wear' ? 'vs' : ''}`} thing={seen.key} you={you} name={nameOf(seen.row)} turn={turn} onNone={setBlind} onTap={() => { if (!matchMedia(PHONE).matches) return; play('move'); setBig((b) => !b); }}><Pic r={seen.row} /></Preview>}
         <div className="bt-table" key={done}>
           <div><header><b>YOU GIVE</b><em data-testid="bt-give">{w.give}</em></header><div>{L.give.length ? cells('give') : <p>Nothing yet.</p>}</div></div>
           <div><header><b>YOU GET</b><em data-testid="bt-take">{w.take}</em></header><div>{L.take.length ? cells('take') : <p>Nothing yet.</p>}</div></div>
@@ -159,7 +170,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
             <div className="ok"><button onClick={press(() => setMany({ ...many, n: many.max }))} data-testid="bt-all">ALL {many.max}</button><button className="go" onClick={press(sure)} data-testid="bt-sure">{many.col === 'mine' || many.col === 'their' ? 'PUT IT DOWN' : 'TAKE IT BACK'}</button></div></div>
         </div>
       )}
-      <footer className="bt-keys"><span><b>↑↓←→</b>Look</span><span><b>ENTER</b>Move it</span><span><b>E</b>Even it out</span><span><b>SPACE</b>Offer</span><span><b>T</b>Talk</span><span><b>ESC</b>Leave</span></footer>
+      <footer className="bt-keys"><span><b>↑↓←→</b>Look</span><span><b>ENTER</b>Move it</span><span><b>E</b>Even it out</span><span><b>SPACE</b>Offer</span><span><b>T</b>Talk</span><span><b>Z X</b>Turn it</span><span><b>ESC</b>Leave</span></footer>
     </div>
   );
 }

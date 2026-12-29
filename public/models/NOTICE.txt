@@ -1,0 +1,19 @@
+rider.bin, towns.bin, rider-n.webp, rider-m.webp and folk.bin are made from
+MHR, the Momentum Human Rig, version 1.2.2, by Meta Platforms, Inc. and affiliates:
+https://github.com/facebookresearch/MHR
+
+MHR is under the Apache License 2.0. The whole text is in LICENSE-MHR.txt.
+
+These files are changed. The bodies were given other joints and poses, dressed
+in modelled leathers, thinned out, given new texture maps and packed for
+MOTOMAD. The heads and hands were cut off, thinned out and packed with a
+selection of the shapes that make one face different from another. The scripts
+that did it are in tools/blender.
+
+hero.bin, the hero-*.webp pictures and heads.bin show other figures, modelled for
+MOTOMAD on the MakeHuman / MPFB 2 base mesh. hero.bin is laid out corner by
+corner like rider.bin.
+
+The bones, the joint positions and the difference training makes to a body come
+from the MakeHuman / MPFB 2 base mesh, which is CC0:
+https://github.com/makehumancommunity/mpfb2

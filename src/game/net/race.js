@@ -161,7 +161,7 @@ export class NetRace {
   struck(m) {
     const G = this.G, P = G.player; if (this.over || G.playerDowned || P.crashed || this.go === null) return; let dmg = 0, st = num(m.st, 0, 4); for (const [d, s, type] of (m.h || []).slice(0, 40)) { dmg += num(d, 0, 400) * (type === 'shock' ? 0.7 : type === 'cryo' ? 0.85 : type === 'corrosive' && G.armor >= 1 ? 1.4 : 1); st = Math.max(st, num(s, 0, 6) * (type === 'shock' ? 1.5 : 1)); }
     this.hurtBy = this.nidOf(m.from); this.hurtT = G.raceT; const fresh = G.playerImmunT <= 0, k = fresh && st > 0 ? Math.min(1.15, 0.6 * st) * G.armourScale * G.selfStunMul : 0;
-    if (dmg > 0 || k > 0) { if (dmg > 0) G.damagePlayer(dmg * PVP, k); else P.stun(k * 0.5); if (fresh && k > 0) G.playerImmunT = G.immunTime * 0.5; }
+    if (dmg > 0 || k > 0) { if (dmg > 0) { const w = this.ai(this.hurtBy); G.harm.mark(w ? { ...G.aiMeshes[w.slot].group.position, y: G.aiMeshes[w.slot].group.position.y + 1.2 } : null, null, m.h?.[0]?.[2]); G.damagePlayer(dmg * PVP, k); } else P.stun(k * 0.5); if (fresh && k > 0) G.playerImmunT = G.immunTime * 0.5; }
     if (dmg > 8) { G.shake = Math.max(G.shake, fresh ? 0.5 : 0.25); G.sparks.burst({ x: P.x, y: P.y + 0.9, z: P.z }, 14, 6); G.audio.thud(0.6); if (fresh && !G.playerDowned) G.flash(`${this.who(this.hurtBy)?.name || 'SOMEBODY'} SHOT YOU!`); }
     if (fresh && m.v < 0) P.speed = Math.max(P.speed * 0.85, P.speed + num(m.v, -80, 0)); if (m.hv) P.hitV = clamp(P.hitV + num(m.hv, -3, 3), -3, 3);
   }
@@ -258,7 +258,7 @@ export class NetRace {
     const ends = (m.e || []).slice(0, 8).map(vec), dir = ends[0] ? ends[0].clone().sub(muzzle).normalize() : new THREE.Vector3(Math.sin(a.ax || 0), 0, Math.cos(a.ax || 0)); G.gunBlast(G.aiRides[i], muzzle, dir, a.speed); G.audio.gunshot(a.human ? (m.w === 'smg' ? 0.55 : 1) : 0.9, muzzle, m.w || a.cast?.gun || 'pistol', a.cast?.gunLvl || 1);
     for (const e of ends) { G.spawnTracer(muzzle, e); G.sparks.burst(e, m.h ? 14 : 5, m.h ? 6 : 4); }
     if (m.b && ends[0]) { G.boom(ends[0], num(m.b, 0, 1.5)); G.audio.explosion(ends[0], G.boomScale); }
-    if (!a.human && m.h && ends[0]) { if (you) { if (Math.random() < 0.6) G.audio.say('laugh', a.voice, 0.35); G.shotAt(ends[0]); } else if (m.to === this.me) G.audio.hitBike(ends[0]); }
+    if (!a.human && m.h && ends[0]) { if (you) { if (Math.random() < 0.6) G.audio.say('laugh', a.voice, 0.35); G.harm.mark(muzzle); G.shotAt(ends[0]); } else if (m.to === this.me) G.audio.hitBike(ends[0]); }
   }
   // the gun in somebody's hand has changed
   gun(m) { const i = this.slot[m.k], a = this.G.ais[i]; if (!a?.human) return; const c = a.cast.card, pm = this.G.aiMeshes[i]; applyGearVisuals(pm, { ...gunOfCard(m.g), armourLvl: c.up.armour, engineLvl: c.up.engine, upgrades: c.up }); pm.double.follow(); }
@@ -371,7 +371,7 @@ class Spill {
   step(dt) {
     const G = this.G, T = G.track, w = this.w, m = this.pm.group; if ((this.t += dt) > 9) return; this.pm.double.awake = true; let y = null, px = 0, pz = 0;
     this.rd.step(dt, (x, z) => { if (y !== null && Math.abs(x - px) < 0.6 && Math.abs(z - pz) < 0.6) return y; const q = T.nearest(x, z, this.hint); this.hint = q.index; px = x; pz = z; return (y = this.y = T.heightAt(q.s) - G.pieces.sag(x, z)); });
-    if (this.rd.hit > 3.5) { const p = this.rd.p.pelvis; G.dust.spawn({ x: p.x, y: p.y, z: p.z }, 0.8); } this.rd.hit = 0;
+    G.harm.fall(this.pm.rider, this.rd.hit, this.pm.double); if (this.rd.hit > 3.5) { const p = this.rd.p.pelvis; G.dust.spawn({ x: p.x, y: p.y, z: p.z }, 0.8); } this.rd.hit = 0;
     w.v = Math.max(0, w.v - (G.trackDef.surface === 'dirt' ? 8.5 : 6.2) * dt); w.x += Math.sin(w.dir) * w.v * dt; w.z += Math.cos(w.dir) * w.v * dt; const q = T.nearest(w.x, w.z, w.hint), sm = q.sample, lim = ((q.lateral >= 0 ? sm.wallL : sm.wallR) ?? (sm.wallD || T.wallDist)) - 0.4; w.hint = q.index;
     if (Math.abs(q.lateral) > lim) { const over = q.lateral - Math.sign(q.lateral) * lim; w.x -= sm.nx * over; w.z -= sm.nz * over; const rel = wrap(w.dir - sm.angle); if (rel * q.lateral > 0) { w.dir = sm.angle - rel * 0.4; w.v *= 0.72; w.w *= -0.8; G.sparks.burst({ x: w.x, y: sm.y + 0.4, z: w.z }, 12, 5); } }
     w.yaw += w.w * dt; w.w *= Math.exp(-dt * (0.5 + 5 / (1 + w.v))); w.rv += w.side * Math.cos(w.roll) * 9 * dt + w.side * 6 * dt; w.roll += w.rv * dt; const flat = 1.36; if (Math.abs(w.roll) > flat) { w.roll = w.side * flat; w.rv *= -0.24; }

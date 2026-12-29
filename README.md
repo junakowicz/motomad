@@ -71,7 +71,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 | ← → / A D | Lean |
 | Space | Rear brake — powerslide when combined with steering |
 | R | Reset to track |
-| C | Change view: chase, far, rider, road level, high, top down |
+| C | Change view: top down, high, far, chase, close, rider, rider steady, road level |
 | M | Mute |
 | Esc | Pause |
 | Right click | Draw / holster the pistol |
@@ -211,6 +211,46 @@ whole scene draws in a few hundred calls.
   of them ride with you, depending on the first decision. What came of it is told
   five rides later. Then they are gone for good. While they are about, they come for a town of yours now and
   then once you have three flags (`siege.js`).
+- **See what you barter for** — whatever you point at turns in front of you in 3D
+  (`Preview.jsx`, models in `things.js`): bikes, guns on your own bike, clothes on
+  your own back, every part and every tin. Drag it or press Z and X to see the
+  other side; on a phone, tap it to make it big.
+- **The copy machine** — in Tomorrow (`copy.js`, `Copier.jsx`): put in a bike or a gun of
+  yours and it makes another one for what the first one cost plus 3 percent, so
+  your whole crew can ride the same bike and carry the same gun. Relics and the
+  bike everybody starts on cannot be copied.
+- **Life that lasts** — in the wasteland your life goes with you from one ride to
+  the next (`life.js`, `healers.js`): patch yourself up with mycelium cream, a
+  self-healing bandage or filler paste, see the healer in any town (free where
+  your flag flies), or wear one of five suits that give something back (`grown.js`).
+- **Marks that stay** — a hit on the road leaves a picture on the clothes, skin or plate
+  it landed on (`marks.js`), different for bullets, fire, shock, acid, frost, blasts and
+  the road itself. It never fades. Rivals are whole again at the next start; in the
+  wasteland yours and your crew's stay until a healer sees to them.
+- **People in small cubes** — in the fights on foot everybody is built out of cubes made from the clothes
+  they really wear (`voxel.js`), and a hit leaves its mark where it landed
+  (`wounds.js`): bullets, fire, shock, acid, frost and blasts each look different.
+  Every hit throws hundreds of small cubes into the air (`shreds.js`), and they end
+  up on the road.
+  In the wasteland your own wounds stay until you heal. BODIES and WOUNDS in the
+  settings bring back smooth people or take the blood away.
+- **The people** — bodies, heads and hands are made from MHR (Momentum Human Rig) by Meta,
+  under the Apache License 2.0, and changed for this game. Their bones come from the CC0
+  MakeHuman base mesh. See `public/models/NOTICE.txt`. Everybody in a town has a face, age
+  and build of their own (`folkKit.js`) and clothes that hang on them (`folkDress.js`).
+  Riders are figures of their own (`tools/blender/hero`): athletic men and women in four
+  builds with real faces, in suits that lie close to the body. `heroes.js` says which build
+  somebody has. It’s only looks, everybody rides alike.
+- **Rider or machine** — a shot counts as what you see it hit (`aimshape.js`). Metal
+  gives sparks and costs nobody any life; only the rider can be hurt. A blast next to
+  them still hurts, whatever it went off against.
+- **Shooting range** — on your own machine `/devsandbox` has a tab where every gun
+  of the game can be fired at riders on a real road, close up, in slow motion, by
+  day or night (`src/dev/range.js`). It never touches your save.
+- **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
+  (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
+  action points, against animals, a gang or one heavy, for scrap and with the life you
+  really have. Nobody has to, and nothing else in the game needs it.
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

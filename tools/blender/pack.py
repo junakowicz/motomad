@@ -14,7 +14,7 @@ def act(o,*sel):
 def vec(o,name,n='vector'): a=np.empty(len(o.data.vertices)*3,'f'); o.data.attributes[name].data.foreach_get(n,a); return a.reshape(-1,3)
 def fl(o,name,v): a=o.data.attributes.new(name,'FLOAT','POINT'); a.data.foreach_set('value',v.astype('f'))
 hg=glove.copy(); hg.data=glove.data.copy(); bpy.context.collection.objects.link(hg)
-for o,k in ((hi,1),(hg,2)):
+for o,k in ((hi,2),(hg,2)): # fine enough to carry a seam three millimetres wide
     act(o); m=o.modifiers.new('s','SUBSURF'); m.levels=k; bpy.ops.object.modifier_apply(modifier='s')
 def field(o,isg):
     p=vec(o,'rest'); x=np.abs(p[:,0]); y=p[:,1]; z=p[:,2]; n=len(p); J=lambda *a:np.array(a,'f')
@@ -40,7 +40,7 @@ def field(o,isg):
     seam=np.min(np.stack(lines),0)
     R=lambda c,w:np.clip((w-np.abs(c))/.012,0,1)
     rib=np.where(leg&(y<axy-.03),R(z-.615,.05),0)+np.where(tor&(y>.03),R(z-1.07,.055)*R(x,.10),0)+np.where(up,R((tu-.86)*.25,.028)*(np.abs(su)<.055),0)+np.where(leg&(y>axy+.02),R(z-.50,.07),0)
-    fl(o,'acc',acc); fl(o,'dark',dark); fl(o,'pip',pip); fl(o,'seam',seam); fl(o,'rib',np.clip(rib,0,1)*np.sin(z*2*np.pi/.017))
+    fl(o,'acc',acc); fl(o,'dark',dark); fl(o,'pip',pip); fl(o,'seam',seam); fl(o,'rib',np.clip(rib,0,1))
 field(hi,False); field(hg,True)
 def deci(o,ratio):
     act(o); m=o.modifiers.new('d','DECIMATE'); m.ratio=ratio; m.use_symmetry=True; m.symmetry_axis='X'; bpy.ops.object.modifier_apply(modifier='d')
@@ -48,7 +48,7 @@ def low(rs,rg,name):
     a=suit.copy(); a.data=suit.data.copy(); b=glove.copy(); b.data=glove.data.copy()
     for o,k in((a,0),(b,1)): bpy.context.collection.objects.link(o); at=o.data.attributes.new('part','FLOAT','POINT'); at.data.foreach_set('value',np.full(len(o.data.vertices),k,'f'))
     deci(a,rs); deci(b,rg); act(a,b); bpy.ops.object.join(); a.name=name; m=a.modifiers.new('t','TRIANGULATE'); bpy.ops.object.modifier_apply(modifier='t'); bpy.ops.object.shade_smooth(); return a
-L0=low(.80,.24,'L0')
+L0=low(5250/len(R['suit']['T']),2210/len(R['glove']['T']),'L0')
 act(L0); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(margin=.006,rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
 L1=L0.copy(); L1.data=L0.data.copy(); L1.name='L1'; bpy.context.collection.objects.link(L1); deci(L1,.27)
 print('tris',len(L0.data.polygons),len(L1.data.polygons),'hi',len(hi.data.vertices))
@@ -67,7 +67,7 @@ sm=attr('seam'); groove=ss(sm,.0012,.0055); st=mth('SUBTRACT',1,ss(mth('ABSOLUTE
 pa=N.new('ShaderNodeAttribute'); pa.attribute_name='rest'; sx=N.new('ShaderNodeSeparateXYZ'); Lk(pa.outputs['Vector'],sx.inputs[0]); dash=ss(mth('SINE',mth('MULTIPLY',mth('ADD',mth('ADD',sx.outputs[0],sx.outputs[1]),sx.outputs[2]),900)),-.2,.3)
 vo=N.new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value=420; Lk(pa.outputs['Vector'],vo.inputs['Vector'])
 no=N.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value=55; no.inputs['Detail'].default_value=6; Lk(pa.outputs['Vector'],no.inputs['Vector'])
-hgt=mth('ADD',mth('ADD',mth('MULTIPLY',groove,.0022),mth('MULTIPLY',mth('MULTIPLY',st,dash),.0009)),mth('ADD',mth('MULTIPLY',attr('rib'),.0032),mth('ADD',mth('MULTIPLY',vo.outputs['Distance'],.0004),mth('MULTIPLY',no.outputs['Fac'],.0016))))
+hgt=mth('ADD',mth('ADD',mth('MULTIPLY',groove,.0022),mth('MULTIPLY',mth('MULTIPLY',st,dash),.0009)),mth('ADD',mth('MULTIPLY',mth('MULTIPLY',attr('rib'),mth('SINE',mth('MULTIPLY',sx.outputs[2],2*np.pi/.017))),.0032),mth('ADD',mth('MULTIPLY',vo.outputs['Distance'],.0004),mth('MULTIPLY',no.outputs['Fac'],.0016))))
 bu=N.new('ShaderNodeBump'); bu.inputs['Distance'].default_value=1.0; Lk(hgt,bu.inputs['Height']); Lk(bu.outputs[0],bs.inputs['Normal'])
 cm=N.new('ShaderNodeCombineColor'); edge=lambda v:mth('SUBTRACT',1,ss(v,-.0006,.0006))
 Lk(edge(attr('acc')),cm.inputs[0]); Lk(edge(attr('dark')),cm.inputs[1]); Lk(mth('MAXIMUM',edge(attr('pip')),mth('MULTIPLY',mth('MULTIPLY',st,dash),.6)),cm.inputs[2])

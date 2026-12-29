@@ -3,8 +3,7 @@ import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js'
 import { S as X, wrapped, ammoBox, loom, stud } from './scrap.js';
 import { maskMotion } from './materials.js';
 import { limber } from './give.js';
-import { over } from './fit.js';
-import { suitArmour, suitOf, suitShoulders } from './suits.js';
+import { crossed, morePlate, suitOf } from './suits.js';
 import { worn } from './wear.js';
 import { reshade, shades } from './physique.js';
 import { buildRider } from './rider.js';
@@ -14,6 +13,7 @@ import { RAKE, machineMat, mix, palette, makeWheel, caliper, lump, HP, podFilter
 import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
 import { now as lvl } from './detail.js';
 import { CUSTOMS } from './customs.js';
+import { cubes, FINE } from './voxel.js';
 
 // Procedural motorcycle + rider, asset-free but sculpted: lofted bodywork,
 // swept pipes and turned metal, all merged into a handful of meshes that share
@@ -50,6 +50,7 @@ export function createBikeMesh(colors, style = 'sport', number = 0, look = null,
   const old = (c, k, l) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, h.s * k, Math.min(0.46, h.l * l)); return mix(q.getHex(), 0x3a2c1e, 0.2); };
   const rider = buildRider({ ...colors, body: old(colors.body, 0.72, 0.5), accent: old(colors.accent, 0.65, 0.52), helmet: old(colors.helmet, 0.74, 0.52) }, M, style, look); chassis.add(rider.group); grp.add(chassis);
   rider.rest = lieOn(rider, style, body); // how low that chest gets before it meets the tank
+  rider.tuck();
   maskMotion(grp);
   const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C.rack, whip: C.whip, wide: C.wide, live: mat.userData.live, light };
   poseBike(pm, 0, 0, 0);
@@ -81,7 +82,7 @@ export function poseBike(pm, angle, cf, cr) {
 const TRUNK = ['spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'pelvis'], FLAT = { back: (x) => -(0.137 - 1.46 * x * x), front: (x) => 0.127 - 1.56 * x * x };
 function trunkOf(R) {
   if (R.back.userData.trunk) return R.back.userData.trunk;
-  R.back.updateMatrix(); const to = new THREE.Matrix4().makeTranslation(R.J.spine_03.x, R.J.spine_03.y, R.J.spine_03.z).multiply(R.back.matrix).invert(), g = R.lods[0], P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex.array, ok = new Set(TRUNK.map((b) => R.skel.bones.indexOf(R.bones[b]))), p = new THREE.Vector3(), n = new THREE.Vector3();
+  R.back.updateMatrix(); const to = new THREE.Matrix4().makeTranslation(R.J.spine_03.x, R.J.spine_03.y, R.J.spine_03.z).multiply(R.back.matrix).invert(), g = (R.plain || R.lods)[0], P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex.array, ok = new Set(TRUNK.map((b) => R.skel.bones.indexOf(R.bones[b]))), p = new THREE.Vector3(), n = new THREE.Vector3();
   const base = (x, y) => [1, y, y * y, x * x, x * x * y], side = (s, w, y0, y1) => {
     const A = Array.from({ length: 5 }, () => new Float64Array(6)), pts = []; for (let i = 0; i < P.count; i++) { if (!ok.has(SI[i * 4])) continue; p.fromBufferAttribute(P, i).applyMatrix4(to); if (Math.abs(p.x) > w || p.y < y0 || p.y > y1 || p.z * s < 0) continue; if (n.fromBufferAttribute(N, i).transformDirection(to).z * s < 0.35) continue; const b = base(p.x, p.y); for (let r = 0; r < 5; r++) { for (let c = 0; c < 5; c++) A[r][c] += b[r] * b[c]; A[r][5] += b[r] * p.z; } pts.push([p.x, p.y, p.z]); }
     if (pts.length < 12) return null; for (let c = 0; c < 5; c++) { A[c][c] += 1e-9; for (let r = 0; r < 5; r++) if (r !== c) { const k = A[r][c] / A[c][c]; for (let q = c; q < 6; q++) A[r][q] -= k * A[c][q]; } }
@@ -203,17 +204,12 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
     const g = (pm.rider.gun = buildGun(weaponId, pm.mat, weaponLvl, tint)); gm.userData.tag = tag; gm.add(g.group); pm.rider.muzzle.position.set(...g.muzzle);
   }
 
-  // ---- armour plate, one tier at a time. The first lies on the shoulders and moves with them
-  const R = pm.rider, had = R.group.userData; if (R.shoulders && !!had.gearShoulders !== armourLvl >= 1) {
-    if (had.gearShoulders) { R.group.remove(had.gearShoulders); had.gearShoulders.geometry.dispose(); had.gearShoulders = null; } else {
-      const S = suitOf(R.look), F = [fin(0x767c82, 0.4, 0.85, 0.42), fin(0x4a5056, 0.45, 0.85, 0.5)], on = (n) => worn(R.look).some(([id]) => id === n), under = on('tyre'), thick = under ? -0.0075 : on('spikes') ? 0 : 0.018, wide = under ? 1.65 : 1.3, k = under ? 1.22 : 1; // under a slice of tyre the steel shows round the edge, through steel the spikes still stand
-      R.group.add(had.gearShoulders = R.shoulders((lay, m) => (S ? suitShoulders(lay, m, S) : lay((K) => { for (let i = 0; i < 3; i++) K.add(sheet((u, v) => over(m, (u * 2 - 1) * wide, -0.1 + (i * 0.44 + v * 0.56) * k, 0.11 - i * 0.004 + 0.008 * v), 12, 4), F[i % 2]); }, 0.1, thick))));
-    }
+  // ---- armour plate, one tier at a time, and how many plates a rider has left in amber: cut to the body like the suit under it (suits.js, morePlate)
+  const R = pm.rider, had = R.group.userData, on = (n) => worn(R.look).some(([id]) => id === n), worth = `${armourLvl}|${rank}`; if ((had.worth || '0|0') !== worth) {
+    had.worth = worth; if (had.gearPlate) { R.group.remove(had.gearPlate); had.gearPlate.geometry.dispose(); had.gearPlate = null; }
+    const m = R.over((c, o) => morePlate(c, suitOf(R.look), armourLvl, rank, { ...o, shell: on('hump'), tyre: on('tyre'), spikes: on('spikes'), full: ['spine', 'bottles', 'spanner', 'plank'].some(on) })); if (m) R.group.add(had.gearPlate = m);
   }
-  // the others are laid on the torso's own frame
   if (pm.rider.back) mount(pm.rider.back, 'gearArmor', (K) => {
-    const steel = fin(0x767c82, 0.4, 0.85, 0.42), steelD = fin(0x4a5056, 0.45, 0.85, 0.5), amber = fin(0xff9a18, 0.5, 0, 0.05, 0.9), rivet = fin(0x9a968c, 0.4, 0.9, 0.2);
-    const curved = (w, h, z0, bow, f, y0, s = -1) => K.add(sheet((u, v) => { const a = u * 2 - 1, k = 1 - Math.pow(Math.abs(v * 2 - 1), 4) * 0.12; return [a * w * k, y0 + (0.5 - v) * h, s * (z0 - a * a * bow)]; }, 12, 8), f);
     const hair = pm.rider.look?.braid; if (hair != null) { // a plait from under the helmet, over whatever is on the back
       const o = [0.012, 0.018, 0.05, 0.055][armourLvl] || 0.012, x = armourLvl ? 0.075 : 0.03, P = [[0, 0.262, -0.05], [x * 0.3, 0.215, -0.088 - o * 0.7], [x * 0.75, 0.14, -0.112 - o], [x, 0.04, -0.112 - o * 0.95], [x * 1.05, -0.12, -0.112 - o * 0.85], [x, -0.18, -0.108 - o * 0.8]];
       if (pm.rider.look.loose) for (let i = 0; i < 9; i++) { // hair let down: locks fanned across the shoulders
@@ -222,13 +218,6 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
       } else {
       K.add(tube(P, (t) => (0.031 - t * 0.011) * (0.78 + 0.3 * Math.abs(Math.sin(t * 26))) * (t > 0.97 ? 0.5 : 1), 64, 8), fin(hair, 0.85)); K.add(tube([P[4], P[4].map((v, i) => (v + P[5][i]) / 2)], 0.022, 4, 8), fin(0x5a2018, 0.8)); }
     }
-    const suit = suitOf(pm.rider.look), deep = suit?.deep || 0; if (suit) { suitArmour(K, suit, armourLvl); armourLvl = -armourLvl; } // the same tiers, in that suit's own stuff
-    const shell = worn(pm.rider.look).some(([id]) => id === 'hump'); // a hard shell on the back takes the place of the plate there
-    if (armourLvl >= 2) { if (!shell) curved(0.155, 0.34, 0.152, 0.035, steelD, 0.0); curved(0.15, 0.24, 0.142, 0.035, steel, 0.05, 1); for (const s of shell ? [] : [1, -1]) for (const y of [0.13, -0.13]) K.add(turn([[0.001, 0.006], [0.01, 0.003], [0.011, 0]], 8, 'z').rotateY(Math.PI).translate(s * 0.115, y, -0.142), rivet); }
-    if (armourLvl >= 3) { if (!shell) for (let i = 0; i < 5; i++) K.add(loft([[0, 0, 0, 0.036, 0.012, 0.8], [0.055, 0, 0, 0.012, 0.02, 0.8]], { axis: 'y', seg: 8, sub: 1 }).rotateX(-0.45).translate(0, 0.12 - i * 0.066, -0.16), steel); K.add(sheet((u, v) => { const a = (u - 0.5) * 5; return [Math.sin(a) * (0.1 + v * 0.02), 0.2 + v * 0.075, -Math.cos(a) * (0.095 + v * 0.015)]; }, 18, 3), steel); }
-    // rank chevrons: the pack wears its plate count in amber you can COUNT at
-    // 30 m. Bare back = nothing to chew through but flesh.
-    for (let k = 0; k < rank; k++) for (const s of [1, -1]) K.add(rbox(0.09, 0.024, 0.01, 0.003, s * 0.036, 0.1 - k * 0.07, (shell ? [-0.226, -0.213, -0.182][k] ?? -0.16 : Math.abs(armourLvl) >= 3 ? -0.185 : -0.163) - deep, 0, 0, s * 0.55), amber);
   }, pm.mat);
   if (pm.rider.back) beat(pm.rider, pm.rider.back.userData.gearArmor);
 
@@ -249,10 +238,7 @@ export function markBounty(pm) {
   const K = new Mold(), [ty, tz] = CUSTOMS[pm.style].mark || [pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03]; // hazard-striped plate bolted over the tail
   for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, ty, tz, 0.15, 0, -0.35), i % 2 ? black : red);
   const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.chassis.add(g);
-  if (pm.rider.back) { // red X — the part you stare at while chasing
-    const X = new Mold(); for (const r of [0.72, -0.72]) X.add(rbox(0.045, 0.36, 0.01, 0.004, 0, 0.0, -0.19 - (suitOf(pm.rider.look)?.deep || 0), 0, 0, r), red);
-    const m = X.mesh(pm.mat); beat(pm.rider, m); pm.rider.back.userData.bountyX = m; pm.rider.back.add(m);
-  }
+  { const R = pm.rider, X = R.over((c, o) => crossed(c, suitOf(R.look), +(R.group.userData.worth || '0')[0], { ...o, shell: worn(R.look).some(([id]) => id === 'hump') })); R.group.userData.bountyX = X; R.group.add(X); } // red X: the part you stare at while chasing
   if (pm.rider.head) { const W = new Mold(); for (const s of [1, -1]) W.add(sheet((u, v) => { const x = s * 0.05 + (u - 0.5) * 0.032, z = 0.1 - v * 0.22; return [x, 0.004 + 0.152 * Math.sqrt(Math.max(0, 1 - (x / 0.134) ** 2 - (z / 0.168) ** 2)), z]; }, 3, 14), red); pm.rider.head.add(W.mesh(pm.mat)); }
 }
 
@@ -283,7 +269,7 @@ function vmBrakes(M, mat, L) {
   return K.mesh(mat);
 }
 function vmFocus(L) {
-  const pm = createBikeMesh(VM, 'sport', 7), r = pm.rider, root = new THREE.Group(); fitUpgrades(pm, { focus: L }); r.gunMount.visible = false; r.group.removeFromParent();
+  const pm = createBikeMesh(VM, 'sport', 7), r = pm.rider, root = new THREE.Group(); fitUpgrades(pm, { focus: L }); r.gunMount.visible = false; r.group.removeFromParent(); cubes(r, FINE);
   const at = new THREE.Vector3(), t = new THREE.Group(); // frame the head; the shoulders run off the card
   r.group.updateMatrixWorld(true); r.head.getWorldPosition(at); r.group.position.sub(at); t.add(r.group); t.scale.setScalar(2.5); root.add(t); return root;
 }
@@ -300,7 +286,7 @@ export function makeVariantModel(kind, lvl) {
   }
   if (kind === 'armour') { // the plate on the person who will wear it
     const pm = createBikeMesh({ body: 0x8d8a82, accent: 0xb5532a, helmet: 0x3a3d42, rider: 0x3a352f }, 'sport', 7);
-    applyGearVisuals(pm, { weaponId: 'pistol', armourLvl: L, engineLvl: 0 }); const r = pm.rider.group, root = new THREE.Group();
+    applyGearVisuals(pm, { weaponId: 'pistol', armourLvl: L, engineLvl: 0 }); cubes(pm.rider, FINE); const r = pm.rider.group, root = new THREE.Group();
     pm.rider.gunMount.visible = false; r.removeFromParent(); r.position.set(0, -1.12, -0.1); const t = new THREE.Group(); t.add(r); t.scale.setScalar(1.25); root.add(t); return root;
   }
   if (kind === 'focus') return vmFocus(L);

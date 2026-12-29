@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import MainMenu from './ui/MainMenu.jsx';
 import RaceScreen from './ui/RaceScreen.jsx';
 import Garage from './ui/Garage.jsx';
@@ -10,6 +10,8 @@ import Fps from './ui/Fps.jsx';
 import { SeasonEnd } from './ui/Season.jsx';
 import Lan, { Arrival, SharedTable, useRoom } from './ui/Lan.jsx';
 import { loadRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
+import { goIn } from './game/life.js';
+import { loadTowns, townsHere } from './game/rider.js';
 import { loadProfile, saveProfile } from './game/profile.js';
 import { StartScreen, IdleWatch } from './ui/Cabinet.jsx';
 import { isCabinet, setCabinet, newPlayer } from './game/cabinet.js';
@@ -21,7 +23,16 @@ import { bestOn } from './game/best.js';
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
 
+// whatever is full of townspeople waits for them (rider.js). As a rule they are here long before you are
+function Towns({ children }) {
+  const [here, set] = useState(townsHere);
+  useEffect(() => { if (here) return; let off = false, t = 0; const go = () => loadTowns().then(() => !off && set(true), (e) => { console.error('the people of the towns failed to load', e); if (!off) t = setTimeout(go, 1500); }); go(); return () => { off = true; clearTimeout(t); }; }, []);
+  return here ? children : <div className="race-screen" />;
+}
+const BrawlScreen = lazy(() => import('./ui/BrawlScreen.jsx')); // the pit is a file of its own: nobody waits for it who never goes in (HubScreen fetches it before it sends you)
+
 const TRIAL = import.meta.env.DEV && /^#arena=(\w+)/.exec(window.location.hash)?.[1]; // #arena=ember goes straight in, and saves nothing
+const PIT = import.meta.env.DEV && /^#brawl=(\w+)(?:\.(\d))?(?:\.(\d+))?/.exec(window.location.hash); // #brawl=ember.2 is the third fight of that pit, and saves nothing either
 
 const CAME = takeHash(), CALL = CAME?.what === 'join' ? CAME.text : null; // a rider from another page, or their pay: out of the address bar before anything else happens
 const NEAR = !!place(window.location.host, 80); // only a page on this very network can be one that hosts races
@@ -56,7 +67,7 @@ export default function App() {
 function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onChanged, onCabinet }) {
   const open = !!host && !host.shut; // people come to this address to ride together
   const first = () => (to === 'lan' || (open && !cabinet && to !== 'home') ? 'lan' : loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
-  const [screen, setScreen] = useState(() => (service ? 'menu' : TRIAL ? 'arena' : first()));
+  const [screen, setScreen] = useState(() => (service ? 'menu' : TRIAL ? 'arena' : PIT ? 'brawl' : first()));
   // the line to the others lives here, so that it survives the lobby, the race and the garage in between
   const room = useRoom(() => setScreen('lanrace'), call), [calling, setCalling] = useState(!!call), // calling: came with the number of a room
      together = screen === 'lanrace' || (!!room.link && room.crowd > 1);
@@ -65,6 +76,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
   const [fromMap, setFromMap] = useState(false); // the garage was opened on the wasteland map, and goes back there
   const [hunting, setHunting] = useState(false); // into town with the gun already out
+  const [met, setMet] = useState(null); // who you are back in front of, out of the pit: { town, id, how, top }
   const [trackId, setTrackId] = useState('riviera');
   const [season, setSeason] = useState(null); // the race of a championship that is on: nextRace in season.js
   const [raceMode, setRaceMode] = useState('race'); // 'race' | 'knockout' | 'package'
@@ -146,7 +158,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   if (screen === 'lantable' && room.net) return <SharedTable season={room.net.after} link={room.link} onDone={() => setScreen('lan')} />;
 
   if (screen === 'hub') {
-    return <HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} />;
+    return <Towns><HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} /></Towns>;
   }
 
   if (screen === 'world') {
@@ -164,13 +176,17 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
     );
   }
 
+  if (screen === 'brawl') { // the pit: won, lost or left, back in front of whoever sent you
+    return <Towns><Suspense fallback={<div className="race-screen" />}><BrawlScreen town={PIT ? PIT[1] : rpg.location} trial={PIT && { rung: +(PIT[2] || 0), seed: PIT[3] ? +PIT[3] : undefined }} bikeId={bikeId} rpg={rpg} setRpg={setRpg} onDone={(m) => { setHunting(false); setMet(m); setScreen('townvisit'); }} /></Suspense></Towns>;
+  }
+
   if (screen === 'arena') { // won, lost or left: back to the town it belongs to
-    return <ArenaScreen town={TRIAL || rpg.location} trial={!!TRIAL} bikeId={bikeId} rpg={rpg} setRpg={setRpg} onDone={() => { setHunting(false); setScreen('townvisit'); }} />;
+    return <Towns><ArenaScreen town={TRIAL || rpg.location} trial={!!TRIAL} bikeId={bikeId} rpg={rpg} setRpg={setRpg} onDone={() => { setHunting(false); setScreen('townvisit'); }} /></Towns>;
   }
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onArena={() => setScreen('arena')} onExit={() => setScreen('world')} />;
+    return <Towns><HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onArena={() => setScreen('arena')} onBrawl={() => setScreen('brawl')} met={met} onMet={() => setMet(null)} onExit={() => setScreen('world')} /></Towns>;
   }
 
   if (screen === 'champion') {
@@ -205,6 +221,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}
       rpgMods={rpgLeg ? perkMods(rpg.perks, rpg.gear) : null}
+      life={rpgLeg ? goIn(rpg) : null}
       reverse={rpgLeg ? !!rpgLeg.road.reversed : false}
       banners={rpgLeg ? {
         start: SETTLEMENTS[rpgLeg.from].name,

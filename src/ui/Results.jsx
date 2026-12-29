@@ -9,6 +9,7 @@ import { verdict } from '../game/net/shared.js';
 import { GoesHome, fateOf, rowsOf } from './Season.jsx';
 import { loadRpg, SETTLEMENTS } from '../game/rpg.js';
 import { RECRUITS, GUESTS, rankOf } from '../game/faction.js';
+import { LifeNews } from './Life.jsx';
 import { BOSSES } from '../game/bosses.js';
 import { cap, missions } from '../game/missions.js';
 import { bannerArt, capArt } from './cap.js';
@@ -169,6 +170,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
             <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
             {sum.back && <span data-testid="woke">Somebody dragged you back to {cap(sum.back)}.</span>}
             <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
+            {sum.life && <LifeNews n={sum.life} />}
             {sum.best && <BestLine {...sum.best} />}
             {sum.trustWon && <span className="won" data-testid="trust-won">{cap(sum.trustWon)} trusts you</span>}
             {sum.news?.power?.text && <span className="told" data-testid="told-power"><b>{sum.news.power.who}</b> {sum.news.power.text}</span>}

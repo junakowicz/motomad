@@ -3,7 +3,9 @@ import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js'
 import { cut } from './scrap.js';
 import { F, mirror, ironMat, rocketGeo } from './hardware.js';
 import { maskMotion } from './materials.js';
+import { townsHere } from './rider.js';
 import { buildFolk, poseFolk } from './townsfolk.js';
+import { cubes, afar } from './voxel.js';
 
 // ---------------------------------------------------------------------------
 // Vertibird — a tiltrotor with an open cabin and a man in the door. Where the
@@ -78,11 +80,14 @@ function vertibird() {
   gun.add(G.mesh(m)); const muzzle = new THREE.Object3D(); muzzle.position.z = 1.28; gun.add(muzzle); mount.add(gun);
   const flash = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); flash.position.z = 1.3; flash.visible = false; gun.add(flash);
 
+  grp.scale.setScalar(SCALE); maskMotion(grp);
+  return { mesh: grp, mats: [{ m, hex: 0xffffff }], nacelles, rotors, mount, gun, muzzle, flash, man: townsHere() ? doorman() : null };
+}
+// the man in the door comes from a town, and they are loaded after the riders (rider.js): begin a race sooner than that, and he gets in before its first pass
+function doorman() {
   const man = buildFolk({ suit: 0x5d6038, trim: 0x33301f, dark: 0x1c1b14, hat: 0x7d3420, cloth: 0x8a6a34, skin: 0x8a6444, head: 'cap', mask: 'scarf', apron: true, pack: true, lod: 1, seated: true });
   man.group.traverse((o) => { if (o.material?.emissive) { o.material.emissive.setHex(0xff9a50); o.material.emissiveIntensity = 0.03; } }); // the cabin lamp finds him
-  man.group.position.z = -0.74; mount.add(man.group);
-  grp.scale.setScalar(SCALE); maskMotion(grp);
-  return { mesh: grp, mats: [{ m, hex: 0xffffff }], nacelles, rotors, mount, gun, muzzle, flash, man };
+  man.glow = 0.03; cubes(man, afar()); man.group.position.z = -0.74; return man;
 }
 
 export class VertibirdSquad {
@@ -105,7 +110,7 @@ export class VertibirdSquad {
     v.mesh.visible = false; for (const e of v.mats) e.m.color.setHex(e.hex);
   }
   _arm(v) {
-    v.gunnerHp = 2; v.gunnerOut = false; v.gunnerFall = null;
+    v.gunnerHp = 2; v.gunnerOut = false; v.gunnerFall = null; if (!v.man && townsHere()) v.man = doorman(); if (!v.man) return;
     v.mount.add(v.man.group); v.man.group.position.set(0, 0, -0.74); v.man.group.quaternion.identity(); v.man.group.scale.setScalar(1); v.man.group.visible = true;
   }
   _enter(v, playerS, y) { // from behind, low over the pack
@@ -119,7 +124,7 @@ export class VertibirdSquad {
     for (const v of this.list) {
       const spin = v.dead && !v.falling ? 0 : 34; v.rotors[0].rotation.y += spin * dt; v.rotors[1].rotation.y -= spin * dt;
       this._gunnerFall(v, dt); if (this.follow && !v.dead && !v.falling && !this.follow(v, dt)) continue;
-      if (v.mode === 'wait') { if (racing && !g.hud.finished && (v.wait -= dt) <= 0 && ps < L - 500 && !this._roof(ps - 100, ps + 160)) this._enter(v, ps, P.y); else continue; }
+      if (v.mode === 'wait') { if (racing && !g.hud.finished && (v.wait -= dt) <= 0 && ps < L - 500 && townsHere() && !this._roof(ps - 100, ps + 160)) this._enter(v, ps, P.y); else continue; }
       if (v.falling) { this._fall(v, dt); continue; }
       if (v.dead) { v.deadT -= dt; if (v.deadT <= 0) this._park(v); continue; }
       v.t += dt; v.phase += dt; if (this.follow) { this._aimed(v, dt); continue; }

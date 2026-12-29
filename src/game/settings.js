@@ -20,6 +20,11 @@ export const AGGRO_MULT = RATE;
 export const RES_STOPS = ['auto', 720, 480, 360, 240];
 export const lowRes = (res) => res !== 'auto' && res <= 480;
 
+// people drawn as small cubes that can be shot away, or smooth as they were
+export const BODY_STOPS = ['voxel', 'smooth'];
+// what a hit does to a body of cubes: everything, everything but the blood, or nothing
+export const WOUND_STOPS = ['full', 'dry', 'off'];
+
 // how finely the world is cut and how far it is drawn; what each level means is
 // in detail.js. AUTO finds out what the machine can do and remembers it
 export const DETAIL_STOPS = ['auto', 'high', 'medium', 'low', 'lowest'];
@@ -48,7 +53,8 @@ export function loadSettings() {
     s = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
   } catch { /* unreadable save: fall back to normal */ }
   return { ...s, missiles: level(s.missiles), aggression: level(s.aggression), riding: level(s.riding) || NORMAL,
-    res: RES_STOPS.includes(s.res) ? s.res : 'auto', detail: DETAIL_STOPS.includes(s.detail) ? s.detail : 'auto', fps: s.fps === true };
+    res: RES_STOPS.includes(s.res) ? s.res : 'auto', detail: DETAIL_STOPS.includes(s.detail) ? s.detail : 'auto', fps: s.fps === true,
+    bodies: BODY_STOPS.includes(s.bodies) ? s.bodies : 'voxel', wounds: WOUND_STOPS.includes(s.wounds) ? s.wounds : 'full' };
 }
 
 export function saveSettings(s) {

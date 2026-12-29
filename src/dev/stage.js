@@ -10,11 +10,13 @@ import { buildGun, cycleGun, fireGun } from '../game/guns.js';
 import { buildBikeGun } from '../game/bikeGuns.js';
 import { getBike } from '../game/bikes.js';
 import { UNIQUES, gunModel } from '../game/weapons.js';
-import { loadRider } from '../game/rider.js';
+import { loadTowns } from '../game/rider.js';
 import { poseFolk } from '../game/townsfolk.js';
 import { dressFriend } from '../game/crewRide.js';
 import { outfit } from './fitting.js';
 import { useLevel } from '../game/detail.js';
+import { VoxelBody } from '../game/voxel.js';
+import { Gore, heal, listOf, mend, putOn, slice } from '../game/wounds.js';
 
 export const LIGHTS = { studio: ['Studio'], riviera: ['Sun', 1], cliffs: ['Overcast', 1], neo: ['Night', 2.6] };
 export const LOOKS = { corner: [0.75, 0.2], left: [1.571, 0.06], right: [-1.571, 0.06], front: [0, 0.08], back: [3.1416, 0.12], top: [1.571, 1.45] };
@@ -31,11 +33,11 @@ export class Stage {
     shared.grime.value = this.bakery.get('grime', { relief: 0.03, metres: 3 }).map; shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e);
     const s = (this.sun = new THREE.DirectionalLight(0xfff0da, 2.4)); s.castShadow = true; s.shadow.mapSize.setScalar(2048); s.shadow.bias = -0.0004; s.shadow.normalBias = 0.012; s.shadow.radius = 5; Object.assign(s.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 16 }); this.rim = new THREE.DirectionalLight(0xa9c4ff, 1.2); this.rim.position.set(-3, 2.4, -4); this.lamp = new THREE.DirectionalLight(0xffeedd, 0); this.scene.add(s, s.target, this.rim, this.lamp, this.lamp.target); // lamp: a work light over your shoulder, so that no side is ever too dark to judge
     const floor = (this.floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.ShadowMaterial({ opacity: 0.5 }))); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.scene.add(floor);
-    this.fx = new MuzzleFX(this.scene); this.root = new THREE.Group(); this.scene.add(this.root);
+    this.fx = new MuzzleFX(this.scene); this.gore = new Gore(this.scene, { eye: this.cam }); this.cell = 0; this.aim = null; this.root = new THREE.Group(); this.scene.add(this.root);
     const o = (this.orbit = new OrbitControls(this.cam, r.domElement)); o.enableDamping = true; o.dampingFactor = 0.09; o.minDistance = 0.12; o.maxDistance = 9; o.zoomSpeed = 0.8; o.autoRotateSpeed = 1.6; o.zoomToCursor = true;
     let down = null; const el = r.domElement; el.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }); el.addEventListener('pointerup', (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4 && e.button === 0) this.pick(e); down = null; });
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(mount); this.resize(); this.light('studio'); this.last = performance.now(); r.setAnimationLoop(() => this.frame());
-    this.rider = loadRider().catch((e) => console.error('rider model', e));
+    this.rider = loadTowns().catch((e) => console.error('rider model', e));
   }
   resize() { const w = Math.max(1, this.mount.clientWidth), h = Math.max(1, this.mount.clientHeight); this.renderer.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
@@ -63,7 +65,7 @@ export class Stage {
     if (bike) {
       const b = getBike(q.kind === 'bike' ? q.id : q.bike), pm = (this.pm = createBikeMesh(b.colors, b.style, 7)), P = q.parts || 0, relic = q.kind === 'gun' && UNIQUES[q.id];
       applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: relic ? 3 : q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: P, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: P, armour: P }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null });
-      this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.rider !== false || q.kind === 'gun';
+      this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.rider !== false || q.kind === 'gun'; this._cubes();
     } else if (q.kind === 'gun') {
       const relic = UNIQUES[q.id], g = (this.gun = buildGun(gunModel(q.id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide }), relic ? 3 : q.lvl, relic ? TINT[relic.damageType] : null)); this.root.add(g.group); this.kick = { x: 0, v: 0 }; // the garage's own gun steel
     } else { const g = buildBikeGun(q.id, q.lvl, this._steel()); this.root.add(g.root); }
@@ -75,17 +77,27 @@ export class Stage {
   }
   // somebody in what they wear: on their feet, or on a machine. Close enough to see the piece it is about
   _dress(q, keepView) {
-    const o = outfit(q), sit = q.pose === 'sit', pm = createBikeMesh(o.colors, o.bike.style, o.number, o.look, !sit), r = pm.rider; applyGearVisuals(pm, { armourLvl: o.plate, rank: o.rank }); if (o.cast?.friend) dressFriend(pm, o.cast); this.man = r;
+    const o = outfit(q), sit = q.pose === 'sit', pm = createBikeMesh(o.colors, o.bike.style, o.number, o.look, !sit), r = pm.rider; applyGearVisuals(pm, { armourLvl: o.plate, rank: o.rank }); if (o.cast?.friend) dressFriend(pm, o.cast); this.man = r; this.robot = !!o.cast?.robot;
     if (sit) { this.pm = pm; this.ride = new RideBody(pm, { dirt: o.bike.style === 'cross' }); this.root.add(pm.group); this.top = o.bike.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05, true); }
     else { r.group.removeFromParent(); r.gunMount.visible = false; this.root.add(r.group); r.afoot(); poseFolk(r); r.fly?.afoot(r); }
-    r.group.traverse((m) => { if (m.isMesh) m.receiveShadow = true; }); this.root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
+    this._cubes(); r.group.traverse((m) => { if (m.isMesh) m.receiveShadow = true; }); this.root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; } });
     r.fly?.L.forEach((l) => { l.a.name = `${l.c.part} ${l.c.soft} a`; l.b.name = `${l.c.part} ${l.c.soft} b`; }); // a name for every bone, the same whatever else is on
     const F = this._frame(); this.root.updateMatrixWorld(true); const up = F.matrixWorld.clone().invert(); this.bones = new Map(r.skel.bones.map((b) => [b.name, b])); this.rest = new Map(r.skel.bones.map((b) => [b.name, up.clone().multiply(b.matrixWorld)]));
     const [bone, y, tall, best] = SHOT[o.slot], near = `${o.slot} ${q.pose} ${q.height}`; this.mid = bone ? this.bones.get(bone).getWorldPosition(v3()) : v3(); this.mid.y += bone || !sit ? y : 0.84; this.size = tall / 1.45; this.best = best;
     if (!keepView || this.near !== near) this.look('best', true); this.near = near;
   }
   _steel() { if (!this.spare) this.spare = createBikeMesh(getBike('gp500').colors, 'sport', 7); return this.spare.mat; } // the paint and steel every machine shares
-  _clear() { for (const o of [...this.root.children]) { this.root.remove(o); o.traverse((m) => { m.geometry?.dispose(); m.skeleton?.dispose(); }); } this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.man?.dispose(); this.pm = this.ride = this.gun = this.man = this.rest = this.bones = null; }
+  // ---- in cubes, and shot at. cell: their size in metres, 0 for smooth
+  who() { return this.man || (this.pm?.rider.group.visible ? this.pm.rider : null); }
+  cubes(cell) { this.cell = cell; this._cubes(); }
+  _cubes() { const r = this.who(); if (!r) return; this.gore.clear([r]); r.vox?.dispose(); if (this.cell) new VoxelBody(r, this.cell).mesh.frustumCulled = false; }
+  // hit: { type, held, size }. at: where, in the world; left out: somewhere
+  shoot(hit, at) { const r = this.who(); if (!r) return; this.root.updateMatrixWorld(true); this.gore.hit(r, { ...hit, robot: this.man && this.robot, from: this.cam.position, to: at }); }
+  limb() { const r = this.who(); if (r?.vox) this.gore.sever(r); }
+  open() { const r = this.who(); if (!r?.vox) return; r.vox.robot = !!(this.man && this.robot); slice(r); }
+  mend(share = 1) { const r = this.who(); if (!r) return; const L = heal(listOf(r), share); this.gore.clear([r]); mend(r); if (share < 1) putOn(r, L); }
+
+  _clear() { this.gore.clear([this.who()]); for (const o of [...this.root.children]) { this.root.remove(o); o.traverse((m) => { m.geometry?.dispose(); m.skeleton?.dispose(); }); } this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.man?.dispose(); this.pm = this.ride = this.gun = this.man = this.rest = this.bones = null; }
 
   look(name, now = false) {
     const way = name === 'best' ? this.best : name, [az, el] = LOOKS[way] || way, d = (this.size || 2.4) * (this.what?.kind === 'bike' ? 0.98 : 1.45) / Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)) / 2 / Math.min(1, this.cam.aspect * 0.8), to = v3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(d).add(this.mid);
@@ -94,6 +106,7 @@ export class Stage {
   view() { return [...this.cam.position.toArray(), ...this.orbit.target.toArray()].map((v) => +v.toFixed(3)); }
   setView(a) { if (a?.length === 6) { this.cam.position.fromArray(a); this.orbit.target.fromArray(a, 3); this.go = null; } }
   turn(on) { this.orbit.autoRotate = on; }
+  sleep(on) { this.last = performance.now(); this.renderer.setAnimationLoop(on ? null : () => this.frame()); } // while the shooting range is open
 
   // the shot, as the hand feels it
   fire() {
@@ -106,7 +119,7 @@ export class Stage {
   }
   frame() {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000); this.last = now; if (!(dt > 0)) return; shared.time.value += dt;
-    if (this.pm) this._pose(dt); else if (this.man?.fly) { this.man.fly.step(this.man, dt, 0); this.man.fly.place(this.man); } if (this.gun) { cycleGun(this.gun, dt); const k = this.kick; k.v += (-190 * k.x - 17 * k.v) * dt; k.x += k.v * dt; this.gun.group.position.z = -k.x * 0.16; this.gun.group.rotation.x = -k.x * 0.55; } this.fx.update(dt);
+    if (this.pm) this._pose(dt); else if (this.man?.fly) { this.man.fly.step(this.man, dt, 0); this.man.fly.place(this.man); } if (this.gun) { cycleGun(this.gun, dt); const k = this.kick; k.v += (-190 * k.x - 17 * k.v) * dt; k.x += k.v * dt; this.gun.group.position.z = -k.x * 0.16; this.gun.group.rotation.x = -k.x * 0.55; } this.fx.update(dt); this.gore.update(dt);
     if (this.go) { const G = this.go, k = 1 - Math.exp(-dt * 9); G.t += dt; this.cam.position.lerp(G.to, k); this.orbit.target.lerp(G.at, k); if (G.t > 0.8) this.go = null; }
     this.orbit.update(); this.lamp.position.copy(this.cam.position).sub(this.orbit.target).normalize().multiplyScalar(5).add(this.orbit.target); this.lamp.position.y += 2.2; this.lamp.target.position.copy(this.orbit.target); this.renderer.render(this.scene, this.cam); this._pins();
   }
@@ -116,14 +129,14 @@ export class Stage {
   _frame() { return this.pm?.group || this.root; }
   pick(e) {
     const b = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.cam);
-    const seen = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, hit = ray.intersectObject(this.root, true).find((h) => h.object.isMesh && seen(h.object)); if (!hit) return; const F = this._frame(); F.updateWorldMatrix(true, false); const n3 = (v) => v.toArray().map((x) => +x.toFixed(3)), bone = this.rest && this._bone(hit); if (!bone) { this.onMark?.({ p: n3(F.worldToLocal(hit.point.clone())) }); return; }
+    const seen = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, hit = ray.intersectObject(this.root, true).find((h) => h.object.isMesh && seen(h.object)); if (!hit) return; if (this.aim) { this.shoot(this.aim, hit.point); return; } const F = this._frame(); F.updateWorldMatrix(true, false); const n3 = (v) => v.toArray().map((x) => +x.toFixed(3)), bone = this.rest && this._bone(hit); if (!bone) { this.onMark?.({ p: n3(F.worldToLocal(hit.point.clone())) }); return; }
     const at = bone.worldToLocal(hit.point.clone()); this.onMark?.({ p: n3(at.clone().applyMatrix4(this.rest.get(bone.name))), on: bone.name, q: n3(at) });
   }
   _bone({ object: o, face }) { // the bone a spot goes with, or null: that is the machine under him
-    if (o.isSkinnedMesh) { const { skinIndex: I, skinWeight: W } = o.geometry.attributes, i = face.a * 4; let k = 0; for (let c = 1; c < 4; c++) if (W.array[i + c] > W.array[i + k]) k = c; return o.skeleton.bones[I.array[i + k]]; }
+    if (o.isSkinnedMesh) { const { skinIndex: I, skinWeight: W } = o.geometry.attributes, i = face.a; let k = 0; for (let c = 1; c < 4; c++) if (W.getComponent(i, c) > W.getComponent(i, k)) k = c; return o.skeleton.bones[I.getComponent(i, k)]; }
     for (; o; o = o.parent) if (o.isBone && this.bones.get(o.name) === o) return o; return null;
   }
   _pins() { const F = this._frame(), w = this.mount.clientWidth, h = this.mount.clientHeight, q = v3(); for (const [el, m] of this.pins) { if (!el) continue; const b = m?.on && this.bones?.get(m.on); if (!m || (m.on && !b)) { el.style.visibility = 'hidden'; continue; } if (b) b.localToWorld(q.fromArray(m.q)); else F.localToWorld(q.fromArray(m.p)); q.project(this.cam); el.style.transform = `translate(${((q.x + 1) / 2) * w}px, ${((1 - q.y) / 2) * h}px)`; el.style.visibility = q.z < 1 ? 'visible' : 'hidden'; } }
 
-  dispose() { this.dead = true; this.ro.disconnect(); this.orbit.dispose(); this.renderer.setAnimationLoop(null); this._clear(); this.bakery.dispose(); this.pmrem.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+  dispose() { this.dead = true; this.ro.disconnect(); this.orbit.dispose(); this.renderer.setAnimationLoop(null); this._clear(); this.gore.dispose(); this.bakery.dispose(); this.pmrem.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
 }

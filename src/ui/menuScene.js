@@ -20,6 +20,7 @@ import { styledColors, playerLook } from '../game/style.js';
 import { gunModel, fittedBikeGun } from '../game/weapons.js';
 import { fitPixels } from '../game/settings.js';
 import { Blocks } from './blocks.js';
+import { cubes } from '../game/voxel.js';
 import { room, useLevel, levelOf } from '../game/detail.js';
 
 const BASE = `${import.meta.env.BASE_URL}plates/`;
@@ -262,7 +263,7 @@ export class MenuScene {
     const b = getBike(bikeId), mine = ownedBikes(career).includes(b), same = this.bikeId === b.id; this.reveal = !mine ? 0 : same && this.reveal < 1 ? 0.01 : 1; this.locked = !mine; this.bikeId = b.id;
     const up = upgradesOn(b.id, career), st = b.style, pm = (this.pm = createBikeMesh(styledColors(b.colors), st, 7, playerLook()));
     applyGearVisuals(pm, { weaponId: gunModel(arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol'), armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun(arsenal) });
-    (this.livery ||= new Livery()).dress(pm, 'me', 2); pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    (this.livery ||= new Livery()).dress(pm, 'me', 2); cubes(pm.rider); pm.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.room = CUSTOMS[st].room || 1; this.lamps = CUSTOMS[st].lamps.map((p) => { const g = this.addSprite(this.glowTex, { color: 0xfff0d2 }), s = this.addSprite(this.streakTex, { color: 0xffe2b0 }); g.position.fromArray(p); s.position.fromArray(p); g.position.z += 0.03; s.position.z += 0.03; pm.group.add(g, s); g.renderOrder = 30; s.renderOrder = 31; return { g, s }; });
     this.ride = new RideBody(pm); this.bikes.add(pm.group); this.roll = this.pmSeen ? 2.6 : 0; this.pmSeen = true; this.settle = 0;
     for (let i = 0; i < 40; i++) this._pose(0.1); // settled before anyone sees it
@@ -278,6 +279,7 @@ export class MenuScene {
   drag(dx) { this.spinV = THREE.MathUtils.clamp(dx * 0.12, -2.4, 2.4); this.spin += dx * 0.009; this.dragT = 1.6; }
   launch() { this.launching = true; this.flash = 1; }
 
+  bodies() { if (this.pm) cubes(this.pm.rider); } // voxel or smooth, the same page
   // the dial on the settings page has moved
   setDetail() { const rm = (this.rm = room()), s = this.sun.shadow; this.prCap = Math.min(window.devicePixelRatio || 1, this.light ? 1.5 : 2, rm.pr); s.map?.dispose(); s.map = null; s.mapSize.setScalar(Math.min(this.light ? 1024 : 2048, rm.sun)); this.resize(); }
 

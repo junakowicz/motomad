@@ -237,6 +237,13 @@ export function hardDotTexture() {
 }
 
 let _softDot = null;
+// light that has no edge: it thins out like a lamp in dusty air, so it never reads as a disc
+let _glow = null;
+export function glowTexture() {
+  if (_glow) return _glow; const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (let i = 0; i <= 12; i++) { const u = i / 12; g.addColorStop(u, `rgba(255,255,255,${(Math.exp(-u * u * 7) * (1 - u)).toFixed(3)})`); } x.fillStyle = g; x.fillRect(0, 0, 64, 64); return (_glow = new THREE.CanvasTexture(c));
+}
+
 export function softDotTexture() {
   if (_softDot) return _softDot;
   const c = document.createElement('canvas');

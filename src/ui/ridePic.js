@@ -7,10 +7,11 @@ import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
 import { RideBody } from '../game/ride.js';
 import { shared } from '../game/materials.js';
 import { SurfaceBakery } from '../game/surfaces.js';
+import { cubes, fresh, wish, RACE } from '../game/voxel.js';
 import { pictureUrl } from './grunge.js';
 
 const W = 420, H = 300, shots = new Map(), STILL = { speed: 0, lean: 0, yaw: 0, want: 0, slip: 0, top: 60, throttle: 0, brake: 0, airborne: false, wheelie: 0, onRoad: true, look: 0 };
-const keyOf = (c) => JSON.stringify([c.bike.id, c.colors, c.look, c.up.armour, c.up.engine, c.gun, c.auto]);
+const keyOf = (c) => JSON.stringify([wish().voxel, c.bike.id, c.colors, c.look, c.up.armour, c.up.engine, c.gun, c.auto]);
 export const pic = (c) => shots.get(keyOf(c)) || null;
 
 function studio() {
@@ -19,7 +20,7 @@ function studio() {
   const sun = new THREE.DirectionalLight(0xffdcb0, 4.4), rim = new THREE.DirectionalLight(0xf0933a, 2.6); sun.position.set(3, 4, 2.5); rim.position.set(-3, 2, -3); S.add(new THREE.HemisphereLight(0xcfd6e0, 0x33302a, 0.7), sun, rim); S.environment = env.texture; S.environmentIntensity = 0.6; cam.position.set(0, 1.2, 5.6); cam.lookAt(0, 0.8, 0);
   return {
     take(c) {
-      const m = createBikeMesh(c.colors, c.bike.style, 7, c.look, true), was = { g: shared.grime.value, w: shared.wet.value, d: shared.dust.value.clone(), a: shared.keepAlpha.value }; applyGearVisuals(m, { ...c.gun, armourLvl: c.up.armour, engineLvl: c.up.engine, upgrades: c.up, auto: c.auto }); S.add(m.group); m.group.updateMatrixWorld(true);
+      const m = createBikeMesh(c.colors, c.bike.style, 7, c.look, true), was = { g: shared.grime.value, w: shared.wet.value, d: shared.dust.value.clone(), a: shared.keepAlpha.value }; applyGearVisuals(m, { ...c.gun, armourLvl: c.up.armour, engineLvl: c.up.engine, upgrades: c.up, auto: c.auto }); cubes(m.rider, RACE, fresh()); S.add(m.group); m.group.updateMatrixWorld(true);
       const ride = new RideBody(m); for (let i = 0; i < 60; i++) ride.update(1 / 60, STILL); m.group.rotation.y = 0.95; m.group.updateMatrixWorld(true);
       shared.grime.value = grime; shared.keepAlpha.value = 1; shared.wet.value = 0; shared.dust.value.set(0x5c4f3e); R.render(S, cam); shared.grime.value = was.g; shared.keepAlpha.value = was.a; shared.wet.value = was.w; shared.dust.value.copy(was.d); // a race or the garage may use the same material meanwhile
       const g = R.getContext(), see = new Uint8Array(W * H * 4); g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, see); const bare = g.isContextLost() || !see.some((x, i) => x && (i & 3) === 3);

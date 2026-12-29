@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { loadCareer, ownedBikes, buyUpgrade, upgradesOn, ON_BIKE, UPGRADES } from '../game/career.js';
+import { loadCareer, ownedBikes, bikeCount, buyUpgrade, upgradesOn, ON_BIKE, UPGRADES } from '../game/career.js';
 import { heldBy, leftWith } from '../game/barter.js';
-import { WEAPONS, UNIQUES, DAMAGE_TYPES, gunModel, loadArsenal, buyOrUpgrade, equipWeapon, upgradeCost, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
+import { WEAPONS, UNIQUES, DAMAGE_TYPES, gunModel, loadArsenal, buyOrUpgrade, equipWeapon, gunCount, upgradeCost, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
 import { shared, skin } from '../game/materials.js';
@@ -23,8 +23,12 @@ import Wardrobe from './Wardrobe.jsx';
 import Paintbox from './Paintbox.jsx';
 import { grunge } from './grunge.js';
 import { Blocks } from './blocks.js';
+import { cubes } from '../game/voxel.js';
+import { mend, putOn } from '../game/wounds.js';
+import { lifeOf } from '../game/life.js';
 import { play } from './uiSound.js';
 import { isTouchDevice } from './TouchControls.jsx';
+import { LifeChip } from './Life.jsx';
 import './menu.css';
 import './garage.css';
 
@@ -84,9 +88,11 @@ export class Workshop {
   tryOn(gear) { this.trial = gear; if (this.pm) this.dress(); }
   dress() {
     applyGearVisuals(this.pm, { ...this.gear, ...this.trial });
-    const L = (this.livery ||= new Livery({ live: true })); L.paint = loadPaint(); L.team = inTeam(); L.dress(this.pm, this.who, 2); this.pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    const L = (this.livery ||= new Livery({ live: true })); L.paint = loadPaint(); L.team = inTeam(); L.dress(this.pm, this.who, 2); this.cubes(); this.pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   }
-  repaint(paint, team) { const L = this.livery; if (!L || !this.pm) return; L.paint = paint; L.team = team; L.dress(this.pm, this.who, 2); } // while somebody paints
+  repaint(paint, team) { const L = this.livery; if (!L || !this.pm) return; L.paint = paint; L.team = team; L.dress(this.pm, this.who, 2); this.cubes(); } // while somebody paints
+  cubes() { const r = this.pm.rider; cubes(r); mend(r); putOn(r, this.who === 'me' ? this.wounds : this.crew?.[this.who]); } // and what the last rides left on you
+  hurt(list, crew) { this.wounds = list; this.crew = crew; if (this.pm) this.cubes(); }
   near(k) { this.close = k; } // 0 the whole machine, 1 the rider
   face(a) { this.want = a; } // swing round to show one side; a drag takes over
   drag(dx) { this.want = null; this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
@@ -145,35 +151,36 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   }, []);
 
   const [rpg, setRpg] = useState(loadRpg), shelf = useMemo(() => wares(rpg), [rpg]);
-  // one of each: a gun with a rider of yours comes back the moment you carry it, and goes back to them when you put it down
-  const held = (slot, id, on) => { const n = !on && lentTo(rpg, slot, id); return n ? { note: `WITH ${n}`, say: ` ${cap(n)} has it now. Take it and ${cap(n)} rides without it.`, take: 'TAKE IT BACK' } : { say: '' }; };
+  // with no spare left, a gun a rider of yours has comes back the moment you carry it, and goes back to them when you put it down
+  const pieces = (slot, id) => gunCount(`${slot === 'mount' ? 'auto' : 'gun'}:${id}`, arsenal), many = (slot, id, lvl = 3) => { const n = pieces(slot, id); return n > 1 ? ` You have ${n} of them${lvl < 3 ? `, and all ${n} get better at once, so you pay for ${n}` : ''}.` : ''; };
+  const held = (slot, id, on) => { const n = !on && lentTo(rpg, slot, id, pieces(slot, id)); return n ? { note: `WITH ${n}`, say: ` ${cap(n)} has it now. Take it and ${cap(n)} rides without it.`, take: 'TAKE IT BACK' } : { say: '' }; };
   const rows = useMemo(() => {
     if (tab === 'bike') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
-      const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), who = own ? lentTo(rpg, 'bike', b.id) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
-      return { id: b.id, bike: b, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'RIDING' : who ? `WITH ${who}` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
-        text: own ? `${b.tagline} ${fittedTo(b.id, career)}${who ? ` You lent this one to ${cap(who)}. While you ride it, ${cap(who)} rides their own.` : ''}` : sold ? `${b.tagline} You sold it. ${cap(sold.who.name)} has it standing in ${cap(sold.town)}, and wants ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap to give it back.` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
+      const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), n = bikeCount(b.id, career), who = own ? lentTo(rpg, 'bike', b.id, n) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
+      return { id: b.id, bike: b, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'RIDING' : who ? `WITH ${who}` : n > 1 ? `${n} OF THEM` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
+        text: own ? `${b.tagline} ${fittedTo(b.id, career)}${n > 1 ? ` You have ${n} of these.` : ''}${who ? ` You lent ${n > 1 ? 'one' : 'this one'} to ${cap(who)}. While you ride ${n > 1 ? 'one' : 'it'}, ${cap(who)} rides their own.` : ''}` : sold ? `${b.tagline} You sold it. ${cap(sold.who.name)} has it standing in ${cap(sold.town)}, and wants ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap to give it back.` : hunt ? `${seller} in ${cap(w.town)} will build it for ${w.price} scrap when you bring:`
           : `${b.tagline} ${!w.known ? `Sold in one town only. ${b.rider} rides one. ${b.clue}` : !w.parts.length ? `${seller} in ${cap(w.town)} has it ready made.` : `You have every part. ${seller} in ${cap(w.town)} is waiting.`}`,
         acts: own ? [] : [{ label: sold || (w.known && !w.left) ? 'GO AND GET IT' : 'GO AND LOOK FOR IT', test: 'go-look', go: () => { onWorld(); return true; } }] };
     }); }
     if (tab === 'parts') return Object.entries(UPGRADES).map(([id, d]) => {
       const lvl = upgradesOn(bikeId, career)[id] || 0, max = d.costs.length, cost = lvl < max ? d.costs[lvl] : null;
-      return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + `. ${ON_BIKE.includes(id) ? `Only on the ${getBike(bikeId).name}.` : 'Yours on every bike.'}`, kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
+      return { id, name: d.name, text: d.desc.replace(/^./, (c) => c.toUpperCase()) + `. ${ON_BIKE.includes(id) ? (bikeCount(bikeId, career) > 1 ? `Only on your own ${getBike(bikeId).name}, not on the copies.` : `Only on the ${getBike(bikeId).name}.`) : 'Yours on every bike.'}`, kind: id, lvl, max, note: cost == null ? 'MAX' : cost, tierNote: (v) => (v > lvl ? `${d.costs[v - 1]} PTS` : v === lvl ? 'FITTED' : 'OWNED'),
         acts: [cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `UPGRADE, ${cost} PTS`, cost, test: `buy-${id}`, go: () => { const c = buyUpgrade(id, bikeId); if (c) setCareer(c); return !!c; } }] };
     });
     if (tab === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
-      const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) : null, on = lvl > 0 && arsenal.equipped === id;
+      const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) * pieces('gun', id) : null, on = lvl > 0 && arsenal.equipped === id;
       const buy = cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `${lvl ? 'POWER UP' : 'BUY'}, ${cost} PTS`, cost, test: `weapon-${id}`, go: () => { const r = buyOrUpgrade(id); if (r) { setArsenal(r.arsenal); setCareer(r.career); } return !!r; } };
       const h = held('gun', id, on), take = { label: h.take || 'CARRY THIS GUN', go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; }, test: `equip-${id}` };
-      return { id, sec: 'hand', name: d.name, text: d.blurb + h.say, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : h.note ? h.note : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
+      return { id, sec: 'hand', name: d.name, text: d.blurb + many('gun', id, lvl) + h.say, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : h.note ? h.note : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
     }), ...Object.entries(LOST).map(([id, g]) => { // you aim, they do the rest; built and tuned in one town, like the ones on the bike
       const w = shelf.find((x) => x.id === id), lvl = arsenal.owned[id] || 0, on = lvl > 0 && arsenal.equipped === id, town = SETTLEMENTS[g.town].name, h = held('gun', id, on), who = cap(w.who.name), hunt = !lvl && w.known && w.left > 0;
-      return { id, sec: 'lost', name: g.name, dim: !lvl, tint: g.color, text: `${hunt ? '' : `${g.blurb} `}${g.does}.${lvl ? h.say || (lvl < 3 ? ` They can make it better in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : hunt ? ` ${who} needs:` : ` You have every part. ${who} is waiting.`}`, need: hunt ? id : null, kind: gunKind(id), lvl, max: 3, on, note: on ? 'CARRIED' : h.note || (lvl ? 'OWNED' : town),
+      return { id, sec: 'lost', name: g.name, dim: !lvl, tint: g.color, text: `${hunt ? '' : `${g.blurb} `}${g.does}.${many('gun', id)}${lvl ? h.say || (lvl < 3 ? ` They can make it better in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : hunt ? ` ${who} needs:` : ` You have every part. ${who} is waiting.`}`, need: hunt ? id : null, kind: gunKind(id), lvl, max: 3, on, note: on ? 'CARRIED' : h.note || (lvl ? 'OWNED' : town),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => gunStats(g.levels[v - 1]),
         acts: hunt ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; } }] };
     }), ...Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; built and tuned out there, only fitted here
       const w = shelf.find((x) => x.id === id), lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, town = SETTLEMENTS[g.town].name, h = held('mount', id, on);
       const put = (want) => { const a = fitBikeGun(want); if (a) setArsenal({ ...a }); return !!a; };
-      return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${!lvl && w.known && w.left ? '' : `${g.blurb} `}${g.does}.${lvl ? h.say || (lvl < 3 ? ` They can make it faster in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : w.left ? ` ${cap(w.who.name)} needs:` : ` You have every part. ${cap(w.who.name)} is waiting.`}`, need: !lvl && w.known && w.left > 0 ? id : null, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : h.note || (lvl ? 'OWNED' : town),
+      return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${!lvl && w.known && w.left ? '' : `${g.blurb} `}${g.does}.${many('mount', id)}${lvl ? h.say || (lvl < 3 ? ` They can make it faster in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : w.left ? ` ${cap(w.who.name)} needs:` : ` You have every part. ${cap(w.who.name)} is waiting.`}`, need: !lvl && w.known && w.left > 0 ? id : null, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : h.note || (lvl ? 'OWNED' : town),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => [['TYPE', g.what.toUpperCase()], ['A SHOT EVERY', `${g.cd[v - 1]} s`], ['DAMAGE', g.dmg], ['REACH', `${g.range} m`]],
         acts: !lvl && w.known && w.left ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: h.take || 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
     })];
@@ -193,6 +200,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
 
   // the machine page shows the one you look at; everywhere else, the one you ride
   const shown = tab === 'bike' ? row.id : bikeId, secret = tab === 'bike' && !row.own && !row.sold;
+  useEffect(() => { const l = lifeOf(rpg); shop.current?.hurt(l.wounds, l.crew); }, [rpg]);
   useEffect(() => { if (sub) return; shop.current?.near(0); shop.current?.setBike(shown, career, arsenal, style, secret); }, [shown, secret, career, arsenal, style, sub]);
   const build = (as) => shop.current?.setBike(bikeId, career, arsenal, style, false, as);
 
@@ -232,7 +240,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
         <button className="mm-back" onClick={press(leave)} data-testid="garage-back"><i>‹</i> MENU</button>
         <h2 className="mm-title">GARAGE</h2>
       </header>
-      <div className="mm-pts" data-testid="points"><b>{(clothes ? rpg.scrap : career.points).toLocaleString('en-US')}</b><span>{clothes ? 'SCRAP' : 'PTS'}</span></div>
+      <div className="mm-pts" data-testid="points"><b>{(clothes ? rpg.scrap : career.points).toLocaleString('en-US')}</b><span>{clothes ? 'SCRAP' : 'PTS'}</span></div>{rpg.legsRidden > 0 && <LifeChip s={rpg} />}
 
       <div className={`gx-board at-${tab} ${tab === 'bike' || mounted ? 'long' : ''} ${row.sec === 'lost' || mounted ? 'lean' : ''}`}>
         <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>

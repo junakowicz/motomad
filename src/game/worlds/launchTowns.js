@@ -5,6 +5,7 @@ import * as B from '../structures.js';
 import { pick, R, Q, tint, WOOD, DWOOD, IRON, STEEL, CLOTHS, crate, pole, ladder, bulbs, lantern, home as cans, wreck, clutter, gate, poles, backdrop } from '../townKit.js';
 import { skins, loft, slab, pane, hedge, topiary, streetTree, cypress, capsule, bell, lattice, rocket, stage, digits, ad, smile, TAU, PAINT, PAINTD, ORANGE, WHITE, SHADE, MINT, WARM, SILVER } from './launchKit.js';
 import { home, tower, bubble } from './launchModel.js';
+import { copier } from './copier.js';
 
 // ---------------------------------------------------------------------------
 // The two towns where Countdown Road and the road through Model City end;
@@ -106,6 +107,7 @@ export const LAUNCH_TOWNS = {
       // the end of the street, seen from the side nobody was meant to see
       T.at(18.6, -9.8, Math.PI + 0.55, () => sham(T, 7.4, 4.6)); T.at(8.6, -16.4, Math.PI - 0.12, () => sham(T, 9)); T.light(12, 2.6, -12.4, 0xffd9a8, 14);
       for (const [x, z, ry, on] of [[-7.6, -5.2, 0.4, 1], [12.8, -3.2, -0.5, 1], [-10.8, 5.0, 1.2, 0]]) lamp(T, x, z, ry, on); for (const [x, z] of [[-9.4, -4.4], [4.6, -12.2], [-8.6, 17]]) T.at(x, z, 0, () => { T.solid(() => { K.box('white', 1.3, 0.5, 1.3, { y: -0.05, col: WHITE, capCol: hex(0x574c40) }); K.cyl('kit', 0.12, 0.1, 1.6, 6, WOOD); }); K.at(0, 0.3, 0, 0, () => streetTree(K, 4.4)); });
+      copier(T, -2.3, 11.9, Q / 2); // a loan from Bitomer: makes another one of what you have
       T.at(2.6, 16.6, Q, () => { T.solid(() => bubble(K, WHITE)); }); T.at(8.4, 16.4, Q, () => { T.solid(() => bubble(K, CORAL)); }); // the car from the picture
       T.at(-2.4, -17.4, 0, () => T.solid(() => { K.box('kit', 8, 3.8, 0.2, { y: 1.6, z: -0.12, ...paint(SHADE) }); for (const x of [-3, 3]) K.box('kit', 0.24, 2, 0.24, { x, y: 0, z: -0.2, ...paint(WHITE) }); })); T.at(-2.4, -17.4, 0, () => panel(T, 7.7, 3.5, 0, 3.5, 0.02, (g, w, h) => ad(g, w, h, ['ALWAYS FRIDAY', 'Opening Saturday.'], 6), { em: 0.6 }));
       for (let i = 0; i < 7; i++) T.at(-20.2, -17 + i * 6, Q, () => T.solid(() => hedge(K, 6.1, 2.6, 1.3, { uo: i }))); for (let i = 0; i < 6; i++) T.at(-15 + i * 6, -20.2, 0, () => T.solid(() => hedge(K, 6.1, 2.8, 1.3, { uo: i * 1.7 }))); T.at(-15.4, -20.3, 0, () => B.vines(K, r, 9, 2.6, 7, 0.8));

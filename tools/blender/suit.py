@@ -4,7 +4,7 @@ import numpy as np
 A=pickle.load(open('work/shapes.pkl','rb')); ME=A['mesh']; W=ME['W']; bones=ME['bones']; bi={n:i for i,n in enumerate(bones)}; X0=A['m']['rest']; n=len(X0)
 s=lambda f: sum((W[:,bi[b]] for b in bones if f(b)),np.zeros(n,'f'))
 head=s(lambda b:b=='head'); hand=s(lambda b:b[:-2]=='hand' or b.split('_')[0] in('index','middle','ring','pinky','thumb')); z=X0[:,2]
-kill=(head>.5)|(z>1.545)|(z<.27); masks=dict(suit=~kill&(hand<.6),glove=(hand>.25)&~kill)
+kill=ME['off']; masks=dict(suit=~kill&(hand<.6),glove=(hand>.25)&~kill)
 def topo(mask): # biggest island only: eyes and lashes are loose
     F=[f for f in ME['faces'] if all(mask[i] for i in f)]; par=list(range(n))
     def find(i):
@@ -78,7 +78,9 @@ def co(o): a=np.empty(len(o.data.vertices)*3,'f'); o.data.vertices.foreach_get('
 nl=len(suit.data.vertices); dv=(co(hi)[:nl]-co(suit)); print('creases max/mean mm',round(float(np.linalg.norm(dv,axis=1).max())*1000,1),round(float(np.linalg.norm(dv,axis=1).mean())*1000,1))
 # keep a crease to what leather this thick does: 6 mm up, 3 down
 act=bpy.context.view_layer.objects; ref=suit.copy(); ref.data=suit.data.copy(); bpy.context.collection.objects.link(ref); act.active=ref; m=ref.modifiers.new('s','SUBSURF'); m.levels=1; bpy.ops.object.modifier_apply(modifier='s')
-Pr=co(ref); Ph=co(hi); Nr=np.empty(len(Pr)*3,'f'); ref.data.vertices.foreach_get('normal',Nr); Nr=Nr.reshape(-1,3); d=np.einsum('ij,ij->i',Ph-Pr,Nr); d=d-np.median(d); up=6e-3*np.tanh(d/6e-3); dn=3e-3*np.tanh(d/3e-3); d=np.where(d>0,up,dn); hi.data.vertices.foreach_set('co',(Pr+Nr*d[:,None]).astype('f').ravel()); hi.data.update(); bpy.data.objects.remove(ref)
+Pr=co(ref); Ph=co(hi); Nr=np.empty(len(Pr)*3,'f'); ref.data.vertices.foreach_get('normal',Nr); Nr=Nr.reshape(-1,3); d=np.einsum('ij,ij->i',Ph-Pr,Nr); d=d-np.median(d); eh=np.empty(len(ref.data.edges)*2,'i'); ref.data.edges.foreach_get('vertices',eh); eh=eh.reshape(-1,2); dg=np.maximum(np.bincount(eh.ravel(),minlength=len(d)),1)
+for _ in range(10): q_=np.bincount(eh[:,0],d[eh[:,1]],len(d))+np.bincount(eh[:,1],d[eh[:,0]],len(d)); d=.5*d+.5*q_/dg # a fine mesh buckles into scales; leather folds wider than that
+d=d*1.5; up=6e-3*np.tanh(d/6e-3); dn=3e-3*np.tanh(d/3e-3); d=np.where(d>0,up,dn); hi.data.vertices.foreach_set('co',(Pr+Nr*d[:,None]).astype('f').ravel()); hi.data.update(); bpy.data.objects.remove(ref)
 for q in(body,suit): q.hide_render=True
 hi.color=(.35,.33,.3,1); glove.color=(.1,.1,.1,1); sheet('work/dress_hi',views=((0,-4,.6),(4,0,0),(0,4,.8)),tgt=(0,0,.92),res=560,scale=1.25); hi.hide_render=True; suit.hide_render=False; suit.color=(.35,.33,.3,1); sheet('work/dress_low',views=((0,-4,.6),(4,0,0),(0,4,.8)),tgt=(0,0,.92),res=560,scale=1.25)
 bpy.ops.wm.save_as_mainfile(filepath='work/suit.blend')

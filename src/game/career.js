@@ -21,6 +21,11 @@ export const UPGRADES = {
 export const ON_BIKE = ['engine', 'tires', 'brakes'];
 const BARE = { engine: 0, tires: 0, brakes: 0 };
 
+// How many there are of a thing you own: one, and whatever extra says on top.
+// Only the machine in Tomorrow makes more than one (copy.js), so an old save has
+// none of this and one of everything. A number that makes no sense is no number.
+export const extras = (raw, ok) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}).filter(([k, n]) => Number.isInteger(n) && n > 0 && ok(k)).map(([k, n]) => [k, Math.min(n, 98)]));
+
 // championship points by finishing position (13 riders)
 export const RACE_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0];
 
@@ -36,7 +41,8 @@ function defaults() {
     points: 0,
     bikes: [...FREE],
     upgrades: { armour: 0, gun: 0, focus: 0 },
-    tuned: {}, // per machine: { engine, tires, brakes }
+    tuned: {}, // per machine: { engine, tires, brakes }. They stay on yours: a copy is a new machine
+    extra: {}, // bike id: how many more than one
   };
 }
 
@@ -48,7 +54,7 @@ export function loadCareer() {
     const bikes = [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])], { engine = 0, tires = 0, brakes = 0, ...own } = c.upgrades || {};
     // a save from when all machines shared one set: each one you have by now keeps it
     const tuned = c.tuned || Object.fromEntries(bikes.map((id) => [id, { engine, tires, brakes }]));
-    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...own }, tuned, bikes };
+    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...own }, tuned, bikes, extra: extras(c.extra, (id) => bikes.includes(id) && BIKES.some((b) => b.id === id && b.price)) };
   } catch {
     return defaults();
   }
@@ -87,6 +93,7 @@ export function buyUpgrade(key, bikeId) {
   return c;
 }
 
+export const bikeCount = (id, c = loadCareer()) => (c.bikes.includes(id) ? 1 + (c.extra?.[id] || 0) : 0);
 export const ownsBike = (id, c = loadCareer()) => c.bikes.includes(id);
 export const ownedBikes = (c = loadCareer()) => BIKES.filter((b) => c.bikes.includes(b.id)); // worst first
 // a machine that has been paid for, out in a settlement
