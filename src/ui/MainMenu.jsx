@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { getBike } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
+import { loadTimes } from '../game/best.js';
+import { formatTime } from '../game/Game.js';
 import { loadCareer, ownedBikes } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
@@ -85,7 +87,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
   const [format, setFormat] = useState(null), title = mode === 'championship', season = useMemo(() => (title && view === 'deploy' ? seasonOf(format) : null), [title, view, format]);
   const shown = season ? season.tracks[leg] : trackId, what = season ? { name: FORMATS[format].name, line: FORMATS[format].rule } : MODES[mode];
-  const track = TRACKS.find((t) => t.id === shown) || TRACKS[0];
+  const track = TRACKS.find((t) => t.id === shown) || TRACKS[0], times = useMemo(loadTimes, []), clocked = mode !== 'knockout'; // your own best on each of them
   const mine = useMemo(() => ownedBikes(save.career), [save]), bike = getBike(bikeId);
   const swap = (d) => { play('move'); if (mine.length > 1) onBike(mine[(mine.indexOf(getBike(bikeId)) + d + mine.length) % mine.length].id); };
 
@@ -197,6 +199,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
               <dl>
                 <div><dt>LENGTH</dt><dd>{info.km || '—'}</dd></div><div><dt>SURFACE</dt><dd>{track.surface.toUpperCase()}</dd></div>
                 <div><dt>{season ? 'RACE' : 'LIGHT'}</dt><dd>{season ? `${leg + 1} OF ${season.total}` : track.night ? 'NIGHT' : 'DAY'}</dd></div>
+                {clocked && <div data-testid="your-best"><dt>YOUR BEST</dt><dd className={times[track.id] ? 'owntime' : 'notime'}>{times[track.id] ? formatTime(times[track.id].t) : 'NONE YET'}</dd></div>}
               </dl>
             </div>
             <p className="mm-rule">{season && <b data-testid="where">{whereAt(format, season)}.</b>} {what.line}</p>
@@ -207,7 +210,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <div className="mm-reel" ref={reel}>
               {(season ? season.tracks.map((id) => TRACKS.find((t) => t.id === id)) : TRACKS).map((t, i) => (
                 <button key={t.id} className={`mm-shot ${t.id === shown ? 'on' : ''} ${season && i < season.race ? 'past' : ''}`} data-testid={`track-${t.id}`} onClick={press(() => { play('move'); if (season) setLeg(i); else onTrack(t.id); })}>
-                  <img src={plateThumb(t.id)} alt="" draggable={false} loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><span>{season && <i>{i + 1}</i>}{t.name}</span>{season && i <= season.race && <em>{i < season.race ? nth(season.mine[i]) : 'NEXT'}</em>}
+                  <img src={plateThumb(t.id)} alt="" draggable={false} loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><span>{season && <i>{i + 1}</i>}{t.name}</span>{season && i <= season.race && <em>{i < season.race ? nth(season.mine[i]) : 'NEXT'}</em>}{!season && clocked && times[t.id] && <em className="owntime">{formatTime(times[t.id].t)}</em>}
                 </button>
               ))}
             </div>

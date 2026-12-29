@@ -34,7 +34,7 @@
 @media (max-aspect-ratio: 9/10) { .mm .sn-lan { height: calc(var(--u) * 13); } .mm .sn-lan { padding: 0 calc(var(--u) * 9) 0 calc(var(--u) * 6); } .sn-lan svg { display: none; } .sn-lan b { font-size: calc(var(--u) * 4.8); } .sn-lan span { font-size: calc(var(--u) * 2.8); } }
 
 /* the stage view, once there are races behind you */
-.mm-shot em { position: absolute; z-index: 1; right: 0; top: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.1) calc(var(--u) * .4); background: rgba(10,6,3,.78); font-family: var(--heavy); font-style: normal; font-size: calc(var(--u) * 1.9); color: #e4d4b2; } .mm-shot.past img { opacity: .5; } .mm-shot:not(.past) em { background: var(--amber); color: var(--ink); }
+.mm-shot em { position: absolute; z-index: 1; right: 0; top: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1.1) calc(var(--u) * .4); background: rgba(10,6,3,.78); font-family: var(--heavy); font-style: normal; font-size: calc(var(--u) * 1.9); color: #e4d4b2; } .mm-shot.past img { opacity: .5; } .mm-shot:not(.past) em { background: var(--amber); color: var(--ink); } .mm .mm-shot em.owntime { background: rgba(10,6,3,.78); color: #e4d4b2; font-variant-numeric: tabular-nums; }
 .mm-rule b { font-weight: 400; color: var(--amber); }
 
 /* after a race */

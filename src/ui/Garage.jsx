@@ -13,7 +13,7 @@ import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../gam
 import { BODY, plainly } from '../game/physique.js';
 import { SETTLEMENTS, loadRpg, saveRpg, roadsFrom, levelFromXp } from '../game/rpg.js';
 import { wares } from '../game/wares.js';
-import { lentTo } from '../game/faction.js';
+import { lentTo, takeBack } from '../game/faction.js';
 import { PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import { fitPixels } from '../game/settings.js';
 import { room, useLevel, levelOf } from '../game/detail.js';
@@ -152,9 +152,10 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
   }, []);
 
   const [rpg, setRpg] = useState(loadRpg), shelf = useMemo(() => wares(rpg), [rpg]);
-  // with no spare left, a gun a rider of yours has comes back the moment you carry it, and goes back to them when you put it down
+  // with no spare left, a gun a rider of yours has comes back the moment you carry it, and stays with you until you lend it again
   const pieces = (slot, id) => gunCount(`${slot === 'mount' ? 'auto' : 'gun'}:${id}`, arsenal), many = (slot, id, lvl = 3) => { const n = pieces(slot, id); return n > 1 ? ` You have ${n} of them${lvl < 3 ? `, and all ${n} get better at once, so you pay for ${n}` : ''}.` : ''; };
   const held = (slot, id, on) => { const n = !on && lentTo(rpg, slot, id, pieces(slot, id)); return n ? { note: `WITH ${n}`, say: ` ${cap(n)} has it now. Take it and ${cap(n)} rides without it.`, take: 'TAKE IT BACK' } : { say: '' }; };
+  const mineAgain = (slot, id) => { const s = takeBack(rpg, slot, id, arsenal); if (s !== rpg) { saveRpg(s); setRpg(s); } }, carry = (id) => { const a = equipWeapon(id); if (a) { mineAgain('gun', id); setArsenal({ ...a }); } return !!a; };
   const rows = useMemo(() => {
     if (tab === 'bike') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
       const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), n = bikeCount(b.id, career), who = own ? lentTo(rpg, 'bike', b.id, n) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
@@ -171,16 +172,16 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
     if (tab === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, max = d.levels.length, cost = !lvl ? d.price : lvl < max ? upgradeCost(id, lvl) * pieces('gun', id) : null, on = lvl > 0 && arsenal.equipped === id;
       const buy = cost == null ? { label: 'FULLY UPGRADED', off: true } : { label: `${lvl ? 'POWER UP' : 'BUY'}, ${cost} PTS`, cost, test: `weapon-${id}`, go: () => { const r = buyOrUpgrade(id); if (r) { setArsenal(r.arsenal); setCareer(r.career); } return !!r; } };
-      const h = held('gun', id, on), take = { label: h.take || 'CARRY THIS GUN', go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; }, test: `equip-${id}` };
+      const h = held('gun', id, on), take = { label: h.take || 'CARRY THIS GUN', go: () => carry(id), test: `equip-${id}` };
       return { id, sec: 'hand', name: d.name, text: d.blurb + many('gun', id, lvl) + h.say, kind: `w:${id}`, lvl, max, on, note: on ? 'CARRIED' : h.note ? h.note : cost == null ? 'MAX' : cost, stats: (v) => gunStats(d.levels[v - 1]), tierNote: (v) => (v > lvl ? 'LOCKED' : v === lvl ? 'OWNED' : ''), acts: lvl && !on ? [take, buy] : [buy] };
     }), ...Object.entries(LOST).map(([id, g]) => { // you aim, they do the rest; built and tuned in one town, like the ones on the bike
       const w = shelf.find((x) => x.id === id), lvl = arsenal.owned[id] || 0, on = lvl > 0 && arsenal.equipped === id, town = SETTLEMENTS[g.town].name, h = held('gun', id, on), who = cap(w.who.name), hunt = !lvl && w.known && w.left > 0;
       return { id, sec: 'lost', name: g.name, dim: !lvl, tint: g.color, text: `${hunt ? '' : `${g.blurb} `}${g.does}.${many('gun', id)}${lvl ? h.say || (lvl < 3 ? ` They can make it better in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : hunt ? ` ${who} needs:` : ` You have every part. ${who} is waiting.`}`, need: hunt ? id : null, kind: gunKind(id), lvl, max: 3, on, note: on ? 'CARRIED' : h.note || (lvl ? 'OWNED' : town),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => gunStats(g.levels[v - 1]),
-        acts: hunt ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; } }] };
+        acts: hunt ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => carry(id) }] };
     }), ...Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; built and tuned out there, only fitted here
       const w = shelf.find((x) => x.id === id), lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, town = SETTLEMENTS[g.town].name, h = held('mount', id, on);
-      const put = (want) => { const a = fitBikeGun(want); if (a) setArsenal({ ...a }); return !!a; };
+      const put = (want) => { const a = fitBikeGun(want); if (a) { if (want) mineAgain('mount', want); setArsenal({ ...a }); } return !!a; };
       return { id, sec: 'bike', name: g.name, dim: !lvl, tint: g.color, text: `${!lvl && w.known && w.left ? '' : `${g.blurb} `}${g.does}.${many('mount', id)}${lvl ? h.say || (lvl < 3 ? ` They can make it faster in ${town}.` : '') : !w.known ? ' It is built to order, from parts you have to find.' : w.left ? ` ${cap(w.who.name)} needs:` : ` You have every part. ${cap(w.who.name)} is waiting.`}`, need: !lvl && w.known && w.left > 0 ? id : null, kind: `a:${id}`, lvl, max: 3, on, note: on ? 'FITTED' : h.note || (lvl ? 'OWNED' : town),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => [['TYPE', g.what.toUpperCase()], ['A SHOT EVERY', `${g.cd[v - 1]} s`], ['DAMAGE', g.dmg], ['REACH', `${g.range} m`]],
         acts: !lvl && w.known && w.left ? [] : [!lvl ? { label: `BUILT ONLY IN ${town}`, off: true } : on ? { label: 'TAKE IT OFF', test: `unmount-${id}`, go: () => put(null) } : { label: h.take || 'FIT TO THE BIKE', test: `mount-${id}`, go: () => put(id) }] };
@@ -189,7 +190,7 @@ export default function Garage({ onBack, onBike, onWorld, bikeId = 'mx250' }) {
       const own = !!arsenal.owned[id], on = own && arsenal.equipped === id, h = held('gun', id, on), dt = DAMAGE_TYPES[u.damageType], gone = !own && heldBy(rpg, `gun:${id}`), base = WEAPONS[u.base].name.toLowerCase();
       return { id, name: own || gone ? u.name : 'UNKNOWN', dim: !own, tint: dt.color, note: on ? 'CARRIED' : (own && h.note) || (own ? dt.name : gone ? 'TRADED IN' : SETTLEMENTS[u.home].name), on, one: own ? `w:${u.base}` : null, stats: own ? () => gunStats(u.stats) : null,
         text: own ? `${u.blurb} ${WHAT[u.damageType]}.${h.say}` : gone ? `${u.blurb} You traded it in: ${cap(gone.who.name)} in ${cap(gone.town)} has it, and would part with it again.` : `A ${base} from ${cap(u.home)}. ${WHAT[u.damageType]}. The job that pays with it is a ride to ${cap(u.home)}, so ask in ${near(u.home)}.`,
-        acts: own ? [on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => { const a = equipWeapon(id); if (a) setArsenal({ ...a }); return !!a; } }] : [] };
+        acts: own ? [on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => carry(id) }] : [] };
     });
     if (tab === 'rider') return FORM.filter(([id]) => id !== 'hair' && id !== 'scarf').map(([id, name]) => ({ id, name, opts: BODY[id], def: plainly(id, style) }));
     return [...(rpg.ended || style.finish ? [{ id: 'finish', name: 'FINISH', def: null, opts: [[null, 'PAINT'], ['gold', 'KINDCAP GOLD']] }] : []), ...SLOTS.map(([id, name]) => ({ id, name, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))];

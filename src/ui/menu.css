@@ -70,8 +70,9 @@
 .mm-map-bed { stroke: rgba(0,0,0,.6); stroke-width: 7; } .mm-map-line { stroke: var(--amber); stroke-width: 2.6; stroke-dasharray: 1; animation: mm-draw 1.1s cubic-bezier(.3,.1,.2,1); }
 @keyframes mm-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .mm-map-a { fill: var(--bone); } .mm-map-b { stroke: #e2502c; stroke-width: 2.8; }
+.mm-brief .mm-sheet dl { grid-template-columns: none; grid-auto-flow: column; justify-content: space-between; gap: calc(var(--u) * 1.6); }
 .mm-sheet dl { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: calc(var(--u) * 1.6); }
-.mm-sheet dt { font-size: calc(var(--u) * 1.8); color: #a8977a; letter-spacing: .05em; } .mm-sheet dd { font-family: var(--heavy); font-size: calc(var(--u) * 3.1); }
+.mm-sheet dt { font-size: calc(var(--u) * 1.8); color: #a8977a; letter-spacing: .05em; } .mm-sheet dd { font-family: var(--heavy); font-size: calc(var(--u) * 3.1); } .mm-brief .mm-sheet dd { white-space: nowrap; } .mm-sheet dd.owntime { color: var(--amber); font-variant-numeric: tabular-nums; } .mm-sheet dd.notime { color: #a8977a; }
 .mm-rule { margin-top: calc(var(--u) * 1.6); width: calc(var(--u) * 54); font-size: calc(var(--u) * 2.3); color: #d8c8aa; text-shadow: 0 1px 8px #000; }
 
 .mm-dock { left: calc(var(--u) * 5); right: calc(var(--u) * 5); bottom: calc(var(--u) * 7); display: flex; align-items: flex-end; gap: calc(var(--u) * 3); animation: mm-rise .5s .08s cubic-bezier(.15,.85,.25,1) backwards; transform: rotateX(calc(9deg + var(--my, 0) * -3deg)) translate3d(calc(var(--mx, 0) * var(--u) * -1.4), 0, 0); transform-origin: 50% 100%; }

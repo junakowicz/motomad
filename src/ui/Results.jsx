@@ -165,6 +165,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
         <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
         {v?.home && <GoesHome v={v} mine={net ? v.me : undefined} />}
         {v?.kind === 'full' && <p className="mm-sub" data-testid="season-points">{v.got ? `${v.got} point${v.got > 1 ? 's' : ''} for you` : 'No points'}, {v.pts} in all. That is {nth(v.place).toLowerCase()} in the championship.</p>}
+        {hud.mark && <div className="rr-leg"><BestLine {...hud.mark} /></div>}
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
             <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>

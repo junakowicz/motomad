@@ -10,7 +10,7 @@ import { TOWNSFOLK, folkOf } from '../game/townTalk.js';
 import { handOver, heldBy, leftWith } from '../game/barter.js';
 import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/parts.js';
 import { wares } from '../game/wares.js';
-import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, TOWNS_ALL } from '../game/faction.js';
+import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, lentTo, takeBack, TOWNS_ALL } from '../game/faction.js';
 import { goalOf, both, DO } from '../game/missions.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import Preview from './Preview.jsx';
@@ -144,7 +144,7 @@ function scene(town, c, talk, s, mine, guns) {
     if (!lvl && missing(gid, s).length) return { text: c.gun.need, gun: gid, options: [{ ...back, label: 'I’ll see what I can find.' }, leave] };
     const cost = bikeGunPrice(gid, lvl, s), short = s.scrap < cost, say = lvl ? forAll(`auto:${gid}`, 'Make it faster.') : 'Bolt it to my bike.', options = [back, leave];
     if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, gun: gid, locked: short }, swap(`${lvl ? 'up:' : ''}auto:${gid}`));
-    if (lvl && guns.mount !== gid) options.unshift({ label: 'Put mine back on the bike.', fit: gid });
+    if (lvl && guns.mount !== gid) { const w = lentTo(s, 'mount', gid, gunCount(`auto:${gid}`, guns)); options.unshift({ label: w ? `I’ll take mine back from ${cap(w)}.` : 'Put mine back on the bike.', fit: gid }); }
     return { text: !lvl ? c.gun.pitch : cost != null ? c.gun.better : c.gun.done, gun: gid, options };
   }
   const aid = c.arm && lostGunIn(town), own = aid ? guns.owned[aid] || 0 : 0; // the guns for the hand that somebody here made
@@ -152,7 +152,7 @@ function scene(town, c, talk, s, mine, guns) {
     if (!own && missing(aid, s).length) return { text: c.arm.need, arm: aid, options: [{ ...back, label: 'I’ll see what I can find.' }, leave] };
     const cost = lostGunPrice(aid, own, s), short = s.scrap < cost, say = own ? forAll(`gun:${aid}`, 'Make it better.') : 'I’ll take it.', options = [back, leave];
     if (cost != null) options.unshift({ label: short ? `${say} ${cost} scrap, and you have ${s.scrap}.` : `${say} ${cost} scrap.`, arm: aid, locked: short }, swap(`${own ? 'up:' : ''}gun:${aid}`));
-    if (own && guns.equipped !== aid) options.unshift({ label: 'I’ll carry it now.', carry: aid });
+    if (own && guns.equipped !== aid) { const w = lentTo(s, 'gun', aid, gunCount(`gun:${aid}`, guns)); options.unshift({ label: w ? `I’ll take it back from ${cap(w)}.` : 'I’ll carry it now.', carry: aid }); }
     return { text: !own ? c.arm.pitch : cost != null ? c.arm.better : c.arm.done, arm: aid, options };
   }
   if (at === 'join') {
@@ -400,11 +400,11 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
     if (opt.barter) { trade(talk, opt.barter === true ? null : opt.barter); return; }
     if (opt.hire) { const s = hireRider(rpg, opt.hire); if (!s) return; play('launch'); save(handOver(s, opt.hire)); for (const l of hubRef.current.lots) if (l.who === opt.hire) l.who = TOWNSFOLK[townId].elder.id; setTalk((t) => ({ ...t, at: 'hired' })); return; }
     if (opt.arm || opt.carry) { // in your hand, and on your back when you ride out
-      let a; if (opt.carry) a = equipWeapon(opt.carry); else { const r = buyLostGun(opt.arm, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
+      let a; if (opt.carry) { a = equipWeapon(opt.carry); const s = a && takeBack(rpg, 'gun', opt.carry, a); if (s && s !== rpg) save(s); } else { const r = buyLostGun(opt.arm, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
       if (a) { play('launch'); setGuns({ ...a }); } return;
     }
     if (opt.gun || opt.fit) { // on the bike while you watch
-      let a; if (opt.fit) a = fitBikeGun(opt.fit); else { const r = buyBikeGun(opt.gun, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
+      let a; if (opt.fit) { a = fitBikeGun(opt.fit); const s = a && takeBack(rpg, 'mount', opt.fit, a); if (s && s !== rpg) save(s); } else { const r = buyBikeGun(opt.gun, rpg); if (!r) return; a = r.arsenal; save(r.rpg); }
       play('launch'); setGuns(a); hubRef.current.auto(fittedBikeGun(a)); return;
     }
     if (opt.ride) { // paid in scrap, and it is the one you leave on

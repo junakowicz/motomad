@@ -17,8 +17,8 @@ import { StartScreen, IdleWatch } from './ui/Cabinet.jsx';
 import { isCabinet, setCabinet, newPlayer } from './game/cabinet.js';
 import { begin, nextRace } from './game/season.js';
 import { loadCareer } from './game/career.js';
-import { loadArsenal } from './game/weapons.js';
-import { lineup } from './game/faction.js';
+import { equipWeapon, loadArsenal } from './game/weapons.js';
+import { lineup, notYours } from './game/faction.js';
 import { bestOn } from './game/best.js';
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
@@ -81,7 +81,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   const [season, setSeason] = useState(null); // the race of a championship that is on: nextRace in season.js
   const [raceMode, setRaceMode] = useState('race'); // 'race' | 'knockout' | 'package'
   // RPG layer: persistent rider + the leg currently being ridden
-  const [rpg, setRpg] = useState(loadRpg);
+  const [rpg, setRpg] = useState(() => { const s = loadRpg(); if (notYours(s, loadArsenal())) equipWeapon('pistol'); return s; }); // a gun you lent stays with who has it
   const [rpgLeg, setRpgLeg] = useState(null); // { road, contract }
   const [lastLeg, setLastLeg] = useState(null);
 

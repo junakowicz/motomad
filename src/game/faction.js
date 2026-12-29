@@ -109,6 +109,12 @@ export function lend(s, id, slot, item, ctx) { // item null = back to their own.
 export const dressRider = (s, id, dress) => edit(s, id, { dress });
 export const lentCount = (s, slot, id) => askedFor(s, slot, id).length;
 export const lentTo = (s, slot, id, n = 1) => { const m = askedFor(s, slot, id)[Math.max(1, n) - 1]; return m ? RECRUITS[m].name : null; }; // who goes without if you use one of your n yourself, for screens that only ask
+// Lent is lent: a ride only offers you the guns you still have with you. The pistol always is, and so is whatever you set off with
+export const withYou = (s, a) => Object.keys(a.owned).filter((id) => a.owned[id] && handGun(id) && (id === 'pistol' || id === a.equipped || gunCount(`gun:${id}`, a) > lentCount(s, 'gun', id)));
+// you take one back, and it stays yours however often you change guns after that. With a spare nobody has to give up theirs
+export function takeBack(s, slot, id, a) { const n = gunCount(`${slot === 'mount' ? 'auto' : 'gun'}:${id}`, a), out = n < 1 ? [] : askedFor(s, slot, id).slice(n - 1); return out.length ? { ...s, crew: s.crew.map((m) => (out.includes(m.id) ? { ...m, [slot]: null } : m)) } : s; }
+// in your hand, and lent out at the same time: older saves can have that, from when the wheel went through all your guns in a ride
+export const notYours = (s, a) => a.equipped !== 'pistol' && !withYou(s, { ...a, equipped: null }).includes(a.equipped);
 export const plateCost = (m) => PLATE[m.plate] ?? null;
 export function plateRider(s, id) { const m = s.crew.find((q) => q.id === id), c = m && plateCost(m); return c == null || s.scrap < c ? null : edit({ ...s, scrap: s.scrap - c }, id, { plate: m.plate + 1 }); }
 // what they really turn up on: something you took back for yourself is not there

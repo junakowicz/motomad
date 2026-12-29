@@ -4,6 +4,7 @@ import HUD from './HUD.jsx';
 import { Broken, Paused } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { TRACKS } from '../game/tracks.js';
+import { timeOn } from '../game/best.js';
 import { plateFull } from './menuScene.js';
 import { grunge } from './grunge.js';
 import { the } from '../game/missions.js';
@@ -57,7 +58,7 @@ const TROUBLE = { boss: ['THE BOSS IS GONE', 'Their computer ran this race, so i
 
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
 export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, onExit }) {
-  const mountRef = useRef(null);
+  const mountRef = useRef(null), timed = !onFinished && !net && mode !== 'knockout' ? trackId : null, [mine] = useState(() => (timed ? timeOn(timed) : best)); // your own time to beat; where the last one is taken out there is none, it ends before the line
   const gameRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -83,7 +84,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
     let game = null, cardTimer = 0, asked = 0, drop = () => {};
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
-      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, ...(net && { net: { link: net.link, setup: net.setup } }) });
+      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, ...(net && { net: { link: net.link, setup: net.setup } }) });
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);
@@ -142,7 +143,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
       {ready && !net && mode === 'race' && <div className="hud" style={{ ...grunge().vars, zIndex: 12 }}><LessonCard gameRef={gameRef} touch={isTouchDevice()} /></div>}
       {ready && !held && going && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}
-      {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={best} life={life} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
+      {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={mine} life={life} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
       {bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
         : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}
     </div>

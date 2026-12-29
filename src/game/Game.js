@@ -15,7 +15,7 @@ import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, noBetter, packSpec } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
-import { getEquippedWeapon, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
+import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
@@ -44,8 +44,10 @@ import { dotScale } from './fx.js';
 import { RIVALS, coach } from './rivals.js';
 import { Livery } from './livery.js';
 import { NetRace } from './net/race.js';
-import { Pace } from './best.js';
+import { Pace, keepTime, timeOn } from './best.js';
 import { Flesh } from './life.js';
+import { lentTo, withYou } from './faction.js';
+import { loadRpg } from './rpg.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PKG_GRACE = 10; // s a carrier may be last before the package moves on
@@ -56,7 +58,7 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, life = null, rain = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
@@ -85,7 +87,7 @@ export class Game {
     this.mendMul = life?.set ? 0 : pmod.mend ?? 1; this.mendWait = 4.5 * (pmod.wait ?? 1); // hard filler: it does not mend at all
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
     // damage; career gun upgrades and perks still multiply on top
-    this.weapon = getEquippedWeapon();
+    this.weapon = getEquippedWeapon(); this.bag = withYou(loadRpg(), loadArsenal()); // the guns you set off with: what your riders have is not here
     this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunCd = this.weapon.cd * this.gunCdMul;
     // Tyrian generator: shots draw from a charge pool that trickles back
@@ -419,17 +421,17 @@ export class Game {
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
       if ((e.key === 'c' || e.key === 'C') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) this.nextView();
-      // 1-5 swap between owned guns mid-ride (Tyrian style). Each key cycles
+      // 1-5 swap between the guns you have with you mid-ride (Tyrian style). Each key cycles
       // its frame: relics first (some frames carry two), factory gun last.
       const wi = parseInt(e.key, 10);
       if (wi >= 1 && wi <= 5) {
         const baseId = Object.keys(WEAPONS)[wi - 1];
         const a = loadArsenal();
-        const candidates = shelf(baseId).filter((u) => a.owned[u]);
+        const candidates = shelf(baseId).filter((u) => a.owned[u] && this.bag.includes(u)), out = !candidates.length && shelf(baseId).find((u) => a.owned[u]);
         const id = candidates.length
           ? candidates[(candidates.indexOf(this.weapon.id) + 1) % candidates.length]
           : null;
-        if (id) this.takeGun(id);
+        if (id) this.takeGun(id); else if (out && !this.paused && !this.hud.finished) { this.hud.message = `${lentTo(loadRpg(), 'gun', out)} HAS YOUR ${handGun(out).name}`; this.hud.messageT = 1.6; }
       }
     };
     window.addEventListener('keydown', this._keydown);
@@ -470,7 +472,7 @@ export class Game {
     this.lost = new LostGuns(this); // and the five nobody makes any more
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
     if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
-    this.pace = best === undefined ? null : new Pace(this.track.finishS, best); // a leg of the map: you against your own time (best.js)
+    this.timed = timed; this.pace = timed || best !== undefined ? new Pace(this.track.finishS, best) : null; // you against your own time (best.js): a leg of the map brings it along, a race has it under the name of its track
     this.harm = new Harm(this, life?.wounds, life?.crew); // where the hits show (wounds.js)
     this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
@@ -513,7 +515,7 @@ export class Game {
   initRace() {
     const pSlot = this.gridSlot(this.grid.length); // back of the grid
     this.player.placeAt(pSlot.s, pSlot.lat);
-    this.playerProgress = pSlot.s; this.pace?.reset();
+    this.playerProgress = pSlot.s; if (this.timed) { this.pace.face(timeOn(this.timed)); this.hud.mark = null; } this.pace?.reset();
     this.prevS = this.player.info.s;
     this.raceT = -3.7; // countdown
     this.lastBeep = 4;
@@ -1356,7 +1358,7 @@ export class Game {
     }));
     // pay the rider: position purse + combat bonuses, banked to the career
     const me = this.hud.results.find((r) => r.isPlayer);
-    this.awardEarnings(me.pos); if (this.pace && !out) this.hud.earned.ride = this.pace.done(this.raceT, this.bikeDef.id); // rpg.js keeps it if it is the best
+    this.awardEarnings(me.pos); if (this.pace && !out) { this.hud.earned.ride = this.pace.done(this.raceT, this.bikeDef.id); if (this.timed) this.hud.mark = keepTime(this.timed, this.hud.earned.ride); } // of a leg, rpg.js keeps it if it is the best
     this.audio.beep(880, 0.4);
   }
 
@@ -1498,11 +1500,11 @@ export class Game {
     this.audio.beep(880, 0.04);
   }
 
-  // wheel: through every owned gun in key order, relics before their factory gun
+  // wheel: through every gun you have with you in key order, relics before their factory gun
   wheelGun(dir) {
     if (this.paused || this.hud.finished) return false;
     if (!dir) return true;
-    const own = loadArsenal().owned, all = Object.keys(WEAPONS).flatMap(shelf).filter((id) => own[id]);
+    const own = loadArsenal().owned, all = Object.keys(WEAPONS).flatMap(shelf).filter((id) => own[id] && this.bag.includes(id));
     if (all.length > 1) this.takeGun(all[(all.indexOf(this.weapon.id) + dir + all.length) % all.length]);
     return true;
   }

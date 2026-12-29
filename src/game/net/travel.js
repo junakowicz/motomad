@@ -22,7 +22,7 @@ import { forgetPaint } from '../decals.js';
 
 export const DOOR = 'https://motomad.vercel.app', PORT = 5180; // where the game lives for everybody, and what lan/serve.mjs opens
 const CARRY = ['motomad-rider', 'motomad-style', 'motomad-career', 'motomad-arsenal', 'motomad-rpg', 'motomad-view', 'motomad-field', 'motomad-paint', 'motomad-tally']; // as in cabinet.js; settings belong to the machine
-const STAY = ['motomad-season', 'motomad-tips']; // and these to the page: a season alone goes on at home
+const STAY = ['motomad-season', 'motomad-times', 'motomad-tips']; // and these to the page: a season alone goes on at home
 const ME = 'motomad-lan-me', TRIP = 'motomad-lan-trip', OWED = 'motomad-lan-owed', ASIDE = 'motomad-lan-aside', OUT = 'motomad-lan-out', HOME = 'motomad-lan-home', LAST = 'motomad-lan-last';
 const BIG = 1.5e6, LONG = 1.2e6; // letters in one save, and in an address
 

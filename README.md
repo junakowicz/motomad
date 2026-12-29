@@ -162,6 +162,9 @@ whole scene draws in a few hundred calls.
   loading card, and in the race it stands under the clock with the live gap:
   green is ahead of it, red is behind. A wrecked rider has no time, and a new
   best pays nothing extra.
+  Races from the menu, package runs and the championship share another time for
+  each track (`motomad-times`), shown on the track list. KNOCKOUT has none: it is
+  over before the line.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.

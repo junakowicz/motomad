@@ -129,7 +129,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
         )}
       </div>
 
-      <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b>{hud.best > 0 && <span className="h-best" data-testid="pace"><small>BEST</small><Num>{formatTime(hud.best)}</Num><em className={hud.gap > 0 ? 'late' : ''}>{hud.gap != null && hud.mode === 'race' && <Num>{gapText(hud.gap)}</Num>}</em></span>}</div>
+      <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b>{hud.best === null && <span className="h-best" data-testid="pace"><small>NO BEST TIME YET</small></span>}{hud.best > 0 && <span className="h-best" data-testid="pace"><small>BEST</small><Num>{formatTime(hud.best)}</Num><em className={hud.gap > 0 ? 'late' : ''}>{hud.gap != null && hud.mode === 'race' && <Num>{gapText(hud.gap)}</Num>}</em></span>}</div>
 
       {!home && <div className="h-dash">
         <div className={`h-tow ${(hud.draft ?? 0) > 0.4 ? 'on' : ''}`}>SLIPSTREAM</div>
