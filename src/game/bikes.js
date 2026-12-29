@@ -52,21 +52,28 @@ export function surfaceMods(def, b) {
   return { grip: L('grip'), topSpeed: L('topSpeed'), accel: L('accel') };
 }
 
+// RIVAL SKILL and the machine. Up to 5 the field is a little behind you. From there
+// it closes in, and at 8 there is no handicap left (even: 1): your machine, with
+// everything on it. 9 and 10 go past that: more engine, tyre and brake than you have.
+export const EDGE = 0.03; // for each step above 8
+export const dial = (level = 5) => ({ even: Math.min(1, Math.max(0, (level - 5) / 3)), edge: 1 + EDGE * Math.max(0, level - 8) });
+export const sharpen = (b, edge) => { const o = { ...b }; for (const k of ['topSpeed', 'accel', 'brake', 'grip']) o[k] = b[k] * edge; return o; };
+
 // What the whole field rides against you, whatever their machines look like:
 // halfway between your own (without your upgrades) and the one a step below it.
 // Moving up is felt at once, and nobody else on the grid gets more than you.
 // What you bolt on afterwards they follow later, and never quite all the way: keepup.js.
-export function packSpec(b, def) {
+export function packSpec(b, def, even = 0) {
   const lo = BIKES[Math.max(0, BIKES.indexOf(BIKES.find((x) => x.id === b.id)) - 1)], o = { ...b };
-  for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = (b[k] + Math.min(b[k], lo[k])) / 2;
+  for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = b[k] + (Math.min(b[k], lo[k]) - b[k]) * 0.5 * (1 - even);
   if (def.surface === 'dirt') o.soil = b.soil + (1 - b.soil) / 10; // they brought something for the dirt; so could you
   return o;
 }
 
 // and whatever comes of all that, on this road and in this weather nobody has
-// more engine, speed, tyre or brake under them than you have
-export function noBetter(b, you, def) {
+// more engine, speed, tyre or brake under them than you have (times the edge of RIVAL SKILL 9 and 10)
+export function noBetter(b, you, def, edge = 1) {
   const m = surfaceMods(def, b), y = surfaceMods(def, you), o = { ...b };
-  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.min(b[k], (you[k] * y[k]) / m[k]);
-  o.brake = Math.min(b.brake, you.brake); return o;
+  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.min(b[k], (edge * you[k] * y[k]) / m[k]);
+  o.brake = Math.min(b.brake, edge * you.brake); return o;
 }

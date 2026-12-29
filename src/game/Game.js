@@ -13,7 +13,7 @@ import { now as lvl, useLevel, levelOf, sight, learn, linesLearnt, Governor, giv
 import { voiceOf } from './physique.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { getBike, noBetter, packSpec } from './bikes.js';
+import { getBike, noBetter, packSpec, dial, sharpen } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
@@ -68,7 +68,7 @@ export class Game {
     const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
-    this.rivalLevel = diff.riding;
+    this.rivalLevel = diff.riding; this.dial = dial(diff.riding);
     const up = this.fitted = upgradesOn(getBike(bikeId).id, this.career); // engine, tyres and brakes belong to this one machine
     // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
     // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
@@ -116,7 +116,7 @@ export class Game {
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
     this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type, null, this.bikeDef.id); // what they have bought since you started (keepup.js)
+    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type, null, this.bikeDef.id, this.dial.even); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -205,11 +205,11 @@ export class Game {
     this.aiMatLists = [];
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
-    let packBike = packSpec(getBike(bikeId), this.trackDef); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = this.field.bike(packBike, dirt);
+    let packBike = packSpec(getBike(bikeId), this.trackDef, this.dial.even); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = sharpen(this.field.bike(packBike, dirt), this.dial.edge);
     const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(packBike);
     if (this.net) packBike = this.net.pack(this.trackDef, this.rain);
     else if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
-    if (this.field && !this.net) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef); // heavy clothes slow you down, not them
+    if (this.field && !this.net) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef, this.dial.edge); // heavy clothes slow you down, not them
     // what they turn up on: every regular has a machine of their own, and
     // nobody else on the grid has one like it
     for (let i = 0; i < this.cast.length; i++) {

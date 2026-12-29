@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RemoteRider, F } from './remote.js';
 import { armsOf, gunOfCard, machineOfCard, readCard } from './card.js';
 import { Field, yours } from '../keepup.js';
-import { noBetter, packSpec } from '../bikes.js';
+import { noBetter, packSpec, dial, sharpen } from '../bikes.js';
 import { AIRider } from '../ai.js';
 import { Ragdoll } from '../rider.js';
 import { crown, restOn } from '../contact.js';
@@ -71,11 +71,11 @@ export class NetRace {
   // what the rivals have bought by now: the middle of what the people here have
   field() {
     const all = this.people.map(({ card: c }) => yours(c.up, c.mods, armsOf(c))), mid = {}; for (const k in all[0]) mid[k] = all.reduce((a, y) => a + y[k], 0) / all.length;
-    return (this._field = new Field(null, null, null, mid));
+    return (this._field = new Field(null, null, null, mid, null, dial(this.setup.riding).even));
   }
   // and their machine: measured against each person's own as it always is, and then the middle of that
   pack(def, wet) {
-    const dirt = def.surface === 'dirt', all = this.people.map(({ card: c }) => { let b = this._field.bike(packSpec(c.bike, def), dirt); if (wet) b = { ...b, grip: b.grip * 0.84 * this._field.drive.wet }; const m = machineOfCard(c, { rain: wet, dirt }); return noBetter(b, { ...m, accel: m.accel / Math.min(1, c.mods.accel ?? 1) }, def); });
+    const dirt = def.surface === 'dirt', { even, edge } = dial(this.setup.riding), all = this.people.map(({ card: c }) => { let b = sharpen(this._field.bike(packSpec(c.bike, def, even), dirt), edge); if (wet) b = { ...b, grip: b.grip * 0.84 * this._field.drive.wet }; const m = machineOfCard(c, { rain: wet, dirt }); return noBetter(b, { ...m, accel: m.accel / Math.min(1, c.mods.accel ?? 1) }, def, edge); });
     const o = { ...all[0] }; for (const k in o) if (typeof o[k] === 'number') o[k] = all.reduce((a, b) => a + b[k], 0) / all.length; return o;
   }
   rider(i, who, bike, at, style) {

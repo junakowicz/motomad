@@ -1,6 +1,7 @@
 // AI riders: kinematic spline followers with a corner-speed lookahead
 // (v = sqrt(a_lat / |curvature|), backed off by braking distance). Fair play:
-// they have the very same machine limits as the player (engine, top speed,
+// they obey the very same physics as the player, on a machine measured against
+// the player's own (bikes.js: dial says how closely) (engine, top speed,
 // grip, brakes, slipstream) and no rubber band. What differs is the rider:
 // skill is how boldly they take a corner, style (rivals.js) is how they race.
 

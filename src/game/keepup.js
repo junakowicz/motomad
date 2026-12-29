@@ -8,7 +8,8 @@ import { mountedGun } from './crewRide.js';
 // against you have a part of it: a better engine, heavier plate, guns that hit
 // harder, and on the two best of them a gun on the bike, once you have one.
 //
-//   - The machine is the same for all of them, and it is never more than yours.
+//   - The machine is the same for all of them, and it is never more than yours,
+//     unless RIVAL SKILL is at 9 or 10 (dial in bikes.js).
 //     Nothing here looks at where anybody is in the race.
 //   - They are a few rides behind. What you buy is all yours on the first ride
 //     after it; then the field closes in, and stops short of you.
@@ -55,7 +56,7 @@ const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catc
 
 export class Field {
   // among: several people ride, and this is what they have between them (net/race.js)
-  constructor(up, mods, kind = null, among = null, bikeId = null) {
+  constructor(up, mods, kind = null, among = null, bikeId = null, even = 0) {
     this.id = bikeId;
     this.kind = kind; this.shared = !!among; this.you = among || yours(up, mods); this.has = among || load();
     if (!among && bikeId && this.has?.on) { // it has been counted per machine before; one they have not seen yet had nothing on it
@@ -63,7 +64,8 @@ export class Field {
     }
     if (!this.has || ALL.some((k) => !this.has[k])) this.keep((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
-    this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + RIDE * (at(k) - 1)]));
+    const mix = (a, b) => a + (b - a) * even, now = (k) => mix(at(k), Math.max(1, this.you[k])), ride = mix(RIDE, 1); // RIVAL SKILL 8 and up: all of it, and at once
+    this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + ride * (now(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
     this.punch = 1 + PUNCH * (at('body') - 1);
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;

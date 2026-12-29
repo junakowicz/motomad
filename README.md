@@ -324,7 +324,9 @@ whole scene draws in a few hundred calls.
 - The field keeps up with what you own (`src/game/keepup.js`): over the few rides
   after a purchase the others get half of your engine, tyre and brake upgrades,
   heavier plate and harder guns, and the two best a gun on the bike once you have
-  one. Same machine for all of them, never better than yours
+  one. Same machine for all of them. RIVAL SKILL decides how close it comes to
+  yours (`dial` in `bikes.js`): up to 5 a little behind, at 8 the same with every
+  upgrade at once, at 9 and 10 3 and 6 % more engine, speed, tyre and brake
 - 12 AI opponents with corner-speed lookahead, paced off a simulated ideal
   run: at race start the game runs the AI model at full commitment to find
   the theoretical best stage time, then assigns each grid slot a target

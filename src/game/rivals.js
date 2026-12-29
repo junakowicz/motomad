@@ -36,9 +36,10 @@ export const RIVALS = [
   R('B. WOBBLE', 'JUST HAPPY TO BE HERE', 1, { pace: 1.2, brake: 0.42, exit: 0.6, line: 0.35, weave: 2.4, slip: 0.16, react: 0.7, push: -1, form: 0.02, hang: 0.5 }),
 ];
 
-// The RIVAL SKILL dial, 1..10. 5 is the rider as written above. It only ever
-// changes the rider, never the machine: turned down they lift early, brake
-// timidly and make mistakes; turned up they close in on the road's perfect run.
+// The RIVAL SKILL dial, 1..10. 5 is the rider as written above. What it
+// does to the machine is in bikes.js (dial). Here it changes the rider: turned down they lift early, brake
+// timidly and make mistakes; turned up they close in on the road's perfect run,
+// and are there at 8.
 const mix = (a, b, k) => a + (b - a) * k;
 export function coach(st, level) {
   if (level === 5) return st;
@@ -49,7 +50,7 @@ export function coach(st, level) {
       slip: st.slip + 0.08 * e, weave: st.weave + 0.6 * e, react: st.react + 0.5 * e, block: st.block * (1 - 0.6 * e),
     };
   }
-  const h = (level - 5) / 5;
+  const h = Math.min(1, (level - 5) / 3);
   return {
     ...st, pace: mix(st.pace, 1 + (st.pace - 1) * 0.2, h), brake: mix(st.brake, Math.max(st.brake, 0.92), h), exit: mix(st.exit, 1, h),
     line: mix(st.line, Math.max(st.line, 1), h), slip: st.slip * (1 - 0.8 * h), weave: st.weave * (1 - 0.7 * h), react: st.react * (1 - h),
