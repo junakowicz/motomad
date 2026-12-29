@@ -239,7 +239,7 @@ export function workbench(b, { kit, D, fit, limbs, her = false }) {
   const seat = (F, part, s, a, off) => { const q = F.spot(part, s, a, off, w), y = q.d.clone(), z = q.n.clone().addScaledVector(y, -q.n.dot(y)).normalize(); return [new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z).setPosition(q.p), q.id]; }, home = (F, part) => F.D.bi[part] ?? -1;
   const crease = (s) => 0.0034 * ss(0.3, 0.12, s);
   const laid = ([part, s0, s1, a0, a1, off], t) => (q, F = fit) => { const n = q.L.pts.length, C = q.pos.length / 3 / n, p = V(), up = q.L.pts.map((_, i) => { let k = 0; for (let j = 1; j < C - 1; j++) { const h = F.above(part, p.fromArray(q.pos, (i * C + j) * 3)); if (h && h[1] > s0 && h[1] < s1 && h[2] > a0 && h[2] < a1) k = Math.max(k, off + t - h[0]); } return k; }); for (let go = 0; go < 2; go++) { const o = up.slice(); up.forEach((k, i) => { up[i] = Math.max(k, 0.6 * Math.max(o[(i + 1) % n], o[(i + n - 1) % n])); }); } up.forEach((k, i) => { if (!k) return; const d = q.L.out[i]; q.L.pts[i].addScaledVector(d, k); for (let j = 0; j < C; j++) { const v = i * C + j; q.pos[v * 3] += d.x * k; q.pos[v * 3 + 1] += d.y * k; q.pos[v * 3 + 2] += d.z * k; q.high[v] += k; } }); };
-  const c = { ...b, her,
+  const c = { ...b, her, nape: fit.nape ?? 1.25,
     // stay: it goes with that one bone and no other, so a hard thing on a thigh is not pulled long when the hip opens. The crease
     // of the hip comes up under its top end when that leg stands in front: crease() keeps it clear of that
     on: (part, s0, s1, a0, a1, off, f, o) => put([f], (F) => { const p = F.plate(part, s0, s1, a0, a1, o?.stay && /^thigh/.test(part) ? (u, v) => (typeof off === 'function' ? off(u, v) : off) + crease(s0 + (s1 - s0) * v) : off, o); if (o?.stay) p.si.fill(F.D.bi[part]); return [p]; }, !!o?.grown),
@@ -335,7 +335,8 @@ export function morePlate(c, S, lvl, rank, { hump = false, shell = false, tyre =
   }
   if (lvl >= 3) {
     const steel = way === 'tread' || way === 'laced' || way === 'lead' ? STEEL : f; if (!shell && !full) { if (P.pack) for (const a of [52, 128]) for (let i = 0; i < 3; i++) c.rig('taut', 0.62 + i * 0.15, a, on + t, [[finGeo(), steel]]); else for (let i = 0; i < 5; i++) c.rig('taut', 0.55 + i * 0.115, 90, mid, [[finGeo(), steel]]); }
-    c.hard('taut', 1.125, 1.215, 46, 134, t, dark, { cols: 14, rows: 2, cut: [0.04, 0.16], long: 0.4, lie: P.yoke ?? 0.002 }); c.gorget(dark, (a) => 0.012 * ss(0.9, 2.1, a), { out: 0.0085, t: 0.0045, flare: 0.3 });
+    const top = Math.min(1.215, c.nape + 0.005), low = Math.min(1.125, top - 0.03); // no higher than the shoulders go: above that it stands off her neck
+    c.hard('taut', low, top, 46, 134, t, dark, { cols: 14, rows: 2, cut: [0.04, 0.16], long: 0.4, lie: low < 1.09 ? Math.max(P.yoke ?? 0.002, on + t + 0.0004) : P.yoke ?? 0.002 }); c.gorget(dark, (a) => 0.012 * ss(0.9, 2.1, a), { out: 0.0085, t: 0.0045, flare: 0.3 });
   }
   // the pack wears its plate count in amber you can count at 30 m. A bare back: nothing to chew through but flesh
   for (let k = 0; k < rank; k++) c.both('taut', (P.pack ? 0.5 : 0.78) - k * (P.pack ? 0.1 : 0.13), (P.pack ? 0.56 : 0.85) - k * (P.pack ? 0.1 : 0.13), 54, 84, 0.0024, AMBER, { cols: 6, rows: 1, cut: 0, lie: shell ? 0.05 : Math.max(P.pack ? 0 : mid, lvl >= 2 ? on + t + (way === 'tread' ? 0.0036 : 0) : on) + 0.0008, hem: (u) => 0.1 * u });
