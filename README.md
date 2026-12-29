@@ -157,6 +157,11 @@ whole scene draws in a few hundred calls.
   friends. For the trust you can go out as often as you like. Whoever
   asks for the hunt also has a contract on the road to offer for the same trust
   (`WORDS` in `keepers.js`).
+- **Your best times** — every leg of the map keeps your own best time
+  (`best.js`), there and back separately. It is on the map card and on the
+  loading card, and in the race it stands under the clock with the live gap:
+  green is ahead of it, red is behind. A wrecked rider has no time, and a new
+  best pays nothing extra.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.

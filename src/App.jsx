@@ -17,6 +17,7 @@ import { begin, nextRace } from './game/season.js';
 import { loadCareer } from './game/career.js';
 import { loadArsenal } from './game/weapons.js';
 import { lineup } from './game/faction.js';
+import { bestOn } from './game/best.js';
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
 
@@ -86,7 +87,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
     // applied, but the banners and remount key must stay stable
     // who is on it is settled here too: your riders come as they are equipped now
     const grid = lineup(rpg, contract, { career: loadCareer(), arsenal: loadArsenal(), bikeId, trackId: road.trackId });
-    setRpgLeg({ road, contract, grid, from: rpg.location, seq: Date.now() });
+    setRpgLeg({ road, contract, grid, best: bestOn(rpg, road), from: rpg.location, seq: Date.now() });
     setRaceMode(contract && contract.type === 'delivery' ? 'package' : 'race');
     setScreen('race');
   };
@@ -224,6 +225,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       grid={rpgLeg?.grid || season?.grid || null}
       onFinished={rpgLeg ? finishLeg : null}
       brief={rpgLeg?.contract || null}
+      best={rpgLeg ? rpgLeg.best : undefined}
       leg={rpgLeg ? { dest: SETTLEMENTS[rpgLeg.road.dest].name, summary: lastLeg?.seq === rpgLeg.seq ? lastLeg : null, onTown: () => { setSeason(null); setRpgLeg(null); setHunting(false); setScreen('townvisit'); } } : null}
       season={season && { ...season, onNext: () => rideSeason(season.kind) }}
       onExit={() => { setSeason(null); setScreen(rpgLeg ? 'world' : 'menu'); setRpgLeg(null); }}

@@ -20,6 +20,8 @@
 .rival-row small { grid-column: 2 / 5; font-family: var(--cond); font-size: calc(var(--u) * 1.95); letter-spacing: .04em; color: #dccdae; }
 
 .h-clock { right: calc(var(--u) * 1.6); top: calc(var(--u) * 2.4); padding: calc(var(--u) * 1.3) calc(var(--u) * 5) calc(var(--u) * 1) calc(var(--u) * 3.4); background: var(--plate-dark) 0 0 / 100% 100% no-repeat; font-family: var(--heavy); font-size: calc(var(--u) * 4.4); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.h-best { display: flex; align-items: baseline; justify-content: flex-start; gap: calc(var(--u) * .7); margin-top: calc(var(--u) * .5); font-size: calc(var(--u) * 2.1); color: #dccdae; white-space: nowrap; }
+.h-best small { font-family: var(--cond); font-size: .9em; letter-spacing: .05em; color: #b9a98a; } .h-best em { min-width: 2.7em; text-align: left; font-style: normal; font-size: 1.25em; color: #b4d276; } .h-best em.late { color: #ff7a4a; }
 
 /* speed, revs, what keeps you alive */
 .h-dash { left: calc(var(--u) * 3); bottom: calc(var(--u) * 2.6); width: calc(var(--u) * 32); }
@@ -160,4 +162,4 @@
 .h-lesson.good { border-color: #a9cf6a; } .h-lesson.good span { color: #cfe89a; }
 .h-lesson button { pointer-events: auto; touch-action: none; margin-top: 6px; min-height: 40px; padding: 0 16px; border: 1px solid rgba(234,223,200,.35); background: rgba(8,5,3,.6); color: var(--bone); font: inherit; font-size: 14px; }
 @media (max-aspect-ratio: 9/10) { .h-lesson { top: 31%; width: calc(100% - var(--u) * 6); box-sizing: border-box; } }
-@media (max-height: 520px) and (orientation: landscape) { .race-screen.touch .h-lesson { left: auto; right: 12px; top: 56px; width: 236px; box-sizing: border-box; padding: 6px 10px; } .race-screen.touch .h-lesson button { position: absolute; right: calc(100% + 8px); top: 0; margin: 0; } }
+@media (max-height: 520px) and (orientation: landscape) { .race-screen.touch .h-lesson { left: auto; right: 12px; top: 72px; width: 236px; box-sizing: border-box; padding: 6px 10px; } .race-screen.touch .h-lesson button { position: absolute; right: calc(100% + 8px); top: 0; margin: 0; } }

@@ -42,6 +42,7 @@ import { dotScale } from './fx.js';
 import { RIVALS, coach } from './rivals.js';
 import { Livery } from './livery.js';
 import { NetRace } from './net/race.js';
+import { Pace } from './best.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PKG_GRACE = 10; // s a carrier may be last before the package moves on
@@ -52,7 +53,7 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best }) {
     this.container = container;
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
@@ -188,7 +189,7 @@ export class Game {
     this.myVoice = { id: 'me', own: true, ...voiceOf(pm.rider.look?.build), at: () => { const g = this.ragdoll ? this.ragdoll.p.pelvis : this.playerMesh.position; return { x: g.x, y: g.y + (this.ragdoll ? 0 : 1.2), z: g.z }; } };
     this.playerTailOff = pm.tailOffset;
     this.scene.add(this.playerMesh);
-    this.sunSees = shadowGate(this.renderer); if (world.kit?.heap) this.sunSees.add(world.kit.heap); if (world.shade) this.sunSees.add(world); this.contact = new Contact(this.scene, this.cast.length + 3, { sun: clamp(world.sun.intensity / 6, 0, 1), wet: world.wetness > 0 }); this.playerShadow = this.contact.mesh; pm.rig.tw = halfTyre(pm.wheels[1]);
+    this.sunSees = shadowGate(this.renderer); if (world.kit?.heap) this.sunSees.add(world.kit.heap); if (world.shade) this.sunSees.add(world); this.contact = new Contact(this.scene, this.cast.length + 3, { wet: world.wetness > 0 }); this.playerShadow = this.contact.mesh; pm.rig.tw = halfTyre(pm.wheels[1]);
     pm.double = new Double(pm, { gun: false, scene: this.scene }); this.sunSees.add(pm.double);
 
     // AI pack: one and the same machine for everybody, measured against the
@@ -466,6 +467,7 @@ export class Game {
     this.lost = new LostGuns(this); // and the five nobody makes any more
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
     if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
+    this.pace = best === undefined ? null : new Pace(this.track.finishS, best); // a leg of the map: you against your own time (best.js)
     this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
     this._acc = 0;
@@ -507,7 +509,7 @@ export class Game {
   initRace() {
     const pSlot = this.gridSlot(this.grid.length); // back of the grid
     this.player.placeAt(pSlot.s, pSlot.lat);
-    this.playerProgress = pSlot.s;
+    this.playerProgress = pSlot.s; this.pace?.reset();
     this.prevS = this.player.info.s;
     this.raceT = -3.7; // countdown
     this.lastBeep = 4;
@@ -1221,7 +1223,7 @@ export class Game {
     // down but not stopped: rider or machine, whichever slides over the line first, takes them over it
     const w = this.wreck, s = w && !this.fall && !this.playerDowned && w.s >= this.track.finishS ? w.s : this.player.info.s;
     // A->B stage: standings run on the furthest point reached down the road
-    this.playerProgress = Math.max(this.playerProgress, s);
+    this.playerProgress = Math.max(this.playerProgress, s); if (this.raceT > 0) this.pace?.at(this.playerProgress, this.raceT);
     this.prevS = s;
     if (s >= this.track.finishS) {
       // package mode: the line means nothing without the cargo
@@ -1348,7 +1350,7 @@ export class Game {
     }));
     // pay the rider: position purse + combat bonuses, banked to the career
     const me = this.hud.results.find((r) => r.isPlayer);
-    this.awardEarnings(me.pos);
+    this.awardEarnings(me.pos); if (this.pace && !out) this.hud.earned.ride = this.pace.done(this.raceT, this.bikeDef.id); // rpg.js keeps it if it is the best
     this.audio.beep(880, 0.4);
   }
 
@@ -2572,7 +2574,7 @@ export class Game {
     this.sparks.update(dt);
 
     this.camera.getWorldDirection(this._look ||= new THREE.Vector3());
-    const C = this.contact, glow = this.trackDef.night ? 0.026 : 0.006; C.begin(); // what everybody takes from the light on the road under them (contact.js)
+    const C = this.contact, glow = this.trackDef.night ? 0.026 : 0.006, sun = this.world.sun; C.begin(clamp(sun.intensity / 6, 0, 1) * (sun.castShadow ? 1 : 0.4)); // what everybody takes from the light on the road under them (contact.js)
     if (this.ragdoll && !this.fall) { const p = this.ragdoll.p.pelvis; C.lying(m, this.wreck, this.ragdoll, this.roadY(p.x, p.z, this.ragdoll)); }
     else if (!this.fall) C.bike(this.track, m, this.playerPM.rig, P.info.s, P.info.lateral, P.info.onRoad, { lamp: this.input.state.brake > 0.3 ? glow * 2.6 : glow });
     for (let i = 0; i < this.ais.length; i++) {
@@ -2940,6 +2942,7 @@ export class Game {
     h.rpm = this.revs;
     h.distKm = Math.min(this.playerProgress, this.track.finishS) / 1000;
     h.remainKm = Math.max(0, this.track.finishS - this.playerProgress) / 1000;
+    if (this.pace) { h.best = this.pace.best?.t ?? null; h.gap = this.pace.gap; }
     h.airborne = P.airborne;
     h.wheelie = P.wheelie;
 

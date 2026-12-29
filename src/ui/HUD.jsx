@@ -9,6 +9,7 @@ import './race.css';
 // when a narrow 1 comes or goes.
 export const Num = ({ children }) => <span className="h-num" aria-label={String(children)}>{[...String(children)].map((c, i) => <s key={i} aria-hidden="true" className={/\d/.test(c) ? 'd' : ''}>{c}</s>)}</span>;
 
+const gapText = (g) => `${g > 0 ? '+' : '−'}${Math.abs(g).toFixed(1)}`; // against your own best: late or ahead
 const left = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // the rider next up the road / the one coming: name, how good, how far
@@ -128,7 +129,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
         )}
       </div>
 
-      <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b></div>
+      <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b>{hud.best > 0 && <span className="h-best" data-testid="pace"><small>BEST</small><Num>{formatTime(hud.best)}</Num><em className={hud.gap > 0 ? 'late' : ''}>{hud.gap != null && hud.mode === 'race' && <Num>{gapText(hud.gap)}</Num>}</em></span>}</div>
 
       {!home && <div className="h-dash">
         <div className={`h-tow ${(hud.draft ?? 0) > 0.4 ? 'on' : ''}`}>SLIPSTREAM</div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Game } from '../game/Game.js';
+import { Game, formatTime } from '../game/Game.js';
 import HUD from './HUD.jsx';
 import { Broken, Paused } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
@@ -17,7 +17,7 @@ const HOLD = 8000; // a contract stays up this long unless waved away
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 // building a stage takes a couple of seconds: show where you are going, and who comes along
-function LoadCard({ trackId, gone, brief, place, held, tip, crew, wait = null, onTap }) {
+function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, wait = null, onTap }) {
   const t = TRACKS.find((x) => x.id === trackId) || TRACKS[0];
   return (
     <div className={`mm mm-load ${gone ? 'gone' : ''}`} style={grunge().vars} aria-hidden={gone} onClick={gone ? undefined : onTap}>
@@ -26,14 +26,15 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, wait = null, o
         <div className="mm-load-text job" data-testid="briefing">
           <small>YOUR CONTRACT, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
           <p className="pay">Pays {brief.relicId ? brief.relicName : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with their trust' : `${brief.reward} scrap`}</p>
-          {crew.length > 0 && <Riding crew={crew} />}
+          {crew.length > 0 && <Riding crew={crew} />}{best && <ToBeat t={best.t} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>
-      ) : <div className="mm-load-text"><h2 className="mm-title">{t.name}</h2><Tip tip={tip} />{crew.length > 0 && <Riding crew={crew} />}<div className={`go tip-go ${held ? 'on' : ''}`} data-testid="load-line">{held ? onward('RIDE') : wait?.length ? `WAITING FOR ${list(wait).toUpperCase()}` : 'LOADING'}</div></div>}
+      ) : <div className="mm-load-text"><h2 className="mm-title">{t.name}</h2><Tip tip={tip} />{crew.length > 0 && <Riding crew={crew} />}{best && <ToBeat t={best.t} />}<div className={`go tip-go ${held ? 'on' : ''}`} data-testid="load-line">{held ? onward('RIDE') : wait?.length ? `WAITING FOR ${list(wait).toUpperCase()}` : 'LOADING'}</div></div>}
     </div>
   );
 }
 
+const ToBeat = ({ t }) => <p className="with" data-testid="to-beat">Your best time on this road: {formatTime(t)}</p>;
 const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, under your banner.</p>;
 
 // What can go wrong in a race with others, or null while nothing has. Everybody
@@ -54,7 +55,7 @@ function useTrouble(net, gameRef) {
 const TROUBLE = { boss: ['THE BOSS IS GONE', 'Their computer ran this race, so it cannot go on. It does not count, and the season stands as it was.'], off: ['CALLED OFF', 'The boss left the race. It does not count, and the season stands as it was.'], me: ['YOU DROPPED OUT', 'The line to the host was gone for a moment, and by now this race is over.'], line: ['NO LINE TO THE HOST', 'Is the host\'s window still open, and is your own network all right?'] };
 
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
-export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, onFinished, leg = null, net = null, onExit }) {
+export default function RaceScreen({ bikeId, trackId, mode = 'race', season = null, rpgMods, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, onExit }) {
   const mountRef = useRef(null);
   const gameRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -81,7 +82,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
     let game = null, cardTimer = 0, asked = 0, drop = () => {};
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
-      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract, grid, ...(net && { net: { link: net.link, setup: net.setup } }) });
+      game = new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, reverse, banners, hunt, contract, grid, best, ...(net && { net: { link: net.link, setup: net.setup } }) });
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);
@@ -140,7 +141,7 @@ export default function RaceScreen({ bikeId, trackId, mode = 'race', season = nu
       {ready && !net && mode === 'race' && <div className="hud" style={{ ...grunge().vars, zIndex: 12 }}><LessonCard gameRef={gameRef} touch={isTouchDevice()} /></div>}
       {ready && !held && going && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}
-      {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
+      {card && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={best} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
       {bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
         : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}
     </div>

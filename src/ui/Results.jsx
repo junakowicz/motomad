@@ -135,6 +135,13 @@ function News({ sum, dest }) {
   );
 }
 
+// your own time against your own best on this road
+function BestLine({ t, old, fresh }) {
+  const by = old && `${Math.abs(t - old).toFixed(2)} s`;
+  return fresh && old ? <span className="won" data-testid="best">NEW BEST: {formatTime(t)}, {by} faster</span>
+    : <span data-testid="best">{!old ? `Your first time on this road: ${formatTime(t)}. That is the one to beat.` : t === old ? `Exactly your best time again: ${formatTime(t)}` : `Your time: ${formatTime(t)}. Your best is ${formatTime(old)}, ${by} faster.`}</span>;
+}
+
 const EARN = [ // what each pays is in career.js
   ['Rider hits', 'hits'], ['Bike hits', 'bikeHits'], ['Trucks', 'tankers'], ['Armour wrecked', 'armour'], ['Door gunners', 'gunners'],
   ['Aircraft', 'gunships'], ['Launchers', 'launchers'], ['Barrels', 'barrels'], ['Riders downed', 'kills'], ['Rockets shot down', 'intercepts'], ['Drones downed', 'drones'],
@@ -162,6 +169,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
             <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
             {sum.back && <span data-testid="woke">Somebody dragged you back to {cap(sum.back)}.</span>}
             <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
+            {sum.best && <BestLine {...sum.best} />}
             {sum.trustWon && <span className="won" data-testid="trust-won">{cap(sum.trustWon)} trusts you</span>}
             {sum.news?.power?.text && <span className="told" data-testid="told-power"><b>{sum.news.power.who}</b> {sum.news.power.text}</span>}
             {sum.told && <span className="told" data-testid="told"><b>{sum.told.who}</b> {sum.told.text}{!sum.contractOk && ' '}{!sum.contractOk && <i>The job is still on the board.</i>}</span>}

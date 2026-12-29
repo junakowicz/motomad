@@ -20,14 +20,14 @@ const VERT = /* glsl */ `
   void main(){ vP=position.xz; vRig=iRig; vBody=iBody; vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.0); vD=-mv.z; gl_Position=projectionMatrix*mv; }`;
 // vRig: front and rear axle along the bike, how far each tyre is off the ground; vBody: sideways reach of the lean, how much stands there, half a tyre (minus: none), lamp
 const FRAG = /* glsl */ `
-  precision highp float; uniform float uK, uFar; varying vec2 vP; varying vec4 vRig, vBody; varying float vD;
+  precision highp float; uniform float uK, uT, uFar; varying vec2 vP; varying vec4 vRig, vBody; varying float vD;
   float tyre(float z, float up){ const float R=0.32; float a=vP.y-z, gap=up+R-sqrt(max(R*R-a*a,0.0)), d=max(abs(vP.x)-vBody.z,0.0), w=0.035+gap*0.9; return abs(a)<R ? exp(-gap/0.075-d*d/(w*w)) : 0.0; }
   void main(){
     float up=max(0.0,min(vRig.z,vRig.w)), mid=0.5*(vRig.x+vRig.y), len=0.5*(vRig.x-vRig.y)+0.12;
     vec2 q=max(abs(vec2(vP.x-vBody.x,vP.y-mid))-vec2(0.13+abs(vBody.x)*0.8,len),0.0); float d=length(q), h=(vBody.z<0.0?0.34:0.78)+up*0.7;
     float body=vBody.y*pow(1.0-d/sqrt(d*d+h*h),1.1)/(1.0+up*1.3);
     vec2 e=abs(vP)/vec2(1.5,2.0); body*=smoothstep(1.0,0.6,e.x)*smoothstep(1.0,0.72,e.y);
-    float t=vBody.z<0.0?0.0:max(tyre(vRig.x,vRig.z),tyre(vRig.y,vRig.w)), a=0.94*(1.0-(1.0-0.94*t)*(1.0-body*uK))*(1.0-smoothstep(uFar*0.6,uFar,vD));
+    float t=vBody.z<0.0?0.0:max(tyre(vRig.x,vRig.z),tyre(vRig.y,vRig.w)), a=1.0-(1.0-uT*t)*(1.0-body*uK)*(1.0-smoothstep(uFar*0.6,uFar,vD));
     float b=vP.y-vRig.y+0.5; vec3 lamp=vec3(1.0,0.05,0.02)*vBody.w*exp(-b*b*5.0-vP.x*vP.x*7.0)*smoothstep(1.0,0.7,e.y); // the tail light on the tar behind it
     gl_FragColor=vec4(lamp*(1.0-a),a);
   }`;
@@ -44,16 +44,18 @@ export function restOn(group, skip, roll) {
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 export class Contact {
-  // sun: how much of the light on this stage comes straight from the sun, 0..1. wet: the road mirrors, and needs its alpha for that
-  constructor(scene, n, { sun = 0.5, wet = false, far = 110 } = {}) {
+  // wet: the road mirrors, and needs its alpha for that
+  constructor(scene, n, { wet = false, far = 110 } = {}) {
     const g = new THREE.PlaneGeometry(3, 4).rotateX(-Math.PI / 2); this.rig = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.body = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
     g.setAttribute('iRig', this.rig); g.setAttribute('iBody', this.body); this.rig.setUsage(THREE.DynamicDrawUsage); this.body.setUsage(THREE.DynamicDrawUsage);
     // The road rushes by and is blurred, its shade goes along with the bike and is not: alpha tells the lens which is which (materials.js, maskMotion)
-    const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uK: { value: 1 - 0.3 * sun }, uFar: { value: far } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+    const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { uK: { value: 0.86 }, uT: { value: 0.9 }, uFar: { value: far } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: wet ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor });
     this.mesh = new THREE.InstancedMesh(g, m, n); this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.visible = false; this.max = n; this.n = 0; this.far = far; scene.add(this.mesh);
   }
-  begin() { this.n = 0; }
+  // sun: how much of the light comes straight from the sun just now, 0..1. A bike only keeps the sky's light off the
+  // road; where the sun gets there anyway it stays bright, and where it does not there is the sun's own shadow already
+  begin(sun = 0) { this.n = 0; const U = this.mesh.material.uniforms; U.uK.value = 0.86 - 0.5 * sun; U.uT.value = 0.9 - 0.22 * sun; }
   // on the ground at x, y, z with its slopes; the rest as above
   put(x, y, z, yaw, pitch, roll, wf, wr, upF, upR, side, much, tyre, lamp) {
     if (this.n >= this.max) return; const i = this.n++;

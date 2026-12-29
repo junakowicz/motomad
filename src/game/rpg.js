@@ -14,6 +14,7 @@ import { roadJob } from './keepers.js';
 import { wares } from './wares.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
+import { keepBest } from './best.js';
 import { SWEEP, afterSiege, defence, defended, swept } from './siege.js';
 import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled } from './powers.js';
 import { wildName } from './wildcards.js';
@@ -498,6 +499,7 @@ const DEFAULTS = {
   gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, asked: {}, wear: [], // the settlements' side of things
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
   founded: 0, crew: [], won: {}, flags: {}, sorry: {}, goal: null, // yours: faction.js
+  best: {}, // your own time on every leg: best.js
   ended: 0, siege: null, fallen: {}, held: 0, // after the last page: siege.js
   powers: {}, freed: {}, // the three who are against us: powers.js
   bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
@@ -573,12 +575,13 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   news.power = afterPower(s, contract, !!contractOk);
   news.echo = echo(s);
   news.siege = afterSiege(s, road, !!news.won, !!sweep && !!contract.defend);
+  const time = keepBest(s, road, wrecked ? null : earned?.ride); s.best = time.best;
 
   saveRpg(s);
   return {
     state: s,
     summary: {
-      pos, scrap, xp, contractOk, defend: !!contract?.defend, sweep, relicWon, partWon, trustWon, told, news,
+      pos, scrap, xp, best: time.news, contractOk, defend: !!contract?.defend, sweep, relicWon, partWon, trustWon, told, news,
       dest: SETTLEMENTS[road.dest].name, levelUp: after > before,
       from: state.location, both: !!s.won?.[`${road.trackId}>${state.location}`], // a road is won once for each end
       back: wrecked ? SETTLEMENTS[s.location].name : null, // never got there

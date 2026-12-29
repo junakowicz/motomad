@@ -76,7 +76,7 @@ export const DRAFT_LOOKS = {
   // noon that has started to lean: hard light from the side, long rolls of cloud
   draft: {
     sky: { zen: 0x557b98, hor: 0xd9d3c2, fog: 0xbdb6a4, sun: 0xffe9c8, lit: 0xfbf5e8, dark: 0x9698a0, az: 118, el: 33, cover: 0.42, dense: 0.26, city: 0.04, ridge: 0.42, smoke: 0.04 },
-    sun: 0xffe6c4, sunK: 6.4, env: 1.12, exposure: 1.04, hills: 14, water: 0x3a3f3c,
+    sun: 0xffe6c4, sunK: 5.6, env: 1.4, exposure: 1.04, hills: 14, water: 0x3a3f3c,
     ground: { soil: 0x8f8068, grass: 0x7c7650, rock: 0x8c8474, sand: 0xb8ac94, gravel: 0x9c9482 },
     mix: { grass: 0.32, gravel: 0.45, sand: 0.25 }, road: { tar: 0x5c5a54, dirt: 0xa89c84 },
     flora: { kind: 'dead', trees: 0.3, bushes: 0.5, grass: 0.5, grassTint: 0x948a5c, leafTint: 0x5e5e36 },

@@ -212,3 +212,6 @@
 .wl-held { display: flex; align-items: center; gap: calc(var(--u) * .8); margin-top: calc(var(--u) * .7); font-size: calc(var(--u) * 2.1); color: #f0c9a4; } .wl-held img { flex: none; width: calc(var(--u) * 3.6); }
 .wl .wl-row.power b { color: #f3d9b4; } .wl-row.power svg { stroke: #e8b27a; } .wl .wl-row.power.on b, .wl .wl-row.power.on small { color: #1c0e05; } .wl-row.power.on svg { stroke: #1c0e05; }
 @media (max-height: 520px) and (orientation: landscape) { .wl-held { font-size: calc(var(--u) * 3.2); } } @media (max-aspect-ratio: 9/10) { .wl-held { font-size: calc(var(--u) * 3.6); } }
+/* your own time on this road, over the photo; where there is no room for the photo it is a line of its own */
+.wl-photo > .wl-best { left: auto; right: calc(var(--u) * 1.4); text-align: right; } .wl-photo .wl-best b { display: block; font-variant-numeric: tabular-nums; } .wl-photo .wl-best i { margin-left: .7em; font-style: normal; color: #d5c5a6; } .wl-photo::after { background: linear-gradient(0deg, rgba(8,4,2,.92), rgba(8,4,2,.5) 45%, transparent 75%); } .wl-text > .wl-mine { display: none; }
+@media (max-height: 520px) and (orientation: landscape) { .wl-text > .wl-mine { display: block; color: var(--amber); } }

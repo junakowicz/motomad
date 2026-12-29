@@ -6,6 +6,9 @@ import {
   PERKS, perkOffer, levelFromXp, xpForLevel, saveRpg,
 } from '../game/rpg.js';
 import { TRACKS } from '../game/tracks.js';
+import { formatTime } from '../game/Game.js';
+import { bestOn } from '../game/best.js';
+import { getBike } from '../game/bikes.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, bikeGunIn, bikeGunPrice, lostGunIn, lostGunPrice, loadArsenal } from '../game/weapons.js';
 import { wares, wanted } from '../game/wares.js';
@@ -124,7 +127,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   useEffect(() => { const t = setTimeout(() => setSheet(mapSheet()), 40); return () => clearTimeout(t); }, []); // let the frame land before painting
   useEffect(() => { const L = list.current, r = L?.querySelector('.on'); if (r) L.scrollTop = Math.min(r.offsetTop - 30, Math.max(L.scrollTop, r.offsetTop + r.offsetHeight - L.clientHeight + 8)); }, [sel]);
 
-  const loc = SETTLEMENTS[rpg.location], job = jobs[sel] || jobs[0], { road, c, to } = job, dest = SETTLEMENTS[to], last = road || job.way[job.way.length - 1], track = trackOf(last.trackId); // no road: over our own ones, however many
+  const loc = SETTLEMENTS[rpg.location], job = jobs[sel] || jobs[0], { road, c, to } = job, dest = SETTLEMENTS[to], last = road || job.way[job.way.length - 1], track = trackOf(last.trackId), mine = bestOn(rpg, road); // no road: over our own ones, however many
   const level = levelFromXp(rpg.xp), floor = xpForLevel(level), xp = (rpg.xp - floor) / (xpForLevel(level + 1) - floor), ok = canRide(road), cost = road ? fuelCost(road, rpg) : 0;
   const save = (patch) => { const s = { ...rpg, ...patch }; saveRpg(s); setRpg(s); };
   const each = fuelPrice(rpg), canFuel = rpg.scrap >= each && rpg.fuel < rpg.fuelMax; // our own towns fill the tank for nothing
@@ -268,9 +271,10 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
           ))}
         </div>
         <section className="wl-brief" key={sel}>
-          <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'OURS ALL THE WAY' : <>{road.reversed ? 'RETURN LEG, REVERSED' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div></div>
+          <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'OURS ALL THE WAY' : <>{road.reversed ? 'RETURN LEG, REVERSED' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div>{road && <div className="wl-best" data-testid="leg-best">{mine ? <><small>YOUR BEST<i>{getBike(mine.bike).name}</i></small><b>{formatTime(mine.t)}</b></> : <small>NO TIME YET</small>}</div>}</div>
           {rpg.founded > 0 && <Ways f={flagState(rpg, to)} />}{heldBy(rpg, to) && !c && <p className="wl-held"><img src={bannerArt(heldBy(rpg, to))} alt="" />{POWERS[heldBy(rpg, to)].name} hold this town. Fuel costs more there.</p>}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are coming here: {ridesLeft(rpg.siege.left)}. {road ? 'Come first on this road and they are gone.' : 'Fast travel does not stop them. Ride in from next door, and come first.'}</p>}
           <div className="wl-text">
+            {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}{c.trust && <p className="wl-goods hunt">Pays with the trust of {cap(SETTLEMENTS[c.trust].name)}</p>}<p>{c.by && <b className="by">{c.by} </b>}{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Nobody has to race here any more.'}</p><p>{dest.blurb}</p></>}
             {road && !rpg.flags[to] && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `Already won for ${cap(to)}. For ${cap(rpg.location)}, come first riding back.`) : `Come first, and this road is won for ${cap(to)}.`}</p>}
             {road && party.length > 0 && <p className="wl-goods crew">With you: {both(party.map(cap))}</p>}{c?.type === 'duel' && rpg.crew.length > 0 && <p className="wl-goods crew">This is between you two. Your crew stays at home.</p>}
