@@ -27,7 +27,7 @@ import { POWERS, waiting, atFork, atMast, bannerIn, canEnd, heldBy, owedAt, stat
 import { toMast } from '../game/brawl/road.js';
 import { countLine, openIn } from '../game/brawl/jobs.js';
 import { GLYPH } from './glyphs.js';
-import { Arena, CHALLENGE, GATE, Ways } from './Arena.jsx';
+import { Arena, CHALLENGE, GATE, HowOurs, Ways } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { plateThumb, plateFull } from './menuScene.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
@@ -155,7 +155,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
   const take = () => { if (job.haul.ready) leave(() => onHaul(job.haul.story), 'launch', 420); else play('back'); };
   const ride = () => { if (job.haul) take(); else if (!road) go(to); else if (ok) leave(() => onRide(road, c), 'launch', 420); else play('back'); };
   const exit = () => leave(onExit, 'back', 240), town = () => leave(() => onVisit(rpg.location), 'pick', 240), garage = () => leave(onGarage, 'pick', 240);
-  const arena = arenaState(rpg, rpg.location), inside = onArena && arena.state !== 'shut', [pit, setPit] = useState(false), fight = () => leave(() => onArena(rpg.location), 'launch', 420), [care, setCare] = useState(false), hurt = lifeOf(rpg).at < 1, patch = () => { play('pick'); setCare(true); }, gate = () => { if (inside) { play('pick'); setPit(true); } };
+  const arena = arenaState(rpg, rpg.location), inside = onArena && arena.state !== 'shut', [pit, setPit] = useState(false), [how, setHow] = useState(false), fight = () => leave(() => onArena(rpg.location), 'launch', 420), [care, setCare] = useState(false), hurt = lifeOf(rpg).at < 1, patch = () => { play('pick'); setCare(true); }, gate = () => { if (inside) { play('pick'); setPit(true); } };
   const mast = owedAt(rpg, rpg.location), up = !!mast && atMast(rpg, rpg.location), under = () => { if (!mast) return; if (!up) { play('back'); return; } leave(() => { const s = toMast(rpg); if (s) { saveRpg(s); setRpg(s); } }, 'launch', 420); }; // the banner race is won, and they are still standing under it
   // between towns of ours: a second along the roads, and you are there. Any key or tap skips it
   const go = (dest2) => { if (out || trip || !fast.includes(dest2)) return; play('launch'); setTrip({ to: dest2, d: wayPath(wayTo(rpg.location, dest2, rpg.flags).roads) }); };
@@ -171,7 +171,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
   const next = () => { if (mail && goal?.mission.kind === 'letter') { play('pick'); setPaper('letter'); } else if (goal?.step.key === 'plant' && goal.here) town(); else if (goal?.step.key === 'arena' && goal.here && inside) gate(); else if (goal?.step.key === 'banner' && goal.here && up) under(); else { play('pick'); setLedger('missions'); } };
   useKeys((e) => {
     if (trip) { e.preventDefault(); if (!e.repeat) arrive(); return; }
-    if (out || pending || ledger || paper || pit || care) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (out || pending || ledger || paper || pit || how || care) return; const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 'r') patch(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'n') under(); else if (k === 'g') go(fast.includes(to) && !job.haul ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
@@ -225,7 +225,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
       <div className="wl-back" key={track.id} style={{ backgroundImage: `url(${plateThumb(track.id)})` }} /><div className="wl-shade" /><div className="mm-grain" />
 
       <header className="wl-head">
-        <div className="wl-town"><button className="mm-back" onClick={press(exit)} data-testid="world-exit"><i>‹</i> MENU</button><h1 className="mm-title" key={rpg.location}>{loc.name}</h1><p><b>THE ASH BELT, POPULATION {loc.pop}</b>{loc.blurb}</p>{rpg.founded > 0 && <Ways f={flagState(rpg, rpg.location)} />}</div>
+        <div className="wl-town"><button className="mm-back" onClick={press(exit)} data-testid="world-exit"><i>‹</i> MENU</button><h1 className="mm-title" key={rpg.location}>{loc.name}</h1><p><b>THE ASH BELT, POPULATION {loc.pop}</b>{loc.blurb}</p>{rpg.founded > 0 && <Ways f={flagState(rpg, rpg.location)} onAsk={() => { if (!out) setHow(true); }} />}</div>
       </header>
 
       <div className="wl-table">
@@ -337,6 +337,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
       <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">{job.haul ? 'Take it' : 'Ride'}</Key><Key k="F">Refuel</Key><Key k="R">Patch up</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{up && <Key k="N">Banner</Key>}{((fast.includes(to) && !job.haul) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="MAP" onTab={setLedger} onClose={() => { play('back'); setLedger(null); }} onEnding={() => { setLedger(null); setPaper('ending'); }} />}
       {care && <Patch s={rpg} save={(s) => { saveRpg(s); setRpg(s); }} onClose={() => setCare(false)} />}
+      {how && <HowOurs rpg={rpg} town={rpg.location} onClose={() => setHow(false)} />}
       {pit && <Arena rpg={rpg} town={rpg.location} onFight={() => { setPit(false); fight(); }} onClose={() => setPit(false)} />}
       {paper === 'letter' && <Letter onAnswer={answer} />}{paper === 'ending' && <Ending sheet={sheet} rpg={rpg} onClose={() => { play('launch'); setPaper(null); if (!rpg.ended) save({ ended: 1 }); }} />}
       {trip && <div className="wl-skip" onPointerDown={arrive} />}

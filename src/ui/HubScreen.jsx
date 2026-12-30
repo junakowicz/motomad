@@ -23,7 +23,7 @@ import Ledger from './Ledger.jsx';
 import Copier from './Copier.jsx';
 import { COPIER, inWords } from '../game/copy.js';
 import { relic } from '../game/iron.js';
-import { Arena, CHALLENGE, GATE, Ways, chances, quiet } from './Arena.jsx';
+import { Arena, CHALLENGE, GATE, HowOurs, Ways, chances, quiet } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { face, shoot } from './faces.js';
 import { bannerArt, flagArt } from './cap.js';
@@ -420,7 +420,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
     const hub = hubRef.current, s = ready4 && plantFlag(rpg); if (!s || !hub || hub.locked || out) return;
     play('launch'); hub.locked = true; save(s); setOurs(true); growFlag(hub).catch((e) => console.warn('no flag to grow', e));
   }, planted = () => { play('pick'); setOurs(false); hubRef.current.locked = false; };
-  const arena = arenaState(rpg, townId), inside = onArena && arena.state !== 'shut', hush = quiet(rpg, townId), [pit, setPit] = useState(false); // the arena, once every road here is won
+  const arena = arenaState(rpg, townId), inside = onArena && arena.state !== 'shut', hush = quiet(rpg, townId), [pit, setPit] = useState(false), [how, setHow] = useState(false); // the arena, once every road here is won
   const first = inside && arena.state === 'open' && !rpg.flags[townId], opens = legsInto(townId).filter((l) => rpg.flags[l.from]).map((l) => cap(l.from)); // first: nothing in this town matters more; opens: roads that are ours at both ends once this flag is up
   const gate = () => { const hub = hubRef.current; if (!inside || !hub || hub.locked || out) return; play('pick'); hub.locked = true; setPit(true); }, fight = () => { play('launch'); setPit(false); setOut(true); setTimeout(() => onArena(townId), 420); };
   const [points, setPoints] = useState(toSpend); useEffect(() => { setPoints(toSpend(rpg.xp)); }, [rpg.xp]); // for the healer: the tag hangs over them for as long as you could learn something
@@ -504,7 +504,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
 
   const keys = useRef(null); // one listener, always the latest state
   keys.current = (e) => {
-    if (e.repeat || !hubRef.current || out || hunt || favour || dark || ledger || pit || shop || copying || care) return;
+    if (e.repeat || !hubRef.current || out || hunt || favour || dark || ledger || pit || how || shop || copying || care) return;
     if (ours) { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); planted(); } return; }
     if (!talk && ready4 && e.key.toLowerCase() === 'f') { plant(); return; }
     if (!talk && (e.key.toLowerCase() === 'l' || e.key.toLowerCase() === 'p')) { play('pick'); openBook('missions'); return; }
@@ -531,7 +531,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
 
       <header className="wl-sign">
         <button className="mm-back" onClick={(e) => { e.currentTarget.blur(); play('back'); onExit(); }} data-testid="town-exit"><i>‹</i> MAP</button>
-        <h1 className="mm-title">{name}</h1><p>{subtitle}</p>{bannerIn(rpg, townId) && !busy && !hunt && !ours && <p className="wl-held" data-testid="held"><img src={bannerArt(bannerIn(rpg, townId))} alt="" />{POWERS[bannerIn(rpg, townId)].name} hold this town</p>}{rpg.founded > 0 && !rpg.flags[townId] && !busy && !hunt && !ours && <Ways f={flagState(rpg, townId)} words />}{!busy && !hunt && !ours && hush && <p className="wl-shut" data-testid="arena-shut">{hush}</p>}
+        <h1 className="mm-title">{name}</h1><p>{subtitle}</p>{bannerIn(rpg, townId) && !busy && !hunt && !ours && <p className="wl-held" data-testid="held"><img src={bannerArt(bannerIn(rpg, townId))} alt="" />{POWERS[bannerIn(rpg, townId)].name} hold this town</p>}{rpg.founded > 0 && !rpg.flags[townId] && !busy && !hunt && !ours && <Ways f={flagState(rpg, townId)} words onAsk={() => { const hub = hubRef.current; if (!hub || hub.locked || out) return; hub.locked = true; setHow(true); }} />}{!busy && !hunt && !ours && hush && <p className="wl-shut" data-testid="arena-shut">{hush}</p>}
         {!busy && !hunt && !ours && goal && (goal.pinned || goal.here) && !ready4 && !(first && goal.step.key === 'arena') && <button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; if (goal.here && goal.step.key === 'arena' && inside) { gate(); return; } play('pick'); openBook('missions'); }} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text}</span></button>}
       </header>
 
@@ -588,6 +588,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
       )}
 
       {care && <Patch s={rpg} town={townId} save={save} onClose={() => { setCare(false); hubRef.current.locked = false; }} />}{!busy && !hunt && !ours && !out && <LifeChip s={rpg} onOpen={(e) => { e.currentTarget.blur(); patch(); }} />}
+      {how && <HowOurs rpg={rpg} town={townId} onClose={() => { setHow(false); hubRef.current.locked = false; }} />}
       {pit && <Arena rpg={rpg} town={townId} onFight={fight} onClose={() => { setPit(false); hubRef.current.locked = false; }} />}
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="TOWN" onTab={setLedger} onClose={shutBook} />}
       <div className="mm-black" /><LoadTip at="town" hold={false} ready={ready} title={name} image={`town-${rpg.location}`} />
