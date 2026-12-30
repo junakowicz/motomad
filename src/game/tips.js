@@ -125,6 +125,7 @@ export const TIPS = [
   { id: 'south', at: ['wild', 'town'], title: 'THE MACHINES THAT STILL WORK', text: 'Far in the south and the east there are things that never broke. People there sell guns that nobody here would believe.' },
   { id: 'works', at: ['wild', 'town'], title: 'BELOW MOTHERCAP', text: 'Three towns live off a company that mixed bits with plastic until the plastic had ideas. What they sell down there is half grown and half cast, and all of it works.' },
   { id: 'grown', at: ['wild'], when: (c) => WORKS.includes(c.track), now: true, title: 'SOMEBODY LOCAL', text: 'A few riders never leave these roads. If you have never seen a bike like that, look at the name and ask for it in the towns down here.' },
+  { id: 'onegear', at: ['road', 'wild'], title: 'E, OR ONE GEAR', text: 'An E instead of a gear means the bike is electric and has only one. SOFT TISSUE shows a 1. It has no battery: its muscles pump a fluid round, and that turns the back wheel.' },
   { id: 'longway', at: ['wild', 'town'], title: 'WORTH THE LONG WAY', text: 'The further south, the dearer the bikes, and the further apart the pieces. Pin the one you want in the ledger and pick the pieces up on the way.' },
 
   // ---- the Undergrowth

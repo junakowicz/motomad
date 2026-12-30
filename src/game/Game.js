@@ -2931,7 +2931,7 @@ export class Game {
       h.time = this.net?.over ? this.net.time ?? this.net.doneT : this.homeT ?? this.raceT;
     }
     h.speedKmh = Math.round(Math.abs(P.speed) * 3.6);
-    h.gear = P.electric ? 'E' : P.info.gear;
+    h.gear = P.electric && !this.bikeDef.fluid ? 'E' : P.info.gear;
     h.rpm = this.revs;
     h.distKm = Math.min(this.playerProgress, this.track.finishS) / 1000;
     h.remainKm = Math.max(0, this.track.finishS - this.playerProgress) / 1000;

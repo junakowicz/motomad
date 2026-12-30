@@ -9,6 +9,7 @@
 //   measure(row, mark, set, spec)   what it comes to. Kept, so asking twice costs nothing
 //   COLUMNS[kind], OWN[kind](…) what is shown, and what can be typed over
 //   standout(…)                 what catches the eye, as sentences
+//   axesOf(…), seek(…)          the same numbers as the spokes of a spider, and which value it takes to get somewhere
 // A change lives in `tries` ({ 'gun smg': { 'dmg@2': 0.45 } }) and nowhere else.
 // ---------------------------------------------------------------------------
 import { BARS, BIKES, LEVELS, bikeLevels } from '../game/bikes.js';
@@ -32,7 +33,9 @@ const { WEAPONS, UNIQUES, LOST, BIKE_GUNS, DAMAGE_TYPES, gunAt, upgradeCost } = 
 export const FITTED = { most: Math.max(...ON_BIKE.map(topOf)), n: ON_BIKE.length, coin: MONEY, cost: (lvl) => ON_BIKE.reduce((s, k) => s + UPGRADES[k].costs.slice(0, lvl).reduce((a, b) => a + b, 0), 0) };
 const fitted = (bike, lvl) => applyUpgrades(bike, Object.fromEntries(ON_BIKE.map((k) => [k, Math.min(lvl, topOf(k))])));
 
-export const KINDS = { bike: 'Bikes', gun: 'Guns in your hand', mount: 'Guns on the bike', wear: 'Clothes and gear' };
+export const KINDS = { bike: 'Bikes', gun: 'Guns in your hand', mount: 'Guns on the bike', wear: 'Clothes', gear: 'Bike gear' };
+// both only add to what you and your bike have already, so most sums are the same for them
+const adds = (kind) => kind === 'wear' || kind === 'gear';
 const place = (t) => SETTLEMENTS[t]?.name || t, low = (t) => t.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 // ---- how far into the game: roads between where you start and where it is
@@ -55,11 +58,10 @@ const GUN_ROWS = [
 ].map((r) => ({ kind: 'gun', tint: DAMAGE_TYPES[(WEAPONS[r.id] ? null : UNIQUES[r.id] || LOST[r.id])?.damageType || 'kinetic'].color, parts: [], partScrap: 0, partFar: 0, ...r }));
 const MOUNT_ROWS = Object.entries(BIKE_GUNS).map(([id, w]) => ({ kind: 'mount', id, name: w.name, group: w.what, tint: w.color, marks: w.cd.length, coin: 'scrap', price: w.price, more: w.more, towns: [w.town], does: w.does, what: w.does, ...built(id) }));
 const SLOT = { ...Object.fromEntries(SECTIONS.map(([s, n]) => [s, n[0] + n.slice(1).toLowerCase()])), hair: 'Hair', scarf: 'Scarf' };
-const WEAR_ROWS = [
-  ...WEARS.flatMap(([, l]) => l).map((q) => { const it = ITEMS.find((i) => i.id === q.id); return { id: q.id, name: q.name, group: SLOT[q.slot] || q.slot, slot: q.slot, price: it?.from ? null : it?.price || 0, towns: it?.from ? RELICS[`wear:${q.id}`].in : it?.towns || [], looks: !STATS[q.id], what: it?.from ? `${it.text} ${never(`wear:${q.id}`)}` : it?.text || q.what, tint: typeof q.tint === 'number' ? hex(q.tint) : q.tint || '#6b5a41' }; }),
-  ...Object.entries(GEAR).map(([id, g]) => ({ id: `gear:${id}`, name: g.name, group: 'Bike part', slot: 'gear', price: g.price, towns: g.relic ? RELICS[`gear:${id}`].in : [g.town], looks: false, unseen: true, what: `${g.does}${g.relic ? `. ${never(`gear:${id}`)}` : g.deed ? `. Not sold before ${g.deed[1]} ${DEEDS[g.deed[0]]}` : ''}`, tint: '#8a8d90', plain: g.mods ? null : g.does })),
-].map((r) => ({ kind: 'wear', marks: 1, coin: 'scrap', parts: [], partScrap: 0, partFar: 0, ...r }));
-const ROWS = { bike: BIKE_ROWS, gun: GUN_ROWS, mount: MOUNT_ROWS, wear: WEAR_ROWS };
+const added = (kind) => (r) => ({ kind, marks: 1, coin: 'scrap', parts: [], partScrap: 0, partFar: 0, ...r });
+const WEAR_ROWS = WEARS.flatMap(([, l]) => l).map((q) => { const it = ITEMS.find((i) => i.id === q.id); return { id: q.id, name: q.name, group: SLOT[q.slot] || q.slot, slot: q.slot, price: it?.from ? null : it?.price || 0, towns: it?.from ? RELICS[`wear:${q.id}`].in : it?.towns || [], looks: !STATS[q.id], what: it?.from ? `${it.text} ${never(`wear:${q.id}`)}` : it?.text || q.what, tint: typeof q.tint === 'number' ? hex(q.tint) : q.tint || '#6b5a41' }; }).map(added('wear'));
+const GEAR_ROWS = Object.entries(GEAR).map(([id, g]) => ({ id, name: g.name, price: g.price, towns: g.relic ? RELICS[`gear:${id}`].in : [g.town], looks: false, what: `${g.does}${g.relic ? `. ${never(`gear:${id}`)}` : g.deed ? `. Not sold before ${g.deed[1]} ${DEEDS[g.deed[0]]}` : ''}`, tint: '#8a8d90', plain: g.once ? g.does : null })).map(added('gear'));
+const ROWS = { bike: BIKE_ROWS, gun: GUN_ROWS, mount: MOUNT_ROWS, wear: WEAR_ROWS, gear: GEAR_ROWS };
 for (const k in ROWS) ROWS[k].forEach((r, i) => { r.key = `${k} ${r.id}`; r.at = i; r.far = r.towns.length ? Math.max(nearest(r.towns), r.partFar || 0) : 0; r.where = r.towns.map((t) => low(place(t))).join(', '); });
 export const rows = (kind) => ROWS[kind];
 export const marksOf = (kind) => Math.max(...ROWS[kind].map((r) => r.marks)), coinsOf = (kind) => [...new Set(ROWS[kind].filter((r) => r.price != null).map((r) => r.coin))];
@@ -68,13 +70,18 @@ export const rowOf = (key) => Object.values(ROWS).flat().find((r) => r.key === k
 // ---- the numbers themselves, and what was typed over them -------------------------------------------
 // a field that has one value for each mark is kept as 'dmg@2'
 const mark = (r, m) => Math.min(m, r.marks), slotOf = (r, k, m) => (r.marks > 1 && k !== 'price' && !k.startsWith('more') && (r.kind === 'gun' || k === 'cd') ? `${k}@${mark(r, m)}` : k);
-const plainMods = (r) => (r.slot === 'gear' ? GEAR[r.id.slice(5)].mods : STATS[r.id]) || {};
+// what it does off the road as well: fuel, room in your bags, better pay. The game keeps those next to `mods`, and what GUILD PAPERS do in rpg.js
+const HAUL = ['tank', 'siphon', 'room'], PAPERS = 1.25;
+const bolted = (id) => ({ ...GEAR[id].mods, ...Object.fromEntries(HAUL.filter((k) => GEAR[id][k]).map((k) => [k, GEAR[id][k]])), ...(id === 'guildpapers' && { pay: PAPERS }) });
+const plainMods = (r) => (r.kind === 'gear' ? bolted(r.id) : STATS[r.id]) || {};
+// numbers a thing doesn't have but could be given, and what it is like without them: a gun reaches 160 m, clothes add nothing
+const COULD = { gun: { range: 160 }, wear: {} };
 // what the game has written down: { field: value }, and with `tries` what is tried instead
 export function specOf(r, m = 1, tries = {}) {
-  const own = tries[r.key] || {}, put = (o) => { for (const k of Object.keys(o)) { const v = own[slotOf(r, k, m)]; if (v !== undefined) o[k] = v; } return o; };
+  const own = tries[r.key] || {}, put = (o) => { for (const k of new Set([...Object.keys(o), ...Object.keys(COULD[r.kind] || {})])) { const v = own[slotOf(r, k, m)]; if (v !== undefined) o[k] = v; } return o; };
   if (r.kind === 'bike') return put({ ...BIKES.find((b) => b.id === r.id) });
   if (r.kind === 'gun') return put({ ...gunAt(r.id, m), price: r.price });
-  if (r.kind === 'wear') return put({ price: r.price, ...plainMods(r) });
+  if (adds(r.kind)) return put({ price: r.price, ...plainMods(r) });
   const w = BIKE_GUNS[r.id]; return { ...put({ ...w, cd: undefined }), id: r.id, cd: w.cd.map((v, i) => own[`cd@${i + 1}`] ?? v) };
 }
 export const isTried = (tries, key) => Object.keys(tries[key] || {}).length > 0;
@@ -88,23 +95,26 @@ export function costOf(r, m = 1, tries = {}) {
 const WORDS = {
   bike: { topSpeed: 'Top speed, metres a second', accel: 'Pull', brake: 'Brakes', grip: 'Grip', maxLean: 'Furthest lean', leanSpeed: 'Quickness into a bend', soil: 'Dirt bike, 0 to 1' },
   gun: { dmg: 'Damage (the first pistol is 1)', cd: 'Seconds between two shots', cost: `Charge for one shot, of ${HOUSE.charge}`, pellets: 'Pellets', spread: 'How far they fly apart', stun: 'Stun', range: 'Reach, metres', boom: 'Size of the bang you see', blast: 'Who else it reaches, metres', push: 'Push', turn: 'Seconds they are turned', echo: 'Second hit, times the first', late: 'Seconds until the second hit', hold: 'Seconds it holds', grow: 'Seconds until it bursts', drag: 'How heavy it is', link: 'Seconds they are tied', share: 'Share the other one feels', reach: 'Length of the nerve, metres', learn: 'More with every hit', most: 'Most it can learn, times', keep: 'Seconds it remembers', refund: 'Charge it gets back for a rider', burn: 'Seconds they burn, 3 without it', slow: 'Seconds they are slow, 2.5 without it', through: 'Share that goes past the armour', brake: 'Seconds they brake', second: 'Seconds to the other barrel', both: 'The second barrel, times', nth: 'Hits until the big one', final: 'What the big one does', out: 'Seconds they are slow after it', lift: 'How hard it throws them up' },
-  mount: { cd: 'Seconds between two shots', dmg: 'Damage, a pistol round is 25', machine: 'Damage to trucks and aircraft', stun: 'Seconds of stun', range: 'Reach, metres', hold: 'Seconds it holds', blast: 'Who else it reaches, metres', bring: 'Share of the armour it brings you', sick: 'Seconds they are ill', spread: 'How far it jumps, metres', jumps: 'Riders it goes on to' },
-  wear: { plate: 'Armour', life: 'Life', top: 'Top speed, times', lean: 'Into corners, times', accel: 'Pull, times', brake: 'Brakes, times', focus: 'Bullet time, times', regen: 'Life a minute', shut: 'Armour back, once', grow: 'Life after a ride, per cent', wait: 'Wait before armour mends, times', mend: 'Armour mends, times', recharge: 'Guns recharge, times', charge: 'Charge, times', gunCd: 'Seconds between shots, times', rain: 'Grip in rain, times', dirt: 'Grip on dirt, times', draft: 'Slipstream, times', skyfire: 'Rockets at you, times', breach: 'Damage to machines, times', selfStun: 'Your own stuns, times', gunStun: 'Stuns you give, times' },
+  mount: { cd: 'Seconds between two shots', dmg: 'Damage, a pistol round is 25', machine: 'Damage to trucks and aircraft', stun: 'Seconds of stun', range: 'Reach, metres', hold: 'Seconds it holds', blast: 'Who else it reaches, metres', bring: 'Share of the armour it brings you', sick: 'Seconds they are ill', spread: 'How far it jumps, metres', jumps: 'Riders it goes on to', n: 'How many at once' },
+  wear: { plate: 'Armour', life: 'Life', top: 'Top speed, times', lean: 'Into corners, times', accel: 'Pull, times', brake: 'Brakes, times', focus: 'Bullet time, times', regen: 'Life a minute', shut: 'Armour back, once', grow: 'Life after a ride, per cent', wait: 'Wait before armour mends, times', mend: 'Armour mends, times', recharge: 'Guns recharge, times', charge: 'Charge, times', gunCd: 'Seconds between shots, times', rain: 'Grip in rain, times', dirt: 'Grip on dirt, times', draft: 'Slipstream, times', skyfire: 'Rockets at you, times', breach: 'Damage to machines, times', selfStun: 'Your own stuns, times', gunStun: 'Stuns you give, times', tank: 'More fuel in the tank', siphon: 'Fuel after every ride', room: 'More room in your bags', pay: 'Contracts pay, times' },
 };
+WORDS.gear = WORDS.wear; COULD.gear = COULD.wear; for (const k in WORDS.wear) COULD.wear[k] = /, times$/.test(WORDS.wear[k]) ? 1 : 0;
 const tidy = (v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v);
 export function ownOf(r, m = 1, tries = {}) {
   const now = specOf(r, m, tries), was = specOf(r, m), own = tries[r.key] || {}, out = [], add = (k, label, v, w, field = slotOf(r, k, m)) => { if (typeof w === 'number') out.push({ k, field, label, value: tidy(v), was: tidy(w), tried: field in own }); };
   if (r.price != null) add('price', `Price, ${r.coin}`, own.price ?? r.price, r.price);
   (r.more || []).forEach((v, i) => add(`more${i + 2}`, `MK${i + 2} costs, scrap`, own[`more@${i + 2}`] ?? v, v, `more@${i + 2}`));
-  for (const k in WORDS[r.kind]) { const at = (o) => (k === 'cd' && r.kind === 'mount' ? o.cd[mark(r, m) - 1] : o[k]); add(k, WORDS[r.kind][k], at(now), at(was)); } return out;
+  for (const k in WORDS[r.kind]) { const at = (o) => (k === 'cd' && r.kind === 'mount' ? o.cd[mark(r, m) - 1] : o[k]), none = slotOf(r, k, m) in own ? COULD[r.kind]?.[k] : undefined; add(k, WORDS[r.kind][k], at(now), at(was) ?? none); } return out;
 }
+const wasOf = (r, field) => { const [k, m] = field.split('@'); return ownOf(r, +m || 1).find((q) => q.field === field)?.was ?? (slotOf(r, k, +m || 1) === field ? COULD[r.kind]?.[k] : undefined); };
 // one change, or none again when it is back to what it was
 export function change(tries, r, field, value, was) { const own = { ...tries[r.key] }, all = { ...tries }; if (value === was || value == null || !Number.isFinite(value)) delete own[field]; else own[field] = value; if (Object.keys(own).length) all[r.key] = own; else delete all[r.key]; return all; }
 // as lines for whoever changes the game: balance gun smg MK2: dmg 0.5 -> 0.45
 export function lines(tries) {
-  return Object.entries(tries).flatMap(([key, own]) => { const r = rowOf(key); return r ? Object.entries(own).map(([field, v]) => { const [k, m] = field.split('@'), was = ownOf(r, +m || 1).find((q) => q.field === field)?.was; return `balance ${key}${m && k !== 'more' ? ` MK${m}` : ''}: ${k === 'more' ? `price of MK${m}` : k} ${was} -> ${v}`; }) : []; });
+  return Object.entries(tries).flatMap(([key, own]) => { const r = rowOf(key); return r ? Object.entries(own).map(([field, v]) => { const [k, m] = field.split('@'), was = wasOf(r, field); return `balance ${key}${m && k !== 'more' ? ` MK${m}` : ''}: ${k === 'more' ? `price of MK${m}` : k} ${was} -> ${v}`; }) : []; });
 }
-export const sane = (tries) => Object.fromEntries(Object.entries(tries && typeof tries === 'object' ? tries : {}).map(([key, own]) => { const r = rowOf(key); return [key, r ? Object.fromEntries(Object.entries(own || {}).filter(([f, v]) => Number.isFinite(v) && ownOf(r, +f.split('@')[1] || 1).some((q) => q.field === f && q.was !== v))) : {}]; }).filter(([, own]) => Object.keys(own).length));
+export const sane = (tries) => Object.fromEntries(Object.entries(tries && typeof tries === 'object' ? tries : {}).map(([was, own]) => { const key = was.replace(/^wear gear:/, 'gear '); // gear was kept among the clothes once
+  const r = rowOf(key); return [key, r ? Object.fromEntries(Object.entries(own || {}).filter(([f, v]) => Number.isFinite(v) && ![undefined, v].includes(wasOf(r, f)))) : {}]; }).filter(([, own]) => Object.keys(own).length));
 
 // ---- bikes, ridden ---------------------------------------------------------------------------------
 const stages = {}; // the measuring itself is in src/game/measure.js: the mechanic in the towns quotes the same numbers
@@ -126,9 +136,11 @@ const work = {
   wear: (q) => { const { price, ...m } = q, bike = tuneBike(REF, m, { rain: false, dirt: false }); plainRef ||= { row: bullets({}), slow: bullets({}, 5), tar: lap(REF), dirt: lap(REF, DIRT), tip: bend(REF, 120).tip };
     return { plate: m.plate || 0, life: m.life || 0, row: bullets(m), slow: bullets(m, 5), rowMore: bullets(m) - plainRef.row, tar: lap(bike) - plainRef.tar, dirt: lap(tuneBike(REF, m, { rain: false, dirt: true }), DIRT) - plainRef.dirt, tip: bend(bike, 120).tip - plainRef.tip }; },
 };
-const keyOf = (r, m, set, spec) => `${r.key}|${r.marks > 1 ? mark(r, m) : 1}|${r.kind === 'bike' ? set.parts : r.kind === 'wear' ? '' : set.dist}|${JSON.stringify(spec, (k, v) => (['price', 'more', 'blurb', 'colors', 'clue', 'glyph'].includes(k) ? undefined : v))}`;
-export const measured = (r, m, set, spec) => kept.get(keyOf(r, m, set, spec)) || null;
-export function measure(r, m, set, spec) { const k = keyOf(r, m, set, spec); if (!kept.has(k)) { if (kept.size > 900) kept.clear(); kept.set(k, work[r.kind](spec, r, mark(r, m), set)); } return kept.get(k); }
+work.gear = work.wear;
+const keyOf = (r, m, set, spec) => `${r.key}|${r.marks > 1 ? mark(r, m) : 1}|${r.kind === 'bike' ? set.parts : adds(r.kind) ? '' : set.dist}|${JSON.stringify(spec, (k, v) => (['price', 'more', 'blurb', 'colors', 'clue', 'glyph'].includes(k) ? undefined : v))}`;
+const again = (k) => { const x = kept.get(k); if (x) { kept.delete(k); kept.set(k, x); } return x || null; }; // what was asked for last goes last
+export const measured = (r, m, set, spec) => again(keyOf(r, m, set, spec));
+export function measure(r, m, set, spec) { const k = keyOf(r, m, set, spec), x = again(k); if (x) return x; if (kept.size > 1500) kept.delete(kept.keys().next().value); kept.set(k, work[r.kind](spec, r, mark(r, m), set)); return kept.get(k); }
 
 // ---- the owner's rule: full armour is one charge of the pistol, minus one shot ------------------------------
 export function rule(tries = {}) {
@@ -202,9 +214,11 @@ export const COLUMNS = {
     { k: 'words', name: 'Everything it does', what: 'In words, as the shop says it', good: 0, text: true, at: (q) => said(q), show: (v) => v },
   ],
 };
-const said = (q) => { if (q.r.looks) return 'Looks only'; const { price, ...m } = q.s, l = statLines(m).map((s) => s.text), more = []; if (m.charge) more.push(`guns hold ${pct(m.charge).slice(1)} more`); if (m.gunCd) more.push(`every gun fires ${pct(m.gunCd).slice(1)} faster`); return [...l, ...more].join(', ') || q.r.plain || 'Nothing'; };
+// what is bolted to the bike: what it does comes first, most of it isn’t about armour
+COLUMNS.gear = [...COLUMNS.wear.filter((c) => ['price', 'far'].includes(c.k)), COLUMNS.wear.find((c) => c.k === 'words'), ...COLUMNS.wear.filter((c) => !['price', 'far', 'words', 'slot', 'row', 'per'].includes(c.k))].map((c) => ({ ...c }));
+const said = (q) => { if (q.r.looks) return 'Looks only'; const { price, ...m } = q.s, l = statLines(m).map((s) => s.text), more = []; if (m.charge) more.push(`guns hold ${pct(m.charge).slice(1)} more`); if (m.gunCd) more.push(`every gun fires ${pct(m.gunCd).slice(1)} faster`); if (m.tank) more.push(`${m.tank} more fuel in the tank`); if (m.siphon) more.push(`${m.siphon} fuel after every ride`); if (m.room) more.push(`room for ${m.room} more in your bags`); if (m.pay) more.push(`contracts pay ${pct(m.pay).slice(1)} more`); return [...l, ...more].join(', ') || q.r.plain || 'Nothing'; };
 // what the picture and the hints weigh a thing by
-export const WORTH = { bike: 'both', gun: 'minute', mount: 'minute', wear: 'slow' };
+export const WORTH = { bike: 'both', gun: 'minute', mount: 'minute', wear: 'slow', gear: 'tar' };
 // how far apart two of them are, reckoned from what is shown. Shots are left out, times are in seconds. '': too close to tell
 const seen = (c, v) => { const n = c.show === pct ? 3 : (c.show(v, { r: { coin: 'scrap' }, x: { out0: {}, out100: {} } }).match(/\.(\d+)/)?.[1] || '').length; return Math.round(v * 10 ** n) / 10 ** n; };
 for (const l of Object.values(COLUMNS)) for (const c of l) if (!c.text && c.k !== 'far') c.diff = (v, w) => { const d = seen(c, v) - seen(c, w), a = Math.abs(d); if (a < 1e-6) return ''; const t = c.k === 'out100' || c.k === 'out0' ? sec(a) : c.show === pct ? `${Math.round(a * 1000) / 10}%` : c.show === clock ? `${n1(a)} s` : c.show(a, { r: { coin: 'scrap' } }).replace(/^[+−]/, ''); return `${d > 0 ? '+' : '−'}${t}`; };
@@ -217,14 +231,14 @@ export const print = (col, q) => { const v = read(col, q); return v === undefine
 // ---- what catches the eye ------------------------------------------------------------------------------------------
 // Everything as it is bought (no upgrades, first mark), guns at 15 m, bike guns at 25 m. Each finder looks for one kind of
 // thing in every table and gives sentences with a weight; the ten heaviest are shown, no more than two of a kind.
-export const SET = { bike: { parts: 0 }, gun: { dist: 15 }, mount: { dist: 25 }, wear: {} };
+export const SET = { bike: { parts: 0 }, gun: { dist: 15 }, mount: { dist: 25 }, wear: {}, gear: {} };
 export const everything = () => Object.keys(ROWS).flatMap((k) => ROWS[k]);
-const MODS = { plate: 0, life: 0, regen: 0, shut: 0, grow: 0, wait: -1, selfStun: -1, gunCd: -1, skyfire: -1 }; // what a thing without it has: nothing (0) or times 1; -1: times 1, and less is better
+const MODS = { plate: 0, life: 0, regen: 0, shut: 0, grow: 0, tank: 0, siphon: 0, room: 0, wait: -1, selfStun: -1, gunCd: -1, skyfire: -1 }; // what a thing without it has: nothing (0) or times 1; -1: times 1, and less is better
 const list = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`), cost = (q) => (q.c.sum ? coin(q.c.sum, q) + (q.r.coin === 'scrap' ? ' scrap' : '') : 'free'), some = (n) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] || `${n}`;
 // a against b, in everything that counts: { up, down }, how many it is clearly better and worse in, and the columns
 function weigh(a, b) {
   const up = [], down = []; let far = 0;
-  if (a.r.kind === 'wear') for (const k of new Set([...Object.keys(a.s), ...Object.keys(b.s)])) { if (k === 'price') continue; const z = MODS[k] === 0 ? 0 : 1, sign = MODS[k] === -1 ? -1 : 1, d = ((a.s[k] ?? z) - (b.s[k] ?? z)) * sign; if (Math.abs(d) > 1e-6) (d > 0 ? up : down).push(k); far += Math.abs(d) * (z ? 100 : 1); }
+  if (adds(a.r.kind)) for (const k of new Set([...Object.keys(a.s), ...Object.keys(b.s)])) { if (k === 'price') continue; const z = MODS[k] === 0 ? 0 : 1, sign = MODS[k] === -1 ? -1 : 1, d = ((a.s[k] ?? z) - (b.s[k] ?? z)) * sign; if (Math.abs(d) > 1e-6) (d > 0 ? up : down).push(k); far += Math.abs(d) * (z ? 100 : 1); }
   else for (const c of COLUMNS[a.r.kind]) { if (!c.judge) continue; const x = c.at(a), y = c.at(b); if (x === y) continue; const d = x === null ? -1 : y === null ? 1 : ((x - y) / (Math.max(Math.abs(x), Math.abs(y)) || 1)) * c.good; far = Math.max(far, Math.abs(d)); if (Math.abs(d) > 0.012) (d > 0 ? up : down).push(c.name.toLowerCase()); }
   return { up, down, far };
 }
@@ -235,20 +249,21 @@ const FIND = {
     const by = T.filter((b) => b !== q && b.c.sum != null && b.r.coin === q.r.coin && b.r.group === q.r.group && b.c.sum <= q.c.sum * 0.97 && !b.r.looks).map((b) => ({ b, w: weigh(q, b) })).filter(({ w }) => !w.up.length && w.down.length).sort((a, z) => a.b.c.sum - z.b.c.sum)[0]; if (!by) return [];
     const { b, w } = by, off = q.c.sum - b.c.sum, base = `${q.r.name} costs ${cost(q)}, ${b.r.name} ${b.c.sum ? cost(b) : 'is free'}.`;
     if (q.r.kind === 'gun') { const [n, m] = [q, b].map((z) => entry(z.r, 1, { dist: 6 }, tries)); if (weigh(n, m).up.length) return [{ about: [q, b], title: `${q.r.name} is only worth something close by`, why: `${base} At 6 m they are about even (${shown(n)} riders a minute against ${shown(m)}), at 15 m it is ${shown(q)} against ${shown(b)}, further away it gets worse.`, weight: 8 }]; }
-    return [{ about: [q, b], title: `${q.r.name} has nothing that ${b.r.name} doesn’t`, why: `${base} The dearer one is better in nothing and worse in ${q.r.kind === 'wear' ? list(w.down.map((k) => WORDS.wear[k].toLowerCase().replace(/, .*/, ''))) : w.down.length > 3 ? `${some(w.down.length)} of the columns that count` : list(w.down)}.`, weight: 3 + (off / q.c.sum) * 3 + (q.r.kind === 'wear' ? Math.min(1, off / 150) : 2) }]; }),
+    return [{ about: [q, b], title: `${q.r.name} has nothing that ${b.r.name} doesn’t`, why: `${base} The dearer one is better in nothing and worse in ${adds(q.r.kind) ? list(w.down.map((k) => WORDS.wear[k].toLowerCase().replace(/, .*/, ''))) : w.down.length > 3 ? `${some(w.down.length)} of the columns that count` : list(w.down)}.`, weight: 3 + (off / q.c.sum) * 3 + (adds(q.r.kind) ? Math.min(1, off / 150) : 2) }]; }),
   // one that costs little or nothing and still does more than what costs more. One shelf at a time
-  cheap: (T, tries) => { if (T[0].r.kind === 'wear') return []; return Object.values(T.reduce((o, q) => { if (q.c.sum != null && !q.trick) (o[q.r.kind === 'gun' ? q.r.group : ''] ||= []).push(q); return o; }, {})).flatMap((g) => {
+  cheap: (T, tries) => { if (adds(T[0].r.kind)) return []; return Object.values(T.reduce((o, q) => { if (q.c.sum != null && !q.trick) (o[q.r.kind === 'gun' ? q.r.group : ''] ||= []).push(q); return o; }, {})).flatMap((g) => {
     const best = g.map((q) => ({ q, dear: g.filter((z) => z.c.sum > q.c.sum) })).map((o) => ({ ...o, under: o.dear.filter((z) => better(o.q, z) > 0 && Math.abs(val(z) / val(o.q) - 1) > 0.012) })).sort((a, z) => z.under.length - a.under.length)[0]; if (!best || best.under.length < 3 || best.under.length < best.dear.length * 0.75) return [];
     const { q, dear, under } = best, top = q.r.marks > 1 && !q.c.sum ? [q, ...under].map((z) => entry(z.r, z.r.marks, SET[q.r.kind], tries)) : null, still = top && top.slice(1).every((z) => better(top[0], z) > 0) ? ` It stays ahead at MK${q.r.marks}, all marks of it together for ${cost(top[0])}: ${shown(top[0])}.` : '';
     return [{ about: [q, ...under.slice(0, 2)], title: `${q.r.name} does more than ${under.length === dear.length ? 'everything' : `${some(under.length)} of ${some(dear.length)} guns`} that cost${under.length === dear.length ? 's' : ''} more`, why: `${q.c.sum ? `For ${cost(q)}` : 'It is free, and'} it takes out ${shown(q)} riders in full armour a minute. ${under.sort((a, z) => z.c.sum - a.c.sum).slice(0, 4).map((z) => `${named(z)}: ${shown(z)}`).join(', ')}.${still}`, weight: 8.6 + (q.c.sum ? 0 : 1) }]; }); },
   // far ahead of everybody
-  ahead: (T) => { const kind = T[0].r.kind; if (kind === 'bike') return []; const l = T.filter((q) => !q.trick && val(q) != null).sort((a, z) => better(z, a));
-    if (kind === 'wear') { const plain = val(T.find((q) => q.r.looks)), out = l.filter((q) => val(q) - plain > 12), rest = l.find((q) => !out.includes(q)); return out.length && out.length < 4 ? [{ about: [...out, rest].slice(0, 3), title: `${list(out.map((q) => q.r.name))} protect${out.length > 1 ? '' : 's'} far better than anything else`, why: `Armour starts mending before the next bullet can come: with ${list(out.map((q) => `${named(q)}`))} you can take ${list(out.map(shown))} of them, ${HOUSE.gap} s apart. ${named(rest)} is next with ${shown(rest)}, and without anything it is ${plain}.`, weight: 8.4 }] : []; }
+  ahead: (T) => { const kind = T[0].r.kind; if (kind === 'bike') return [];
+    if (adds(kind)) { const c = colOf(kind, 'slow'), v = (q) => c.at(q), l = T.filter((q) => v(q) != null).sort((a, z) => v(z) - v(a)), plain = bullets({}, HOUSE.gap), out = l.filter((q) => v(q) - plain > 12), rest = l.find((q) => !out.includes(q)), say = (q) => c.show(v(q), q); return out.length && out.length < 4 ? [{ about: [...out, rest].slice(0, 3), title: `${list(out.map((q) => q.r.name))} protect${out.length > 1 ? '' : 's'} far better than any other ${kind === 'gear' ? 'bike gear' : 'clothes'}`, why: `Armour starts mending before the next bullet can come: with ${list(out.map((q) => `${named(q)}`))} you can take ${list(out.map(say))} of them, ${HOUSE.gap} s apart. ${named(rest)} is next with ${say(rest)}, and without anything it is ${plain}.`, weight: 8.4 }] : []; }
+    const l = T.filter((q) => !q.trick && val(q) != null).sort((a, z) => better(z, a));
     const [a, b] = l; return val(a) > val(b) * 1.25 ? [{ about: [a, b], title: `${a.r.name} is far ahead of every other gun`, why: `It takes out ${shown(a)} riders in full armour a minute, the next best is ${b.r.name} with ${shown(b)}.${a.r.price == null ? ' It is never sold: one contract pays with it.' : ''}`, weight: 7.6 }] : []; },
   // dearer and slower on the whole, but not in everything
   worse: (T) => (T[0].r.kind !== 'bike' ? [] : T.flatMap((q) => { if (!q.c.sum) return []; const b = T.filter((z) => z.c.sum <= q.c.sum * 0.97 && better(z, q) > 0 && Math.abs(val(q) / val(z) - 1) > 0.008).sort((a, z) => better(z, a))[0], w = b && weigh(q, b); return w?.up.length ? [{ about: [q, b], title: `${q.r.name} costs more than ${b.r.name} and is slower`, why: `${cost(q)} against ${cost(b)}: it needs ${shown(q)} for the two roads together, the cheaper one ${shown(b)}. It is ahead only in: ${w.up.slice(0, 4).join(', ')}.`, weight: 7.2 + Math.min(1, q.c.sum / b.c.sum - 1) }] : []; })),
   // practically the same thing at two prices
-  twins: (T) => { const out = [], used = new Set(), wear = T[0].r.kind === 'wear', ok = (q) => !used.has(q) && !q.r.looks && !q.r.plain && q.c.sum && !q.trick; T.forEach((a, i) => { if (!ok(a)) return; const same = [a]; for (const b of T.slice(i + 1)) { const l = same[same.length - 1]; if (!ok(b) || b.r.coin !== a.r.coin || (wear && a.r.slot !== b.r.slot)) continue; const w = weigh(l, b); if (wear ? w.far < 0.01 : w.far < 0.08 && Math.abs(val(l) / val(b) - 1) < 0.006) same.push(b); }
+  twins: (T) => { const out = [], used = new Set(), wear = adds(T[0].r.kind), ok = (q) => !used.has(q) && !q.r.looks && !q.r.plain && q.c.sum && !q.trick; T.forEach((a, i) => { if (!ok(a)) return; const same = [a]; for (const b of T.slice(i + 1)) { const l = same[same.length - 1]; if (!ok(b) || b.r.coin !== a.r.coin || (wear && a.r.slot !== b.r.slot)) continue; const w = weigh(l, b); if (wear ? w.far < 0.01 : w.far < 0.08 && Math.abs(val(l) / val(b) - 1) < 0.006) same.push(b); }
     if (same.length < 2) return; same.forEach((q) => used.add(q)); out.push({ about: same.slice(0, 3), title: `${list(same.map((q) => q.r.name))} are practically the same`, why: wear ? `Both do one thing, ${said(a)}, and cost ${list(same.map(cost))}.` : `They cost ${list(same.map(cost))} and ${a.r.kind === 'bike' ? `need ${list(same.map(shown))} for the two roads together` : `take out ${list(same.map(shown))} riders a minute`}: hardly anybody will feel that.`, weight: wear ? 4.6 : 6.4 }); }); return out; },
   // the step that gives most, and the long stretch after it that gives little
   steps: (T) => { if (T[0].r.kind !== 'bike') return []; const l = [...T].sort((a, z) => a.c.sum - z.c.sum), last = l[l.length - 1]; let best = null; for (let i = 1; i < l.length - 2; i++) { const a = l[i - 1], b = l[i], gain = better(b, a), pay = b.c.sum - a.c.sum, rest = better(last, b), left = last.c.sum - b.c.sum; if (gain > 4 && pay > 0 && rest > 0) { const k = gain / pay / (rest / left); if (!best || k > best.k) best = { a, b, gain, pay, rest, left, k }; } } if (!best || best.k < 2) return [];
@@ -275,7 +290,74 @@ export const typeOf = (r) => (r.kind === 'gun' ? gunAt(r.id, 1).damageType : nul
 export const stepsOf = (r, tries) => Array.from({ length: r.marks }, (_, i) => (i ? costOf(r, i, tries).next : costOf(r, 1, tries).first));
 export const moneyOf = (r, v) => (v == null ? '–' : v ? `${n0(v)} ${r.coin}` : 'free');
 // the best thing of every kind for that much scrap, parts included
-export const shopping = (max, tries = {}) => [['bike', 'Bike', () => true], ['gun', 'Gun', (r) => r.coin === 'scrap'], ['mount', 'Gun on the bike', () => true], ['wear', 'Suit', (r) => r.slot === 'suit'], ['wear', 'Helmet', (r) => r.slot === 'helmet'], ['wear', 'Bike part, to stay alive', (r) => r.slot === 'gear']].map(([kind, name, ok]) => {
-  const l = ROWS[kind].filter((r) => ok(r) && !r.looks).map((r) => entry(r, 1, SET[kind], tries)).filter((q) => q.c.sum != null && q.c.sum <= max).sort((a, b) => better(b, a) || a.c.sum - b.c.sum); return { name, kind, n: l.length, best: l[0] || null, say: l[0] ? `${cost(l[0])}, ${kind === 'bike' ? `${shown(l[0])} for the two roads` : kind === 'wear' ? `${said(l[0])}. You can take ${shown(l[0])} bullets` : `${shown(l[0])} riders a minute`}` : 'nothing yet' };
+export const shopping = (max, tries = {}) => [['bike', 'Bike', () => true], ['gun', 'Gun', (r) => r.coin === 'scrap'], ['mount', 'Gun on the bike', () => true], ['wear', 'Suit', (r) => r.slot === 'suit'], ['wear', 'Helmet', (r) => r.slot === 'helmet'], ['gear', 'Bike gear, to be quicker', () => true], ['gear', 'Bike gear, to stay alive', () => true, 'slow']].map(([kind, name, ok, k = WORTH[kind]]) => {
+  const c = colOf(kind, k), better = (a, b) => (c.at(a) - c.at(b)) * c.good, shown = (q) => c.show(c.at(q), q);
+  const l = ROWS[kind].filter((r) => ok(r) && !r.looks).map((r) => entry(r, 1, SET[kind], tries)).filter((q) => q.c.sum != null && q.c.sum <= max).sort((a, b) => better(b, a) || a.c.sum - b.c.sum); return { name, kind, n: l.length, best: l[0] || null, say: l[0] ? `${cost(l[0])}, ${kind === 'bike' ? `${shown(l[0])} for the two roads` : k === 'slow' ? `${said(l[0])}. You can take ${shown(l[0])} bullets` : kind === 'gear' ? `${said(l[0])}. ${shown(l[0])} on the asphalt road` : `${shown(l[0])} riders a minute`}` : 'nothing yet' };
 });
 export const scoreIn = (col, q, range) => { const v = read(col, q); if (v == null || typeof v !== 'number' || !range) return null; if (!col.good || ['price', 'sum', 'next', 'far'].includes(col.k)) return range.max ? Math.abs(v) / range.max : 0; const k = (v - range.min) / (range.max - range.min || 1); return col.good > 0 ? k : 1 - k; };
+
+// ---- spiders ---------------------------------------------------------------------------------------------------------
+// Every number of one thing on its own spoke. Further out is better, so what is better small (a price, a wait) runs the other way.
+// The ring at BEST is the best there is in the game, the one at WORST the worst; there is room beyond both.
+// Clothes and bike parts only add to what you have, so there the inner ring is nothing at all: outside it gives, inside it takes.
+export const WORST = 0.2, BEST = 0.88, NONE = 0.4;
+const LESS = { bike: ['price'], gun: ['price', 'more2', 'more3', 'cd', 'cost', 'spread', 'late', 'second', 'nth', 'grow'], mount: ['price', 'more2', 'more3', 'cd'], wear: ['price', 'wait', 'selfStun', 'gunCd', 'skyfire'] };
+LESS.gear = LESS.wear;
+const SHORT = {
+  bike: { topSpeed: 'Top speed', accel: 'Pull', brake: 'Brakes', grip: 'Grip', maxLean: 'Furthest lean', leanSpeed: 'Into a bend', soil: 'Dirt' },
+  gun: { dmg: 'Damage', cd: 'Between shots', cost: 'Charge a shot', pellets: 'Pellets', spread: 'Flies apart', stun: 'Stun', range: 'Reach', boom: 'Bang', blast: 'Blast', push: 'Push', turn: 'Turned for', echo: 'Second hit', late: 'It comes after', hold: 'Holds for', grow: 'Bursts after', drag: 'Weight', link: 'Tied for', share: 'Shared', reach: 'Nerve', learn: 'Learns', most: 'At most', keep: 'Remembers', refund: 'Charge back', burn: 'Burns for', slow: 'Slow for', through: 'Past armour', brake: 'Brakes for', second: 'Other barrel', both: 'Its damage', nth: 'Big one after', final: 'Big one', out: 'Slow after it', lift: 'Throws up' },
+  mount: { cd: 'Between shots', dmg: 'Damage', machine: 'Trucks', stun: 'Stun', range: 'Reach', hold: 'Holds for', blast: 'Blast', bring: 'Armour back', sick: 'Ill for', spread: 'Jumps as far as', jumps: 'Jumps', n: 'How many' },
+  wear: { plate: 'Armour', life: 'Life', top: 'Top speed', lean: 'Into corners', accel: 'Pull', brake: 'Brakes', focus: 'Bullet time', regen: 'Life a minute', shut: 'Armour, once', grow: 'Life after rides', wait: 'Mending waits', mend: 'Armour mends', recharge: 'Guns recharge', charge: 'Charge', gunCd: 'Between shots', rain: 'Grip in rain', dirt: 'Grip on dirt', draft: 'Slipstream', skyfire: 'Rockets at you', breach: 'Hits on trucks', selfStun: 'Your stuns', gunStun: 'Stuns you give', tank: 'Fuel tank', siphon: 'Fuel after rides', room: 'Bag space', pay: 'Contracts pay' },
+};
+SHORT.gear = SHORT.wear;
+const WHOLE = ['price', 'more2', 'more3', 'pellets', 'nth', 'jumps', 'n'], nice = (v) => { const p = 10 ** Math.floor(Math.log10(v || 1)); return [1, 2, 5, 10].map((k) => k * p).find((k) => k >= v * 0.999); };
+const unit = (kind, k) => (k === 'price' || k.startsWith('more') ? (v) => (v ? n0(v) : 'free') : adds(kind) ? (COULD.wear[k] ? pct : signed((v) => `${+v.toFixed(1)}`)) : ((u) => (v) => `${+(+v).toPrecision(3)}${u}`)(/^Seconds|^Quick/.test(WORDS[kind][k]) && k !== 'leanSpeed' ? ' s' : /metres a second/.test(WORDS[kind][k]) ? ' m/s' : /metres/.test(WORDS[kind][k]) ? ' m' : ''));
+const peers = (r) => ROWS[r.kind].filter((q) => !q.looks && (r.kind !== 'wear' || q.slot === r.slot)), spokes = new Map();
+// where a value lies on its spoke, and the other way round
+const scaled = (vals, less) => {
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1e-9) { const v = hi; [lo, hi] = v ? [0, v * 1.6] : [0, 1]; } const log = lo > 0 && hi / lo >= 6, f = log ? Math.log : (v) => v, g = log ? Math.exp : (v) => v, a = f(lo), b = f(hi), span = BEST - WORST;
+  return { lo, hi, log, pos: (v) => { const t = log && v <= 0 ? -1 : (f(v) - a) / (b - a); return Math.max(0.03, Math.min(1, WORST + span * (less ? 1 - t : t))); }, val: (p) => { const t = (p - WORST) / span; return g(a + (less ? 1 - t : t) * (b - a)); }, step: (v) => nice(log ? Math.abs(v) * 0.012 : (hi - lo) / 130) };
+};
+const around = (vals, less, none) => {
+  const s = less ? -1 : 1, up = Math.max(0, ...vals.map((v) => (v - none) * s)), low = Math.max(0, ...vals.map((v) => (none - v) * s)), most = up || low || (none ? 0.2 : 20), least = low || most;
+  return { lo: Math.min(none, ...vals), hi: Math.max(none, ...vals), log: false, pos: (v) => { const d = (v - none) * s; return Math.max(0.03, Math.min(1, NONE + (d > 0 ? (d / most) * (BEST - NONE) : (d / least) * (NONE - 0.12)))); }, val: (p) => none + s * (p > NONE ? ((p - NONE) / (BEST - NONE)) * most : ((p - NONE) / (NONE - 0.12)) * least), step: () => nice((up + low || most) / 130) };
+};
+const middle = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+function spoke(r, k, m) {
+  const id = `${r.kind} ${r.kind === 'wear' ? r.slot : ''} ${k} ${m}`; if (spokes.has(id)) return spokes.get(id);
+  const none = COULD[r.kind]?.[k], read = (l) => l.map((q) => rawOf(q, m, {}, k)?.was ?? none).filter((v) => typeof v === 'number'), vals = read(peers(r)), all = adds(r.kind) && Math.max(...vals) - Math.min(...vals) < 1e-9 ? read([...ROWS.wear, ...ROWS.gear].filter((q) => !q.looks)) : vals, less = LESS[r.kind].includes(k), S = adds(r.kind) && k !== 'price' ? around(all, less, none) : scaled(all, less);
+  const o = { k, name: SHORT[r.kind][k] || (k === 'price' ? 'Price' : `MK${k.slice(4)} costs`), label: k === 'price' ? `Price, ${r.coin}` : k.startsWith('more') ? `MK${k.slice(4)} costs, scrap` : WORDS[r.kind][k], less, ...S, show: unit(r.kind, k), mid: middle(vals), of: peers(r).length, core: vals.length >= peers(r).length };
+  { const l = peers(r).map((q) => [q.name, rawOf(q, m, {}, k)?.was ?? none]).filter(([, v]) => typeof v === 'number'), at = (v) => l.filter((q) => q[1] === v).map((q) => q[0]), top = Math.max(...vals), low = Math.min(...vals); o.best = [less ? low : top, at(less ? low : top)]; o.last = [less ? top : low, at(less ? top : low)]; }
+  o.snap = (v) => { let x = Math.max(COULD[r.kind]?.[k] === 1 || (S.lo > 0 && !['price', 'more2', 'more3'].includes(k)) ? 1e-3 : adds(r.kind) && k === 'plate' ? -100 : 0, v); const st = WHOLE.includes(k) ? (k === 'price' || k.startsWith('more') ? (x < 200 ? 5 : 10) : 1) : o.step(x); x = Math.round(x / st) * st; return tidy(k === 'pellets' || k === 'nth' ? Math.max(1, x) : x); };
+  spokes.set(id, o); return o;
+}
+const BASE = { wear: ['price', 'plate', 'life', 'lean', 'top', 'accel', 'brake'] };
+BASE.gear = BASE.wear;
+// the spokes of one thing: what it has, and for clothes what others worn in the same place have. all: whatever any piece of clothing has
+export function axesOf(r, m = 1, tries = {}, all = false) {
+  const own = ownOf(r, m, tries), have = new Set([...own.map((q) => q.k), ...(BASE[r.kind] || []), ...(r.kind === 'gun' ? ['range'] : []), ...(adds(r.kind) ? Object.keys(WORDS.wear).filter((k) => all || peers(r).some((q) => rawOf(q, 1, {}, k))) : [])]); if (r.price == null) have.delete('price');
+  return ['price', 'more2', 'more3', ...Object.keys(WORDS[r.kind])].filter((k) => have.has(k)).map((k) => { const q = own.find((o) => o.k === k), none = COULD[r.kind]?.[k], field = q?.field || slotOf(r, k, m), was = q?.was ?? none, value = q?.value ?? none; return { ...spoke(r, k, m), field, was, value, tried: value !== was, lent: !q || (q.tried && specOf(r, m)[k] === undefined) }; });
+}
+// what somebody else has on the same spoke, or null
+export const onSpoke = (r, m, tries, k) => (k === 'price' && r.price == null ? null : rawOf(r, m, tries, k)?.value ?? COULD[r.kind]?.[k] ?? null);
+// what it comes to, on spokes: the columns a number can be better or worse in, without money and without what the first spider shows already
+export const playOf = (kind) => COLUMNS[kind].filter((c) => !c.text && c.good && !['price', 'sum', 'next', 'far'].includes(c.k) && !c.k.startsWith('bar-') && c.show !== pct && !(adds(kind) && ['plate', 'life'].includes(c.k)));
+
+// ---- which number to turn to get somewhere ------------------------------------------------------------------------------
+const LEVER = {
+  bike: { top: 'topSpeed', dirtTop: 'topSpeed', to100: 'accel', to200: 'accel', stop: 'brake', bend: 'grip', dirtBend: 'grip', tip: 'leanSpeed', tar: 'topSpeed', dirt: 'topSpeed', both: 'topSpeed' },
+  gun: { out100: 'dmg', out0: 'dmg', minute: 'dmg', crowd: 'dmg', plate: 'dmg', flesh: 'dmg', hit: 'dmg', chargePlate: 'dmg', chargeFlesh: 'dmg', rate: 'cd', shots: 'cost', again: 'cost', stun: 'stun', reach: 'range' },
+  mount: { out100: 'dmg', out0: 'dmg', minute: 'dmg', crowd: 'dmg', plate: 'dmg', flesh: 'dmg', hit: 'dmg', wait: 'cd', machine: 'machine', stun: 'stun', reach: 'range' },
+  wear: { plate: 'plate', life: 'life', slow: 'plate', row: 'plate', per: 'plate', tar: 'lean', dirtTime: 'dirt' },
+};
+LEVER.gear = LEVER.wear;
+export const leverOf = (r, m, c, tries = {}) => { const k = LEVER[r.kind][c.k] || (c.show === pct ? c.k : null), a = k && axesOf(r, m, tries, true).find((q) => q.k === k); return a && a.value !== undefined ? a : null; };
+const far1 = (c, v, to) => (v === to ? 0 : !Number.isFinite(v) || !Number.isFinite(to) ? Infinity : Math.abs(v - to)), readAs = (c, q) => c.at(q) ?? Infinity; // never happens: endlessly long
+// tries one value after the other and comes closer. Hands out the best so far each time, so that whoever asks can take a breath in between
+export function* seek(r, m, set, tries, c, target, turns = 11) {
+  const a = leverOf(r, m, c, tries); if (!a) return; const wide = a.log ? [a.lo / 5, a.hi * 5] : [Math.min(0, a.lo, a.lo - (a.hi - a.lo)), a.hi + (a.hi - a.lo) * 2], at = (v) => { const x = a.snap(v); return [x, readAs(c, entry(r, m, set, change(tries, r, a.field, x, a.was)))]; };
+  let best = [a.value, readAs(c, entry(r, m, set, tries))]; const take = (t) => { if (far1(c, t[1], target) < far1(c, best[1], target) || (!Number.isFinite(best[1]) && Number.isFinite(t[1]) && Number.isFinite(target))) best = t; return t; }, L = take(at(wide[0])); yield best; const H = take(at(wide[1])); yield best; const up = H[1] > L[1];
+  let [lo, hi] = wide; for (let i = 0; i < turns; i++) { const mid = a.log ? Math.sqrt(lo * hi) : (lo + hi) / 2, t = take(at(mid)); yield best; if (far1(c, t[1], target) === 0) break; if (t[1] < target === up) lo = mid; else hi = mid; }
+}
+// what the first one has to cost for all of it to come to that
+export function priceFor(r, m, tries, sum) { const at = (p) => costOf(r, m, change(tries, r, 'price', p, r.price)).sum, a = spoke(r, 'price', 1); let lo = 0, hi = Math.max(50, sum * 1.2); if (at(0) >= sum) return 0; for (let i = 0; i < 24; i++) { const p = (lo + hi) / 2; if (at(p) < sum) lo = p; else hi = p; } return a.snap((lo + hi) / 2); }

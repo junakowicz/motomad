@@ -144,7 +144,7 @@ const SPOT = { // [where it swivels, where the outrigger is clamped]. Far enough
   milk: [[0.44, 0.88, 0.55], [0.112, 0.660, 0.384]],
   tissue: [[0.44, 0.88, 0.52], [0.058, 0.488, 0.340]],
   nature: [[0.42, 0.95, 0.64], [0.089, 0.615, 0.514]],
-  ten: [[0.44, 0.92, 0.57], [0.152, 0.772, 0.325]],
+  ten: [[0.44, 0.92, 0.57], [0.150, 0.785, 0.325]],
 };
 const FALLBACK = [[0.45, 0.9, 0.6], [0.1, 0.8, 0.5]];
 export const spotFor = (style) => SPOT[style] || FALLBACK;

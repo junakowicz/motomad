@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
-import { suitOf } from './suits.js';
+import { suitOf, workbench } from './suits.js';
+import { lashed, OVER, TIED } from './tied.js';
 import { LIDS } from './lids.js';
 import { over } from './fit.js';
 
@@ -12,7 +13,8 @@ import { over } from './fit.js';
 //   WEAR       every piece: which slot it goes in, what it costs, who sells it
 //   dress()    builds a rider's pieces into the one mesh their kit already is,
 //              so a mohawk costs triangles but never a draw call
-//   Fly        hair, capes and tails: two extra bones each, moved by the wind
+//   Fly        hair, capes and tails: two extra bones each, moved by the wind. A chain that is `whole` does not bend: a pan on a ring.
+//              `out`: which way is away from the body where it hangs, and `clear` how far that way it has to lean to lie on it and not in it
 //
 // look.wear is a list of [id, colour?]. Pieces are sculpted on the standard body
 // and go through the same map as boots and belts, so they fit whoever wears them.
@@ -71,11 +73,6 @@ const BUILD = {
   // ---- on the lid
   crest: (w, c) => crestLike(w, c, {}),
   nails: (w) => w.head((H) => { let k = 0; for (const x of [0, -0.062, 0.062]) for (let i = 0; i < (x ? 5 : 7); i++) { const t = 0.9 + i * (x ? 0.34 : 0.29) + (x ? 0.12 : 0), p = ridge(t, 1.0, x), h = (x ? 0.05 : 0.07) * (0.8 + 0.4 * h1(k, 3)); H.add(aim(cone(h, 0.0095, 6), p, [p[0] * 1.5, p[1], p[2] - 0.05]), k % 4 === 1 ? RUST : STEEL); H.add(aim(turn([[0.016, 0], [0.013, 0.006], [0.001, 0.007]], 8, 'y'), ridge(t, 1.004, x), [p[0] * 1.4, p[1], p[2]]), IRON); k++; } }),
-  saw: (w) => w.head((H) => {
-    const a0 = 0.5, a1 = 2.95, R = 0.25, cy = 0.0, cz = -0.03, N = 21, edge = (a, r) => [cy + Math.sin(a) * r, cz + Math.cos(a) * r];
-    for (const s of [1, -1]) H.add(sheet((u, v) => { const a = a0 + (a1 - a0) * u, k = (u * N) % 1, tooth = k < 0.34 ? 0.72 + k * 0.8 : 1 - (k - 0.34) * 0.42, r = 0.128 + (R * (0.945 + 0.055 * tooth) - 0.128) * v, [y, z] = edge(a, r); return [s * 0.0016 * (v > 0.9 ? 0.5 : 1), y, z]; }, N * 6, 3), { ...STEEL, c: (x, y, z) => { const r = Math.hypot(y - cy, z - cz); return r > R * 0.95 ? 0xc4c0b2 : r < R * 0.8 ? 0x7a4a2c : 0x8f8a7e; }, rust: 0.5 });
-    for (const t of [0.8, 1.55, 2.3]) for (const s of [1, -1]) H.add(place(rbox(0.012, 0.034, 0.03, 0.003), ...ridge(t, 1.05, s * 0.012), PI / 2 - t), IRON); // angle iron holds it
-  }),
   dreads: (w, c) => {
     w.fly({ part: 'head', at: [0, -0.085, -0.135], dir: [0, -0.92, -0.4], len: 0.5, soft: 22, most: 1.15, droop: 0.7, w: 8, clear: 0.12 }, (G) => { for (let i = 0; i < 13; i++) { const u = i / 12 * 2 - 1, L = 0.5 * (0.74 + 0.26 * h1(i, 2)) * (1 - 0.16 * Math.abs(u)), x = u * 0.095, z = -0.142 + Math.abs(u) ** 2 * 0.055, j = (h1(i, 5) - 0.5) * 0.05, f = i % 3 === 1 ? hair(mix(c, 0x0d0a08, 0.45)) : hair(c); lock(G, [[x * 0.8, -0.05, z + 0.02], [x, -0.085 - L * 0.1, z - 0.018], [x * 1.24 + j * 0.5, -0.085 - L * 0.52, z - 0.03 - L * 0.24], [x * 1.5 + j, -0.085 - L * 0.94, z - L * 0.43]], (t) => 0.0142 * (1 - 0.35 * t) * (0.86 + 0.2 * Math.abs(Math.sin(t * 17 + i))), f, 14, 5); if (i % 3 === 0) G.add(aim(turn([[0.0135, -0.007], [0.0145, 0], [0.0135, 0.007]], 7, 'y'), [x * 1.12 + j * 0.5, -0.085 - L * 0.52, z - 0.03 - L * 0.24], [0, -0.9, -0.42]), i % 2 ? STEEL : fin(0x8a6a34, 0.45, 0.8, 0.3)); } });
   },
@@ -125,7 +122,6 @@ const BUILD = {
     A.add(sheet((u, v) => f(u, v), 16, 9), RUBBER); A.add(sheet((u, v) => f(u, v, -0.012), 10, 5), fin(0x2b2119, 0.95));
     for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) { const u = (i + (j % 2 ? 0.75 : 0.3)) / 7.4, v = 0.1 + j * 0.2, p = f(u, v, 0.004), q = f(u, v, 0.05); A.add(aim(new THREE.BoxGeometry(0.027, 0.017, 0.021), p, [q[0] - p[0], q[1] - p[1], q[2] - p[2]]), j % 2 ? RUBBER : fin(0x272320, 0.95)); }
   }, 0.1); for (const s of [1, -1]) w.sling(s, LEATHER); },
-  spikes: (w) => { for (const s of [1, -1]) w.arm(s, (A) => { A.add(sheet((u, v) => over(s, -1.2 + u * 2.4, -0.05 + v * 1.4, 0.106), 12, 7), LEATHER); let k = 0; for (const [b, n] of [[0.28, 3], [0.75, 4], [1.2, 3]]) for (let i = 0; i < n; i++) { const p = over(s, (i / (n - 1) - 0.5) * 1.7, b, 0.105), h = 0.052 * (0.8 + 0.4 * h1(k, 6)); A.add(aim(cone(h, 0.009, 6), p, [p[0] * 1.15, p[1], p[2]]), k++ % 3 === 1 ? RUST : STEEL); } }, 0.1); for (const s of [1, -1]) w.sling(s, LEATHER); },
   pelt: (w, c) => mantle(w, { rows: 5, cols: 17, make: (B, a, r, k) => { const d0 = 0.012 + r * 0.033, L = 0.085 + 0.03 * h1(k, 2), p = V(...yoke(a, d0, 0.016 - r * 0.001)), e = V(...yoke(a + (h1(k, 3) - 0.5) * 0.16, d0 + L * 0.9, 0.03 + 0.012 * h1(k, 5))), m = p.clone().lerp(e, 0.55).add(V(Math.sin(a) * 0.014, 0.006, -Math.cos(a) * 0.014)), f = hair(h1(k, 4) > 0.6 ? mix(c, 0xb8aa90, 0.35) : h1(k, 4) < 0.25 ? mix(c, 0x120e0a, 0.5) : c, 0.95); B.add(tube([p.toArray(), m.toArray(), e.toArray()], (t) => 0.021 * Math.pow(1 - t, 0.7) + 0.001, 4, 4), f); } }),
   ruff: (w, c) => mantle(w, { rows: 3, cols: 15, make: (B, a, r, k) => { const d0 = 0.004 + r * 0.045, p = flare(a, d0, 0.02), e = V(...flare(a, d0 + 0.13, 0.05 - r * 0.012 + 0.02 * h1(k, 2))), d = e.sub(V(...p)).normalize(); feather(B, p, d.toArray(), [Math.cos(a), 0, Math.sin(a)], 0.15 + 0.045 * h1(k, 1) + r * 0.014, 0.05, h1(k, 7) > 0.7 ? mix(c, 0x3a4450, 0.4) : c, r === 0 && k % 4 === 0 ? 0xb9ab90 : mix(c, 0x000000, 0.4), k); } }),
   knuckle: (w) => { // it grew on the Hand, in Marrow, and it was still growing when it was cut: four fingers lie over the left shoulder, a thumb over the right
@@ -139,11 +135,6 @@ const BUILD = {
     w.arm(1, (A) => { skin(A, 1, -1.16, 1.16, 0.0, 1.12); for (let i = 0; i < 4; i++) { const a = -0.86 + i * 0.575, l = [0.02, 0.09, 0.06, -0.04][i], r = [0.0155, 0.0175, 0.0165, 0.014][i]; bone(A, 1, a, 0.02, 0.88 + l, r, i, 0.03 * (i - 1.5)); bone(A, 1, a * 1.05, 0.99 + l, 1.36 + l * 1.3, r * 0.82, i + 7); } for (const b of [0.3, 0.62]) A.add(tube(Array.from({ length: 13 }, (_, i) => { const a = -1.14 + i * 0.19; return at(1, a, b, 0.1165 + 0.0205 * Math.max(0, Math.cos((a + 0.86) / 0.575 * 2 * PI)) ** 0.7 + 0.002); }), 0.0026, 44, 5), SINEW); }, 0.1);
     w.arm(-1, (A) => { skin(A, -1, -0.62, 0.62, 0.02, 0.98); bone(A, -1, -0.06, 0.03, 0.74, 0.021, 4, 0.06); bone(A, -1, 0.0, 0.88, 1.28, 0.0175, 5, 0.03); for (const b of [0.26, 0.56]) A.add(tube([-0.6, -0.34, -0.17, 0, 0.17, 0.34, 0.6].map((a) => at(-1, a, b, 0.1175 + 0.031 * Math.max(0, 1 - (a / 0.36) ** 2) ** 0.7)), 0.0028, 26, 5), SINEW); }, 0.1); for (const s of [1, -1]) w.sling(s, fin(0x3a261c, 0.7));
   },
-  plank: (w) => w.pack(0.075, (B) => { // off a barricade: red and white, somebody's boot print
-    const W = 0.6, H = 0.12, y0 = 0.17, z0 = -0.196, bend = (x) => z0 + x * x * 0.42, n = 9, sl = 0.05; for (let i = -1; i <= n; i++) B.add(sheet((u, v) => { const y = (v - 0.5) * H, x = Math.min(W / 2, Math.max(-W / 2, -W / 2 + ((i + u) / n) * W + (0.5 - v) * sl)); return [x, y0 + y, bend(x) - 0.0065]; }, 2, 3), i % 2 ? fin(0xc9c0aa, 0.72, 0, 0.3) : fin(0x9c2a1c, 0.68, 0, 0.35));
-    B.add(sheet((u, v) => { const x = (u - 0.5) * W; return [x, y0 + (v - 0.5) * H, bend(x) + 0.0065]; }, 10, 1), fin(0x5a452e, 0.9)); for (const [v0, v1] of [[0.5, 0.5], [-0.5, -0.5]]) B.add(sheet((u, v) => { const x = (u - 0.5) * W; return [x, y0 + v0 * H, bend(x) + (v * 2 - 1) * 0.0065]; }, 10, 1), fin(0x5a452e, 0.9)); for (const s of [1, -1]) B.add(sheet((u, v) => [s * W / 2, y0 + (u - 0.5) * H, bend(W / 2) + (v * 2 - 1) * 0.0065], 1, 1), fin(0x5a452e, 0.9));
-    for (const s of [1, -1]) { B.add(turn([[0.001, -0.006], [0.02, -0.004], [0.022, 0.002]], 12, 'z').translate(s * 0.245, y0, bend(0.245) - 0.009), fin(0xc8641a, 0.25, 0.1, 0, 0.5)); B.add(tube([[s * 0.13, y0 + 0.03, bend(0.13) + 0.004], [s * 0.13, 0.225, -0.1], [s * 0.125, 0.2, 0.05]], 0.0085, 10, 6), LEATHER); B.add(tube([[s * 0.1, y0 - 0.04, bend(0.1) + 0.004], [s * 0.1, 0.07, -0.13]], 0.0085, 6, 6), IRON); }
-  }),
 
   // ---- on the back
   spanner: (w) => w.pack(0.095, (B) => { // two hands and a foot on the bar to use it
@@ -161,19 +152,6 @@ const BUILD = {
     w.back((B) => { B.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.5, p = yoke(a, 0.004 + Math.min(1, v * 1.12) * 0.15, 0.006 + 0.018 * Math.sin(Math.min(1, v * 1.12) * 2.4)), k = Math.max(0, v - 0.62) / 0.38; return [p[0] * (1 - 0.1 * k), p[1] - 0.012 * k, p[2] + 0.052 * k * k * Math.cos(a)]; }, 26, 9), f); // the hem lies down on the back, so nobody looks in under it
       for (const s of [1, -1]) B.add(sheet((u, v) => { const a = s * (0.12 + u * 1.75), p = yoke(a, 0.0, 0.004 + v * 0.012); return [p[0], p[1] + v * 0.044 - 0.006, p[2]]; }, 10, 3), f); }, 'neck'); // storm flap and a turned-up collar
     w.fly({ part: 'hips', at: [0, 0.055, -0.115], dir: [0, -0.42, -0.9], len: 0.56, soft: 20, most: 1.8, droop: 0.35, w: 6, clear: null, floor: -0.3 }, (G) => { for (const s of [1, -1]) G.add(sheet((u, v) => { const x = s * (0.05 * v + u * (0.19 + v * 0.1)), L = 0.56 * (0.88 + 0.12 * h1(Math.floor(u * 6), s + 2)), side = Math.max(0, u - 0.55) / 0.45, d = u * u * 0.2 * v; return [x, 0.075 - v * L * 0.42 - side * side * 0.05 * (1 - v) + 0.012 * Math.sin(u * 11 + v * 3) - d * 0.86, -0.105 - v * L * 0.9 + side * side * 0.09 * (1 - v) + d * 0.5]; }, 13, 12), { ...f, c: (x, y, z) => (z < -0.5 ? mix(c, 0x1c1712, 0.5) : mix(c, 0x241c14, 0.12 + 0.16 * h1(Math.round(x * 24), Math.round(z * 12)))) }); }); },
-  hump: (w, c) => w.back((B) => { // a shell off a racing sidecar, cut down: blunt behind the helmet, thin at the belt. A beaded rim, a rib down the middle, louvres, and four straps
-    const Y0 = 0.304, Y1 = -0.045, base = -0.064, f = fin(c, 0.5, 0.12, 0.62), tall = (v) => 0.112 * Math.min(1, 0.6 + 3.2 * v) ** 0.8 * (1 - ss(0.16, 1.02, v)) ** 0.85 + 0.004, wide = (v) => 0.036 + 0.054 * (1 - ss(0.25, 1.05, v)) * (0.86 + 0.14 * ss(0, 0.16, v));
-    const at = (u, v, h = 0) => { const a = u * 2 - 1, q = Math.sign(a) * Math.abs(a) ** 0.9 * (PI / 2), e = Math.cos(q) ** 0.78, W = wide(v) + h; return [Math.sin(q) * W, Y0 + (Y1 - Y0) * v + 0.016 * e * (1 - Math.min(1, v * 8)), base - (tall(v) + h) * e]; };
-    B.add(sheet((u, v) => at(u, v), 26, 26), { ...f, c: (x, y, z) => mix(c, 0x2a201a, 0.1 + 0.3 * h1(Math.round(x * 60), Math.round(y * 45)) * ss(0.1, -0.05, y)) }); for (const s of [1, -1]) B.add(sheet((u, v) => at(0.5 + s * (0.125 + (u - 0.5) * 0.052), 0.02 + v * 0.94, 0.0022), 2, 24), { ...fin(0xb3a98c, 0.6, 0, 0.6) });
-    B.add(sheet((u, v) => { const p = at(1 - u, 0); return [p[0] * (1 - v * 0.98), p[1] - v * v * 0.012, base + (p[2] - base) * (1 - v * 0.98)]; }, 22, 5), { ...f, c: mix(c, 0x14110e, 0.35) }); // its nose, dished to clear the helmet
-    B.add(sheet((u, v) => { const y = 0.02 + v * 0.93, p = at(0.5, y), k = 0.006 * Math.sin(u * PI) ** 0.7 * Math.min(1, v * 12, (1 - v) * 9); return [(u - 0.5) * 0.015, p[1], p[2] - k + 0.0004]; }, 6, 22), { ...f, c: mix(c, 0x14110e, 0.2) });
-    B.add(tube(Array.from({ length: 41 }, (_, i) => { const t = i / 40, v = Math.abs(t * 2 - 1), p = at(t < 0.5 ? 0 : 1, 1 - v); return [p[0] * (t === 0.5 ? 0 : 1), p[1], base + 0.001]; }).reverse(), 0.0036, 60, 5), IRON);
-    for (const s of [1, -1]) { for (let i = 0; i < 6; i++) { const v = 0.09 + i * 0.155, p = at(s > 0 ? 0.985 : 0.015, v, 0.0004); B.add(turn([[0.0004, 0.0022], [0.003, 0.0014], [0.0038, 0]], 6, 'z').rotateY(s * 1.35).translate(...p), STEEL); }
-      for (let i = 0; i < 3; i++) { const v = 0.3 + i * 0.075, a = [0.8, 0.86, 0.92].map((q) => at(s > 0 ? q : 1 - q, v, 0.0012)), b = [0.8, 0.86, 0.92].map((q) => at(s > 0 ? q : 1 - q, v + 0.034, 0.0012)); B.add(sheet((u, q) => { const j = Math.round((s > 0 ? u : 1 - u) * 2), k = j === 1 ? q : 0.12 + q * 0.76; return a[j].map((m, d) => m + (b[j][d] - m) * k); }, 2, 1), DARK); } } // louvres, to let the heat out
-    for (const v of [0.2, 0.72]) B.add(sheet((u, q) => { const p = at(u, v + (q - 0.5) * 0.048, 0.0022); return p; }, 22, 1), LEATHER); B.add(place(rbox(0.03, 0.026, 0.006, 0.003), 0.052, at(0.79, 0.2)[1], at(0.79, 0.2)[2] - 0.004, 0, 0.72), STEEL);
-    for (const s of [1, -1]) { const p = at(s > 0 ? 1 : 0, 0.72); B.add(tube([[p[0], p[1], base + 0.004], [s * 0.1, p[1] + 0.01, base + 0.016], [s * 0.138, p[1] + 0.026, base + 0.058]], 0.0055, 8, 5), LEATHER); }
-  }),
-  spine: (w) => { w.pack(0.06, (B) => { for (let i = 0; i < 7; i++) { const y = 0.215 - i * 0.052, z = -0.146 - 0.022 * Math.sin(i / 6 * PI), h = 0.05 + 0.045 * Math.sin((i + 0.8) / 7 * PI); B.add(place(loft([[-0.02, 0, 0, 0.026, 0.014, 0.8], [0, 0, 0, 0.034, 0.02, 0.8], [0.02, 0, 0, 0.026, 0.014, 0.8]], { axis: 'y', seg: 10, sub: 1 }), 0, y, z + 0.006), BONE); B.add(aim(cone(h, 0.0145, 7).scale(0.62, 1, 1.35), [0, y, z - 0.008], [0, -0.42, -1]), { ...BONE, c: (a, b, q) => (q < z - 0.05 ? 0xd2c6a8 : 0x9c8c6a) }); for (const s of [1, -1]) B.add(tube([[s * 0.022, y, z + 0.004], [s * 0.062, y + 0.004, z + 0.002], [s * 0.082, y - 0.016, z + 0.018]], (t) => 0.0078 * (1 - 0.6 * t), 6, 5), BONE); } }); },
 
   // ---- round the neck and across the chest
   chain: (w) => w.sash(0.72, 0.013, (at, out, along, i) => { const g = new THREE.TorusGeometry(0.0135, 0.0044, 4, 7); g.scale(1, 1.5, 1); return [g, i % 2, i % 5 === 0 ? RUST : STEEL]; }, 0.0262),
@@ -188,15 +166,12 @@ const BUILD = {
     const bar = (x, z, L, kind, tilt) => { const p = (q, dx = 0) => [x + dx + tilt * q, 0.035 - q, z - q * 0.12]; B.add(rod(p(0), p(L), 0.0068, 6), kind ? fin(0x6b4a2a, 0.85) : STEEL); if (kind) B.add(place(rbox(0.082, 0.026, 0.026, 0.005), ...p(L), 0, 0.3, 0), IRON); else B.add(turn([[0.009, -0.006], [0.0185, -0.006], [0.0185, 0.006], [0.009, 0.006], [0.009, -0.006]], 12, 'z').translate(...p(L + 0.012)), STEEL); };
     bar(0.055, -0.155, 0.17, 0, 0.1); bar(0.085, -0.146, 0.14, 0, 0.16); bar(0.02, -0.16, 0.12, 0, 0.03); bar(-0.135, -0.1, 0.19, 1, -0.12);
   }),
-  pots: (w) => { w.fly({ part: 'hips', at: [0.09, 0.02, -0.14], dir: [0, -0.8, -0.6], len: 0.24, soft: 34, w: 11, z: 0.3, clear: null, floor: -0.42 }, (G) => { const tin = fin(0x8b887e, 0.4, 0.85, 0.35), soot = fin(0x1c1917, 0.75, 0.4, 0.3); // a kettle and a pan: dinner is where you stop
-    G.add(rod([0.09, 0.03, -0.13], [0.095, -0.03, -0.19], 0.004, 5), ROPE); G.add(aim(turn([[0.001, 0], [0.058, 0], [0.063, 0.02], [0.056, 0.062], [0.032, 0.075], [0.012, 0.079], [0.012, 0.09], [0.001, 0.092]], 18, 'y'), [0.098, -0.095, -0.205], [0.12, 1, 0.2]), { ...tin, c: (x, y) => (y < -0.075 ? 0x2a2522 : 0x8b887e) }); G.add(tube([[0.05, -0.05, -0.2], [0.065, 0.012, -0.19], [0.125, 0.018, -0.19], [0.152, -0.04, -0.2]], 0.004, 12, 5), IRON); G.add(tube([[0.15, -0.07, -0.21], [0.178, -0.05, -0.215], [0.195, -0.02, -0.22]], (t) => 0.011 - t * 0.005, 8, 6), tin);
-    G.add(turn([[0.001, 0], [0.068, 0], [0.08, 0.03], [0.077, 0.03], [0.066, 0.004], [0.001, 0.004]], 20, 'z').rotateY(0.25).translate(-0.02, -0.12, -0.215), soot); G.add(rod([-0.02, -0.045, -0.205], [-0.012, 0.045, -0.15], 0.0065, 6), IRON); }); },
 };
 
 // ---- putting it on ---------------------------------------------------------------
 const PART = { head: 'head', back: 'spine_03', neck: 'neck_01', hips: 'pelvis' };
 export const flyBones = (look) => worn(look).reduce((n, [id]) => n + (FLIES[id] || 0) * 2, (suitOf(look)?.fly || 0) * 2);
-const FLIES = { dreads: 1, tail: 1, feathers: 1, topknot: 1, cape: 1, coat: 1, scarf: 1, pots: 1 };
+const FLIES = { dreads: 1, tail: 1, feathers: 1, topknot: 1, cape: 1, coat: 1, scarf: 1, pots: 2 };
 
 // kit: the Kit of rider.js; frames: { head, back, neck, hips } as matrices into the bind pose
 export function bench({ kit, D, J, frames, section, cap }) {
@@ -223,10 +198,10 @@ export function bench({ kit, D, J, frames, section, cap }) {
   };
 }
 export function dress(look, o) {
-  const w = bench(o), S = suitOf(look), top = LIDS[look?.lid]?.top || 1, d = S?.deep || 0, B = o.frames.back.clone(), scaled = (m, k) => m.clone().scale(V(k, k, k));
-  const bulky = bench({ ...o, frames: { ...o.frames, back: B.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -d)) } }), tall = top > 1 ? bench({ ...o, frames: { ...o.frames, head: scaled(o.frames.head, top) } }) : w; // over a thicker suit, a bigger dome
+  const S = suitOf(look), tools = (q) => { const b = bench(q); return { ...workbench(b, q), ...b, kit: q.kit, lash: lashed(q), bare: !S, pads: S?.pad ?? 0.006, deep: S?.deep || 0 }; }, w = tools(o), top = LIDS[look?.lid]?.top || 1, d = S?.deep || 0, B = o.frames.back.clone(), scaled = (m, k) => m.clone().scale(V(k, k, k));
+  const bulky = tools({ ...o, frames: { ...o.frames, back: B.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -d)) } }), tall = top > 1 ? tools({ ...o, frames: { ...o.frames, head: scaled(o.frames.head, top) } }) : w; // over a thicker suit, a bigger dome
   for (const q of [bulky, tall]) q.chains.length = 0;
-  for (const [id, c] of worn(look)) { const s = WEAR[id]?.slot, q = s === 'lid' ? tall : d && s !== 'face' && s !== 'belt' && s !== 'neck' ? bulky : w, n = q.chains.length; BUILD[id]?.(q, c ?? WEAR[id]?.colour ?? 0x3a3026, o.colors); if (q !== w) w.chains.push(...q.chains.splice(n)); }
+  for (const [id, c] of worn(look)) { const s = WEAR[id]?.slot, q = s === 'lid' ? tall : d && s !== 'face' && s !== 'belt' && s !== 'neck' ? bulky : w, n = q.chains.length, k = o.kit.list.length; (TIED[id] || BUILD[id])?.(q, c ?? WEAR[id]?.colour ?? 0x3a3026, o.colors); if (OVER.has(id)) for (const g of o.kit.list.slice(k)) g.userData.over = true; if (q !== w) w.chains.push(...q.chains.splice(n)); }
   if (look?.band) for (const s of [1, -1]) band(o, s, look.band, S?.sleeve || 1);
   return w.chains;
 }
@@ -239,7 +214,7 @@ function band({ kit, J }, s, colour, thick) {
 export function fits(look, id) {
   const slot = WEAR[id]?.slot, L = LIDS[look?.lid], q = suitOf(look)?.fits?.[slot]; if (!slot) return false;
   if (slot === 'lid') return !L || L.top > 0 || (id === 'feathers' || id === 'dreads') && !L.top && look.lid !== 'power' && look.lid !== 'mask'; if (slot === 'face') return !L || !!L.face;
-  return q === undefined ? true : q !== false && q.includes(id);
+  return q === undefined ? true : q !== false && q.includes(id === 'humpalu' ? 'hump' : id); // the same shell, cut from something else
 }
 export const worn = (look) => (look?.wear || []).filter(([id]) => fits(look, id));
 
@@ -247,18 +222,20 @@ export const worn = (look) => (look?.wear || []).filter(([id]) => fits(look, id)
 // hips and turn to where the wind and their own weight take them. All in the
 // bike's space, so leaning swings them too.
 const _p = V(), _r = V(), _t = V(), _n = V(), _q = new THREE.Quaternion(), noise = (t, k) => Math.sin(t * 1.7 + k) * 0.5 + Math.sin(t * 3.1 + k * 2.3) * 0.32 + Math.sin(t * 5.3 + k * 4.1) * 0.18;
+// how steeply down a thing that hangs from p may point before it is in the saddle (rest.js, shelve)
+const sole = (c, p) => { const T = c.sole; let i = 0; while (i < T.length - 2 && p.z > T[i + 1][0]) i++; const [a, b] = [T[i], T[i + 1] || T[i]], u = b === a ? 0 : Math.max(0, Math.min(1, (p.z - a[0]) / (b[0] - a[0] || 1))), y = a[1] < -1 || b[1] < -1 ? (u < 0.5 ? a : b)[1] : a[1] + (b[1] - a[1]) * u; return Math.max(-1, Math.min(0.97, (y - p.y) / c.size[0])); };
 export class Fly {
   // map: figure() of another body, or null; first: index of the first extra bone
   constructor(chains, bones, J0, map, outward, small = outward) { // small: the same for the small of the back
     this.t = h1(chains.length, 5) * 50; this.outward = outward; this.small = small; // away from the back, bind pose
-    this.L = chains.map((c, i) => { const m = map?.[c.bone], at = m ? m.put(c.at.clone()) : c.at, jp = m ? m.j : J0[c.bone]; const rest = m ? c.rest.clone().applyMatrix4(m.A) : c.rest.clone(), len = c.len * rest.length(); rest.normalize(); return { c, a: bones[i * 2], b: bones[i * 2 + 1], at, rest, len, off: at.clone().sub(jp), mid: at.clone().addScaledVector(rest, len * 0.45), d: null, v: V(), e: V(), u: V(), k: i * 7.7 }; });
+    this.L = chains.map((c, i) => { const m = map?.[c.bone], fit = m && !c.own, at = fit ? m.put(c.at.clone()) : c.at, jp = m ? m.j : J0[c.bone]; const rest = fit ? c.rest.clone().applyMatrix4(m.A) : c.rest.clone(), len = c.len * rest.length(); rest.normalize(); return { c, a: bones[i * 2], b: bones[i * 2 + 1], at, rest, len, off: at.clone().sub(jp), mid: at.clone().addScaledVector(rest, len * 0.45), d: null, v: V(), e: V(), u: V(), k: i * 7.7 }; });
   }
 
   // tell the kit's corners which of the bones they hang on: base = index of the first
-  bind(g, base, starts) { const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; this.L.forEach((l, i) => { const s0 = starts[l.c.list]; l.c.along.forEach((t, n) => { const v = s0 + n, w0 = 1 - ss(0, 0.14, t), wb = ss(0.3, 0.72, t), a = Math.round(w0 * 255), b = Math.round((1 - w0) * wb * 255); SI.setXYZW(v, SI.getX(v), base + i * 2, base + i * 2 + 1, 0); SW.array.set([a, 255 - a - b, b, 0], v * 4); }); delete l.c.along; }); SI.needsUpdate = SW.needsUpdate = true; }
+  bind(g, base, starts) { const SI = g.attributes.skinIndex, SW = g.attributes.skinWeight; this.L.forEach((l, i) => { const s0 = starts[l.c.list]; l.c.along.forEach((t, n) => { const v = s0 + n, w0 = l.c.whole ? 0 : 1 - ss(0, 0.14, t), wb = l.c.whole ? 0 : ss(0.3, 0.72, t), a = Math.round(w0 * 255), b = Math.round((1 - w0) * wb * 255); SI.setXYZW(v, SI.getX(v), base + i * 2, base + i * 2 + 1, 0); SW.array.set([a, 255 - a - b, b, 0], v * 4); }); delete l.c.along; }); SI.needsUpdate = SW.needsUpdate = true; }
 
   // their rider stands up: where they hang from has moved along with the back (physique.js, resat)
-  moved(M, starts, skel, base) { this.L.forEach((l, i) => { const m = M.get(starts[l.c.list]); if (!m) return; l.off.sub(l.at); l.at.applyMatrix4(m); l.off.add(l.at); l.rest.transformDirection(m); l.mid.copy(l.at).addScaledVector(l.rest, l.len * 0.45); l.d = null; skel.boneInverses[base + i * 2].makeTranslation(-l.at.x, -l.at.y, -l.at.z); skel.boneInverses[base + i * 2 + 1].makeTranslation(-l.mid.x, -l.mid.y, -l.mid.z); }); }
+  moved(M, starts, skel, base) { this.L.forEach((l, i) => { const m = M.get(starts[l.c.list]); if (!m) return; if (l.c.stand) l.c = { ...l.c, ...l.c.stand }; l.off.sub(l.at); l.at.applyMatrix4(m); l.off.add(l.at); l.rest.transformDirection(m); l.mid.copy(l.at).addScaledVector(l.rest, l.len * 0.45); l.d = null; skel.boneInverses[base + i * 2].makeTranslation(-l.at.x, -l.at.y, -l.at.z); skel.boneInverses[base + i * 2 + 1].makeTranslation(-l.mid.x, -l.mid.y, -l.mid.z); }); }
 
   // off the machine: there is no saddle under a coat, so it may hang straight down. Whoever walks steps and places it himself
   afoot(r) { for (const l of this.L) if (l.c.floor != null) l.c = { ...l.c, floor: null, clear: 0.05 }; for (let i = 0; i < 60; i++) this.step(r, 0.05, 0); this.place(r); }
@@ -267,16 +244,16 @@ export class Fly {
   step(r, dt, speed, lean = 0, rate = 0) {
     this.t += Math.min(dt, 0.1) * (0.6 + Math.min(1.6, speed / 22)); const h = Math.min(dt, 0.05), n = Math.max(1, Math.ceil(h / 0.012)), q = h / n, back = r.bones.spine_03.quaternion, low = r.bones.spine_01.quaternion; // the tips fall over the lower back
     for (const l of this.L) {
-      const c = l.c, P = r.bones[c.bone], blow = Math.min(c.most ?? 9, (speed / c.soft) ** 2), gust = (0.03 + 0.1 * Math.min(1, speed / 30)) * (c.stiff ? 0.5 : 1); _t.set(Math.sin(lean * 0.3), -Math.cos(lean * 0.3), -blow); _t.normalize();
-      _t.x += noise(this.t * 2, l.k) * gust; _t.y += noise(this.t * 2.3, l.k + 9) * gust * 0.8; _r.copy(l.rest).applyQuaternion(P.quaternion); if (c.stiff) _t.lerp(_r, c.stiff); _t.normalize(); this.clear(c, _t, back);
+      const c = l.c, P = r.bones[c.bone], turned = c.out ? P.quaternion : back, low1 = c.sole ? sole(c, _p.copy(l.off).applyQuaternion(P.quaternion).add(P.position)) : -1, blow = Math.min(c.most ?? 9, (speed / c.soft) ** 2), gust = (0.03 + 0.1 * Math.min(1, speed / 30)) * (c.stiff ? 0.5 : 1); _t.set(Math.sin(lean * 0.3), -Math.cos(lean * 0.3), -blow); _t.normalize();
+      _t.x += noise(this.t * 2, l.k) * gust; _t.y += noise(this.t * 2.3, l.k + 9) * gust * 0.8; _r.copy(l.rest).applyQuaternion(P.quaternion); if (c.stiff) _t.lerp(_r, c.stiff); _t.normalize(); this.clear(c, _t, turned, 1, this.outward, low1);
       if (!l.d) { l.d = _t.clone(); l.e.copy(_t); }
       const W = c.w || 8, Z = c.z || 0.6; for (let i = 0; i < n; i++) { l.v.x -= rate * q * (c.stiff ? 0.6 : 1.6); l.v.addScaledVector(_p.subVectors(_t, l.d), W * W * q).multiplyScalar(Math.max(0, 1 - 2 * Z * W * q)); l.d.addScaledVector(l.v, q).normalize(); const W2 = W * 0.72; l.u.addScaledVector(_p.subVectors(l.d, l.e).setY(l.d.y - l.e.y - (c.droop || 0) * (0.6 + 0.4 * noise(this.t * 1.3, l.k + 4))), W2 * W2 * q).multiplyScalar(Math.max(0, 1 - 2 * Z * 0.8 * W2 * q)); l.e.addScaledVector(l.u, q).normalize(); }
-      this.clear(c, l.d, back); this.clear(c, l.e, low, 0.7, this.small);
+      this.clear(c, l.d, turned, 1, this.outward, low1); if (c.out) l.e.copy(l.d); else this.clear(c, l.e, low, 0.7, this.small);
     }
   }
 
-  // nothing goes through the back it lies on, or the seat under it
-  clear(c, d, back, k = 1, out = this.outward) { if (c.clear != null) { _n.copy(out).applyQuaternion(back); const o = d.dot(_n); if (o < c.clear * k) d.addScaledVector(_n, c.clear * k - o).normalize(); } if (c.floor != null && (d.y < c.floor || d.z > -0.5)) { d.y = Math.max(d.y, c.floor); d.x = Math.max(-0.35, Math.min(0.35, d.x)); d.z = -Math.sqrt(Math.max(0.05, 1 - d.x * d.x - d.y * d.y)); d.normalize(); } }
+  // nothing goes through the back it lies on, or the seat under it. rest: what lies on the saddle points no further down than this
+  clear(c, d, back, k = 1, out = this.outward, rest = -1) { if (c.clear != null) { _n.copy(c.out || out).applyQuaternion(back); const o = d.dot(_n); if (o < c.clear * k) { d.addScaledVector(_n, (c.out ? 0 : c.clear * k) - o); if (c.out) d.setLength(Math.sqrt(1 - Math.min(1, c.clear) ** 2)).addScaledVector(_n, c.clear); d.normalize(); } if (d.y < rest) { d.copy(_n).setY(0).setLength(Math.sqrt(1 - rest * rest)); d.y = rest; } } if (c.floor != null && (d.y < c.floor || d.z > -0.5)) { d.y = Math.max(d.y, c.floor); d.x = Math.max(-0.35, Math.min(0.35, d.x)); d.z = -Math.sqrt(Math.max(0.05, 1 - d.x * d.x - d.y * d.y)); d.normalize(); } }
 
   place(r) { for (const l of this.L) { const P = r.bones[l.c.bone]; _r.copy(l.rest).applyQuaternion(P.quaternion); if (!l.d) { l.d = _r.clone(); l.e.copy(_r); } l.a.position.copy(l.off).applyQuaternion(P.quaternion).add(P.position); l.a.quaternion.copy(_q.setFromUnitVectors(_r, l.d)).multiply(P.quaternion); l.b.position.copy(l.rest).multiplyScalar(l.len * 0.45).applyQuaternion(l.a.quaternion).add(l.a.position); l.b.quaternion.copy(_q.setFromUnitVectors(_r, l.e)).multiply(P.quaternion); } }
 }
@@ -312,7 +289,8 @@ export const WEAR = {
   cape: W('back', 'TORN CAPE', 95, ['oracle', 'brine', 'noon'], 'It was a tent, then a sail. Now it is yours.', CLOTH),
   coat: W('back', 'DUSTER COAT', 145, ['gorge', 'mothercap'], 'Long tails, turned-up collar, sand in every pocket.', [0x8a7350, 0x4a3828, 0x2c2a28, 0x5c5a44]),
   hump: W('back', 'AIRFLOW HUMP', 180, ['ember', 'gullport', 'highcliff', 'neon', 'gantry', 'tomorrow'], 'It fills the gap behind your helmet, so the air slides over you instead of pulling you back.', [0x6e2a1e, 0x1d1b19, 0x9a7a2c, 0x8a8478, 0x2f4a5e, 0x4a5638]),
-  spine: W('back', 'BONE SPINE', 200, ['kampong'], 'Seven bones down your back. Nobody has said of what.'),
+  humpalu: W('back', 'ALUMINIUM HUMP', 240, ['pinehollow', 'verde', 'monomer'], 'Nine panels beaten out of old aircraft skin and riveted together. It is lighter than the painted one, so you lean in quicker.'),
+  spine: W('back', 'BONE SPINE', 200, ['kampong'], 'Sixteen bones laced to a strip of leather, from your belt to your collar. The higher they sit, the smaller they are.'),
   chain: W('neck', 'TOW CHAIN', 65, ['gorge', 'gullport', 'noon'], 'From one shoulder to the other hip. You will hear yourself coming.'),
   rope: W('neck', 'ROPE COIL', 50, ['highcliff', 'gullport', 'lowwater'], 'Three turns of good rope. Somebody always needs a rope.'),
   scarf: W('neck', 'LONG SCARF', 45, ['lastlight', 'kampong', 'noon'], 'Knitted in the lighthouse, one winter, one lamp.', [0x7a2f22, 0x3a4a5a, 0x4a5a38, 0x9a7a2c, 0x2a2623]),

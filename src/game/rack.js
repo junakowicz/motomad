@@ -64,7 +64,7 @@ export const STATS = {
   crest: { draft: 1.05 }, nails: { plate: 3 }, saw: { plate: 6 }, dreads: { focus: 1.05 }, tail: { lean: 1.02 }, feathers: { draft: 1.03 }, topknot: { focus: 1.04 }, antlers: { plate: 4, gunStun: 1.03 }, lamp: { focus: 1.04 }, aerials: { skyfire: 0.93 }, hood: { plate: 7 },
   gas: { life: 6 }, weld: { plate: 6 }, grille: { plate: 4 },
   tyre: { plate: 8 }, spikes: { plate: 6, gunStun: 1.03 }, pelt: { life: 10 }, ruff: { focus: 1.06 }, plank: { plate: 11, lean: 0.98 },
-  spanner: { breach: 1.08 }, bottles: { mend: 1.12 }, cape: { draft: 1.05 }, coat: { plate: 4, rain: 1.04 }, hump: { top: 1.01, draft: 1.03 }, spine: { plate: 10 },
+  spanner: { breach: 1.08 }, bottles: { mend: 1.12 }, cape: { draft: 1.05 }, coat: { plate: 4, rain: 1.04 }, hump: { top: 1.01, draft: 1.03 }, humpalu: { top: 1.01, lean: 1.02 }, spine: { plate: 10 },
   chain: { plate: 5 }, rope: { brake: 1.02 }, scarf: { mend: 1.06 }, tools: { recharge: 1.04 }, pots: { plate: 3 },
 };
 const SUM = ['plate', 'life', 'regen', 'shut', 'grow'], DRY = 1 / 0.84; // rain takes a sixth of the grip, and nothing gives you more than that back

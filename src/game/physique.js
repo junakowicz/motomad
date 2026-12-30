@@ -271,15 +271,15 @@ function anew(S, c, list) {
     SI.set(q.si, a * 4); SW.set(q.sw, a * 4); for (let i = 0; i < q.pos.length / 3; i++) { blend(T, SI, SW, a + i, m); const [u, v, w, d] = back(m, q.pos[i * 3] - m[9], q.pos[i * 3 + 1] - m[10], q.pos[i * 3 + 2] - m[11]); A[(a + i) * 3] = u / d; A[(a + i) * 3 + 1] = v / d; A[(a + i) * 3 + 2] = w / d; } }
 }
 // What is carried on the back or hangs from the hips is stiff: it lies on one spot of the body, and lies there again, as straight to it
-// as before, on whoever stands up. list: [first corner, one past the last, bone, what it hangs from: 'neck', a point, or the middle of it]. Gives how each was moved, for the bones of a cape
+// as before, on whoever stands up. list: [first corner, one past the last, bone, what it hangs from: 'neck', a point, the middle of it, or a function that knows (tied.js)]. Gives how each was moved, for the bones of a cape
 function resat(S, D, J, kit, c, g0, list, her) {
   const was = fitted({ bones: D.bones, bi: D.bi, town: D.town, lods: [g0], J, ref: null }), K = kit.attributes.position, N0 = kit.attributes.normal, P = c.attributes.position, N = c.attributes.normal, w = {}, p = V(), o = V(), moved = new Map(), spot = (F, s) => F.spot('taut', s, 90, 0, w).p.clone().setX(0);
   const at = (F, s) => { const y = spot(F, s + 0.07).sub(spot(F, s - 0.07)).normalize(), x = V(1, 0, 0); return new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y)).setPosition(spot(F, s)); };
   const nape = (go, at) => { const o = go('spine_03'), n = go('neck_01'), y = n.clone().sub(o).setX(0), l = y.length(), x = V(1, 0, 0); y.normalize(); return new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y)).setPosition(o.addScaledVector(y, at(l)).setX(0)); }; // riding, the neck bends away in front of what is laid round it; standing, that lies round the root of the neck: higher up on her, whose shoulders are level and do not climb to it as his do
   const neck = nape((b) => S.go(b, J[b], 1), (l) => l + (her ? 0.02 : -0.022)), was0 = nape((b) => J[b].clone(), () => 0.238).invert();
   for (const [a, b, bone, hang] of list) {
-    if (hang === 'neck') ; else if (hang) o.copy(hang); else { o.set(0, 0, 0); for (let i = a; i < b; i++) o.add(p.fromBufferAttribute(K, i)); o.divideScalar(b - a); } o.x = 0; let s = 0.5, best = 9; for (let q = 0.08; q <= 1.17; q += 0.02) { const l = spot(was, q).distanceTo(o); if (l < best) { best = l; s = q; } }
-    const t = S.T[D.bi[bone]], M = new THREE.Matrix4().set(t[0], t[1], t[2], t[9], t[3], t[4], t[5], t[10], t[6], t[7], t[8], t[11], 0, 0, 0, 1).invert().multiply(hang === 'neck' ? neck : at(S.fit, s)).multiply(hang === 'neck' ? was0 : at(was, s).invert()); moved.set(a, M);
+    const by = typeof hang === 'function'; if (hang === 'neck' || by) ; else if (hang) o.copy(hang); else { o.set(0, 0, 0); for (let i = a; i < b; i++) o.add(p.fromBufferAttribute(K, i)); o.divideScalar(b - a); } o.x = 0; let s = 0.5, best = 9; for (let q = 0.08; q <= 1.17; q += 0.02) { const l = spot(was, q).distanceTo(o); if (l < best) { best = l; s = q; } }
+    const t = S.T[D.bi[bone]], M = new THREE.Matrix4().set(t[0], t[1], t[2], t[9], t[3], t[4], t[5], t[10], t[6], t[7], t[8], t[11], 0, 0, 0, 1).invert().multiply(by ? hang(S) : hang === 'neck' ? neck : at(S.fit, s)); if (!by) M.multiply(hang === 'neck' ? was0 : at(was, s).invert()); moved.set(a, M);
     for (let i = a; i < b; i++) { p.fromBufferAttribute(K, i).applyMatrix4(M).toArray(P.array, i * 3); p.fromBufferAttribute(N0, i).transformDirection(M).toArray(N.array, i * 3); }
   }
   return moved;

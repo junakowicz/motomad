@@ -9,6 +9,7 @@ import { RideBody, MuzzleFX } from '../game/ride.js';
 import { buildGun, cycleGun, fireGun } from '../game/guns.js';
 import { buildBikeGun } from '../game/bikeGuns.js';
 import { getBike } from '../game/bikes.js';
+import { fitTownGear } from '../game/gear.js';
 import { topOf } from '../game/career.js';
 import { UNIQUES, gunModel } from '../game/weapons.js';
 import { loadTowns } from '../game/rider.js';
@@ -62,18 +63,20 @@ export class Stage {
   // { kind: 'bike' | 'gun' | 'mount', id, lvl, worn: on a rider or a bike, bike, rider, parts }
   // { kind: 'wear' | 'rider', id, bike, dye, pose, sex, frame, height, mine, plate }: fitting.js says who that is
   async show(q, keepView = false) {
-    const key = JSON.stringify(q); if (key === this.key) return; const was = this.what; this.key = key; await this.rider; if (this.dead || this.key !== key) return; this._clear(); this.what = q; if (q.kind === 'wear' || q.kind === 'rider') { this._dress(q, keepView); this.onReady?.(q); return; } const bike = q.kind === 'bike' || q.worn;
+    const key = JSON.stringify(q); if (key === this.key) return; const was = this.what, before = [this.size, this.mid?.clone()]; this.key = key; await this.rider; if (this.dead || this.key !== key) return; this._clear(); this.what = q; if (q.kind === 'wear' || q.kind === 'rider') { this._dress(q, keepView); this.onReady?.(q); return; } const bike = q.kind === 'bike' || q.kind === 'gear' || q.worn;
     if (bike) {
       const b = getBike(q.kind === 'bike' ? q.id : q.bike), pm = (this.pm = createBikeMesh(b.colors, b.style, 7)), P = q.parts || 0, own = (3 * P) / topOf('engine'), relic = q.kind === 'gun' && UNIQUES[q.id];
-      applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: own, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: own, armour: own }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null });
-      this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.rider !== false || q.kind === 'gun'; this._cubes();
+      applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: own, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: own, armour: own }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null }); if (q.kind === 'gear') fitTownGear(pm, [q.id]);
+      this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.kind !== 'gear' && (q.rider !== false || q.kind === 'gun'); this._cubes();
     } else if (q.kind === 'gun') {
       const relic = UNIQUES[q.id], g = (this.gun = buildGun(gunModel(q.id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide }), q.lvl, relic ? TINT[relic.damageType] : null)); this.root.add(g.group); this.kick = { x: 0, v: 0 }; // the garage's own gun steel
     } else { const g = buildBikeGun(q.id, q.lvl, this._steel()); this.root.add(g.root); }
     this.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } }); this.root.updateMatrixWorld(true);
     const box = new THREE.Box3(); this.root.traverse((o) => { if (o.isMesh && o.visible) box.expandByObject(o); }); this.size = box.getSize(v3()).length(); this.mid = box.getCenter(v3());
     if (!bike) { this.root.position.y = 0.02 - box.min.y; this.mid.y += this.root.position.y; } // small things stand on the floor
+    if (q.kind === 'gear') { const b = new THREE.Box3().setFromObject(this.pm.chassis.userData.townGear); this.mid = b.getCenter(v3()); this.size = Math.max(0.62, b.getSize(v3()).length() * 1.1); this.best = [(this.mid.x < -0.04 ? -1 : 1) * 2.1, 0.32]; this.look('best', true); this.near = null; this.onReady?.(q); return; }
     if (q.kind !== 'bike' && bike) { const at = v3(); (q.kind === 'gun' ? this.pm.rider.gunMount : this.pm.autoGun.head).getWorldPosition(at); this.mid = at; this.size = 1.05; if (q.kind === 'gun') this.mid.lerp(this.pm.rider.muzzle.getWorldPosition(v3()), 0.5); }
+    if (keepView && !bike && was?.kind === q.kind && !was.worn && was.id !== q.id && before[1]) { const k = this.size / before[0], o = this.orbit.target, d = this.cam.position.clone().sub(o).multiplyScalar(k); o.sub(before[1]).multiplyScalar(k).add(this.mid); this.cam.position.copy(o).add(d); this.go = null; } // a longer gun is further away, seen from the same side
     this.near = this.best = null; if (!keepView || !was || was.kind !== q.kind || !!was.worn !== !!q.worn) this.look(q.kind === 'bike' ? 'corner' : q.worn ? 'corner' : 'left', true); this.onReady?.(q);
   }
   // somebody in what they wear: on their feet, or on a machine. Close enough to see the piece it is about

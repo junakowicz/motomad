@@ -5,18 +5,20 @@ import { numberMat } from './bikeParts.js';
 import { CLS } from './finish.js';
 import { versionTen } from './bitoTen.js';
 import { milkBike } from './bikeMilk.js';
-import { Lump, grade, graded, loft, sheet, rbox, limb, outline, of, FIN, poly, seal, rgb, mul, mixc, mix, clamp, sst, vec, TAU, HP, WHEEL, FORK, SQUAT, PULL, SPIN, LOOK, TUG, ROCK, SWAY, RIPPLE, FLAP, GILL, surface, joints, boneOf } from './bitoCast.js';
+import { Lump, grade, graded, loft, sheet, rbox, limb, outline, of, FIN, poly, seal, rgb, mul, mixc, mix, clamp, sst, vec, TAU, HP, WHEEL, FORK, SQUAT, PULL, SPIN, LOOK, RIPPLE, FLAP, GILL, surface, joints, boneOf } from './bitoCast.js';
 import { BONES, RUNS } from './tissueBone.js';
+import { tissueFlow } from './tissueFlow.js';
 
 // ---------------------------------------------------------------------------
 // Four machines from the works below Mothercap. Somebody drew them, tooled up and
 // built them in numbers, sixty years ago, and people have kept them running since.
 //   milk    the first of them: a truss of bone, four muscles, two tendons (bikeMilk.js)
 //   tissue  a long low board-track racer of bone (tools/tissue draws and grows the bones). Two muscles stand in rib cages where the
-//           cylinders would, pull a crank below them, and tendons over a pulley work a cam on either side of the back wheel
+//           cylinders would, pull a crank below them and pump a fluid round, and that turns a turbine in the back axle (tissueFlow.js)
 //   nature  one stroke from the tail over the tank to the front axle; a girder fork of two
 //           thin blades finishes the line, a battery hangs under it, the motor is in the back wheel
-//   ten     one long low hull of flat planes, folded and cut like a stone, between two wheels with a motor in each hub (bitoTen.js)
+//   ten     one long low hull of one smooth skin with a honeycomb pressed into it, open to the works inside, between two wheels
+//           with a motor in each hub (bitoTen.js)
 // The rest of customs.js applies: +z forward, x left, y up, metres.
 // ---------------------------------------------------------------------------
 const V = (x, y, z) => new THREE.Vector3(x, y, z), H = (i, s = 0) => { const v = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -69,9 +71,9 @@ function saddle(T, top, wd, z0, z1, f = FIN.seat) {
 const guard = (T, [y, z], r, w, a0, a1, f, lip = 0.044) => T.put(thick(sheet((u, v) => { const a = mix(a0, a1, v), s = u * 2 - 1, q = r - Math.pow(Math.abs(s), 2.5) * lip, e = Math.min(1, Math.min(v, 1 - v) * 7 + 0.55); return [s * w * e, y + Math.cos(a) * q, z + Math.sin(a) * q]; }, 8, 14), 0.003), f);
 
 // a cast wheel: rim with its drop centre and safety humps, blades, hub with bearings. arms(T, rr): what holds the rim
-function cast(mat, M, { r, w, rim = 0.062, f = FIN.cast, lip = FIN.mill, hub = 0.034, wide = 0.062, spokes = 5, split = 0.16, sz = 40 }) {
+function cast(mat, M, { r, w, rim = 0.062, f = FIN.cast, lip = FIN.mill, hub = 0.034, wide = 0.062, spokes = 5, split = 0.16, sz = 40, sec = null }) {
   const g = new THREE.Group(), rr = r - rim, h = w / 2, ty = new Lump(), T = new Lump(); f = gilded(M, f); lip = gilded(M, lip); const group = g;
-  ty.moving(WHEEL, () => ty.tyre(r, w, { rim })); { const K = { parts: [] }; ty.into(K); const m = meshOf(K, mat); group.add(m); }
+  ty.moving(WHEEL, () => ty.tyre(r, w, { rim, sec })); { const K = { parts: [] }; ty.into(K); const m = meshOf(K, mat); group.add(m); }
   T.moving(WHEEL, () => {
     T.lathe([[rr + 0.009, -h * 0.76], [rr + 0.004, -h * 0.82], [rr - 0.004, -h * 0.80], [rr - 0.009, -h * 0.72], [rr - 0.012, -h * 0.5], [rr - 0.026, -h * 0.34], [rr - 0.026, h * 0.34], [rr - 0.012, h * 0.5], [rr - 0.009, h * 0.72], [rr - 0.004, h * 0.80], [rr + 0.004, h * 0.82], [rr + 0.009, h * 0.76]], [0, 0, 0], [1, 0, 0], f, sz); for (const s of [1, -1]) T.lathe([[rr + 0.0045, s * h * 0.822], [rr - 0.0035, s * h * 0.806]], [0, 0, 0], [1, 0, 0], lip, sz);
     if (spokes) for (let i = 0; i < spokes; i++) for (const d of split ? [-split, split] : [0]) { const a = (i / spokes) * TAU, g2 = loft([[hub - 0.004, 0, 0, wide * 0.42, 0.017, 0.62], [hub + 0.035, 0, 0, wide * 0.30, 0.0125, 0.62], [rr * 0.62, 0, 0, wide * 0.24, 0.0105, 0.62], [rr - 0.045, 0, 0, wide * 0.30, 0.0125, 0.62], [rr - 0.02, 0, 0, wide * 0.52, 0.021, 0.62]], { axis: 'y', seg: 7, sub: 1 }); place(g2, 0, 0, 0, d * 0.62); T.put(place(g2, 0, 0, d * 0.055, a), f); }
@@ -91,14 +93,15 @@ export function bitoBikes({ raked, hubbed }) {
   // ==== SOFT TISSUE =========================================================================
   // A board-track racer that was grown. Its bones are long ones, made beforehand by tools/tissue, where the drawing of them is: one line goes from the steering
   // head level over the tank, falls behind it and ends in the upright before the back wheel; a pair goes down from the head, round under the crank and in an S over
-  // the pulley to the foot of the same upright. The fork is two straight legs, a short link at the foot of each, and a bow of horn over the wheel that springs it.
+  // the shell to the foot of the same upright. The fork is two straight legs, a short link at the foot of each, and a bow of horn over the wheel that springs it.
   // Two muscles stand where the cylinders would. Each takes hold under a cap of bone, runs down through a cage of thin ribs and ends in a tendon that goes into the
-  // capsule and pulls the crank there; they take turns. Behind it, in a shell, a pulley rocks to and fro; two tendons go from it to two cams on the back hub, each on
-  // a clutch that holds one way only, and a thin tendon below brings each cam back. A windpipe cools the front one. What is metal here turns, or is clamped.
-  // where the crank turns and how far its pins stand out; the pulley, what the tendons do on it, how far out they run; the pin the back link turns on, its horn
-  const CR = 0.022, CZ = [0.250, 0.055], ECC = 0.026, TD = [-0.0600, -0.0735], PUL = [0.262, -0.310], TRO = 0.0235, HIP = [0.336, -0.677], HORN = [0.170, -0.738], CAM = 0.0640, CAM2 = 0.0430, MID = CZ[1];
+  // capsule and pulls the crank there; they take turns, and with every turn the front one squeezes a slug of fluid out of its head. It runs to the back wheel,
+  // turns a turbine on the axle and comes home to the head of the other one (tissueFlow.js). The crank rocks the valves for it in the shell behind. What is
+  // metal here turns, or is clamped.
+  // where the crank turns and how far its pins stand out; the lever of the valves; the pin the back link turns on, its horn
+  const CR = 0.022, CZ = [0.250, 0.055], PUL = [0.262, -0.310], HIP = [0.336, -0.677], HORN = [0.170, -0.738], MID = CZ[1];
   const FOOT = [0.327, 0.7564], LINK = 0.1045, UPR = 0.1065, ARM = 0.089, EYE = [0.383, 0.815]; // the foot of the fork's leg, how far out things stand, the eye of the rod on the link
-  const TAR = rgb(0x170e07), UMBER = rgb(0x3c2712), TEA = rgb(0x694c26), DULL = rgb(0x8a7040), IVORY = rgb(0xaa965d), ENAMEL = rgb(0xcdbf90), MEAT = rgb(0x84260f), GRIST = rgb(0xa88a62), BONEF = of(CLS.BONE, IVORY, 0.42, { y: 1 }), SINEW = of(CLS.SINEW, MEAT, 0.60), GRISTLE = of(CLS.RESIN, 0x8e8d78, 0.36), LIGA = of(CLS.SINEW, 0xa04c28, 0.46), LASH = of(CLS.POLY, 0x86591c, 0.38, { x: 1 }), HORNF = of(CLS.POLY, 0x3a210d, 0.36, { x: 1 });
+  const TAR = rgb(0x170e07), UMBER = rgb(0x3c2712), TEA = rgb(0x694c26), DULL = rgb(0x8a7040), IVORY = rgb(0xaa965d), ENAMEL = rgb(0xcdbf90), MEAT = rgb(0x84260f), GRIST = rgb(0xa88a62), BONEF = of(CLS.BONE, IVORY, 0.42, { y: 1 }), SINEW = of(CLS.SINEW, MEAT, 0.60), LASH = of(CLS.POLY, 0x86591c, 0.38, { x: 1 }), HORNF = of(CLS.POLY, 0x3a210d, 0.36, { x: 1 });
   // the way it grew: metres across the grain, seen from the side. It runs with the line that is nearest
   const ACROSS = {}, LINE_OF = {}, grown = (n) => boneOf(n, BONES[n]), grain = (n) => { if (ACROSS[n]) return ACROSS[n]; const { n: N, pos } = grown(n), o = new Float32Array(N), w = new Uint8Array(N), R = RUNS[n].map((v) => v / 1000), L = []; let line = 0; for (let k = 0; k + 3 < R.length; k += 2) { if (R[k] > 9) { k--; continue; } if (R[k + 2] > 9) { k++; line++; continue; } const u = R[k + 2] - R[k], v = R[k + 3] - R[k + 1]; L.push(R[k], R[k + 1], u, v, 1 / (u * u + v * v), line); }
     const m = L.length, F = new Float64Array(L); for (let i = 0; i < N; i++) { const y = pos[i * 3 + 1], z = pos[i * 3 + 2]; let b = 9, d = 0; for (let j = 0; j < m; j += 6) { const p = y - F[j], q = z - F[j + 1], u = F[j + 2], v = F[j + 3], t = clamp((p * u + q * v) * F[j + 4], 0, 1), a = p - u * t, c = q - v * t, e = a * a + c * c; if (e < b) { b = e; w[i] = F[j + 5]; d = v * a - u * c > 0 ? -1 : 1; } } o[i] = d * Math.sqrt(b); } LINE_OF[n] = w; return (ACROSS[n] = o); };
@@ -113,13 +116,14 @@ export function bitoBikes({ raked, hubbed }) {
   // what is not grown beforehand but of the same stuff. ivory(M, k): a finish; plate(T, geometry, M, look): a thin one, look(x, y, z, nx, ny, nz) -> [k, rub, across the grain, to the seam]
   const ivory = (M, k = 0.8, rub = 0, rough = 0.45) => { const [c, r] = tooth(k, rub); return gilded(M, of(CLS.BONE, c, Math.max(rough, r), { y: 1 })); }; // never as glossy as a rubbed ridge: a whole tube of that looks like chrome
   const scapula = (T, g, M, look) => { const f = gilded(M, BONEF), gold = !!M.gilt, P = g.attributes.position, N = g.attributes.normal, b = T.p.length / 3; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = N.getX(i), d = N.getY(i), e = N.getZ(i), [k, rub, u, w] = look(x, y, z, a, d, e, i); if (gold) T.v(x, y, z, a, d, e, mul(f.c, 0.4 + 0.6 * k), f); else { const [c, r] = tooth(clamp(k, 0, 1), rub); T.v(x, y, z, a, d, e, c, f, u, w); T.s[T.s.length - 4] = r; } } for (const i of g.index.array) T.i.push(b + i); g.dispose(); return T; };
+  const stainOf = (M, k, rub) => (M.gilt ? mul(gilded(M, SINEW).c, 0.45 + 0.55 * k) : tooth(clamp(k, 0, 1), rub)[0]); // the colour of a round one, which changes along it
   const SEAM = 20; // added to the distance: a seam like a skull's (bitoCast.js)
 
   function buildTissue(R, grp, mat, M, number) {
     const { K, S, L, A } = R, G = RIG.tissue, tan = Math.tan(G.rake), st = (y) => 0.757 - (y - 0.325) * tan, ax = [0, Math.cos(G.rake), -Math.sin(G.rake)], up = G.slide.z / G.slide.y, [cy, cz] = CZ, D = vec;
-    poly(mat, { crank: [0, ...CZ], hub: [0, G.rf, G.wf], glow: 0xffb45a, grease: [[G.rr, G.wr, 0.085, 0], [G.rf, G.wf, 0.075, 1], [...PUL, 0.050, 0]], rub: [[0.75, 0.05, 0.05, 0.14], [0.34, -0.20, 0.05, 0.05]] });
-    const meat = gilded(M, SINEW), red = (k) => (M.gilt ? mul(meat.c, k) : mul(MEAT, k)), grist = M.gilt ? meat.c : GRIST, tendon = gilded(M, LIGA), liga = (k) => (M.gilt ? meat.c : mixc(LIGA.c, GRIST, clamp(k, 0, 1))), lash = gilded(M, LASH), horn = gilded(M, HORNF), gristle = M.gilt ? meat : GRISTLE;
-    const stain = (k, rub) => (M.gilt ? mul(meat.c, 0.45 + 0.55 * k) : tooth(clamp(k, 0, 1), rub)[0]); // the colour of a round one, which changes along it
+    poly(mat, { crank: [0, ...CZ], hub: [0, G.rf, G.wf], glow: 0xffb45a, grease: [[G.rf, G.wf, 0.075, 1], [...PUL, 0.050, 0]], rub: [[0.75, 0.05, 0.05, 0.14], [0.34, -0.20, 0.05, 0.05]] });
+    const meat = gilded(M, SINEW), red = (k) => (M.gilt ? mul(meat.c, k) : mul(MEAT, k)), grist = M.gilt ? meat.c : GRIST, lash = gilded(M, LASH), horn = gilded(M, HORNF);
+    const stain = (k, rub) => stainOf(M, k, rub);
     // a lashing of tendon, wet when it was wound: round p, along d. flat: how tall it is against how wide
     const wrap = (T, p, d, len, r, { flat = 1, turns = Math.max(2, Math.round(len / 0.0052)), n = 12 } = {}) => { const o = D.unit(d); return T.pipe([D.add(p, o, -len / 2), D.add(p, o, len / 2)], (t) => r + 0.0004 + 0.0016 * Math.abs(Math.sin(Math.PI * turns * t)), lash, { seg: turns * 2, n, flat, ref: [1, 0, 0], look: (t) => mul(lash.c, 0.55 + 0.65 * Math.abs(Math.sin(Math.PI * turns * t))) }); };
 
@@ -151,20 +155,8 @@ export function bitoBikes({ raked, hubbed }) {
 
     // ---- the crank's end, in the cap of the capsule
     B.moving([0, 0, 0, SPIN], () => { for (const s of [1, -1]) { B.lathe([[0.0385, -0.006], [0.0395, -0.002], [0.0380, 0.0008], [0.0130, 0.0015], [0.0120, 0.0055], [0.0001, 0.0065]], [s * 0.0990, cy, cz], [s, 0, 0], ivory(M, 0.62, 0.3), 26); B.lathe([[0.0105, -0.002], [0.0105, 0.0050], [0.0085, 0.0066], [0.0001, 0.0066]], [s * 0.0995, cy + s * CR, cz], [s, 0, 0], FIN.mill, 14); B.ring([s * 0.0994, cy, cz], [s, 0, 0], 0.0300, 0.0026, 5, FIN.zinc, 0.63 + (s < 0 ? Math.PI : 0)); } });
-    // ---- the pulley in its shell, the tendons to the back hub, and the thin ones that bring them back
-    const LL = (P) => P.reduce((l, p, i) => (i ? l + D.len(D.sub(p, P[i - 1])) : 0), 0);
-    for (const x of [...TD, 0.0735]) B.moving([(x === TD[1] ? -1 : 1) * ECC / TRO, ...PUL, ROCK], () => { B.lathe([[0.0070, -0.0060], [0.0275, -0.0060], [0.0280, -0.0046], [0.0190, -0.0018], [0.0190, 0.0018], [0.0280, 0.0046], [0.0275, 0.0060], [0.0140, 0.0060], [0.0125, 0.0046], [0.0070, 0.0046]], [x, ...PUL], [Math.sign(x), 0, 0], gristle, 24); if (Math.abs(x) > 0.07) { B.ring([x + Math.sign(x) * 0.0060, ...PUL], [Math.sign(x), 0, 0], 0.0195, 0.0026, 5, FIN.zinc); B.lathe([[0.0090, 0.003], [0.0090, 0.0095], [0.0070, 0.0110], [0.0001, 0.0110]], [x, ...PUL], [Math.sign(x), 0, 0], FIN.steel, 6); } });
-    TD.forEach((x, i) => { const s = i ? -1 : 1, P = [[x, PUL[0] + TRO, PUL[1]], [x, PUL[0] + TRO + 0.012, PUL[1] - 0.10], [x, mix(PUL[0] + TRO, G.rr + CAM, 0.62), mix(PUL[1], G.wr, 0.62)], [x, G.rr + CAM + 0.002, G.wr + 0.10], [x, G.rr + CAM, G.wr]], l = LL(P);
-      B.pipe(P, 0.0054, tendon, { seg: 22, n: 8, cap: true, lay: [1 / 3, l / 0.09, 1], look: (t) => liga(0.8 - 0.5 * sst(0.1, 0.3, t) + 0.6 * sst(0.85, 1, t)), move: (t) => [s * ECC, 0, t, TUG] });
-      const q = -s * ECC * CAM2 / CAM, C = [[x, 0.3080, -0.505], [x, 0.3060, -0.600], [x, G.rr - CAM2 - 0.001, G.wr + 0.10], [x, G.rr - CAM2, G.wr]]; B.pipe(C, (t) => 0.0040 + 0.0050 * Math.pow(Math.sin(Math.PI * clamp(t / 0.72, 0, 1)), 0.8), meat, { seg: 18, n: 8, cap: true, flat: 0.8, lay: [1, 3.4, 1], look: (t) => D.lerp(grist, red(0.95), sst(0.10, 0.25, t) * sst(0.75, 0.62, t)), move: (t) => [q * t, 0, t, TUG] }); });
-    B.bar([-0.0480, 0.3080, -0.505], [-0.0980, 0.3080, -0.505], 0.0065, FIN.steel, 10); B.lathe([[0.0165, -0.018], [0.0175, -0.004], [0.0150, 0.003], [0.0080, 0.002]], [-0.0670, 0.2915, -0.404], [0, 0.12, -1], FIN.rubber, 14);
-
-    // ---- what they breathe through: two horns behind, a windpipe in front
-    const TRUMP = [[0.0360, 0.622, -0.142], [0.0620, 0.612, -0.176], [0.0860, 0.588, -0.215], [0.0960, 0.560, -0.262], [0.0980, 0.545, -0.305]]; for (const s of [1, -1]) { const P = TRUMP.map(([x, y, z]) => [s * x, y, z]); B.pipe(P, (t) => 0.0165 - 0.0010 * Math.sin(t * 5) + 0.0150 * Math.pow(t, 5), ivory(M, 0.74, 0.3), { seg: 14, n: 14, look: (t) => stain(0.35 + 0.5 * sst(0.05, 0.45, t) - 0.2 * sst(0.9, 1, t), 0.2) }); B.pipe((t) => { const u = mix(1, 0.72, t), c = 1 - u; return D.lerp(P[4], P[3], c * 1.4); }, (t) => mix(0.0305, 0.0150, Math.pow(t, 0.6)), of(CLS.NONE, 0x140b06, 0.7), { seg: 4, n: 14 }); wrap(B, D.lerp(P[1], P[2], 0.1), D.sub(P[2], P[0]), 0.020, 0.0178); }
-    { const P = [[-0.050, 0.612, 0.250], [-0.062, 0.602, 0.292], [-0.086, 0.566, 0.344], [-0.099, 0.508, 0.380], [-0.103, 0.446, 0.385], [-0.106, 0.394, 0.362], [-0.107, 0.360, 0.338]], N = 24, r = (t) => 0.0215 + 0.0032 * Math.pow(Math.abs(Math.sin(Math.PI * N * t)), 0.7), gris = M.gilt ? meat.c : rgb(0x9a8a5e), skin = M.gilt ? meat.c : rgb(0x5a2415);
-      B.pipe(P, r, M.gilt ? meat : of(CLS.POLY, 0x9a8a5e, 0.50, { x: 1 }), { seg: N * 4, n: 14, look: (t) => D.lerp(skin, gris, sst(0.35, 0.75, Math.abs(Math.sin(Math.PI * N * t)))) }); wrap(B, D.lerp(P[0], P[1], 0.45), D.sub(P[1], P[0]), 0.020, 0.0250);
-      const a = P[6], d = D.unit([-0.012, -0.175, -0.050]); B.lathe([[0.0235, -0.012], [0.0275, -0.004], [0.0282, 0.018], [0.0262, 0.030], [0.0228, 0.040], [0.0226, 0.050], [0.0208, 0.120], [0.0188, 0.176], [0.0192, 0.184], [0.0172, 0.185], [0.0155, 0.160], [0.0001, 0.140]], a, d, ivory(M, 0.80, 0.3), 20, (q) => stain(0.30 + 0.55 * sst(0.03, 0.08, q) - 0.45 * sst(0.150, 0.186, q), 0.2)); wrap(B, D.add(a, d, 0.006), d, 0.026, 0.0282); wrap(B, D.add(a, d, 0.046), d, 0.013, 0.0232);
-      B.pipe([[-0.108, 0.330, 0.330], [-0.086, 0.332, 0.316], [-0.066, 0.330, 0.298]], (t) => 0.0055 + 0.002 * Math.abs(2 * t - 1), ivory(M, 0.5), { seg: 4, n: 7 }); }
+    // ---- what goes round: pipes, valves and the snail on the back wheel (tissueFlow.js)
+    const flow = tissueFlow({ M, ivory: (k, rub, rough) => ivory(M, k, rub, rough), stain, wrap, lash }); flow.still(B);
 
     // ---- the tank: two blades of bone that meet above and below, hung from the backbone
     const TOP = [[-0.128, 0.7000], [-0.112, 0.7105], [-0.034, 0.7540], [0.049, 0.7830], [0.171, 0.7990], [0.303, 0.8000], [0.430, 0.7950], [0.485, 0.7850]], BOT = [[-0.128, 0.6990], [-0.112, 0.7070], [-0.050, 0.7160], [0.020, 0.7200], [0.120, 0.7210], [0.190, 0.7160], [0.240, 0.7020], [0.287, 0.6680], [0.318, 0.6420], [0.345, 0.6450], [0.373, 0.6640], [0.424, 0.6980], [0.467, 0.7440], [0.485, 0.7750]], WID = [[-0.128, 0.004], [-0.080, 0.018], [0.0, 0.036], [0.12, 0.052], [0.26, 0.061], [0.36, 0.060], [0.44, 0.042], [0.485, 0.010]];
@@ -219,20 +211,16 @@ export function bitoBikes({ raked, hubbed }) {
     for (const s of [1, -1]) U.bolt([s * 0.0545, 0.6000, 0.5705], [s, 0, 0.25], 0.0042, FIN.steel, true);
     brakes(U, 0, 'front caliper'); U.into(L);
 
-    // ==== the back wheel's link, with the two cams on its axle
-    const Q = new Lump(true); bone(Q, 'hind', M); for (const s of [1, -1]) { Q.bolt([s * 0.1120, ...HIP], [s, 0, 0], 0.0085, FIN.steel, true); Q.lathe([[0.0001, 0.015], [0.0085, 0.015], [0.0095, 0.012], [0.0150, 0.012], [0.0150, 0.002], [0.0200, 0.0015], [0.0200, 0]], [s * 0.0966, G.rr, G.wr], [s, 0, 0], FIN.steel, 6); Q.lathe([[0.0135, 0], [0.0135, 0.036]], [s * 0.046, G.rr, G.wr], [s, 0, 0], FIN.mill, 14); }
+    // ==== the back wheel's link, with the snail on its axle
+    const Q = new Lump(true); bone(Q, 'hind', M); for (const s of [1, -1]) { Q.bolt([s * 0.1120, ...HIP], [s, 0, 0], 0.0085, FIN.steel, true); if (s > 0) Q.lathe([[0.0001, 0.015], [0.0085, 0.015], [0.0095, 0.012], [0.0150, 0.012], [0.0150, 0.002], [0.0200, 0.0015], [0.0200, 0]], [s * 0.0966, G.rr, G.wr], [s, 0, 0], FIN.steel, 6); Q.lathe([[0.0135, 0], [0.0135, 0.036]], [s * 0.046, G.rr, G.wr], [s, 0, 0], FIN.mill, 14); }
     Q.bar([-0.0980, G.rr, G.wr], [0.0980, G.rr, G.wr], 0.0100, FIN.steel, 14); Q.bar([-0.1125, ...HIP], [0.1125, ...HIP], 0.0085, FIN.steel, 12);
-    TD.forEach((x, i) => { const s = i ? -1 : 1, P = (r, a) => [x, G.rr + r * Math.cos(a), G.wr - r * Math.sin(a)]; Q.moving([s * ECC / CAM, G.rr, G.wr, ROCK], () => { Q.plate('tissuecam', camShape, 0.0085, [x, G.rr, G.wr], [-1, 0, 0], [0, 1, 0], FIN.steel, { bevel: 0.0012 }); Q.pipe((t) => P(CAM, mix(-0.03, 2.02, t)), 0.0054, tendon, { seg: 14, n: 8, lay: [1 / 3, 1.6, 1], look: (t) => liga(0.5 + 0.5 * t) }); Q.pipe((t) => P(CAM2, Math.PI + mix(0.03, -1.20, t)), 0.0042, tendon, { seg: 8, n: 7, lay: [1 / 3, 0.6, 1], look: () => liga(1) }); for (const [r, a] of [[CAM, 1.98], [CAM2, Math.PI - 1.16]]) Q.put(rbox(0.0118, 0.014, 0.016, 0.003).rotateX(-a).translate(...P(r - 0.001, a)), FIN.mill); }); });
-    brakes(Q, 0, 'rear caliper'); Q.into(A);
+    flow.arm(Q); brakes(Q, 0, 'rear caliper'); Q.into(A);
     // its springs: a muscle on either side from the horn of the link to the ear on the lower tube. They stand in the frame's mesh and follow the link at one end
     { const P = new Lump(true), hy = (HIP[1] - HORN[1]) / (HIP[1] - G.wr), hz = (HORN[0] - HIP[0]) / (HIP[1] - G.wr), mv = (t) => [0, hy * t, hz * t, SQUAT]; for (const s of [1, -1]) P.sinew([[s * 0.0965, 0.326, -0.505], [s * 0.0945, 0.262, -0.600], [s * 0.0890, ...HORN]], { R: 0.0170, r: 0.0065, belly: [0.10, 0.90], hold: [1.0, 1.0], f: meat, c0: grist, c1: red(0.95), seg: 16, n: 12, move: mv }); P.into(K); }
     seal(K, S, L, A);
   }
   // a thin blade of bone round a wheel at [y, z], from angle a0 to a1 (0 up, + forward): a ridge along the middle, where its two halves grew together, sides that come down over the tyre
   const shield = (T, M, [y, z], r, w, a0, a1, lip, t) => scapula(T, thick(sheet((u, v) => { const a = mix(a0, a1, v), s = u * 2 - 1, e = Math.min(v, 1 - v), end = 0.42 + 0.58 * Math.pow(Math.min(1, e * 6), 0.5), q = r + 0.0035 * Math.max(0, 1 - Math.abs(s) * 5) - Math.pow(Math.abs(s), 2.6) * lip * (0.35 + 0.65 * Math.min(1, e * 5)); return [s * w * (1 - 0.10 * Math.abs(s) ** 3) * end, y + Math.cos(a) * q, z + Math.sin(a) * q]; }, 14, 26), t), M, (x, yy, zz, nx, ny, nz) => { const d = Math.hypot(yy - y, zz - z), a = Math.atan2(zz - z, yy - y), o = (ny * (yy - y) + nz * (zz - z)) / d, e = Math.min(Math.abs(a - a0), Math.abs(a - a1)) * r, out = o > 0.1 || Math.abs(nx) > 0.5; return [out ? 0.90 - 0.45 * sst(0.045, 0, e) - 0.35 * sst(r - lip * 0.55, r - lip, d) : 0.16, out ? 0.5 * sst(0.012, 0.004, Math.abs(x)) : 0, x, out ? SEAM + x : 1]; });
-  // a cam: two rims, the wide one above and behind, the narrow one below, a waist between them. x is ahead here
-  const camShape = () => { const S = new THREE.Shape(), rim = (a) => { const q = (c, w, e) => sst(w + e, w - e, Math.abs(c)); return 0.0270 + (CAM - 0.0058 - 0.0270) * q(a - 0.72, 1.50, 0.26) + (CAM2 - 0.0046 - 0.0270) * q(a - Math.PI + 0.42, 0.95, 0.20); }; const n = graded() ? 30 : 56; for (let i = 0; i < n; i++) { const a = (i / n) * TAU - 1.6, r = rim(a), x = -Math.sin(a) * r, y = Math.cos(a) * r; if (i) S.lineTo(x, y); else S.moveTo(x, y); } S.closePath();
-    for (const [a, r, h] of [[-0.12, 0.042, 0.007], [0.46, 0.042, 0.008], [1.02, 0.042, 0.008], [1.58, 0.042, 0.007]]) { const H = new THREE.Path(); for (let i = 0; i <= 8; i++) { const t = (i / 8) * TAU, x = -Math.sin(a) * r + Math.cos(t) * h, y = Math.cos(a) * r + Math.sin(t) * h; if (i) H.lineTo(x, y); else H.moveTo(x, y); } S.holes.push(H); } return S; };
   // one disc on the left of each wheel; the third size brings a second one in front. Where the calipers sit: ahead of the fork's leg, on the link; over the back axle
   const DISC = [0.104, 0.112, 0.120, 0.128], XF = 0.0560, XR = 0.0580, CF = 0.36, CB = 0.50, CALIP = (G) => { const R = DISC[0] * 0.86 + 0.027, c = Math.cos(CF), z = Math.sin(CF); return [XF + 0.012, G.rf + c * R + z * 0.012, G.wf + z * R - c * 0.012]; };
   function brakes(T, lvl, what, G = RIG.tissue) { // bigger ones go over the ones it left the works with, so they are a little thicker as well
@@ -251,7 +239,7 @@ export function bitoBikes({ raked, hubbed }) {
   // Second Nature: capacitors low on the case, copper between them, and at last they show how full they are
   const natureGear = (K, lvl) => into(K, (T) => { if (lvl) for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const p = [s * 0.112, 0.362, 0.205 - i * 0.105]; T.lathe([[0.0001, -0.044], [0.018, -0.044], [0.0205, -0.040], [0.0205, 0.040], [0.018, 0.044], [0.0001, 0.044]], p, [0, 0, 1], CAN, 16); T.clip(p, [0, 0, 1], 0.0207, FIN.zinc); T.box(0.016, 0.012, 0.014, s * 0.094, p[1], p[2], FIN.zinc); if (lvl > 1 && i < 2) for (const o of [-0.008, 0.008]) T.pipe([[p[0], p[1] + o, p[2] - 0.040], [p[0] + s * 0.006, p[1] + o, p[2] - 0.0525], [p[0], p[1] + o, p[2] - 0.065]], 0.0040, of(CLS.BRUSHED, 0x9a6242, 0.36, { m: 1 }), { seg: 6, n: 7 }); if (lvl > 2) for (let k = 0; k < 4; k++) T.tile([s * 0.1328, p[1], p[2] + (k - 1.5) * 0.013], [s, 0, 0], [0, 1, 0], [0.002, 0.009, 0.009], 0.0025, k < 3 - (i > 1) ? LIT(0xd8b26a, 0.8) : FIN.tar, { n: 2, b: 0.0004 }); } });
   const tissueWheels = (mat, M) => { // thin tyres on dark rims; thirty-six needles of bone each, pulled tight and crossed as wire spokes are
-    const G = RIG.tissue, o = { spokes: 0, hub: 0, f: FIN.black, lip: FIN.steel }, a = cast(mat, M, { ...o, r: G.rf, w: 0.080 }), b = cast(mat, M, { ...o, r: G.rr, w: 0.090 }); a.userData.T.out = b.userData.T.out = true; brakes(a.userData.T, 0, 'front wheel'); brakes(b.userData.T, 0, 'rear wheel');
+    const G = RIG.tissue, o = { spokes: 0, hub: 0, f: FIN.black, lip: FIN.steel }, a = cast(mat, M, { ...o, r: G.rf, w: 0.080 }), b = cast(mat, M, { ...o, r: G.rr, w: 0.090 }); a.userData.T.out = b.userData.T.out = true; brakes(a.userData.T, 0, 'front wheel'); brakes(b.userData.T, 0, 'rear wheel'); tissueFlow({ M, ivory: (k, rub, rough) => ivory(M, k, rub, rough), stain: (k, rub) => stainOf(M, k, rub), lash: LASH }).wheel(b.userData.T);
     for (const [w, r, W, x] of [[a, G.rf, 0.0400, 0.0270], [b, G.rr, 0.0460, 0.0300]]) { const T = w.userData.T, f = ivory(M, 0.80, 0, 0.44), gold = M.gilt; T.moving(WHEEL, () => { T.lathe([[0.0120, -W], [0.0190, -W], [0.0210, -W + 0.004], [0.0190, -x - 0.006], [0.0340, -x - 0.003], [0.0390, -x], [0.0340, -x + 0.004], [0.0190, -x + 0.014], [0.0170, 0], [0.0190, x - 0.014], [0.0340, x - 0.004], [0.0390, x], [0.0340, x + 0.003], [0.0190, x + 0.006], [0.0210, W - 0.004], [0.0190, W], [0.0120, W]], [0, 0, 0], [1, 0, 0], ivory(M, 0.42), 26);
       for (let i = 0; i < 36; i++) { const s = i % 2 ? 1 : -1, q = (i / 36) * TAU, e = q + (i % 4 < 2 ? 1.05 : -1.05), h = r - 0.062 - 0.022, c = (t) => (gold ? f.c : tooth(1 - 0.60 * sst(0.16, 0, t) - 0.45 * sst(0.90, 1, t), 0.8)[0]); T.pipe([[s * (x + (i % 4 < 2 ? 0.002 : -0.002)), Math.cos(e) * 0.0365, Math.sin(e) * 0.0365], [s * 0.005, Math.cos(q) * h, Math.sin(q) * h]], (t) => 0.0022, f, { seg: 3, n: 5, look: c }); } }); }
     // twelve flat pieces inside each tyre, where nobody sees them: from far away so thin a tyre would melt to nothing (lod.js), and these are what is left of it

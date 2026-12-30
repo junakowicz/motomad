@@ -12,6 +12,7 @@ import { HAUL } from './haulWalk.js';
 import { HaulList, HaulStage, HaulTrial, haulAt } from './Hauls.jsx';
 import BikeBars from '../ui/BikeBars.jsx';
 import { ON_BIKE, applyUpgrades } from '../game/career.js';
+import { GEAR } from '../game/gear.js';
 import './sandbox.css';
 
 const Numbers = lazy(() => import('./Numbers.jsx')), TRIES = 'motomad-sandbox-balance'; // brings most of the game with it, so only when asked for
@@ -19,7 +20,7 @@ const Numbers = lazy(() => import('./Numbers.jsx')), TRIES = 'motomad-sandbox-ba
 const KEEP = 'motomad-sandbox-notes', VIEW = 'motomad-sandbox-view', read = (store, k) => { try { return JSON.parse(store.getItem(k)) || {}; } catch { return {}; } }, write = (store, k, v) => { try { store.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const KIND = { // what the engine is, so that you know what to listen for
   mx250: 'Two-stroke, one cylinder, 250', senior: 'Old two-stroke, one iron cylinder, 250', rat: 'Old V-twin, rusty open pipes', bob: 'Old V-twin, 750, short pipes', fat: 'Big V-twin, long mufflers', motard: 'V-twin across the frame, 650, two open pipes', board: '1910s V-twin, no silencer at all', saint: 'One enormous cylinder',
-  gp500: 'Big flat twin, 750, both pipes into one', regent: 'Big flat twin, 1800', akira: 'Rotary, with motors in the wheels', volt: 'Electric', fever: 'Electric, two motors', milk: 'Electric, four old muscles', tissue: 'Electric, a muscle', nature: 'Electric, two that never agree', ten: 'Electric, stepper',
+  gp500: 'Big flat twin, 750, both pipes into one', regent: 'Big flat twin, 1800', akira: 'Rotary, with motors in the wheels', volt: 'Electric', fever: 'Electric, two motors', milk: 'Electric, four old muscles', tissue: 'Two muscles, a pump and a turbine', nature: 'Electric, two that never agree', ten: 'Electric, stepper',
 };
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
@@ -28,12 +29,12 @@ const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 
 const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
 const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
-const nameOf = (q) => (WORN.includes(q.kind) ? { name: nameIn(q.kind, q.id) } : q.kind === 'bike' ? BIKES.find((b) => b.id === q.id) : q.kind === 'mount' ? BIKE_GUNS[q.id] : WEAPONS[q.id] || UNIQUES[q.id] || LOST[q.id])?.name;
+const nameOf = (q) => (WORN.includes(q.kind) ? { name: nameIn(q.kind, q.id) } : q.kind === 'bike' ? BIKES.find((b) => b.id === q.id) : q.kind === 'gear' ? GEAR[q.id] : q.kind === 'mount' ? BIKE_GUNS[q.id] : WEAPONS[q.id] || UNIQUES[q.id] || LOST[q.id])?.name;
 const cap = (t) => t[0] + t.slice(1).toLowerCase();
 const hold = (go, end) => ({ onPointerDown: (e) => { e.currentTarget.setPointerCapture?.(e.pointerId); go(); }, onPointerUp: end, onPointerCancel: end });
 
 export default function Sandbox() {
-  const kept = useMemo(() => read(sessionStorage, VIEW), []), bench = useMemo(() => Object.assign(new Bench(), { bike: BIKES.find((q) => q.id === (kept.bike || kept.sel?.id)) || BIKES[0] }), [kept]), [, again] = useReducer((n) => n + 1, 0), [notes, setNotes] = useState(() => read(localStorage, KEEP)), [copied, setCopied] = useState(false), [sure, setSure] = useState(false), [wiped, setWiped] = useState(0);
+  const kept = useMemo(() => read(sessionStorage, VIEW), []), bench = useMemo(() => Object.assign(new Bench(), { bike: BIKES.find((q) => q.id === (kept.bike || kept.sel?.id)) || BIKES[0] }), [kept]), [, again] = useReducer((n) => n + 1, 0), [notes, setNotes] = useState(() => Object.fromEntries(Object.entries(read(localStorage, KEEP)).map(([k, n]) => [k.replace('numbers wear gear:', 'numbers gear '), n]))), [copied, setCopied] = useState(false), [sure, setSure] = useState(false), [wiped, setWiped] = useState(0);
   const [tab, setTab] = useState(kept.tab || 'bikes'), [sel, setSel] = useState(kept.sel || { kind: 'bike', id: BIKES[0].id }), [lvl, setLvl] = useState(kept.lvl || 1);
   const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [cell, setCell] = useState(kept.cell ?? (wish().voxel ? FINE : 0)), [harm, setHarm] = useState({ type: 'kinetic', held: false, size: 1, ...kept.harm }), [lean, setLean] = useState(0);
   const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
@@ -165,7 +166,7 @@ export default function Sandbox() {
               <label><input type="checkbox" checked={rider} onChange={(e) => setRider(e.target.checked)} />Rider</label>
               <span className="sb-pick" role="group" aria-label="Upgrades">Upgrades{Array.from({ length: topOf('engine') + 1 }, (_, n) => n).map((n) => <button key={n} className={parts === n ? 'on' : ''} aria-pressed={parts === n} onClick={() => setParts(n)}>{n || 'none'}</button>)}</span>
               <label>Lean<input type="range" min="-50" max="50" value={lean} onChange={(e) => setLean(Math.abs(+e.target.value) < 4 ? 0 : +e.target.value)} /></label></>
-              : <label><input type="checkbox" checked={worn} onChange={(e) => setWorn(e.target.checked)} />{sel.kind === 'gun' ? 'In the hand of a rider' : `On ${b.name}`}</label>}
+              : sel.kind !== 'gear' && <label><input type="checkbox" checked={worn} onChange={(e) => setWorn(e.target.checked)} />{sel.kind === 'gun' ? 'In the hand of a rider' : `On ${b.name}`}</label>}
             <label><input type="checkbox" checked={turn} onChange={(e) => setTurn(e.target.checked)} />Turn by itself</label>
           </div>
           <div className={`sb-look ${mood(lookId)}`}>

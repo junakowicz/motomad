@@ -12,6 +12,8 @@
 // clue          all the machine page says until you have met the seller
 // below         the step below it, where that is not the one before it in the list:
 //               two that are as quick as each other (packSpec)
+// electric      one gear, no petrol engine to hear. `fluid`: it has that too, but a
+//               turbine turns the wheel, so the gear on the screen is a 1 and no E
 // style         body, seat, sound and wheels (bikeMesh.js, customs.js)
 const B = (id, name, tagline, style, soil, [topSpeed, accel, brake, grip, maxLean, leanSpeed], deal, body, accent, helmet = body, rider = 0x2a2826) => ({
   id, name, tagline, style, soil, topSpeed, accel, brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
@@ -33,9 +35,9 @@ export const BIKES = [
   B('fever', 'SCARLET FEVER', 'Electric, a motor in each wheel, and you climb down into it. It leaves a red line in the air behind it.', 'fever', 0, [93.5, 19.2, 34, 1.33, 1, 2.7], { price: 2600, town: 'oracle', stock: true, electric: true, trail: 2.6, rider: 'R. TORQUE', clue: 'Left humming at the top of a very long climb, among people who pray to machines.' }, 0xc4101a, 0xe8e2d4, 0xc4101a, 0x5a1218),
   // bits mixed with polymers: out of the works below Mothercap. The first of them stands further east, for show
   B('milk', 'MILK TEETH', 'Electric. The first bike Bitomer ever grew. Sixty years old, yellow as an old tooth, and all four muscles still pull.', 'milk', 0, [95.5, 19.6, 34.8, 1.36, 1.01, 2.9], { price: 2780, town: 'tomorrow', stock: true, electric: true, rider: 'G. MOLAR', tag: 0xd2b264, clue: 'The first one they ever grew stands in a show town, next to a lawn nobody may walk on.' }, 0xcdb06a, 0x7d3526, 0xcdb06a, 0x3a2c22),
-  B('tissue', 'SOFT TISSUE', 'Electric. Cast bones, red muscle, no bolts. If you drop it, give it a day and it will be fine.', 'tissue', 0, [97.5, 20, 35.5, 1.39, 1.02, 3.1], { price: 2950, town: 'monomer', stock: true, electric: true, rider: 'F. MOULD', tag: 0xe6ddc8, clue: 'Somebody a long way south pours them, like candles.' }, 0xe6ddc8, 0x9c2f26, 0xe6ddc8, 0x4a2420),
+  B('tissue', 'SOFT TISSUE', 'Two muscles pump a living fluid round, and it turns a turbine in the back axle. No battery, no petrol. If you drop it, give it a day and it will be fine.', 'tissue', 0, [97.5, 20, 35.5, 1.39, 1.02, 3.1], { price: 2950, town: 'monomer', stock: true, electric: true, fluid: true, rider: 'F. MOULD', tag: 0xe6ddc8, clue: 'Somebody a long way south pours them, like candles.' }, 0xe6ddc8, 0x9c2f26, 0xe6ddc8, 0x4a2420),
   B('nature', 'SECOND NATURE', 'Electric, and it can see. It leans before you do. After a week you stop minding.', 'nature', 0, [101, 20.5, 36.5, 1.43, 1.02, 3.1], { price: 3350, town: 'marrow', stock: true, electric: true, rider: 'V. TENDON', tag: 0x6fc0a8, clue: 'It was not built. It was raised, on scraps, in a town made of ribs.' }, 0x2f4a48, 0xd8b26a, 0x2f4a48, 0x1c2a2a),
-  B('ten', 'VERSION TEN', 'Electric. Every part of it is a small square that knows where to go. It is still being finished while you ride it.', 'ten', 0, [105, 21, 38, 1.48, 1.03, 3.2], { price: 3800, town: 'bitomer', stock: true, electric: true, trail: 1.6, rider: 'A. BIT', tag: 0xf4f1ea, clue: 'Head office never released it. It got out by itself.' }, 0xeeeae0, 0x2a2b2e, 0xeeeae0, 0x2a2b2e),
+  B('ten', 'VERSION TEN', 'Electric, with a motor in each wheel. You can look in through the holes, where small squares are still finding their places. It is being finished while you ride it.', 'ten', 0, [105, 21, 38, 1.48, 1.03, 3.2], { price: 3800, town: 'bitomer', stock: true, electric: true, trail: 1.6, rider: 'A. BIT', tag: 0xf4f1ea, clue: 'Head office never released it. It got out by itself.' }, 0xeeeae0, 0x2a2b2e, 0xeeeae0, 0x2a2b2e),
 ];
 
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];

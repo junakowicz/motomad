@@ -24,7 +24,7 @@ const PROFILES = {
   },
 };
 Object.assign(PROFILES, {
-  // the electric ones: what they sound like is in motorAudio.js
+  // the ones without petrol: what they sound like is in motorAudio.js. `electric` only means that here, SOFT TISSUE is none
   volt: { ...PROFILES.sport, electric: true, motor: 'volt' }, fever: { ...PROFILES.sport, electric: true, motor: 'fever', pitch: 0.8 },
   milk: { ...PROFILES.sport, electric: true, motor: 'milk', pitch: 0.78 },
   tissue: { ...PROFILES.sport, electric: true, motor: 'tissue', pitch: 0.86 },

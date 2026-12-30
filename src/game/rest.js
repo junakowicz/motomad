@@ -56,6 +56,21 @@ function flatten(r, H) {
   return skins.map(({ g, out }) => { const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, k === 'position' ? new THREE.BufferAttribute(out, 3) : g.attributes[k]); n.setIndex(g.index); n.boundingSphere = g.boundingSphere; n.userData.own = true; return n; });
 }
 
+// What swings from a belt (a pan, a kettle: tied.js) hangs beside the saddle where there is room, and lies on it where there isn't.
+// => c.sole: how high the middle of each has to stay for that, for hips back, where they sit and forward. Get up, and it hangs down again
+export function shelve(r, style, body) {
+  const things = r.fly?.L.filter((l) => l.c.size) || []; if (!things.length) return; const H = topOf(style, body), out = new THREE.Vector3(), d = new THREE.Vector3(), z = new THREE.Vector3(), x = new THREE.Vector3(), cp = r.seat.crouch;
+  for (const l of things) l.c.sole = []; for (const at of r.seat.wall ? [0] : [-0.14, -0.07, 0, 0.06]) { poseRider(r, { race: 1, hp: 0.17, z: at, cp, pp: cp * HIPS });
+    for (const l of things) {
+      const c = l.c, B = r.bones[c.bone], [mid, wide, low, high] = c.size, from = Math.asin(Math.min(1, c.clear)); a.copy(l.off).applyQuaternion(B.quaternion).add(B.position); out.copy(c.out).applyQuaternion(B.quaternion).setY(0).normalize(); let best = Infinity, sole = -9;
+      for (let e = from; e < 2; e += 0.04) { d.copy(out).multiplyScalar(Math.sin(e)).setY(-Math.cos(e)); z.copy(out).multiplyScalar(Math.cos(e)).setY(Math.sin(e)); x.crossVectors(d, z); let m = -1;
+        for (let i = 0; i < 25; i++) for (const h of [low, high]) { const u = (i * Math.PI) / 6, k = i < 12 ? wide : i < 24 ? wide * 0.5 : 0; q.copy(a).addScaledVector(d, mid + Math.sin(u) * k).addScaledVector(x, Math.cos(u) * k).addScaledVector(z, h); const f = over(H, q); if (f + q.y < a.y + 0.1) m = Math.max(m, f); } // what stands higher than that is a back rest, and nothing lies on one
+        if (m < best - 0.003) { best = m; sole = e > from ? a.y - Math.cos(e) * mid + 0.003 : -9; } if (m <= 0.002) break; }
+      c.sole.push([a.z, sole]);
+    } }
+  poseRider(r, {});
+}
+
 const TORSO = /^(spine_0[123]|clavicle_[lr])$/, CHINS = [[0, -0.112, 0.13], [0.062, -0.1, 0.09], [-0.062, -0.1, 0.09], [0, -0.02, 0.17]];
 const ZS = [-0.12, -0.03, 0.06], YS = [-0.03, 0.1];
 

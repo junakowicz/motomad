@@ -5,6 +5,7 @@ import { grunge } from './materials.js';
 import { now as lvl } from './detail.js';
 import { PLAIN, figure, shade, upright } from './physique.js';
 import { bench, dress, Fly, flyBones, worn } from './wear.js';
+import { behind } from './tied.js';
 import { band, bevel, cutBody, fitted, shell, ss, tailor, tucked } from './fit.js';
 import { openFolk } from './folkKit.js';
 import { leathers, suitOf, workbench } from './suits.js';
@@ -433,17 +434,18 @@ export function buildRider(colors, M, style, look = null) {
   }
   if (look?.scarf != null) { // rag round the neck, one end loose down the back
     const rag = fin(mix(look.scarf, 0x3a3024, 0.2), 0.97), d = J.head.clone().sub(J.neck_01), F = M4(J.neck_01.clone(), d.clone().negate(), V(0, -0.5, 1));
-    K.on('neck_01', F, (T) => { for (let i = 0; i < 3; i++) T.add(loft([[-0.012 + i * 0.022, 0, 0, 0.09 - i * 0.006, 0.095 - i * 0.006, 1], [0.002 + i * 0.022, 0, 0.003, 0.104 - i * 0.007, 0.108 - i * 0.006, 1], [0.018 + i * 0.022, 0, 0, 0.088 - i * 0.006, 0.092 - i * 0.006, 1]], { axis: 'y', seg: 20, sub: 2 }).rotateZ((i - 1) * 0.09), rag); });
+    K.on('neck_01', F, (T) => { for (let i = 0; i < 3; i++) T.add(loft([[-0.012 + i * 0.022, 0, 0, 0.09 - i * 0.006, 0.095 - i * 0.006, 1], [0.002 + i * 0.022, 0, 0.003, 0.104 - i * 0.007, 0.108 - i * 0.006, 1], [0.018 + i * 0.022, 0, 0, 0.088 - i * 0.006, 0.092 - i * 0.006, 1]], { axis: 'y', seg: 20, sub: 2 }).rotateZ((i - 1) * 0.09), rag); }); K.list[K.list.length - 1].userData.over = true; // wound over their hair
     K.trail([[-0.05, 1.352, 0.04], [-0.075, 1.36, -0.01], [-0.085, 1.325, -0.075], [-0.095, 1.262, -0.135]], (t) => 0.02 + t * 0.012, 0.4, rag);
   }
   let fly = null; const hump = !cut && !worn(look).length && (look?.hump ?? style === 'sport');
-  const tools = { kit: K, D, J, section, colors, cap: (...a) => cap(K, ...a), frames: { head: HF, back: FB, neck: M4(J.neck_01.clone(), J.neck_01.clone().sub(J.head), V(0, -0.5, 1)), hips: M4(J.pelvis.clone(), V(0, -0.86, -0.5), V(0, -0.5, 0.86)) } }, starts = [], hung = dress(look, tools);
+  const tools = { kit: K, D, J, section, colors, fit: mine, limbs, her: !!body.bust, cap: (...a) => cap(K, ...a), frames: { head: HF, back: FB, neck: M4(J.neck_01.clone(), J.neck_01.clone().sub(J.head), V(0, -0.5, 1)), hips: M4(J.pelvis.clone(), V(0, -0.86, -0.5), V(0, -0.5, 0.86)) } }, starts = [], hung = dress(look, tools);
   { const c = workbench(bench(tools), { kit: K, D, fit: mine, limbs, her: !!body.bust }), has = (...ids) => worn(look).some(([id]) => ids.includes(id));
     if (cut) cut.build(c, colors); else leathers(c, colors, { hump, bare: !has('tyre', 'spikes') }); hung.push(...c.chains); }
   K.list.reduce((n, g) => { starts.push(n); return n + g.attributes.position.count; }, 0);
   const kitMesh = K.mesh(kit, skel); group.add(suit, kitMesh);
   if (hung.length) { const off = V().setFromMatrixColumn(FB, 2).negate().normalize(), small = V(1, 0, 0).cross(J.spine_02.clone().sub(J.pelvis)).normalize(); if (small.dot(off) < 0) small.negate(); fly = new Fly(hung, loose, J, fig?.map, off, small); fly.bind(kitMesh.geometry, D.bones.length, starts); fly.L.forEach((l, i) => { skel.boneInverses[D.bones.length + i * 2].makeTranslation(-l.at.x, -l.at.y, -l.at.z); skel.boneInverses[D.bones.length + i * 2 + 1].makeTranslation(-l.mid.x, -l.mid.y, -l.mid.z); }); }
   for (const m of [suit, kitMesh]) m.boundingSphere = sphere;
+  const under = look?.braid != null ? { ...behind(kitMesh.geometry, [starts[seen], starts[seen] + own.g.attributes.position.count], D, Jf, K.list.flatMap((g, i) => (g.userData.over ? [[starts[i], starts[i] + g.attributes.position.count]] : []))), up: () => { const A = own.g.attributes.position.array.length, o = { position: { array: new Float32Array(A) }, normal: { array: new Float32Array(A) } }; own.stand({ attributes: o }, 0); return o.position.array; } } : null; // what their hair comes out from under and lies on (tied.js)
 
   // the torso frame armour and chevrons bolt to: back plate surface at z = -0.118
   const back = new THREE.Object3D(); { const z = (probe(0.13, -1) + probe(0.2, -1)) / 2; const F = FB.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.13, z + 0.118)); F.premultiply(new THREE.Matrix4().makeTranslation(-J.spine_03.x, -J.spine_03.y, -J.spine_03.z)); F.decompose(back.position, back.quaternion, back.scale); fig.map.spine_03.put(back.position.add(J.spine_03)).sub(Jf.spine_03); back.scale.set(fig.wide, body.tall * (body.bust ? 0.86 : 1), fig.wide); if (body.bust) back.position.addScaledVector(up, 0.02); // plate stops short of the waist
@@ -463,7 +465,7 @@ export function buildRider(colors, M, style, look = null) {
     group, bones, skel, suit, kitMesh, back, head, gunMount, muzzle, gun: null, style, seat, bind, edge, J: Jf, lods, front: fig.front || null, look, lod: 0, mats: [suit.material, kit],
     gunUp: 0, aim: V(0, 0, 1), pts: null, fly,
     // what is bought later than the suit and cut to the same body: build(c, how), c as in a suit's own build (suits.js)
-    over(build) { const k = new Kit(fig, lods[0], D), c = workbench(bench({ ...tools, kit: k, cap: (...a) => cap(k, ...a) }), { kit: k, D, fit: mine, limbs, her: !!body.bust }); build(c, { hump }); if (!k.list.length) return null; const o = k.mesh(kit, skel); if (this.standing) o.geometry = upright(D, look?.build, lods, o.geometry).kit; o.boundingSphere = sphere; return o; },
+    over(build) { const k = new Kit(fig, lods[0], D), c = workbench(bench({ ...tools, kit: k, cap: (...a) => cap(k, ...a) }), { kit: k, D, fit: mine, limbs, her: !!body.bust }); build(c, { hump, kit: k, fit: mine, under }); if (!k.list.length) return null; const o = k.mesh(kit, skel); if (under) o.userData.sat = o.geometry; if (this.standing) o.geometry = upright(D, look?.build, lods, o.geometry).kit; o.boundingSphere = sphere; return o; },
     // off the bike and on their feet: the body as it is standing, with everything worn on it (physique.js)
     afoot() {
       if (this.standing) return; this.standing = true; if (this.plain) { for (const g of this.lods) g.dispose(); this.lods = this.plain; this.plain = null; } const up = upright(D, look?.build, this.lods, kitMesh.geometry); for (const g of this.lods) if (g.userData.own) g.dispose(); kitMesh.geometry.dispose();

@@ -5,9 +5,9 @@ import { maskMotion } from './materials.js';
 import { limber } from './give.js';
 import { crossed, morePlate, suitOf } from './suits.js';
 import { worn } from './wear.js';
-import { reshade, shades } from './physique.js';
 import { buildRider } from './rider.js';
-import { lieOn } from './rest.js';
+import { lieOn, shelve } from './rest.js';
+import { hair } from './tied.js';
 import { buildGun } from './guns.js';
 import { RAKE, machineMat, mix, palette, makeWheel, caliper, lump, HP, podFilter } from './bikeParts.js';
 import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
@@ -51,6 +51,7 @@ export function createBikeMesh(colors, style = 'sport', number = 0, look = null,
   const old = (c, k, l) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, h.s * k, Math.min(0.46, h.l * l)); return mix(q.getHex(), 0x3a2c1e, 0.2); };
   const rider = buildRider({ ...colors, body: old(colors.body, 0.72, 0.5), accent: old(colors.accent, 0.65, 0.52), helmet: old(colors.helmet, 0.74, 0.52) }, M, style, look); chassis.add(rider.group); grp.add(chassis);
   rider.rest = lieOn(rider, style, body); // how low that chest gets before it meets the tank
+  shelve(rider, style, body);
   rider.tuck();
   maskMotion(grp);
   const pm = { group: grp, chassis, body, rig, wheels: [wf, wr], rider, tailOffset, mat, style, M, rack: C.rack, whip: C.whip, wide: C.wide, live: mat.userData.live, light };
@@ -78,23 +79,6 @@ export function poseBike(pm, angle, cf, cr) {
 // Shared by the race (player mesh) and the garage viewer.
 // ---------------------------------------------------------------------------
 
-// Plate is drawn over one flat-backed torso and beaten to the one it is for. What each side of
-// this rider's trunk is like, as one smooth curve a sheet of steel could take, in the frame plates hang in
-const TRUNK = ['spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r', 'pelvis'], FLAT = { back: (x) => -(0.137 - 1.46 * x * x), front: (x) => 0.127 - 1.56 * x * x };
-function trunkOf(R) {
-  if (R.back.userData.trunk) return R.back.userData.trunk;
-  R.back.updateMatrix(); const to = new THREE.Matrix4().makeTranslation(R.J.spine_03.x, R.J.spine_03.y, R.J.spine_03.z).multiply(R.back.matrix).invert(), g = (R.plain || R.lods)[0], P = g.attributes.position, N = g.attributes.normal, SI = g.attributes.skinIndex.array, ok = new Set(TRUNK.map((b) => R.skel.bones.indexOf(R.bones[b]))), p = new THREE.Vector3(), n = new THREE.Vector3();
-  const base = (x, y) => [1, y, y * y, x * x, x * x * y], side = (s, w, y0, y1) => {
-    const A = Array.from({ length: 5 }, () => new Float64Array(6)), pts = []; for (let i = 0; i < P.count; i++) { if (!ok.has(SI[i * 4])) continue; p.fromBufferAttribute(P, i).applyMatrix4(to); if (Math.abs(p.x) > w || p.y < y0 || p.y > y1 || p.z * s < 0) continue; if (n.fromBufferAttribute(N, i).transformDirection(to).z * s < 0.35) continue; const b = base(p.x, p.y); for (let r = 0; r < 5; r++) { for (let c = 0; c < 5; c++) A[r][c] += b[r] * b[c]; A[r][5] += b[r] * p.z; } pts.push([p.x, p.y, p.z]); }
-    if (pts.length < 12) return null; for (let c = 0; c < 5; c++) { A[c][c] += 1e-9; for (let r = 0; r < 5; r++) if (r !== c) { const k = A[r][c] / A[c][c]; for (let q = c; q < 6; q++) A[r][q] -= k * A[c][q]; } }
-    const k = A.map((r, i) => r[5] / r[i]), at = (x, y) => { const X = Math.max(-w, Math.min(w, x)), Y = Math.max(y0, Math.min(y1, y)); return base(X, Y).reduce((t, b, i) => t + b * k[i], 0); }, off = pts.map(([x, y, z]) => (z - at(x, y)) * s).sort((a, b) => a - b)[Math.floor(pts.length * 0.88)]; return (x, y) => at(x, y) + s * off; };
-  return (R.back.userData.trunk = { back: side(-1, 0.15, -0.18, 0.19), front: side(1, 0.13, -0.09, 0.17) });
-}
-function beat(R, mesh) {
-  const T = trunkOf(R), g = mesh?.geometry; if (!g) return; const P = g.attributes.position, before = shades(g), ss = THREE.MathUtils.smoothstep;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), s = z < 0 ? 'back' : 'front', w = (1 - ss(y, 0.18, 0.25)) * ss(Math.abs(z), 0.02, 0.07); if (w && T[s]) P.setZ(i, z + w * (T[s](x, y) - FLAT[s](Math.max(-0.16, Math.min(0.16, x))))); }
-  P.needsUpdate = true; reshade(g, before); before.dispose(); g.computeBoundingSphere();
-}
 function mount(host, key, build, mat) {
   const old = host.userData[key];
   if (old) { host.remove(old); old.geometry?.dispose(); host.userData[key] = null; }
@@ -165,7 +149,8 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
   if ((u.tireLvl || 0) !== tires) {
     for (const w of pm.wheels) {
       const spec = w.userData.spec, old = w.userData.tyre || [w.children[0]]; for (const m of old) { w.remove(m); m.geometry.dispose(); }
-      w.userData.tyre = [...tyreFor(mat, M, spec, tires, w === pm.wheels[0]).children]; w.add(...w.userData.tyre);
+      w.userData.tyre = [...(C.tyres || tyreFor)(mat, M, spec, tires, w === pm.wheels[0]).children]; // some machines have tyres of their own kind
+      w.add(...w.userData.tyre);
     }
     u.tireLvl = tires;
   }
@@ -210,19 +195,13 @@ export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint 
   // ---- armour plate, one tier at a time, and how many plates a rider has left in amber: cut to the body like the suit under it (suits.js, morePlate)
   const R = pm.rider, had = R.group.userData, on = (n) => worn(R.look).some(([id]) => id === n), worth = `${armourLvl}|${rank}`; if ((had.worth || '0|0') !== worth) {
     had.worth = worth; if (had.gearPlate) { R.group.remove(had.gearPlate); had.gearPlate.geometry.dispose(); had.gearPlate = null; }
-    const m = R.over((c, o) => morePlate(c, suitOf(R.look), armourLvl, rank, { ...o, shell: on('hump'), tyre: on('tyre'), spikes: on('spikes'), full: ['spine', 'bottles', 'spanner', 'plank'].some(on) })); if (m) R.group.add(had.gearPlate = m);
+    const m = R.over((c, o) => morePlate(c, suitOf(R.look), armourLvl, rank, { ...o, shell: on('hump') || on('humpalu'), tyre: on('tyre'), spikes: on('spikes'), full: ['spine', 'bottles', 'spanner', 'plank'].some(on) })); if (m) R.group.add(had.gearPlate = m);
   }
-  if (pm.rider.back) mount(pm.rider.back, 'gearArmor', (K) => {
-    const hair = pm.rider.look?.braid; if (hair != null) { // a plait from under the helmet, over whatever is on the back
-      const o = [0.012, 0.018, 0.05, 0.055][armourLvl] || 0.012, x = armourLvl ? 0.075 : 0.03, P = [[0, 0.262, -0.05], [x * 0.3, 0.215, -0.088 - o * 0.7], [x * 0.75, 0.14, -0.112 - o], [x, 0.04, -0.112 - o * 0.95], [x * 1.05, -0.12, -0.112 - o * 0.85], [x, -0.18, -0.108 - o * 0.8]];
-      if (pm.rider.look.loose) for (let i = 0; i < 9; i++) { // hair let down: locks fanned across the shoulders
-        const u = (i - 4) / 4, len = 1 - Math.abs(u) * 0.28 + Math.sin(i * 5.1) * 0.09, h = 0.012 * Math.cos(u * 1.5) + 0.004 * (i % 2);
-        K.add(tube([[u * 0.03, 0.262, -0.05], [u * 0.055, 0.21, -0.09 - o * 0.7 - h], [u * 0.085, 0.12, -0.115 - o - h], [u * 0.1 + Math.sin(i * 2.3) * 0.012, 0.02, -0.115 - o - h], [u * 0.105 + Math.sin(i * 3.7) * 0.02, 0.12 - 0.3 * len, -0.112 - o * 0.85 - h]], (t) => 0.028 * (1 - 0.72 * t * t) * (0.9 + 0.1 * Math.sin(t * 9 + i)), 24, 6), fin(i % 3 ? hair : mix(hair, 0x0c0806, 0.35), 0.8));
-      } else {
-      K.add(tube(P, (t) => (0.031 - t * 0.011) * (0.78 + 0.3 * Math.abs(Math.sin(t * 26))) * (t > 0.97 ? 0.5 : 1), 64, 8), fin(hair, 0.85)); K.add(tube([P[4], P[4].map((v, i) => (v + P[5][i]) / 2)], 0.022, 4, 8), fin(0x5a2018, 0.8)); }
-    }
-  }, pm.mat);
-  if (pm.rider.back) beat(pm.rider, pm.rider.back.userData.gearArmor);
+  // ---- their own hair, over whatever is on the back by now, so it is plaited again after that has changed
+  const braid = `${had.worth}|${R.look?.braid}|${!!R.look?.loose}`; if (R.look?.braid != null && had.braided !== braid) {
+    had.braided = braid; if (had.hair) { R.group.remove(had.hair); had.hair.geometry.dispose(); }
+    had.hair = R.over((c, o) => hair({ ...o, extra: had.gearPlate ? [had.gearPlate.userData.sat] : [] }, R.look.braid, R.look.loose)); if (had.hair) R.group.add(had.hair);
+  }
 
   // ---- engine hardware by level -----------------------------------------
   mount(pm.chassis, 'gearEngine', (K) => (CUSTOMS[pm.style]?.engine || engineGear)(K, engineLvl), pm.mat);
@@ -241,7 +220,7 @@ export function markBounty(pm) {
   const K = new Mold(), [ty, tz] = CUSTOMS[pm.style].mark || [pm.tailOffset.y - 0.13, pm.tailOffset.z - 0.03]; // hazard-striped plate bolted over the tail
   for (let i = 0; i < 6; i++) K.add(rbox(0.05, 0.13, 0.006, 0.002, -0.125 + i * 0.05, ty, tz, 0.15, 0, -0.35), i % 2 ? black : red);
   const g = K.mesh(pm.mat); pm.group.userData.bountyMark = g; pm.chassis.add(g);
-  { const R = pm.rider, X = R.over((c, o) => crossed(c, suitOf(R.look), +(R.group.userData.worth || '0')[0], { ...o, shell: worn(R.look).some(([id]) => id === 'hump') })); R.group.userData.bountyX = X; R.group.add(X); } // red X: the part you stare at while chasing
+  { const R = pm.rider, X = R.over((c, o) => crossed(c, suitOf(R.look), +(R.group.userData.worth || '0')[0], { ...o, shell: worn(R.look).some(([id]) => id.startsWith('hump')) })); R.group.userData.bountyX = X; R.group.add(X); } // red X: the part you stare at while chasing
   if (pm.rider.head) { const W = new Mold(); for (const s of [1, -1]) W.add(sheet((u, v) => { const x = s * 0.05 + (u - 0.5) * 0.032, z = 0.1 - v * 0.22; return [x, 0.004 + 0.152 * Math.sqrt(Math.max(0, 1 - (x / 0.134) ** 2 - (z / 0.168) ** 2)), z]; }, 3, 14), red); pm.rider.head.add(W.mesh(pm.mat)); }
 }
 
