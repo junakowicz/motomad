@@ -1,13 +1,18 @@
-import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Bench, BIKES, WEAPONS, LOST, BIKE_GUNS } from './soundBench.js';
 import { Stage, LIGHTS, LOOKS } from './stage.js';
 import { WEARS, RIDERS, FIT, BODY, css, dyes, how, myBody, nameIn, noRoom } from './fitting.js';
 import { UNIQUES } from '../game/weapons.js';
+import { topOf } from '../game/career.js';
 import { GROUNDS } from '../game/ground.js';
 import { FINE, RACE, PACK, wish } from '../game/voxel.js';
 import { RANGE, RangeList, RangeStage } from './Range.jsx';
 import { PIT, PitFight, PitList, PitStage } from './Pit.jsx';
+import BikeBars from '../ui/BikeBars.jsx';
+import { ON_BIKE, applyUpgrades } from '../game/career.js';
 import './sandbox.css';
+
+const Numbers = lazy(() => import('./Numbers.jsx')), TRIES = 'motomad-sandbox-balance'; // brings most of the game with it, so only when asked for
 
 const KEEP = 'motomad-sandbox-notes', VIEW = 'motomad-sandbox-view', read = (store, k) => { try { return JSON.parse(store.getItem(k)) || {}; } catch { return {}; } }, write = (store, k, v) => { try { store.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
 const KIND = { // what the engine is, so that you know what to listen for
@@ -17,7 +22,7 @@ const KIND = { // what the engine is, so that you know what to listen for
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights' }, WORN = ['wear', 'rider'];
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', numbers: 'Numbers' }, WORN = ['wear', 'rider'];
 const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
 const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
@@ -32,11 +37,12 @@ export default function Sandbox() {
   const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
   const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = tab === 'range' || tab === 'pit';
   const [pit, setPit] = useState({ ...PIT, ...kept.pit }), [fight, setFight] = useState(null), [past, setPast] = useState({}), enter = (f) => setFight(f && { ...f, seed: pit.fresh ? Math.floor(Math.random() * 1e6) : undefined, n: Math.random() });
+  const [num, setNum] = useState(kept.num || null), [bal, setBal] = useState(() => read(localStorage, TRIES)); // the tab Numbers, and the numbers tried in it (numbers.js)
   const meter = useRef(null), mount = useRef(null), stage = useRef(null), pinEls = useRef({}), b = bench.bike;
   const set = (id, f) => setNotes((n) => { const q = f(n[id] || {}), all = { ...n, [id]: q }; if (!q.is && !q.say && !q.marks?.length) delete all[id]; return all; });
   const lookId = `look ${sel.kind} ${sel.id}`, look = notes[lookId] || {}, marks = look.marks || [];
   const wears = clothes ? { ...sel, bike: b.id, ...fit, dye: fit.dye[sel.id] ?? null } : null, posed = clothes ? how(wears) : '', tight = clothes ? noRoom(wears) : '', tints = sel.kind === 'wear' ? dyes(wears) : [];
-  useEffect(() => write(localStorage, KEEP, notes), [notes]);
+  useEffect(() => write(localStorage, KEEP, notes), [notes]); useEffect(() => write(localStorage, TRIES, bal), [bal]);
 
   // ---- the stage. What you look at stays put when the page reloads after a change to a model
   const latest = useRef(); latest.current = { lookId, set, posed };
@@ -44,7 +50,7 @@ export default function Sandbox() {
     const s = (stage.current = new Stage(mount.current, { bench, onMark: (m) => latest.current.set(latest.current.lookId, (n) => ({ ...n, marks: [...(n.marks || []), { ...m, ...(latest.current.posed && { how: latest.current.posed }), say: '' }] })) })); let first = kept.view; s.onReady = () => { if (first) s.setView(first); first = null; }; if (import.meta.env.DEV) window.__stage = s;
     const save = () => { const o = latest.current.view; write(sessionStorage, VIEW, { ...o, view: s.view() }); }; window.addEventListener('pagehide', save); return () => { save(); window.removeEventListener('pagehide', save); s.dispose(); };
   }, [bench, kept]);
-  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit, cell, harm, ask, pit }; const people = clothes || (sel.kind === 'bike' ? rider : sel.kind === 'gun' && worn), wounds = tab === 'wounds';
+  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit, cell, harm, ask, pit, num }; const people = clothes || (sel.kind === 'bike' ? rider : sel.kind === 'gun' && worn), wounds = tab === 'wounds';
   useEffect(() => { stage.current.sleep(away); if (away) { bench.stop(); hush(); again(); } bench.away = away; }, [away]); useEffect(() => { stage.current.cubes(cell); }, [cell]); useEffect(() => { stage.current.aim = wounds ? harm : null; }, [wounds, cell, harm]); useEffect(() => { if (!wounds) return; if (!people) { setRider(true); setSel({ kind: 'bike', id: b.id }); } }, [wounds]);
   useEffect(() => { stage.current.show(wears || (sel.kind === 'bike' ? { ...sel, rider, parts } : { ...sel, lvl, worn, bike: b.id }), true); }, [sel, lvl, rider, parts, worn, b.id, fit]);
   useEffect(() => { stage.current.light(light); }, [light]); useEffect(() => { stage.current.turn(turn); }, [turn]); useEffect(() => { stage.current.lean = (lean * Math.PI) / 180; }, [lean]);
@@ -60,7 +66,7 @@ export default function Sandbox() {
   const see = (kind, id) => { if (sel.kind !== kind || sel.id !== id) setSel({ kind, id }); if (kind === 'bike') { if (bench.bike.id !== id) { bench.stop(); bench.bike = BIKES.find((q) => q.id === id); } again(); } };
   const burst = useRef(0), hush = () => clearInterval(burst.current), one = (id, d) => { see('gun', id); bench.shot(id, lvl, d); if (!d) stage.current.fire(); }, fire = (id, cd) => { hush(); one(id); burst.current = setInterval(() => { bench.shot(id, lvl); stage.current.fire(); }, cd * 1000); };
   const say = () => {
-    const out = Object.entries(notes).map(([id, n]) => { const L = id.startsWith('look '), at = (n.marks || []).map((m, i) => `\n  mark ${i + 1} at ${m.p.join(', ')}${m.how ? ` (${m.how})` : ''}: ${m.say || '(no words)'}`).join(''); return `${L ? '' : 'sound '}${id}: ${[n.is, n.say].filter(Boolean).join(', ')}${at}`; }).join('\n') || 'no notes yet';
+    const out = [...Object.entries(notes).map(([id, n]) => { const L = id.startsWith('look '), at = (n.marks || []).map((m, i) => `\n  mark ${i + 1} at ${m.p.join(', ')}${m.how ? ` (${m.how})` : ''}: ${m.say || '(no words)'}`).join(''); return `${L || id.startsWith('numbers ') ? '' : 'sound '}${id}: ${[n.is, n.say].filter(Boolean).join(', ')}${at}`; }), ...(bal.lines || [])].join('\n') || 'no notes yet';
     navigator.clipboard?.writeText(out).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   };
   const verdict = (id, ask) => (
@@ -92,16 +98,16 @@ export default function Sandbox() {
       <header>
         <h1>SANDBOX</h1>
         <div className="sb-meter" ref={meter}><b>{b.name}</b><span><i>0</i> km/h</span><span>gear <em>-</em></span><div /></div>
-        {!away && <><button className="big" data-testid="gas" {...hold(() => { if (!bench.engineOn) { bench.sit(bench.bike); again(); } bench.held.gas = 1; }, () => { bench.held.gas = 0; })}>GAS <small>W</small></button>
+        {!away && tab !== 'numbers' && <><button className="big" data-testid="gas" {...hold(() => { if (!bench.engineOn) { bench.sit(bench.bike); again(); } bench.held.gas = 1; }, () => { bench.held.gas = 0; })}>GAS <small>W</small></button>
         <button className="big" {...hold(() => { bench.held.brake = 1; }, () => { bench.held.brake = 0; })}>BRAKE <small>S</small></button>
         <label><input type="checkbox" checked={bench.road} onChange={(e) => { const on = e.target.checked; if (!bench.engineOn) bench.sit(bench.bike); bench.road = on; again(); }} />On the road</label>
         <label><input type="checkbox" checked={bench.tunnel} onChange={(e) => { bench.tunnel = e.target.checked; again(); }} />In a tunnel</label></>}
         <label>Volume<input type="range" min="0" max="1.6" step="0.05" value={bench.volume} onChange={(e) => { bench.loud(+e.target.value); again(); }} /></label>
         <button data-testid="silence" onClick={() => { bench.stop(); hush(); again(); }}>SILENCE</button>
-        <button onClick={say} data-testid="copy">{copied ? 'COPIED' : `COPY MY NOTES (${Object.keys(notes).length})`}</button><a href="/">TO THE GAME</a>
+        <button onClick={say} data-testid="copy">{copied ? 'COPIED' : `COPY MY NOTES (${Object.keys(notes).length + (bal.lines?.length || 0)})`}</button><a href="/">TO THE GAME</a>
       </header>
 
-      <main>
+      <main className={tab === 'numbers' ? 'is-wide' : undefined}>
         <section className="sb-list">
           <nav>{Object.entries(TABS).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} data-testid={`tab-${k}`} onClick={() => { setTab(k); bench.wake(); bench.fetch(k); }}>{n}</button>)}</nav>
           {tab === 'bikes' && <><p>Click a name to see it. Hold GAS to rev on the spot, or switch on “On the road” and ride through the gears.</p>
@@ -121,6 +127,7 @@ export default function Sandbox() {
               <span className="sb-play"><button data-testid={`hit-${id}`} onClick={() => { const h = { ...harm, type: id }; setHarm(h); stage.current.shoot(h); }}>ANYWHERE</button>{verdict(`look wound ${id}`)}</span></li>)}</ul>
             <div className="sb-pick"><button data-testid="wound-limb" onClick={() => stage.current.limb()}>TAKE SOMETHING OFF</button><button data-testid="wound-open" onClick={() => stage.current.open()}>CUT THEM OPEN</button><button data-testid="wound-half" onClick={() => stage.current.mend(0.5)}>HEAL HALF</button><button data-testid="wound-none" onClick={() => stage.current.mend()}>WHOLE AGAIN</button></div></>}
           {tab === 'pit' && <PitList {...{ past, verdict, mood }} go={enter} />}
+          {tab === 'numbers' && <Suspense fallback={<p>Loading…</p>}><Numbers {...{ num, bal, setBal, sel, see, lvl, setLvl, parts, setParts, verdict, mood, pick }} set={(o) => setNum((q) => ({ ...q, ...o }))} fire={(r, at, dist, nums) => { aim({ gun: r.id, mount: r.kind === 'mount', lvl: at, dist: dist > 40 ? 50 : dist > 20 ? 25 : dist, nums }); setTab('range'); }} /></Suspense>}
           {tab === 'range' && <RangeList {...{ ask, game, verdict, mood, pick, hold }} set={aim} />}
           {tab === 'mounts' && <><p>{mk}</p><ul>{Object.entries(BIKE_GUNS).map(([id, w]) => row({ id: `mount ${id}`, name: w.name, what: `${w.what}. ${w.does}`, tint: w.color, on: sel.kind === 'mount' && sel.id === id, onSee: () => see('mount', id), children: <>
             <button onClick={() => { see('mount', id); bench.mount(id, ''); }}>SHOT</button>{(HAS[id] || ['!']).map((p) => <button key={p} className="low" onClick={() => { see('mount', id); bench.mount(id, p); }}>{BACK[p]}</button>)}</> }))}</ul></>}
@@ -134,8 +141,8 @@ export default function Sandbox() {
             <span className="sb-pick" role="group" aria-label="Look from">{Object.keys(LOOKS).map((k) => <button key={k} onClick={() => stage.current.look(k)}>{ANGLE[k]}</button>)}</span>
             <span className="sb-pick" role="group" aria-label="Light">{Object.entries(LIGHTS).map(([k, [n]]) => <button key={k} className={light === k ? 'on' : ''} aria-pressed={light === k} onClick={() => setLight(k)}>{n}</button>)}</span>
           </div>
-          {people && <div className="sb-bar"><span className="sb-pick">Cubes{pick('Cubes', CUBES, cell, setCell)}</span></div>}
-          {sel.kind === 'wear' && <div className="sb-bar">
+          {people && tab !== 'numbers' && <div className="sb-bar"><span className="sb-pick">Cubes{pick('Cubes', CUBES, cell, setCell)}</span></div>}
+          {sel.kind === 'wear' && tab !== 'numbers' && <div className="sb-bar">
             {pose}{pick('Outfit', [[false, 'Only this'], [true, 'With my outfit']], fit.mine, (mine) => dress({ mine, ...(mine && myBody()) }))}
             <span className="sb-pick">Armour{pick('Armour', [0, 1, 2, 3].map((n) => [n, n || 'none']), fit.plate, (plate) => dress({ plate }))}</span>
             {[['sex', 'Body'], ['frame', 'Build'], ['height', 'Height']].map(([k, label]) => <React.Fragment key={k}>{pick(label, BODY[k].map(([v, n]) => [v, cap(n)]), fit[k], (v) => dress({ [k]: v }))}</React.Fragment>)}
@@ -147,13 +154,14 @@ export default function Sandbox() {
               {fit.pose === 'sit' && <label>Lean<input type="range" min="-50" max="50" value={lean} onChange={(e) => setLean(Math.abs(+e.target.value) < 4 ? 0 : +e.target.value)} /></label>}</>
               : sel.kind === 'bike' ? <>
               <label><input type="checkbox" checked={rider} onChange={(e) => setRider(e.target.checked)} />Rider</label>
-              <span className="sb-pick" role="group" aria-label="Upgrades">Upgrades{[0, 1, 2, 3].map((n) => <button key={n} className={parts === n ? 'on' : ''} aria-pressed={parts === n} onClick={() => setParts(n)}>{n || 'none'}</button>)}</span>
+              <span className="sb-pick" role="group" aria-label="Upgrades">Upgrades{Array.from({ length: topOf('engine') + 1 }, (_, n) => n).map((n) => <button key={n} className={parts === n ? 'on' : ''} aria-pressed={parts === n} onClick={() => setParts(n)}>{n || 'none'}</button>)}</span>
               <label>Lean<input type="range" min="-50" max="50" value={lean} onChange={(e) => setLean(Math.abs(+e.target.value) < 4 ? 0 : +e.target.value)} /></label></>
               : <label><input type="checkbox" checked={worn} onChange={(e) => setWorn(e.target.checked)} />{sel.kind === 'gun' ? 'In the hand of a rider' : `On ${b.name}`}</label>}
             <label><input type="checkbox" checked={turn} onChange={(e) => setTurn(e.target.checked)} />Turn by itself</label>
           </div>
           <div className={`sb-look ${mood(lookId)}`}>
             <h2>{nameOf(sel)} <small>{tight && <em>There is no room for it with {tight} on. </em>}Drag to turn, scroll to come closer, right drag to move. {wounds ? 'Click on the rider to shoot there.' : 'Click a spot on the model to mark it.'}</small></h2>
+            {sel.kind === 'bike' && <BikeBars bike={applyUpgrades(BIKES.find((q) => q.id === sel.id), Object.fromEntries(ON_BIKE.map((k) => [k, parts])))} />}
             {verdict(lookId, 'what is wrong with the look?')}
             {marks.map((m, i) => <div className="sb-spot" key={m.p.join()}><b>{i + 1}</b><input type="text" autoFocus={!m.say && i === marks.length - 1} defaultValue={m.say} placeholder="what is wrong here?" aria-label={`Mark ${i + 1}`} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={(e) => { const v = e.target.value.trim(); set(lookId, (n) => ({ ...n, marks: n.marks.map((x, j) => (j === i ? { ...x, say: v } : x)) })); }} />{m.how && m.how !== posed && <small>{m.how}</small>}<button onClick={() => set(lookId, (n) => ({ ...n, marks: n.marks.filter((_, j) => j !== i) }))}>REMOVE</button></div>)}
           </div>

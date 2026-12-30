@@ -13,6 +13,7 @@ import { RAKE, machineMat, mix, palette, makeWheel, caliper, lump, HP, podFilter
 import { fitBikeGun, buildBikeGun } from './bikeGuns.js';
 import { now as lvl } from './detail.js';
 import { CUSTOMS } from './customs.js';
+import { ON_BIKE, stageOf } from './career.js';
 import { cubes, FINE } from './voxel.js';
 
 // Procedural motorcycle + rider, asset-free but sculpted: lofted bodywork,
@@ -193,7 +194,9 @@ function fitUpgrades(pm, { tires = 0, brakes = 0, focus = 0 }) {
   if (pm.rider.head && (u.focusLvl || 0) !== focus) { mount(pm.rider.head, 'gearFocus', (K) => focusGear(K, M, focus), mat); u.focusLvl = focus; }
 }
 
+const seen = (v) => Math.min(3, Math.round(v || 0)); // there are seven levels of a skill (skills.js), and three to look at; the same goes for what is bolted to the bike (stageOf in career.js)
 export function applyGearVisuals(pm, { weaponId = 'pistol', weaponLvl = 1, tint = null, armourLvl = 0, engineLvl = 0, rank = 0, upgrades = {}, auto } = {}) {
+  armourLvl = seen(armourLvl); engineLvl = stageOf('engine', engineLvl); upgrades = { ...upgrades, tires: stageOf('tires', upgrades.tires), brakes: stageOf('brakes', upgrades.brakes), focus: seen(upgrades.focus) }; // from here on it is stages, not levels
   CUSTOMS[pm.style].grade?.(pm.light); fitUpgrades(pm, upgrades);
   if (auto !== undefined) fitBikeGun(pm, auto); // left out: whatever is on there stays on
 
@@ -275,7 +278,7 @@ function vmFocus(L) {
 }
 
 export function makeVariantModel(kind, lvl) {
-  const L = Math.max(1, Math.min(3, Math.round(lvl) || 1));
+  const L = Math.max(1, ON_BIKE.includes(kind) ? stageOf(kind, lvl) : Math.min(3, Math.round(lvl) || 1));
   if (kind.startsWith('a:')) { // a gun for the bike, on the bench without its bracket
     const w = buildBikeGun(kind.slice(2), L, machineMat()).root, root = new THREE.Group(), t = new THREE.Group(); w.position.set(0, 0.005, -0.02); t.add(w); t.rotation.set(0.12, -Math.PI / 2 + 0.62, 0); t.scale.setScalar(2.75); root.add(t); return root;
   }

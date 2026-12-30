@@ -45,6 +45,7 @@ export const Ready = ({ hud, keys }) => {
   );
 };
 const REVS = 22;
+const PAID = /SCORE\s\+\d/; // something went down, and it counts
 const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIDERS', kills: 'TAKE OUT RIDERS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
@@ -78,14 +79,16 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
   if (!hud) return null;
 
   // everything the job wants from you, most urgent wording first
-  const jobs = [], home = hud.net?.home && !hud.finished ? hud.net : null; // home: over the line or out, while others still ride
+  const jobs = [], home = hud.net?.home && !hud.finished ? hud.net : null, run = hud.package?.home && !hud.finished ? hud.package : null; // home: over the line or out, while others still ride. run: the same in the package run
   if (hud.mode === 'race') {
     const p = hud.package, o = hud.objective, h = hud.hunt, k = hud.knockout, f = hud.job;
-    if (p) jobs.push(p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1] : p.carrier === 'YOU' ? (p.last != null ? ['YOU ARE LAST', `PASS SOMEBODY: ${p.last} s`, 1] : ['YOU HAVE THE PACKAGE', 'DELIVER IT']) : [`${p.carrier} HAS THE PACKAGE`, 'STUN THEM', 1]);
+    if (p) jobs.push(p.last === 3 ? ['EVERYBODY ELSE IS HOME', 'THE PACKAGE WON’T COUNT', 1] : p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1]
+      : p.carrier === 'YOU' ? [['YOU HAVE THE PACKAGE', 'DELIVER IT'], ['YOU HAVE THE PACKAGE', 'LAST PLACE WON’T COUNT'], ['YOU ARE LAST', 'PASS SOMEBODY OR IT WON’T COUNT', 1]][p.last]
+        : [`${p.carrier} HAS THE PACKAGE`, p.last === 2 ? 'LAST, SO IT WON’T COUNT' : `STUN THEM, ${Math.abs(p.distM)} m ${p.distM >= 0 ? 'AHEAD' : 'BEHIND'}`, p.last !== 2]);
     if (o) {
-      const won = o.done && !(o.kind === 'hits' && hud.position !== 1);
+      const won = o.done && !(o.kind === 'hits' && p?.carrier !== 'YOU');
       jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]
-        : o.kind === 'hits' && o.done ? ['BLOOD PAID', hud.position === 1 ? 'BRING IT HOME' : 'NOW WIN THE RUN', !won]
+        : o.kind === 'hits' && o.done ? ['BLOOD PAID', 'NOW BRING THE PACKAGE IN', !won]
           : [o.done ? 'CONTRACT FILLED' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
     }
     if (h) {
@@ -121,7 +124,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
       <div className="h-pos">
         <div className="h-place"><b>{hud.position}</b><span>/{hud.racers}</span></div>
         <div className="h-road"><i><b style={{ width: `${done * 100}%` }} /></i><span><Num>{`${(hud.remainKm ?? 0).toFixed(1)} km to go`}</Num></span></div>
-        {hud.mode === 'race' && (
+        {hud.mode === 'race' && !run && (
           <div className="hud-rivals">
             <Rival at={hud.rivalUp} mark="▲" color={hud.aiColors?.[hud.rivalUp?.i]} who={hud.field?.[hud.rivalUp?.i]} />
             <Rival at={hud.rivalDown} mark="▼" color={hud.aiColors?.[hud.rivalDown?.i]} who={hud.field?.[hud.rivalDown?.i]} />
@@ -131,7 +134,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
 
       <div className="h-clock"><b><Num>{formatTime(hud.mode === 'countdown' ? 0 : hud.time)}</Num></b>{hud.best === null && <span className="h-best" data-testid="pace"><small>NO BEST TIME YET</small></span>}{hud.best > 0 && <span className="h-best" data-testid="pace"><small>BEST</small><Num>{formatTime(hud.best)}</Num><em className={hud.gap > 0 ? 'late' : ''}>{hud.gap != null && hud.mode === 'race' && <Num>{gapText(hud.gap)}</Num>}</em></span>}</div>
 
-      {!home && <div className="h-dash">
+      {!home && !run && <div className="h-dash">
         <div className={`h-tow ${(hud.draft ?? 0) > 0.4 ? 'on' : ''}`}>SLIPSTREAM</div>
         <div className="h-revs">{Array.from({ length: REVS }, (_, i) => <i key={i} className={i < revs ? (i >= REVS - 4 ? 'on red' : 'on') : ''} style={{ height: `${34 + (i / REVS) * 66}%` }} />)}</div>
         <div className="h-speed"><b><Num>{hud.speedKmh}</Num></b><span>km/h</span><em><b>{hud.gear}</b></em></div>
@@ -157,7 +160,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
         </div>
       )}
 
-      {jobs.length > 0 && !home && <div className="h-jobs">{jobs.map(([a, b, hot, bar], i) => <div key={i} className={`h-job ${hot ? 'hot' : ''}`}><b>{a}</b>{b && <span><Num>{b}</Num></span>}{bar != null && <i><u style={{ transform: `scaleX(${bar})` }} /></i>}</div>)}</div>}
+      {jobs.length > 0 && !home && !run && <div className="h-jobs">{jobs.map(([a, b, hot, bar], i) => <div key={i} className={`h-job ${hot ? 'hot' : ''}`}><b>{a}</b>{b && <span><Num>{b}</Num></span>}{bar != null && <i><u style={{ transform: `scaleX(${bar})` }} /></i>}</div>)}</div>}
 
       {hud.gunOut && (
         <>
@@ -180,14 +183,15 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
           {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}
         </>
       )}
-      {home ? <div className="h-home" data-testid="net-home"><b>{home.out ? 'YOU ARE OUT' : home.place ? `HOME, ${nth(home.place)}` : 'HOME'}</b>{home.waiting?.length > 0 && <span>STILL RIDING: {home.waiting.join(', ')}{home.limit != null && `, ${left(home.limit)} LEFT`}</span>}{home.watch && <small>You are watching {home.watch}</small>}</div> : <Ready hud={hud} keys />}
+      {home ? <div className="h-home" data-testid="net-home"><b>{home.out ? 'YOU ARE OUT' : home.place ? `HOME, ${nth(home.place)}` : 'HOME'}</b>{home.waiting?.length > 0 && <span>STILL RIDING: {home.waiting.join(', ')}{home.limit != null && `, ${left(home.limit)} LEFT`}</span>}{home.watch && <small>You are watching {home.watch}</small>}</div>
+        : run ? <div className="h-home" data-testid="run-home"><b>HOME, {nth(run.home.place)}</b><span>{run.carrier ? <>{run.carrier} HAS THE PACKAGE, <Num>{run.home.left}</Num> m TO GO</> : 'THE PACKAGE IS STILL ON THE ROAD'}</span><small>{!run.carrier ? 'Somebody can still pick it up.' : run.last ? 'They’re last. Like this it won’t count.' : 'They’re not last, so it counts.'}</small></div> : <Ready hud={hud} keys />}
       {hud.bt && !(hud.net && hud.btTop) && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}{!hud.net && <i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i>}</div>}
 
       {hud.note && hud.mode === 'race' && <div className="h-note" key={hud.note.text}><span>{hud.note.text}</span></div>}
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}
       {hud.mode === 'race' && hud.time < 1 && <div className="h-big go">GO</div>}
       {hud.message && hud.mode !== 'finished' && !(hud.mode === 'race' && hud.time < 1) && (
-        <div className={`h-msg ${HURT.test(hud.message) ? 'hurt' : / \+\d+\sPTS/.test(hud.message) ? 'cash' : ''}`} key={hud.message + (hud.small || '')}><span>{plain(hud.message)}</span>{hud.small && / \+\d+\sPTS/.test(hud.message) && <small className={hud.round ? 'round' : ''} data-testid="tally">{hud.small}</small>}</div>
+        <div className={`h-msg ${HURT.test(hud.message) ? 'hurt' : PAID.test(hud.message) ? 'cash' : ''}`} key={hud.message + (hud.small || '')}><span>{plain(hud.message)}</span>{hud.small && PAID.test(hud.message) && <small className={hud.round ? 'round' : ''} data-testid="tally">{hud.small}</small>}</div>
       )}
     </div>
   );

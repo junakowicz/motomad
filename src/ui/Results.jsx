@@ -13,7 +13,9 @@ import { LifeNews } from './Life.jsx';
 import { BOSSES } from '../game/bosses.js';
 import { cap, missions } from '../game/missions.js';
 import { bannerArt, capArt } from './cap.js';
-import { PAY } from '../game/career.js';
+import { PAY, toSpend } from '../game/career.js';
+import { xpForLevel } from '../game/skills.js';
+import { PointsTag, levelSays } from './Points.jsx';
 import { loadSettings, saveSettings } from '../game/settings.js';
 import { TALLY, perkAhead, roman } from '../game/tally.js';
 import { grunge } from './grunge.js';
@@ -91,7 +93,7 @@ export function Board({ rows }) {
       {rows.map((r, i) => (
         <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.pal ? 'pal' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
           <td>{r.n ?? i + 1}</td>
-          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.gang && <u className="rr-gang" data-testid="gang">{POWERS[r.gang] && <img src={bannerArt(r.gang)} alt="" />}{GANGS[r.gang].name}</u>}{r.rival && <small>{star(r.rival.stars)} {!r.gang && r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
+          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.pack && <b className="rr-pack" data-testid="had-package">PACKAGE</b>}{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.gang && <u className="rr-gang" data-testid="gang">{POWERS[r.gang] && <img src={bannerArt(r.gang)} alt="" />}{GANGS[r.gang].name}</u>}{r.rival && <small>{star(r.rival.stars)} {!r.gang && !r.pack && r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}
@@ -102,6 +104,14 @@ const idOf = (name) => Object.keys(SETTLEMENTS).find((id) => SETTLEMENTS[id].nam
 // whose riders they are: the three have their own, the smaller gangs only ride when they come for a town
 const gangOfRow = (r, sum) => (r.side !== 'foe' ? null : riderOf(r.name)?.power || (sum?.defend && sum.news?.siege?.gang) || null);
 const friendOf = (r) => (r.side === 'crew' ? RECRUITS[r.id] : r.side === 'guest' ? GUESTS.find((g) => g.id === r.id) : null);
+
+// what became of the package, and what that means for the places (package.js)
+function packLine({ how, mine, who, place, own }) {
+  const line = 'The first one over the line wins.';
+  if (how === 'in') return !mine ? `${who} brought the package in, and that wins the run.` : place > 1 ? `You were ${nth(place).toLowerCase()} over the line, but you brought the package in. That wins the run.` : 'You brought the package in, and nobody was faster.';
+  if (how === 'last') return `${!mine ? `${who} came last with the package` : own ? 'Only your own riders were behind you' : 'You came last with the package'}, so it doesn’t count. ${line}`;
+  return how === 'none' ? `Nobody brought the package in. ${line}` : mine ? 'You were wrecked with the package, so it never got there.' : null;
+}
 
 // what all this scrap is for: the thing you pinned, or the cheapest one that only needs paying
 function saving() {
@@ -133,11 +143,11 @@ function News({ sum, dest }) {
   if (n?.arena && !n.won && !sum.back) lines.push(['', `The arena in ${town} is still open.`, '']);
   if (sum.partWon) lines.push(['', `${sum.partWon} is in your bag.`, '']);
   const goal = useMemo(saving, [sum]); if (goal) lines.push(goal);
-  if (up) lines.push(['', `LEVEL ${up.level}${up.fresh ? `. THEY CALL YOU ${up.name}` : ''}`, 'Pick a perk on the map.']);
+  if (up) lines.push(['up', `LEVEL ${up.level}${up.fresh ? `. THEY CALL YOU ${up.name}` : ''}`, levelSays()]);
   if (!lines.length && !crew.length) return null;
   return (
     <div className="rr-sheet rr-news" data-testid="news">
-      {lines.map(([k, a, b]) => <p key={a} className={k}><b>{a}</b> {b}</p>)}
+      {lines.map(([k, a, b]) => <p key={a} className={k}><b>{a}</b> {k === 'up' ? <><PointsTag n={toSpend()} /><u>{b}</u></> : b}</p>)}
       {crew.map((c) => (
         <p key={c.id} className={gone.has(c.name) || c.out || c.hits ? 'bad' : ''}><b>{c.name}</b> {gone.has(c.name) ? `left you. You can say sorry in ${cap(RECRUITS[c.id].town)}.`
           : c.by ? `was wrecked by you, and is hurt for ${c.hurt} rides.` : c.out ? `crashed, and is hurt for ${c.hurt} rides.` : c.hits ? 'was hit by you and has noticed.' : `came ${nth(c.pos).toLowerCase()}.`}
@@ -152,6 +162,15 @@ function BestLine({ t, old, fresh }) {
   const by = old && `${Math.abs(t - old).toFixed(2)} s`;
   return fresh && old ? <span className="won" data-testid="best">NEW BEST: {formatTime(t)}, {by} faster</span>
     : <span data-testid="best">{!old ? `Your first time on this road: ${formatTime(t)}. That is the one to beat.` : t === old ? `Exactly your best time again: ${formatTime(t)}` : `Your time: ${formatTime(t)}. Your best is ${formatTime(old)}, ${by} faster.`}</span>;
+}
+
+// outside the wasteland the score is experience, and here is where it goes
+function Gained({ xp: { gain, was, level, xp } }) {
+  const [tag] = useState(toSpend), [says] = useState(levelSays), up = level > was;
+  return <>
+    <div className="rr-total" data-testid="xp-gain"><b>+{gain}</b><span>XP<small>{(xpForLevel(level + 1) - Math.floor(xp)).toLocaleString('en-US')} to level {level + 1}</small></span></div>
+    {up && <p className="rr-up" data-testid="level-up"><b>LEVEL {level}</b><PointsTag n={tag} /><u>{says}</u></p>}
+  </>;
 }
 
 const EARN = [ // what each pays is in career.js
@@ -176,6 +195,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
         <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
         {v?.home && <GoesHome v={v} mine={net ? v.me : undefined} />}
         {v?.kind === 'full' && <p className="mm-sub" data-testid="season-points">{v.got ? `${v.got} point${v.got > 1 ? 's' : ''} for you` : 'No points'}, {v.pts} in all. That is {nth(v.place).toLowerCase()} in the championship.</p>}
+        {hud.run && packLine(hud.run) && <p className="mm-sub" data-testid="package-end">{packLine(hud.run)}</p>}
         {hud.mark && <div className="rr-leg"><BestLine {...hud.mark} /></div>}
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
@@ -192,18 +212,18 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
         {e && (
           <div className="rr-sheet rr-pay">
             <table><tbody>
-              <tr style={{ '--i': 0 }}><td>Finishing purse</td><td /><td>{e.purse}</td></tr>
+              <tr style={{ '--i': 0 }}><td>Your place</td><td /><td>{e.purse}</td></tr>
               {EARN.filter(([, k]) => e[k] > 0).map(([label, k, rate], i) => <tr key={k} style={{ '--i': i + 1 }}><td>{label}{TALLY[k] && <small>{e.tally[k]} in all{perkAhead(k, e.tally[k]) > 0 && `, perk at ${perkAhead(k, e.tally[k])}`}</small>}</td><td>{e[k]} × {rate}</td><td>{e[k] * rate}</td></tr>)}
             </tbody></table>
             {e.perks.map((p) => <p className="rr-won" key={p.k} data-testid="perk-won"><b>{p.name} {roman(p.lvl)}</b> {p.text}, from now on</p>)}
-            <div className="rr-total"><b>+{e.total}</b><span>PTS<small>{e.balance.toLocaleString('en-US')} in the bank</small></span></div>
+            {e.xp ? <Gained xp={e.xp} /> : <div className="rr-total"><b>{e.total}</b><span>SCORE</span></div>}
           </div>
         )}
         <Choices items={items} />
       </div>
       <div className="rr-right">
         <div className="rr-sheet">
-          <Board rows={rows.map((r) => ({ name: r.name, as: net && r.name, pal: pals.has(r.name), me: r.isPlayer, out: r.out, gone: v?.home?.name === (r.isPlayer && !net ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r, !net)) || r.time, gang: gangOfRow(r, sum), side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' || pals.has(r.name) ? null : riderOf(r.name)) }))} />
+          <Board rows={rows.map((r) => ({ name: r.name, as: net && r.name, pal: pals.has(r.name), me: r.isPlayer, out: r.out, pack: r.cargo, gone: v?.home?.name === (r.isPlayer && !net ? ME : r.name), bare: !!v?.home, value: (v?.home && fateOf(v, r, !net)) || r.time, gang: gangOfRow(r, sum), side: r.side === 'crew' || r.side === 'guest' ? r.side : null, rival: friendOf(r) || (r.side === 'crew' || pals.has(r.name) ? null : riderOf(r.name)) }))} />
           {hud.lapTimes.length > 1 && <p className="rr-laps">{hud.lapTimes.map((t, i) => <span key={i} className={hud.bestLap === t ? 'best' : ''}>LAP {i + 1} {formatTime(t)}</span>)}</p>}
         </div>
         {sum && <News sum={sum} dest={leg.dest} />}

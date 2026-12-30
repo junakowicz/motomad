@@ -115,5 +115,5 @@ export class Flesh {
     this.calm = 0; const g = this.g; if (!this.hold || !(dmg >= g.hpMax * BANDAGE.bad || dmg >= g.hp)) return dmg;
     this.hold = 0; this.held = true; this.say = 'THE BANDAGE HELD'; return 0; // said a moment later: whatever hit you has its own word first
   }
-  out() { const g = this.g; return this.life ? { left: g.hp / g.hpMax, held: this.held, grow: this.grow, wounds: g.harm?.list(), crew: g.harm?.crew?.() } : null; }
+  out() { const g = this.g; return this.life ? { left: g.hp / g.hpMax, held: this.held, on: this.hold, grow: this.grow, wounds: g.harm?.list(), crew: g.harm?.crew?.() } : null; }
 }

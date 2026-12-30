@@ -93,13 +93,13 @@ export function Arrival({ came, onDone }) {
   const on = (line) => [{ name: 'GO ON', line, go: () => onDone(null), test: 'go-on' }];
   if (is.at === 'wait') return <Say tag="ON THE WAY" title="JUST ARRIVING" items={[]} test="arriving" />;
   if (is.at === 'home') return !is.g ? <Say tag="PAY" title="NOT YOURS" items={on()} test="pay-none"><p>This pay belongs to a rider who did not leave from here. Nothing was added.</p></Say>
-    : <Say tag="WELCOME BACK" title={is.g.added ? `+${many(is.g.added)} PTS` : 'NOTHING NEW'} items={on()} test="pay-home"><p data-testid="pay-line">{is.g.added ? `${is.g.name || loadProfile().name} earned that riding with the others. You have ${many(is.g.points)} PTS now.` : `That pay is here already. You have ${many(is.g.points)} PTS.`}</p></Say>;
+    : <Say tag="WELCOME BACK" title={is.g.added ? `+${many(is.g.added)} XP` : 'NOTHING NEW'} items={on()} test="pay-home"><p data-testid="pay-line">{is.g.added ? `${is.g.name || loadProfile().name} earned that riding with the others. That makes level ${is.g.level}.` : `That is here already. You are level ${is.g.level}.`}</p></Say>;
   if (is.at === 'nohost') return <Say tag="NO RACE HERE" title="NOBODY IS HOSTING" items={on()} test="no-host"><p>This page does not host races, so the rider was not let in. The one at home is unharmed.</p></Say>;
   if (is.at === 'broken') return <Say tag="NO RACE YET" title="THAT WENT WRONG" items={on('Go back to your own page and try once more')} test="broken"><p>The rider did not get here in one piece. The one at home is unharmed.</p></Say>;
   if (is.at === 'room') return <Say tag="NO RACE YET" title="NO ROOM" items={on()} test="no-room"><p>This browser would not store another rider, so nothing was changed.</p></Say>;
-  if (is.at === 'owed') return <Say tag={is.name} title={`+${many(is.n)} PTS`} items={[{ name: 'TO THE OTHERS', go: () => onDone('lan'), test: 'go-on' }]} test="owed"><p>You earned that here last time and never took it home. It is yours again.</p></Say>;
+  if (is.at === 'owed') return <Say tag={is.name} title={`+${many(is.n)} XP`} items={[{ name: 'TO THE OTHERS', go: () => onDone('lan'), test: 'go-on' }]} test="owed"><p>You earned that here last time and never took it home. It is yours again.</p></Say>;
   if (is.at === 'who') return (
-    <Say tag="TWO RIDERS, ONE PAGE" title="WHO IS RIDING?" test="who-rides" items={[{ name: is.p.name, line: `Just arrived. ${getBike(is.p.bike).name}, ${many(is.p.points)} PTS`, go: () => enter(is.p), test: 'ride-new' }, { name: is.here, line: 'Was here before', go: () => onDone('lan'), test: 'ride-old' }]}>
+    <Say tag="TWO RIDERS, ONE PAGE" title="WHO IS RIDING?" test="who-rides" items={[{ name: is.p.name, line: `Just arrived. ${getBike(is.p.bike).name}, level ${is.p.level}`, go: () => enter(is.p), test: 'ride-new' }, { name: is.here, line: 'Was here before', go: () => onDone('lan'), test: 'ride-old' }]}>
       <p>If {is.p.name} rides, {is.here} is put aside safely and can come back at any time.</p>
     </Say>
   );
@@ -108,7 +108,7 @@ export function Arrival({ came, onDone }) {
   if (!name) return <Say tag="WITH FRIENDS" title="NOBODY LIVES HERE" test="no-rider" items={[{ name: 'MAKE A RIDER', line: 'Then CHAMPIONSHIP, WITH FRIENDS, JOIN', go: () => { keepPlace(is.to); onDone(null); }, test: 'make-rider' }, { name: 'GO BACK', line: 'And start with a new rider there', go: () => { location.href = `http://${is.to}/`; }, test: 'go-back' }]}><p>There is no rider on this page in this browser. If you play on another page or in another browser, open the address there: {is.to}</p></Say>;
   return (
     <Say tag="WITH FRIENDS" title={`TAKE ${name} ALONG?`} test="ask-go" onEsc={away} items={[{ name: busy ? 'ON THE WAY' : 'RIDE THERE', line: `To ${is.to}`, go: async () => { if (busy) return; setBusy(true); keepPlace(is.to); location.href = await wayTo(is.to); }, test: 'go-there' }, { name: 'STAY HERE', go: away, test: 'stay-here' }]}>
-      <p>A copy goes to {is.to}, a computer on your own network: your bikes, guns, clothes and points. Nothing here changes, and what you earn there can come home.</p>
+      <p>A copy goes to {is.to}, a computer on your own network: your bikes, guns, clothes and what you have learned. Nothing here changes, and what you earn there can come home.</p>
     </Say>
   );
 }
@@ -217,14 +217,14 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
   const maybe = !stranger && mine && (mine.state === 'new' || mine.state === 'late') && mine.maybe;
 
   // ---- what you can do, one thing under the other
-  let items, say, ask = null; const rest = [{ name: 'GARAGE', line: 'Bike, guns, clothes', go: () => { link.send('ready', { on: false }); onGarage(); }, test: 'lan-garage' }, { name: 'RIDER', line: trip ? `${loadProfile().name}, visiting` : 'Who rides on this page', go: () => setMode('rider'), test: 'lan-rider' }], end = { name: 'LEAVE', line: trip?.earned >= 1 ? `With ${many(Math.round(trip.earned))} PTS to take home` : null, go: () => setMode('leave'), test: 'lan-leave' };
+  let items, say, ask = null; const rest = [{ name: 'GARAGE', line: 'Bike, guns, clothes', go: () => { link.send('ready', { on: false }); onGarage(); }, test: 'lan-garage' }, { name: 'RIDER', line: trip ? `${loadProfile().name}, visiting` : 'Who rides on this page', go: () => setMode('rider'), test: 'lan-rider' }], end = { name: 'LEAVE', line: trip?.earned >= 1 ? `With ${many(Math.round(trip.earned))} xp to take home` : null, go: () => setMode('leave'), test: 'lan-leave' };
   if (state === 'full') { say = `${link.riders.length || 4} riders are in already, and there are no more seats. Somebody has to leave first.`; items = [{ name: 'TRY AGAIN', go: onSit, test: 'lan-again' }, { name: 'BACK', go: leave, test: 'lan-leave' }]; }
   else if (state === 'lost') { say = LOST[link.why]?.(link.code) || 'There is no line to the host any more. Is its window still open, and are you both on the same Wi-Fi?'; items = [...(link.why === 'nobody' ? [{ name: 'ANOTHER NUMBER', go: () => { play('back'); onWay(); }, test: 'lan-number' }] : []), { name: 'TRY AGAIN', go: onSit, test: 'lan-again' }, { name: 'BACK', go: leave, test: 'lan-leave' }]; }
   else if (state !== 'on' || !my) { say = riders.length ? 'The line is gone. Calling again.' : link?.hosting ? 'Opening the room.' : link?.code ? `Calling ${spell(link.code)}.` : 'Calling the host.'; items = [{ name: 'BACK', go: leave, test: 'lan-leave' }]; }
   else if (maybe) { const p = v.people.find((q) => q.id === maybe.id); ask = 'you'; say = `Somebody called ${maybe.name} is in this season already${!v.race || !p ? '' : p.out ? ' and went home' : v.kind === 'full' ? `, ${ord(p.place)} with ${pts(p.pts)}` : ' and still in it'}. Is that you?`; items = [{ name: 'THAT IS ME', go: () => { callMe(maybe.id); link.setCard(lanCard()); }, test: 'maybe-yes' }, { name: 'SOMEBODY ELSE', go: () => setStranger(true), test: 'maybe-no' }]; }
   else if (mode === 'leave') {
     say = link.hosting ? `${riders.length > 1 ? 'You are the host. If you go, the room closes for everybody. ' : ''}The season stays in this browser, so you can go on another day.` : isBoss && riders.length > 1 ? 'If you go, somebody else decides when to start. The season stays on the host computer.' : 'The season stays on the host computer. Come back whenever you like.';
-    items = [trip && { name: 'GO HOME', line: trip.earned >= 1 ? `With ${many(Math.round(trip.earned))} PTS, to ${short(trip.from || homePage())}` : `To ${short(trip.from || homePage())}`, go: async () => { location.href = await wayHome(); }, test: 'go-home' }, { name: 'MENU', line: 'Of this page', go: leave, test: 'leave-menu' }, { name: 'STAY', go: () => setMode(null), test: 'leave-no' }].filter(Boolean);
+    items = [trip && { name: 'GO HOME', line: trip.earned >= 1 ? `With ${many(Math.round(trip.earned))} xp, to ${short(trip.from || homePage())}` : `To ${short(trip.from || homePage())}`, go: async () => { location.href = await wayHome(); }, test: 'go-home' }, { name: 'MENU', line: 'Of this page', go: leave, test: 'leave-menu' }, { name: 'STAY', go: () => setMode(null), test: 'leave-no' }].filter(Boolean);
   } else if (mode === 'rider') {
     say = trip ? `${loadProfile().name} is a copy of your rider at ${short(trip.from || homePage())}. What you earn here can go home, what you buy here stays here.` : `${loadProfile().name} lives on this page, in this browser.`;
     items = [!trip && LOCAL && { name: 'BRING MY RIDER', line: short(homePage()), go: () => { location.href = wayForRider(); }, test: 'bring-rider' }, { name: 'NAME AND BODY', go: () => { link.send('ready', { on: false }); onRider(); }, test: 'lan-setup' }, aside && { name: `BACK TO ${aside}`, line: trip?.earned >= 1 ? 'Your pay waits here until you come again' : `${loadProfile().name} leaves this page`, go: () => { if (bringBack()) onRider('changed'); }, test: 'bring-back' }, { name: 'BACK', go: () => setMode(null), test: 'rider-back' }].filter(Boolean);
@@ -260,7 +260,7 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
         <section className="mm-sheet rr ln-table">
           {racing ? <><h3>{nameOf(racing.trackId)}{Number.isFinite(live?.left) && <em>{Math.max(0, live.left).toFixed(1)} km to go</em>}</h3>{order ? <Board rows={order.map((r, i) => ({ n: i + 1, name: r.name, as: r.name, pal: !!r.human, me: r.name === mine?.name, out: !!r.out, value: r.out ? 'OUT' : '' })).filter((r, i) => i < 6 || r.pal)} /> : <p>They are on the way. News in a moment.</p>}</>
             : v?.race ? <><h3>{v.kind === 'full' ? `POINTS AFTER ${v.race} OF ${v.total}` : 'WHO IS STILL IN IT'}</h3><Board rows={rowsOf(v, mine?.name, 8)} /></>
-              : <><h3>HOW IT WORKS</h3><p>{v ? FORMATS[v.kind].line : 'The boss picks the season and starts every race.'}</p><p>Every race pays you as usual, and the season pays a prize at the end.</p><p>Miss a day and the season goes on. {v?.kind === 'last' ? 'Nobody is sent home for that.' : v ? 'You get no points for it, that is all.' : 'You can come back any time.'}</p></>}
+              : <><h3>HOW IT WORKS</h3><p>{v ? FORMATS[v.kind].line : 'The boss picks the season and starts every race.'}</p><p>Every race gives you experience as usual, and the season gives a prize at the end.</p><p>Miss a day and the season goes on. {v?.kind === 'last' ? 'Nobody is sent home for that.' : v ? 'You get no points for it, that is all.' : 'You can come back any time.'}</p></>}
         </section>
         <Choices key={`${state}${typeof mode === 'object' ? mode?.kind : mode}${!!maybe}${!!racing}${isBoss}`} items={items} onEsc={() => { play('back'); back(); }} />
       </div>
@@ -294,7 +294,7 @@ export default function Lan({ link, host, straight = false, called = false, onAi
   if (way) return <Way host={host} onLobby={(h) => { onAim(h); setWay(false); }} onBack={onBack} />;
   if (!loadProfile().name) return (
     <Say tag="WITH FRIENDS" title="WHO IS RIDING?" test="lan-who" onEsc={onBack} items={[...(LOCAL ? [{ name: 'BRING MY RIDER', line: short(homePage()), go: () => { location.href = wayForRider(); }, test: 'bring-rider' }] : []), { name: 'NEW RIDER', line: 'Starts with the first bike', go: () => onRider(), test: 'new-rider' }]}>
-      {!LOCAL ? <p>{called ? 'Somebody is waiting for you. ' : ''}There is no rider in this browser yet. If you play in another one, open the page there.</p> : <p>If you have played before, your rider can come over with bikes, guns, clothes and points. A copy, that is: nothing at home changes.</p>}
+      {!LOCAL ? <p>{called ? 'Somebody is waiting for you. ' : ''}There is no rider in this browser yet. If you play in another one, open the page there.</p> : <p>If you have played before, your rider can come over with bikes, guns, clothes and what you have learned. A copy, that is: nothing at home changes.</p>}
     </Say>
   );
   return <Lobby link={link} host={host} onSit={onSit} onGarage={onGarage} onRider={onRider} onLeave={onBack} onWay={() => { onBack('way'); setWay(true); }} />;
@@ -312,7 +312,7 @@ export function SharedTable({ season, link, onDone }) {
       {link && <Chatter link={link} />}
       <img className="rr-back" src={plateFull(v.tracks[Math.max(0, v.race - 1)])} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><div className="mm-shade" /><div className="mm-grain" />
       <div className="rr-left"><div className="mm-tag">{FORMATS[v.kind].name}</div><h2 className="mm-title">{title}</h2><p className="mm-sub">{say}</p>
-        {p?.prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(p.prize)}</b> PTS {won ? 'for the title' : `for ${ord(p.place)} place`}</p>}
+        {p?.prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(p.prize)}</b> XP {won ? 'for the title' : `for ${ord(p.place)} place`}</p>}
         <Choices items={[{ name: 'TO THE LOBBY', line: v.over ? null : 'The next race starts there', go: onDone, test: 'to-lobby' }]} onEsc={onDone} /></div>
       <div className="rr-right"><div className="rr-sheet"><h3>{v.kind === 'last' ? 'WHO IS LEFT, AND WHO WENT HOME WHEN' : 'POINTS'}</h3><Board rows={rowsOf(v, p?.name)} /></div></div>
     </div>

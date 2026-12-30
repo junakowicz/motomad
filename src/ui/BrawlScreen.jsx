@@ -15,6 +15,7 @@ import { Choices } from './Results.jsx';
 import { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
+import { levelSays } from './Points.jsx';
 import { play } from './uiSound.js';
 import { grunge } from './grunge.js';
 import './menu.css';
@@ -49,7 +50,7 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
       const s = was.current, { w, style: st, plate, mods, mark, you } = youOf(s, bikeId, trial), life = into(s);
       const flesh = new Flesh(you, life, mods), g = gunModel(w.id), folk = TOWNSFOLK[town] || {}, host = open ? null : Object.values(folk).find((c) => c?.id === PITS[town].host) || null;
       B = new Bout(mount.current, { town, R, seed: open?.seed ?? trial?.seed ?? seedOf(s, town), hue: PITS[town]?.hue, open, you, flesh, look: { bikeId, gun: g, gunLvl: mark, tint: w.unique ? TINT[w.damageType] : null, plate, gear: s.gear, wounds: life.wounds, style: st }, host, onChange: set, onOver: (how) => over(how), says: trial ? once() : heard, touch });
-      B.you.harm = { list: () => listOf(B.world.cast[0].r) }; B.you.flash = (m) => B.tell(low(m) + '.', 'good'); bout.current = window.__brawl = B; set(B.state); trial?.open?.(B); B.world.warm(); setReady(true);
+      B.you.harm = { list: () => listOf(B.world.cast[0].r), crew: () => Object.fromEntries(B.f.all.filter((a) => a.i && !a.foe && !a.guest).map((a) => [a.id, listOf(B.world.cast[a.i].r)])) }; B.you.flash = (m) => B.tell(low(m) + '.', 'good'); bout.current = window.__brawl = B; set(B.state); trial?.open?.(B); B.world.warm(); B.meet(); setReady(true);
     }, 120);
     return () => { clearTimeout(t); if (!B) return; B.dispose(); bout.current = null; if (window.__brawl === B) window.__brawl = null; };
   }, [town, bikeId]);
@@ -67,14 +68,14 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
       <div className="canvas-mount" ref={mount} />
       {v && up && !end && (
         <div className="mm bw" style={grunge().vars} data-testid="brawl-hud">
-          <div className="bw-top"><b>{R.name}</b><span>{v.whose === 'YOU' || !v.whose ? `TURN ${Math.max(1, v.turn)}` : `${v.whose}’S TURN`.replace('S’S', 'S’')}</span></div>
-          {v.pals.length > 0 && <ul className="bw-pals" data-testid="brawl-pals">{v.pals.map((p) => <li key={p.id} className={p.out ? 'out' : ''}><b>{p.name}</b>{p.out ? <em>DOWN</em> : <i className="bw-life"><s style={{ width: `${Math.round(p.life * 100)}%` }} /><u style={{ width: `${Math.round(p.armor * 100)}%` }} /></i>}</li>)}</ul>}
-          <ol className="bw-log" data-testid="brawl-log">{v.log.slice(touch ? -3 : -5).map((l) => <li key={l.n} className={l.k}>{l.t}</li>)}</ol>
-          {v.inMark && v.mine && <div className="bw-warn" role="alert">THE NEXT ONE LANDS WHERE YOU STAND</div>}
+          <div className="bw-top"><b>{R.name}</b><span data-testid="brawl-whose">{v.whose === 'YOU' && v.crew.length > 0 ? `YOUR TURN, ROUND ${Math.max(1, v.turn)}` : v.whose === 'YOU' || !v.whose ? `TURN ${Math.max(1, v.turn)}` : `${v.whose}’S TURN`.replace('S’S', 'S’')}</span></div>
+          {v.crew.length > 0 && <Crew v={v} B={B} touch={touch} />}
+          <ol className="bw-log" data-testid="brawl-log" style={{ '--n': v.crew.length }}>{v.log.slice(touch ? -3 : -5).map((l) => <li key={l.n} className={l.k}>{l.t}</li>)}</ol>
+          {v.inMark && v.mine && <div className="bw-warn" role="alert">THE NEXT ONE LANDS WHERE {v.me.i ? `${v.me.name} STANDS` : 'YOU STAND'}</div>}
           {v.aim && <Parts B={B} aim={v.aim} ap={v.ap} />}
           {v.mode === 'aim' && !v.aim && <div className="bw-say">Choose who to aim at.</div>}
           {(v.mode === 'powder' || v.mode === 'cans') && <div className="bw-say">Choose where to throw it. {touch ? '' : 'Esc puts it back.'}</div>}
-          {bag && <div className="bw-bag" data-testid="brawl-bag">{BAG.map((k) => { const have = v.bag[k] || 0; return <button key={k} disabled={!have || v.ap < 3} data-testid={`use-${k}`} onClick={() => { setBag(false); if (k === 'powder' || k === 'cans') B.pick(k); else B.use(k); }}><b>{low(GOODS[k].name)}</b><i>{have}</i><small>{NOTES[k]}</small></button>; })}<p>Using something costs 3 AP.</p></div>}
+          {bag && <div className="bw-bag" data-testid="brawl-bag">{BAG.map((k) => { const have = v.bag[k] || 0; return <button key={k} disabled={!have || v.ap < 3} data-testid={`use-${k}`} onClick={() => { setBag(false); if (k === 'powder' || k === 'cans') B.pick(k); else B.use(k); }}><b>{low(GOODS[k].name)}</b><i>{have}</i><small>{NOTES[k]}</small></button>; })}<p>Using something costs 3 AP.{v.crew.length > 0 && ` There’s one bag for all of you, and this is for ${v.me.i ? Name(v.me.name) : 'you'}.`}</p></div>}
           <Panel v={v} B={B} bag={bag} setBag={setBag} some={some.length} touch={touch} />
           <div className="bw-side"><button onClick={() => hold(true)} aria-label="Pause" data-testid="brawl-hold"><svg viewBox="0 0 24 24"><path d="M7 4h3.6v16H7zM13.4 4H17v16h-3.6z" /></svg></button>{[-1, 1].map((d) => <button key={d} onClick={() => B.turn(d)} aria-label={d < 0 ? 'Turn the view left' : 'Turn the view right'}><svg viewBox="0 0 24 24" style={d < 0 ? null : { transform: 'scaleX(-1)' }}><path d="M4 9l5-5v3.2c6 .2 10 3.6 11 11.8-2.4-4.6-5.6-6.4-11-6.4V15z" /></svg></button>)}</div>
         </div>
@@ -102,22 +103,39 @@ function Parts({ B, aim, ap }) {
     </div>
   );
 }
-const Cap = (s) => s[0].toUpperCase() + s.slice(1);
+const Cap = (s) => s[0].toUpperCase() + s.slice(1), Name = (s) => s.toLowerCase().replace(/(^|[ -])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+
+// yours: who they are, how they are, and who can go now. Press one, or its number, and it is their turn first
+function Crew({ v, B, touch }) {
+  const all = v.orders === 'all';
+  return (
+    <div className="bw-crew" data-testid="brawl-pals">
+      <ul>{v.crew.map((p) => <li key={p.i}><button className={`${p.on ? 'on' : ''} ${p.go ? 'go' : ''} ${p.out ? 'out' : ''}`} disabled={!p.go} aria-current={p.on || undefined} onClick={(e) => { e.currentTarget.blur(); B.turnTo(p.i); }} data-testid={`crew-${p.id}`} title={p.go ? `${p.name} first (${p.k})` : undefined}>
+        <kbd>{p.k}</kbd><b>{p.name}</b>{p.out ? <em>{p.out === 'gone' ? 'AWAY' : 'DOWN'}</em> : <i className="bw-life"><s style={{ width: `${Math.round(p.life * 100)}%` }} /><u style={{ width: `${Math.round(p.armor * 100)}%` }} /></i>}
+      </button></li>)}</ul>
+      <button className="bw-orders" role="switch" aria-checked={all} aria-label="Orders" onClick={(e) => { e.currentTarget.blur(); B.order(); }} data-testid="brawl-orders" title="Whose turns you play (O)"><span>ORDERS</span><b className={all ? 'on' : ''}>ALL</b><b className={all ? '' : 'on'}>ONLY ME</b>{!touch && <kbd>O</kbd>}</button>
+    </div>
+  );
+}
 const low = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
 
+// what it would mean for the ones on your side
+const own = (l) => <>{l.hit && <em className="bw-own hit">Hurts {l.hit} as well</em>}{l.way && <em className="bw-own">{Cap(l.way)} {l.one ? 'is' : 'are'} in the way. A miss won’t hit {l.one ? 'them' : l.way === 'you' ? 'you' : 'them'}</em>}</>;
+
 function Panel({ v, B, bag, setBag, some, touch }) {
-  const box = useRef(null); useEffect(() => { const fit = () => { const w = box.current?.parentElement?.clientHeight; if (w) B.world.lift = Math.min(0.2, (box.current.offsetHeight / w) * 0.52); }; fit(); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit); }, [B]); // the middle of the picture is the middle of what the strip leaves free
-  const g = v.gun, pc = (a, b) => `${Math.max(0, Math.min(1, a / (b || 1))) * 100}%`, off = !v.mine, l = v.line;
+  const box = useRef(null); useEffect(() => { const fit = () => { const w = box.current?.parentElement?.clientHeight; const row = window.innerWidth < window.innerHeight * 0.8 && v.crew.length ? 0.05 : 0; if (w) B.world.lift = Math.min(0.2, (box.current.offsetHeight / w) * 0.52) - row; }; fit(); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit); }, [B]); // the middle of the picture is the middle of what the strip leaves free
+  const mates = v.crew.some((p) => p.i && !p.out); const g = v.gun, pc = (a, b) => `${Math.max(0, Math.min(1, a / (b || 1))) * 100}%`, off = !v.mine, l = v.line;
   return (
     <div className={`bw-panel ${off ? 'off' : ''}`} ref={box}>
-      <div className="bw-body">
+      <div className={`bw-body ${v.crew.length ? 'named' : ''} ${v.me.face ? 'faced' : ''}`}>
+        {v.me.face && <img key={v.me.i} className="bw-face" src={v.me.face} alt="" draggable={false} />}{v.crew.length > 0 && <div className="bw-who" data-testid="brawl-me"><b>{v.me.name}</b></div>}
         <div className="bw-stat life"><span>LIFE</span><i><s style={{ width: pc(v.hp, v.hpMax) }} /></i><b>{v.hp}</b></div>
         <div className="bw-stat arm"><span>ARMOUR</span><i><s style={{ width: pc(v.armor, v.armorMax) }} /></i><b>{v.armor}</b></div>
         <div className="bw-ills">{v.bad.leg && <em>BAD LEG, A HEX COSTS 2 AP</em>}{v.bad.arm && <em>BAD ARM, 18% LESS TO HIT</em>}</div>
       </div>
       <div className="bw-mid">
         <div className="bw-ap" role="meter" aria-valuemin={0} aria-valuemax={v.apMax} aria-valuenow={v.ap} aria-label="Action points" data-testid="brawl-ap" data-ap={v.ap}><span>AP</span>{Array.from({ length: v.apMax }, (_, i) => <i key={i} className={i < v.ap ? (i >= v.ap - v.cost ? 'use' : 'on') : ''} />)}<b>{v.mine ? v.cost ? `${v.ap} - ${v.cost}` : v.ap : ''}</b></div>
-        <div className="bw-line">{l ? l.why ? <><b>{l.name}</b> {low(l.why)}</> : l.blast ? <><b>Fuel</b> Goes up, and hurts everybody two hexes round</> : <><b>{l.name}</b> {l.fist ? 'with the tyre iron, ' : ''}{l.lo === l.hi ? l.lo : `${l.lo} to ${l.hi}`} damage{l.list.length > 0 && <small>{l.list.map(([t, n]) => `${low(t)} ${n > 0 ? '+' : ''}${n}`).join(', ')}</small>}</> : v.mine ? <span className="bw-quiet">{touch ? 'Tap an enemy to attack. Tap the ground twice to walk.' : 'Press an enemy to attack, the ground to walk.'}</span> : v.whose && v.whose !== 'YOU' && !v.over ? <button className={`bw-hurry ${v.hurry ? 'on' : ''}`} onPointerDown={() => B.hurry(true)} onPointerUp={() => B.hurry(false)} onPointerLeave={() => B.hurry(false)}>{touch ? 'HOLD TO HURRY THEM' : 'HOLD SPACE TO HURRY THEM'}</button> : null}</div>
+        <div className="bw-line">{l ? l.why ? <><b>{l.name}</b> {low(l.why)}</> : l.blast ? <><b>{low(l.name)}</b> {l.hit ? '' : `${l.name === 'FUEL' ? 'Goes up, and hurts' : 'Hurts'} everybody two hexes round`}{own(l)}</> : <><b>{l.name}</b> {l.fist ? 'with the tyre iron, ' : ''}{l.lo === l.hi ? l.lo : `${l.lo} to ${l.hi}`} damage{own(l)}{l.list.length > 0 && <small>{l.list.map(([t, n]) => `${low(t)} ${n > 0 ? '+' : ''}${n}`).join(', ')}</small>}</> : v.mine ? <span className="bw-quiet">{touch ? 'Tap an enemy to attack. Tap the ground twice to walk.' : 'Press an enemy to attack, the ground to walk.'}</span> : v.whose && v.whose !== 'YOU' && !v.over ? <button className={`bw-hurry ${v.hurry ? 'on' : ''}`} onPointerDown={() => B.hurry(true)} onPointerUp={() => B.hurry(false)} onPointerLeave={() => B.hurry(false)}>{touch ? 'HOLD TO HURRY THEM' : 'HOLD SPACE TO HURRY THEM'}</button> : null}</div>
       </div>
       <div className="bw-acts">
         <button className={`bw-gun ${v.fist ? 'fist' : ''}`} disabled={off || !g} onClick={() => B.swap()} data-testid="brawl-swap" title="Gun or tyre iron (X)"><b>{v.fist ? v.iron.name : g?.name}</b><small>{v.fist ? `${v.iron.ap} AP, NEXT TO THEM` : `${g.ap} AP, ${g.shots} ${g.shots === 1 ? 'SHOT' : 'SHOTS'} LEFT`}</small>{g && <i><s style={{ width: pc(g.left, g.pool) }} /></i>}</button>
@@ -125,6 +143,7 @@ function Panel({ v, B, bag, setBag, some, touch }) {
         <button disabled={off || v.fist || !g || g.left >= g.pool || v.ap < 2} onClick={() => B.charge()} data-testid="brawl-charge"><b>CHARGE</b><small>2 AP</small><kbd>R</kbd></button>
         <button className={bag ? 'on' : ''} disabled={off || !some} onClick={() => setBag(!bag)} data-testid="brawl-bag-open"><b>BAG</b><kbd>B</kbd></button>
         <button className={(v.gate && v.turn > 1) || v.way ? 'hot' : ''} disabled={off} onClick={() => B.leave()} data-testid="brawl-leave"><b>{v.gate ? v.open ? 'GET AWAY' : 'WALK OUT' : v.way ? v.open ? 'TO THE ROAD' : 'TO THE GATE' : 'LEAVE'}</b><kbd>L</kbd></button>
+        {v.crew.length > 0 && <button className={`bw-let ${v.auto && v.too ? 'on' : ''}`} disabled={!mates || v.orders !== 'all' || !(v.mine ? v.me.i : v.auto)} onClick={(e) => { e.currentTarget.blur(); B.handOver(); }} data-testid="brawl-let" title="They finish this turn alone (T)"><b>{v.auto && !v.mine ? 'THE NEXT ONE TOO' : 'LET THEM DO IT'}</b><small>{v.mine && v.me.i ? `${v.me.name}, THIS TURN` : ''}</small><kbd>T</kbd></button>}
         <button className="bw-end" disabled={off} onClick={() => B.end()} data-testid="brawl-end"><b>END TURN</b><small>{v.mine && v.ap ? `KEEP ${v.ap} AP` : ''}</small><kbd>SPACE</kbd></button>
       </div>
     </div>
@@ -142,7 +161,7 @@ function Sheet({ end, R, i, n, town, home, items, onDone }) { // items: a trial 
       {top && <p className="a-road good" data-testid="brawl-top"><b>THAT WAS THE LAST ONE HERE</b>They gave you {top} on top.</p>}
       {end.trust && <p className="a-road good" data-testid="brawl-trust"><b>{home} TRUSTS YOU NOW</b>That was the second one you won here. Everybody gives you a friend’s price.</p>}
       {next && !top && <p className="a-road good"><b>NEXT TIME: {next.name}</b>{next.pay} scrap. Ride a leg first.</p>}
-      {end.levelUp && !items && <p className="a-road good"><b>LEVEL {end.levelUp}</b>There is a new skill to choose on the map.</p>}
+      {end.levelUp && !items && <p className="a-road good"><b>LEVEL {end.levelUp}</b>{levelSays()}</p>}
       {end.life && <LifeNews n={end.life} />}
       <Choices items={items || [{ name: `BACK TO ${home.toUpperCase()}`, go: onDone, test: 'to-town' }]} />
     </div></div>

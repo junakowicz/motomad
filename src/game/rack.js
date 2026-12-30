@@ -57,7 +57,7 @@ export function dressed(look, d) {
 export const STATS = {
   'suit:rags': { plate: 5, lean: 1.04 }, 'suit:jacket': { plate: 12 }, 'suit:robe': { plate: 5, dirt: 1.05, mend: 1.15 }, 'suit:hide': { plate: 20, lean: 0.98 }, 'suit:scrap': { plate: 32, lean: 0.95, accel: 0.98 },
   'suit:hazard': { plate: 5, life: 20, rain: 1.08 }, 'suit:combat': { plate: 36, lean: 0.97 }, 'suit:power': { plate: 55, life: 10, lean: 0.93, accel: 0.96 },
-  'suit:mycelium': { plate: 8, grow: 10, mend: 1.08 }, 'suit:chitin': { plate: 48, mend: 0.5, lean: 0.97 }, 'suit:healing': { plate: 4, regen: 15 }, 'suit:polymer': { plate: 14, shut: 45, mend: 0.85 }, 'suit:bionic': { plate: 18, wait: 0.4, selfStun: 0.9, accel: 0.98 },
+  'suit:mycelium': { plate: 8, grow: 10, mend: 1.08 }, 'suit:chitin': { plate: 48, mend: 0.5, lean: 0.97 }, 'suit:healing': { plate: 4, regen: 15 }, 'suit:polymer': { plate: 14, shut: 45, mend: 0.85 }, 'suit:bionic': { plate: 18, wait: 0.7, selfStun: 0.9, accel: 0.98 },
   'lid:cap': { plate: -6, focus: 1.12 }, 'lid:wrap': { plate: -6, mend: 1.12 }, 'lid:open': { plate: -3, focus: 1.1 }, 'lid:bucket': { plate: 14, focus: 0.94 }, 'lid:miner': { plate: 8, dirt: 1.02 }, 'lid:riot': { plate: 9, selfStun: 0.94 },
   'lid:plate': { plate: 17, focus: 0.94 }, 'lid:combat': { plate: 14 }, 'lid:mask': { life: 12 }, 'lid:horn': { plate: 10, gunStun: 1.06 }, 'lid:power': { plate: 22, lean: 0.98 },
   crest: { draft: 1.05 }, nails: { plate: 3 }, saw: { plate: 6 }, dreads: { focus: 1.05 }, tail: { lean: 1.02 }, feathers: { draft: 1.03 }, topknot: { focus: 1.04 }, antlers: { plate: 4, gunStun: 1.03 }, lamp: { focus: 1.04 }, aerials: { skyfire: 0.93 }, hood: { plate: 7 },

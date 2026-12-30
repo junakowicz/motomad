@@ -1,4 +1,4 @@
-import { applyUpgrades } from './career.js';
+import { UPGRADES, applyUpgrades, topOf } from './career.js';
 import { tuneBike } from './gear.js';
 import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from './weapons.js';
 import { mountedGun } from './crewRide.js';
@@ -70,7 +70,7 @@ export class Field {
     this.punch = 1 + PUNCH * (at('body') - 1);
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
     const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
-    this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / 0.06), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
+    this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / UPGRADES.engine.gives.topSpeed), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
   }
 
   keep(f) { if (this.id) f.on = { ...f.on, [this.id]: Object.fromEntries(DRIVE.map((k) => [k, f[k]])) }; save(f); }
@@ -81,7 +81,7 @@ export class Field {
   dress(who, n) {
     if (who.friend) return who;
     const L = this.look, best = n < 2 && this.mount > 0;
-    return { ...who, armorMax: Math.round(((who.armorMax + 100) * this.tough - 100) / 5) * 5, tier: Math.min(3, who.tier + L.plate), engine: Math.min(3, who.engine + L.engine), gunLvl: L.gun,
+    return { ...who, armorMax: Math.round(((who.armorMax + 100) * this.tough - 100) / 5) * 5, tier: Math.min(3, who.tier + L.plate), engine: Math.min(topOf('engine'), who.engine + L.engine), gunLvl: L.gun,
       mount: best ? { id: ['laser', 'ice', 'shock', 'acid', 'plasma'][who.number % 5], lvl: this.mount } : null };
   }
 

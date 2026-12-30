@@ -8,6 +8,7 @@ import {
 import { TRACKS } from '../game/tracks.js';
 import { formatTime } from '../game/Game.js';
 import { bestOn } from '../game/best.js';
+import { toSpend } from '../game/career.js';
 import { getBike } from '../game/bikes.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, bikeGunIn, bikeGunPrice, lostGunIn, lostGunPrice, loadArsenal } from '../game/weapons.js';
@@ -34,6 +35,7 @@ import { play, toggleMute } from './uiSound.js';
 import { MW, MH, CABLE, at, ROUTES, routePath, wayPath, roadMarks, mapSheet } from './wastelandMap.js';
 import { QUARRY, quarryOf, canHunt, paysHunt, trusts } from '../game/quarry.js';
 import { COPIER } from '../game/copy.js';
+import { PointsTag } from './Points.jsx';
 import './menu.css';
 import './wasteland.css';
 
@@ -147,7 +149,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
   const arrive = () => { const s = trip && fastTravel(rpg, trip.to); setTrip(null); if (!s) return; saveRpg(s); setRpg(s); setSel(firstRow(s, boardOf(s), goalOf(s))); };
   useEffect(() => { if (!trip) return undefined; const t = setTimeout(arrive, 850); return () => clearTimeout(t); }, [trip]);
   const pickTown = useCallback((id) => { const i = jobs.findIndex((j) => j.to === id && j.c), k = i >= 0 ? i : jobs.findIndex((j) => j.to === id); if (k >= 0) { play('move'); setSel(k); } }, [jobs]);
-  const pending = rpg.pendingPerks > 0 && Object.keys(PERKS).some((id) => !rpg.perks.includes(id));
+  const [picked, setPicked] = useState(0), points = useMemo(() => toSpend(rpg.xp), [rpg.xp]); // points: for the healer in the town
+  const pending = rpg.legsRidden > 0 && picked < 3 && rpg.pendingPerks > 0 && Object.keys(PERKS).some((id) => !rpg.perks.includes(id));
 
   const mail = canFound(rpg), done = allOurs(rpg), map = usePaper(rpg.location, to, !pending);
   useEffect(() => { if (pending) return; if (mail && !rpg.letter) setPaper('letter'); else if (done && !rpg.ended) setPaper('ending'); }, [pending, mail, done]);
@@ -159,7 +162,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 'r') patch(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'g') go(fast.includes(to) ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
-  if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 })} />;
+  if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => { setPicked(picked + 1); save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 }); }} />; // whoever has raced a lot before their first ride out here has many to pick: three at a time
 
   const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, upgrades = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
   // a machine or a gun is a rumour until you have stood in front of whoever sells it
@@ -175,6 +178,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
     if (inside && arena.state === 'open' && !rpg.flags[t]) return `${arena.boss.name} is waiting`;
     const wants = partsIn(t).filter((p) => !p.job && !(rpg.asked?.[p.id] && roadJob(p.id))); if (wants.length) return `You need ${few(wants)}`; // a job is on the board, not in the town
     if (got.length) return got[0].parts.length ? `${got[0].name}: you have every part` : offer(got[0]);
+    if (points) return 'The healer can teach you something';
     if (rpg.founded && who && !rpg.met?.[who] && !rpg.crew.some((m) => m.id === who)) return 'Somebody here has a bike and no plans';
     if (bike) return sale(t).filter((w) => w.kind === 'bike').length > 1 ? 'There are bikes for sale outside' : 'There is a machine standing outside';
     if (gun) return 'Somebody here builds guns that aim themselves';
@@ -252,7 +256,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
       {goal && <div className="wl-nextrow"><button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={press(next)} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text} <em>{goal.step.note}</em></span></button>{goal.fast && <button className="wl-quick" onClick={press(() => go(goal.fast))} data-testid="goal-fast">{goal.fast === goal.town ? 'FAST TRAVEL' : `FAST TRAVEL TO ${SETTLEMENTS[goal.fast].name}`}</button>}</div>}
 
       <div className="wl-dock">
-        <div className="wl-gauge"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i></div>
+        <div className="wl-gauge level"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i><PointsTag n={points} onClick={press(town)} title="Go and see the healer in the town" /></div>
         <div className="wl-gauge"><span>SCRAP</span><b data-testid="scrap">{rpg.scrap}</b></div>
         <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
         <LifeGauge s={rpg} onOpen={press(patch)} />
@@ -295,7 +299,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onVisit, onAren
         </section>
         <div className="wl-gates">
         <button className="wl-gate" onClick={press(town)} data-testid="enter-town" style={{ '--town': `url(${import.meta.env.BASE_URL}plates/town-${rpg.location}.webp)`, '--map': `url(${sheet}) ${spot(here[0] / MW, here[1] / MH, 3)}` }}>
-          <span><b>ENTER {loc.name}</b><small>{why}</small></span><i aria-hidden="true" /><i aria-hidden="true" />
+          <span><b>ENTER {loc.name}</b><small>{why}</small></span><PointsTag n={points} /><i aria-hidden="true" /><i aria-hidden="true" />
         </button>
         {inside && <button className={`wl-arena ${arena.state}`} onClick={press(gate)} data-testid="arena-open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={GATE} /></svg>{arena.state === 'open' ? <b className="two">{CHALLENGE}</b> : <><b>ARENA</b><small>beaten</small></>}</button>}
         </div>

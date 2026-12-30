@@ -34,7 +34,7 @@ import { GOODS, MARKET, PLAIN, careIn, localWorth } from './goods.js';
 import { GEAR, DEEDS, bikePrice, deedLeft, gearPrice } from './gear.js';
 import { offers, getBike, BIKES } from './bikes.js';
 import { bikeCount } from './career.js';
-import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, gunCount, lostGunIn, lostGunPrice } from './weapons.js';
+import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, bikeGunIn, bikeGunPrice, factoryPrice, gunCount, lostGunIn, lostGunPrice } from './weapons.js';
 import { PARTS, missing, partDeal, partWith } from './parts.js';
 import { SECTIONS, item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
 import { lentCount, lentTo, RECRUITS } from './faction.js';
@@ -152,6 +152,7 @@ export function theirs(s, town, id, ctx, give = null) {
   const g = c?.gun && bikeGunIn(town), gl = g ? ctx.arsenal.mounts[g] || 0 : 0; if (g && (gl || !held(`auto:${g}`)) && gl < 3) add(gl ? `up:auto:${g}` : `auto:${g}`, { price: bikeGunPrice(g, gl, s, gl ? count(`auto:${g}`, ctx) : 1), ...(gl ? better(`auto:${g}`) : needs(g)) }, gl + 1);
   const a = c?.arm && lostGunIn(town), al = a ? ctx.arsenal.owned[a] || 0 : 0; if (a && (al || !held(`gun:${a}`)) && al < 3) add(al ? `up:gun:${a}` : `gun:${a}`, { price: lostGunPrice(a, al, s, al ? count(`gun:${a}`, ctx) : 1), ...(al ? better(`gun:${a}`) : needs(a)) }, al + 1);
   if (c?.gear && !held(`gear:${c.gear}`) && !s.gear.includes(c.gear)) { const left = deedLeft(c.gear, s), d = GEAR[c.gear].deed; add(`gear:${c.gear}`, { price: gearPrice(c.gear, s), ...(left ? { lock: `${d[1] - left}/${d[1]} ${DEEDS[d[0]].toUpperCase()}`, why: `They want to see ${d[1]} ${DEEDS[d[0]]} first. You have ${d[1] - left}.` } : {}) }); }
+  if (TOWNSFOLK[town]?.dealer?.id === id) for (const x of Object.keys(WEAPONS)) { const l = ctx.arsenal.owned[x] || 0, key = `gun:${x}`, price = factoryPrice(x, l, l ? count(key, ctx) : 1); if (price != null) add(l ? `up:${key}` : key, { price, ...(l ? better(key) : {}) }, l + 1); } // the five that come out of a factory: the same crate and the same price everywhere, for friends too
   if (TOWNSFOLK[town]?.dealer?.id === id) for (const q of stock(town)) if (!owns(s, q.id) && !held(`wear:${q.id}`)) add(`wear:${q.id}`, { price: wearPrice(q, town, s) });
   for (const [key, v] of Object.entries(S.hold)) {
     const l = levelsOf(v), lvl = l[0]; if (!l.length || !real(key)) continue; const have = owned(key, s, ctx), row = { ...thing(key, lvl), key: `held:${key}`, held: true, price: backPrice(key, lvl, town, s) };
@@ -175,7 +176,7 @@ export function yours(s, town, id, ctx) {
     const b = BIKES.find((q) => q.id === x), key = `bike:${x}`, under = x === ctx.bikeId; if (!b) continue; if (!b.price) { add(key, { lock: 'NOBODY WANTS IT', why: 'Everybody out here started on one of these.', under }); continue; }
     const o = { ...some('bike', key, x, under), under }; if (under && !rideHome(s, ctx, { [key]: o.n })) { if (o.n > 1) o.n--; else Object.assign(o, { lock: 'YOU CAME ON IT', why: 'Your riders have all the others, and it is a long walk home.' }); } add(key, o);
   }
-  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, some('gun', `gun:${x}`, x), a.owned[x]); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'GARAGE ISSUE', why: 'It came out of the garage, for points. Nobody in the wasteland pays for those.' }, a.owned[x]); }
+  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, some('gun', `gun:${x}`, x), a.owned[x]); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'EVERYBODY HAS ONE', why: 'It comes out of a factory, and every dealer has a crate of them. Nobody pays for a used one.' }, a.owned[x]); }
   for (const x of Object.keys(a.mounts)) if (a.mounts[x] && BIKE_GUNS[x]) add(`auto:${x}`, some('mount', `auto:${x}`, x), Math.min(3, a.mounts[x]));
   for (const x of s.gear) if (GEAR[x]) add(`gear:${x}`);
   for (const x of s.wear || []) if (item(x)?.price) { const m = (s.crew || []).find((q) => worn(q.dress).includes(x)); add(`wear:${x}`, m && RECRUITS[m.id] ? { lock: `ON ${RECRUITS[m.id].name}`, why: 'One of your riders has it on. Change them in the garage first.' } : {}); }

@@ -36,7 +36,7 @@ export function rankOf(xp, ended) { // ended: the whole map was yours once, and 
 }
 export const crewSlots = (s) => { const l = levelFromXp(s.xp); return SLOTS.filter((n) => n <= l).length; };
 export const nextSlotAt = (s) => SLOTS[crewSlots(s)] || null;
-export const canFound = (s) => !s.founded && levelFromXp(s.xp) >= FOUND_AT;
+export const canFound = (s) => !s.founded && s.legsRidden > 0 && levelFromXp(s.xp) >= FOUND_AT; // a level can come from any race, but nobody writes to a rider who has never been out here
 export const foundFaction = (s) => (canFound(s) ? { ...s, founded: 1 } : s);
 
 // ---- the riders you can ask ---------------------------------------------------

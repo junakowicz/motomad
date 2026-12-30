@@ -9,6 +9,7 @@ import { RideBody, MuzzleFX } from '../game/ride.js';
 import { buildGun, cycleGun, fireGun } from '../game/guns.js';
 import { buildBikeGun } from '../game/bikeGuns.js';
 import { getBike } from '../game/bikes.js';
+import { topOf } from '../game/career.js';
 import { UNIQUES, gunModel } from '../game/weapons.js';
 import { loadTowns } from '../game/rider.js';
 import { poseFolk } from '../game/townsfolk.js';
@@ -63,8 +64,8 @@ export class Stage {
   async show(q, keepView = false) {
     const key = JSON.stringify(q); if (key === this.key) return; const was = this.what; this.key = key; await this.rider; if (this.dead || this.key !== key) return; this._clear(); this.what = q; if (q.kind === 'wear' || q.kind === 'rider') { this._dress(q, keepView); this.onReady?.(q); return; } const bike = q.kind === 'bike' || q.worn;
     if (bike) {
-      const b = getBike(q.kind === 'bike' ? q.id : q.bike), pm = (this.pm = createBikeMesh(b.colors, b.style, 7)), P = q.parts || 0, relic = q.kind === 'gun' && UNIQUES[q.id];
-      applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: relic ? 3 : q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: P, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: P, armour: P }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null });
+      const b = getBike(q.kind === 'bike' ? q.id : q.bike), pm = (this.pm = createBikeMesh(b.colors, b.style, 7)), P = q.parts || 0, own = (3 * P) / topOf('engine'), relic = q.kind === 'gun' && UNIQUES[q.id];
+      applyGearVisuals(pm, { weaponId: q.kind === 'gun' ? gunModel(q.id) : 'pistol', weaponLvl: relic ? 3 : q.kind === 'gun' ? q.lvl : 1, tint: relic ? TINT[relic.damageType] : null, armourLvl: own, engineLvl: P, upgrades: { engine: P, tires: P, brakes: P, focus: own, armour: own }, auto: q.kind === 'mount' ? { id: q.id, lvl: q.lvl } : null });
       this.ride = new RideBody(pm, { dirt: b.style === 'cross' }); this.ride.wantGun = q.kind === 'gun'; this.ride.aimPt.set(-0.2, 1.15, 50); this.root.add(pm.group); this.top = b.topSpeed; for (let i = 0; i < 50; i++) this._pose(0.05); pm.rider.group.visible = q.rider !== false || q.kind === 'gun'; this._cubes();
     } else if (q.kind === 'gun') {
       const relic = UNIQUES[q.id], g = (this.gun = buildGun(gunModel(q.id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.35, side: THREE.DoubleSide }), relic ? 3 : q.lvl, relic ? TINT[relic.damageType] : null)); this.root.add(g.group); this.kick = { x: 0, v: 0 }; // the garage's own gun steel

@@ -6,7 +6,7 @@ import { now, fewer } from './detail.js';
 // The small cubes that fly off somebody who is hit (wounds.js). Hundreds at a time, so they
 // are worked out on the graphics card: a cube is written down once, where it starts and how it
 // leaves, and never touched again. One draw call, and none while nothing flies.
-//   const s = new Shreds(scene, { ground: (x, z) => y, eye: camera })
+//   const s = new Shreds(scene, { ground: (x, z) => y, eye: camera, more: 1 })   more: that many times as many, for a fight on foot
 //   s.burst({ at, dir, vel, type, size, held, lost, cols, cell })
 //        at, dir   where the hit went in and which way it was going
 //        vel       how fast they were riding: everything keeps that at first, and falls behind
@@ -51,8 +51,8 @@ function paint() {
 }
 
 export class Shreds {
-  constructor(scene, { ground = () => 0, eye = null } = {}) {
-    this.ground = ground; this.eye = eye; this.room = fewer(ROOM[now.rank]); this.k = 0; this.end = -1; this.data = new Float32Array(this.room * 16);
+  constructor(scene, { ground = () => 0, eye = null, more = 1 } = {}) {
+    this.ground = ground; this.eye = eye; this.more = more; this.room = fewer(ROOM[now.rank]) * more; this.k = 0; this.end = -1; this.data = new Float32Array(this.room * 16);
     const g = (this.g = new THREE.InstancedBufferGeometry()), box = new THREE.BoxGeometry(1, 1, 1); g.index = box.index; g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, 16, 1); this.buf.setUsage(THREE.DynamicDrawUsage); ['iA', 'iB', 'iC', 'iD'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4))); g.instanceCount = 1;
     const { m, uT, uNear } = paint(); this.uT = uT; this.near = uNear; this.data[3] = 1e9; this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; scene.add(this.mesh); this.shy = 3; // there for the first few pictures, with one that never starts, so that it is all built while loading
@@ -60,7 +60,7 @@ export class Shreds {
   burst({ at, dir, vel = null, type = 'kinetic', size = 1, held = false, lost = [], cols = [], cell = 0.0175 }) {
     this.shy = 0;
     this.near.value = Math.min(1, Math.tan(((this.eye?.fov || 60) * Math.PI) / 360) / 0.55); // a long lens brings them closer
-    const [many, wet, back, speed, hot] = KINDS[type] || KINDS.kinetic, E = this.eye?.position, far = E ? Math.hypot(E.x - at.x, E.y - at.y, E.z - at.z) * this.near.value : 0, n = Math.min(this.room >> 1, Math.round(many * Math.pow(size, 1.15) * (held ? 0.55 : 1) * SHARE[now.rank] * Math.min(1, Math.max(0.12, 1.25 - far / 55)))); if (!n) return;
+    const [many, wet, back, speed, hot] = KINDS[type] || KINDS.kinetic, E = this.eye?.position, far = E ? Math.hypot(E.x - at.x, E.y - at.y, E.z - at.z) * this.near.value : 0, n = Math.min(this.room >> 1, Math.round(many * this.more * Math.pow(size, 1.15) * (held ? 0.55 : 1) * SHARE[now.rank] * Math.min(1, Math.max(0.12, 1.25 - far / 55)))); if (!n) return;
     const T = this.uT.value, D = this.data, vx = (vel?.x || 0) * 0.95, vy = (vel?.y || 0) * 0.95, vz = (vel?.z || 0) * 0.95, L = lost.length / 4, g0 = this.ground(at.x, at.z), t0 = 0.75, dx = (vx * (1 - Math.exp(-DRAG * t0))) / DRAG, dz = (vz * (1 - Math.exp(-DRAG * t0))) / DRAG, run = dx * dx + dz * dz, rise = run > 1 ? this.ground(at.x + dx, at.z + dz) - g0 : 0; // the road may go up or down while they fly
     let deep = 0; for (let i = 0; i < L; i++) deep = Math.max(deep, (lost[i * 4] - at.x) * dir.x + (lost[i * 4 + 1] - at.y) * dir.y + (lost[i * 4 + 2] - at.z) * dir.z); const from = this.k; let end = 0;
     let left = 0, X = 0, Y = 0, Z = 0, Q = 0, wetOne = false, A = 0, U = 0, C = 0; // some come off in clumps that fall apart on the way
@@ -75,7 +75,8 @@ export class Shreds {
         if (Math.random() < 0.14) { left = 2 + ((Math.random() * 7) | 0); X = x; Y = y; Z = z; A = a; U = b; C = c; Q = q; wetOne = blood; }
       }
       const e = SMALL * Math.min(0.02, Math.max(cell, 0.0165)) * (one || Math.random() < 0.55 ? 0.88 + Math.random() * 0.12 : 0.35 + Math.random() * 0.45), fx = a + vx, fy = b + vy, fz = c + vz; let gy = g0; for (let k = 0; k < 2; k++) { const h = y - gy - e / 2, t = h <= 0 ? 0 : (fy + Math.sqrt(Math.max(0, fy * fy + 2 * G * h))) / G; D[o + 9] = t; if (!rise) break; const r = (1 - Math.exp(-DRAG * t)) / DRAG; gy = g0 + (rise * (fx * r * dx + fz * r * dz)) / run; }
-      const life = D[o + 9] + 1 + Math.random() * 2.2, m = blood ? 0.5 : 0.85; end = Math.max(end, life);
+      const life = D[o + 9] + (this.more > 1 ? 8 + Math.random() * 10 : 1 + Math.random() * 2.2), /* on a road they are left behind, in a fight on foot they lie there for a turn or two */
+        m = blood ? 0.5 : 0.85; end = Math.max(end, life);
       D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + 3] = T; D[o + 4] = fx; D[o + 5] = fy; D[o + 6] = fz; D[o + 7] = life; D[o + 8] = e; D[o + 10] = gy; D[o + 11] = Math.random(); D[o + 12] = light(q, 0) * m; D[o + 13] = light(q, 1) * m; D[o + 14] = light(q, 2) * m; D[o + 15] = !blood && Math.random() < hot ? (type === 'shock' ? -1 : 1) : 0;
     }
     this.end = Math.max(this.end, T + end); const B = this.buf, g = this.g; if (from + n > this.room) { B.addUpdateRange(from * 16, (this.room - from) * 16); B.addUpdateRange(0, this.k * 16); this.round = true; } else B.addUpdateRange(from * 16, n * 16); B.needsUpdate = true; g.instanceCount = this.round ? this.room : this.k; this.mesh.visible = true;

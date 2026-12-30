@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { WEAPONS, UNIQUES, LOST } from '../game/weapons.js';
 import { PITS, inWords } from '../game/brawl/ladder.js';
 import { KINDS } from '../game/brawl/kinds.js';
+import { LIKE } from '../game/skills.js';
 import { SETTLEMENTS, loadRpg, xpForLevel } from '../game/rpg.js';
 import { SUITS } from '../game/suits.js';
 import { STATS, statLines } from '../game/rack.js';
@@ -14,6 +15,7 @@ import { STAND } from '../game/brawl/stand.js';
 import { mate, matesOf } from '../game/brawl/mates.js';
 import { loadArsenal } from '../game/weapons.js';
 import { loadCareer } from '../game/career.js';
+import { FinishRow, Finishes } from './Finishes.jsx';
 
 // The pit in the sandbox: all twelve fights, one press each, with whatever you want to have on you. And everything that can meet you on
 // the road, with nobody to three riders beside you, on any town's ground.
@@ -23,9 +25,9 @@ const Road = lazy(() => Promise.all([import('../ui/RoadScreen.jsx'), import('../
 const BAGS = [[{}, 'Empty'], [{ cans: 2, bandage: 1 }, 'A few things'], [{ cans: 3, bandage: 3, powder: 3, filler: 3 }, 'Full']];
 const KITS = [ // what people have on them by the time they get there: the same as in brawl/kits.js, which the odds were worked out with
   ['A new rider', { gun: 'pistol', mark: 1, suit: 'race', level: 1, plate: 0, bag: 0 }],
-  ['Ember Flat', { gun: 'smg', mark: 1, suit: 'jacket', level: 4, plate: 1, bag: 1 }],
-  ['Neo-City', { gun: 'scatter', mark: 2, suit: 'scrap', level: 7, plate: 2, bag: 1 }],
-  ['Low Water', { gun: 'rail', mark: 3, suit: 'power', level: 10, plate: 3, bag: 1 }],
+  ['Ember Flat', { gun: 'smg', mark: 1, suit: 'jacket', level: 4, plate: 2, bag: 1 }],
+  ['Neo-City', { gun: 'scatter', mark: 2, suit: 'scrap', level: 7, plate: 3, bag: 1 }],
+  ['Low Water', { gun: 'rail', mark: 3, suit: 'power', level: 10, plate: 5, bag: 1 }],
 ];
 export const PIT = { mine: false, ...KITS[1][1], life: 1, fresh: false, crew: 1, to: '' };
 // everything on the road. at: the town it is shown in, if nobody has picked one
@@ -39,7 +41,7 @@ const townName = (t) => SETTLEMENTS[t].name, them = (R) => { const n = new Map()
 // pit: what is chosen, set: change it, go: start one, past: how the last ones ended
 export function PitList({ go, past, verdict, mood }) {
   useEffect(() => { import('../ui/BrawlScreen.jsx'); loadTowns().catch(() => {}); }, []); // so that the first one starts at once
-  return <><p>Press FIGHT and you are in it, with what is chosen under “Who goes in”.</p>
+  return <><FinishRow go={go} /><p>Press FIGHT and you are in it, with what is chosen under “Who goes in”.</p>
     {Object.entries(PITS).map(([town, P]) => <React.Fragment key={town}><h2>{townName(town)}</h2><ul>{P.rungs.map((R, rung) => { const note = `look pit ${R.name}`, how = past[R.name]; return (
       <li key={R.name} className={`sb-row ${mood(note)}`} data-testid={`pit-${town}-${rung}`}>
         <span className="sb-name" style={{ '--tint': `#${P.hue.toString(16).padStart(6, '0')}` }}><b>{rung + 1}. {cap(inWords(R.name))}</b><small>{them(R)}. Pays {R.pay}{how && <em>. {how}</em>}</small></span>
@@ -61,7 +63,7 @@ export function PitStage({ pit, set, pick }) {
       {line('Gun', one ? 'One of a kind: it has no marks.' : '', <><select aria-label="Gun" data-testid="pit-gun" value={pit.gun} onChange={(e) => set({ gun: e.target.value })}>{GUNS.map(([head, list]) => <optgroup key={head} label={head}>{Object.keys(list).map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>)}</select>{!one && pick('Mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], pit.mark, (mark) => set({ mark }))}</>)}
       {line('Clothes', suit || 'Does nothing for you', <select aria-label="Clothes" data-testid="pit-suit" value={pit.suit} onChange={(e) => set({ suit: e.target.value })}>{Object.entries(SUITS).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}</select>)}
       {line('Level', 'The higher, the better you hit', pick('Level', [1, 4, 7, 10, 15].map((n) => [n, n]), pit.level, (level) => set({ level })))}
-      {line('Armour upgrade', '', pick('Armour upgrade', [0, 1, 2, 3].map((n) => [n, n || 'none']), pit.plate, (plate) => set({ plate })))}
+      {line('Tough', 'The skill a healer teaches', pick('Tough', LIKE.map((_, n) => [n, n || 'none']), pit.plate, (plate) => set({ plate })))}
       {line('Life', '', pick('Life', [[1, '100%'], [0.7, '70%'], [0.4, '40%']], pit.life, (life) => set({ life })))}
       {line('Bag', Object.entries(BAGS[pit.bag][0]).map(([k, n]) => `${n} ${{ cans: 'tinned food', bandage: n > 1 ? 'bandages' : 'bandage', powder: 'blasting powder', filler: 'filler paste' }[k]}`).join(', '), pick('Bag', BAGS.map(([, n], i) => [i, n]), pit.bag, (bag) => set({ bag })))}
     </>}
@@ -73,9 +75,9 @@ export function PitStage({ pit, set, pick }) {
 }
 
 // at: { town, rung, seed }. end(how it went or null, where to next: a fight, or null for the sandbox)
-const whoGoes = (pit) => (pit.mine ? { rpg: loadRpg() } : { rpg: { ...loadRpg(), xp: xpForLevel(pit.level), perks: [], pendingPerks: 0, gear: [], legsRidden: 0, bag: BAGS[pit.bag][0], life: { at: pit.life } }, gun: { id: pit.gun, mark: pit.mark }, plate: pit.plate, style: { ...loadStyle(), suit: pit.suit === 'race' ? null : pit.suit, lid: undefined, wear: {} } });
+const whoGoes = (pit) => (pit.mine ? { rpg: loadRpg() } : { rpg: { ...loadRpg(), xp: xpForLevel(pit.level), perks: [], pendingPerks: 0, gear: [], legsRidden: 0, bag: BAGS[pit.bag][0], life: { at: pit.life } }, gun: { id: pit.gun, mark: pit.mark }, plate: LIKE[pit.plate] || 0, style: { ...loadStyle(), suit: pit.suit === 'race' ? null : pit.suit, lid: undefined, wear: {} } });
 const quiet = (volume) => (B) => { const A = B.stage.audio, on = A.ensure; A.ensure = (...a) => { const r = on.apply(A, a); if (A.master) A.master.gain.value = 0.5 * volume; return r; }; A.ensure(); };
-export function PitFight(props) { return props.at.road ? <RoadTrial {...props} /> : <InPit {...props} />; }
+export function PitFight(props) { return props.at.finish ? <Finishes {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.road ? <RoadTrial {...props} /> : <InPit {...props} />; }
 function InPit({ at, pit, bike, volume, end }) {
   const [who] = useState(() => whoGoes(pit));
   const here = FIGHTS.findIndex((f) => f.town === at.town && f.rung === at.rung), next = FIGHTS[here + 1];

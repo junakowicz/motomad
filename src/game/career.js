@@ -1,24 +1,28 @@
-// Persistent career: PTS wallet + upgrade levels, stored in localStorage.
-// PTS come from race finishes and gunplay; they buy upgrades and hand guns in
-// the Garage. Machines are never sold for PTS: see bikes.js and parts.js.
+// Persistent career: the machines, what a mechanic has done to them, and the three
+// skills of the rider, stored in localStorage. How many points there are to spend is
+// never written down: it follows from the experience (rpg.js) and what has been
+// learned already (skills.js), so it can neither be lost nor counted twice.
 
 import { BIKES } from './bikes.js';
+import { MOST_CREDIT, SKILLS, canLearn, cleanSkills, convert, freePoints, nextPrice, sound, worth } from './skills.js';
 
-const KEY = 'motomad-career';
+const KEY = 'motomad-career', RIDER = 'motomad-rpg';
 const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts with these
 
-export const UPGRADES = {
-  engine: { name: 'ENGINE', desc: '+6% top speed, +8% acceleration per level', costs: [400, 800, 1400] },
-  tires: { name: 'TYRES', desc: '+5% grip, quicker lean per level', costs: [300, 600, 1000] },
-  brakes: { name: 'BRAKES', desc: '+10% braking power per level', costs: [200, 400, 700] },
-  armour: { name: 'ARMOUR', desc: 'shorter stuns, longer immunity per level', costs: [300, 600, 1000] },
-  gun: { name: 'PISTOL', desc: 'faster fire, harder-hitting rounds per level', costs: [350, 700, 1200] },
-  focus: { name: 'FOCUS', desc: 'longer, faster-recharging bullet time per level', costs: [300, 600, 1000] },
+// What a mechanic does to a bike, a level at a time. Bolted to one machine, so every
+// bike starts with none of it and keeps its own; what you have learned comes along.
+// How many levels there are is how many costs there are, and nobody else counts them.
+export const MONEY = 'scrap'; // things cost scrap, skills cost points
+export const UPGRADES = { // gives: what each level adds, as a part of what the bike has from the factory
+  engine: { name: 'ENGINE', gives: { topSpeed: 0.03, accel: 0.04 }, desc: '+3% top speed, +4% acceleration per level', costs: [100, 150, 200, 250, 300, 350] },
+  tires: { name: 'TYRES', gives: { grip: 0.025, leanSpeed: 0.03 }, desc: '+2.5% grip, quicker lean per level', costs: [60, 100, 140, 180, 220, 260] },
+  brakes: { name: 'BRAKES', gives: { brake: 0.05 }, desc: '+5% braking power per level', costs: [40, 70, 100, 130, 160, 190] },
 };
-
-// Bolted to one machine, so every bike starts with none of them and keeps its
-// own; the rest is on the rider and comes along on whatever you ride.
-export const ON_BIKE = ['engine', 'tires', 'brakes'];
+export const ON_BIKE = Object.keys(UPGRADES);
+export const topOf = (key) => UPGRADES[key].costs.length;
+export const STAGES = 3; // that you can see on a bike (bikeMesh.js): of six levels, one and two are the first
+export const stageOf = (key, lvl) => Math.min(STAGES, Math.ceil((STAGES * (lvl || 0)) / topOf(key)));
+const WERE = 3; // levels there used to be. A save from then had steps of double the size
 const BARE = { engine: 0, tires: 0, brakes: 0 };
 
 // How many there are of a thing you own: one, and whatever extra says on top.
@@ -29,18 +33,22 @@ export const extras = (raw, ok) => Object.fromEntries(Object.entries(raw && type
 // championship points by finishing position (13 riders)
 export const RACE_POINTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1, 0, 0, 0];
 
-// PTS payout by finishing position
+// The score of a race: something for the place you came in
 export function racePayout(pos) {
   return Math.max(10, 100 - 10 * (pos - 1));
 }
 // and for each of these on the way: the results page and the race read the same list
 export const PAY = { hits: 3, bikeHits: 1, tankers: 8, armour: 15, gunners: 10, gunships: 25, launchers: 5, barrels: 2, kills: 12, intercepts: 2, drones: 10 };
 
+const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const fitted = (t, old) => Object.fromEntries(ON_BIKE.map((k) => { const most = old ? WERE : topOf(k), v = Number.isFinite(t?.[k]) ? Math.min(most, Math.max(0, Math.floor(t[k]))) : 0; return [k, old ? (v * topOf(k)) / WERE : v]; }));
+const experience = () => { try { return sound(JSON.parse(localStorage.getItem(RIDER))?.xp); } catch { return 0; } }; // it lives in the wasteland's save, and rpg.js reads this file
+
 function defaults() {
   return {
-    points: 0,
+    v: 2, // 1, or nothing: from when races paid PTS, and a mechanic had three levels of everything
     bikes: [...FREE],
-    upgrades: { armour: 0, gun: 0, focus: 0 },
+    skills: cleanSkills(), credit: 0, // points nobody rode for: see convert() in skills.js
     tuned: {}, // per machine: { engine, tires, brakes }. They stay on yours: a copy is a new machine
     extra: {}, // bike id: how many more than one
   };
@@ -50,11 +58,14 @@ export function loadCareer() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults();
-    const c = JSON.parse(raw);
-    const bikes = [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])], { engine = 0, tires = 0, brakes = 0, ...own } = c.upgrades || {};
+    const c = JSON.parse(raw), old = !(c.v >= 2) && !plain(c.skills);
+    const bikes = [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])], { engine = 0, tires = 0, brakes = 0 } = plain(c.upgrades) ? c.upgrades : {};
     // a save from when all machines shared one set: each one you have by now keeps it
-    const tuned = c.tuned || Object.fromEntries(bikes.map((id) => [id, { engine, tires, brakes }]));
-    return { ...defaults(), ...c, upgrades: { ...defaults().upgrades, ...own }, tuned, bikes, extra: extras(c.extra, (id) => bikes.includes(id) && BIKES.some((b) => b.id === id && b.price)) };
+    const tuned = Object.fromEntries(Object.entries(plain(c.tuned) ? c.tuned : Object.fromEntries(bikes.map((id) => [id, { engine, tires, brakes }]))).map(([id, t]) => [id, fitted(t, old)]));
+    const { points, upgrades, told, ...rest } = c, now = old ? convert(upgrades, points, experience()) : { skills: cleanSkills(c.skills), credit: Number.isFinite(c.credit) ? Math.min(MOST_CREDIT, Math.max(0, Math.floor(c.credit))) : 0, told };
+    const n = { ...rest, v: 2, skills: now.skills, credit: now.credit, ...(plain(now.told) && { told: now.told }), tuned, bikes, extra: extras(c.extra, (id) => bikes.includes(id) && BIKES.some((b) => b.id === id && b.price)) };
+    if (old) { if (!localStorage.getItem(`${KEY}-pts`)) localStorage.setItem(`${KEY}-pts`, raw); saveCareer(n); } // at once, and then never again. What it was before stays beside it
+    return n;
   } catch {
     return defaults();
   }
@@ -67,30 +78,31 @@ export function saveCareer(c) {
     /* private mode etc — career just won't persist */
   }
 }
+// they have read what became of their PTS
+export function forgetTold() { const { told, ...c } = loadCareer(); if (told) saveCareer(c); }
 
-export function addPoints(n) {
-  const c = loadCareer();
-  c.points += n;
-  saveCareer(c);
-  return c;
+// everything that counts while you ride this machine, in the old levels (LIKE in skills.js)
+export const upgradesOn = (bikeId, c = loadCareer()) => ({ ...worth(c.skills), ...BARE, ...c.tuned?.[bikeId] });
+
+// ---- skills ------------------------------------------------------------------
+export const pointsLeft = (c = loadCareer()) => freePoints(c, experience());
+export const toSpend = (xp = experience(), c = loadCareer()) => (canLearn(c, xp) ? freePoints(c, xp) : 0); // what the badge says: nothing, as long as you cannot pay for anything with it
+// one level more of a skill, paid for in points -> the career after it, or null
+export function learn(key) {
+  const c = loadCareer(), cost = SKILLS[key] ? nextPrice(c, key) : null; if (cost === null || cost > pointsLeft(c)) return null;
+  c.skills = { ...c.skills, [key]: c.skills[key] + 1 }; saveCareer(c); return c;
 }
 
-// everything that counts while you ride this machine
-export const upgradesOn = (bikeId, c = loadCareer()) => ({ ...c.upgrades, ...BARE, ...c.tuned?.[bikeId] });
-
-// returns the updated career, or null if unaffordable / maxed
-export function buyUpgrade(key, bikeId) {
-  const c = loadCareer();
-  const def = UPGRADES[key], fits = ON_BIKE.includes(key);
-  if (fits && !c.bikes.includes(bikeId)) return null;
-  const lvl = upgradesOn(bikeId, c)[key] || 0;
-  if (!def || lvl >= def.costs.length) return null;
-  const cost = def.costs[lvl];
-  if (c.points < cost) return null;
-  c.points -= cost;
-  if (fits) c.tuned = { ...c.tuned, [bikeId]: { ...BARE, ...c.tuned[bikeId], [key]: lvl + 1 } }; else c.upgrades[key] = lvl + 1;
-  saveCareer(c);
-  return c;
+// ---- work on a machine ---------------------------------------------------------
+export function workOn(key, bikeId, c = loadCareer()) { // -> { lvl, max, cost: null when there is nothing left to do }
+  const def = UPGRADES[key], lvl = c.tuned?.[bikeId]?.[key] || 0; return { lvl, max: def.costs.length, cost: def.costs[lvl] ?? null };
+}
+// a level more on this machine, paid for and saved -> { rpg, career, cost }, or null
+export function buyUpgrade(key, bikeId, rpg) {
+  const c = loadCareer(); if (!UPGRADES[key] || !c.bikes.includes(bikeId)) return null;
+  const { lvl, cost } = workOn(key, bikeId, c); if (cost === null || !(rpg?.scrap >= cost)) return null;
+  c.tuned = { ...c.tuned, [bikeId]: { ...BARE, ...c.tuned[bikeId], [key]: lvl + 1 } }; saveCareer(c);
+  return { rpg: { ...rpg, scrap: rpg.scrap - cost }, career: c, cost };
 }
 
 export const bikeCount = (id, c = loadCareer()) => (c.bikes.includes(id) ? 1 + (c.extra?.[id] || 0) : 0);
@@ -102,14 +114,8 @@ export function grantBike(id) {
   saveCareer(c); return c;
 }
 
-// player's bike spec with upgrade multipliers applied
+// a machine with what has been done to it
 export function applyUpgrades(bike, up) {
-  return {
-    ...bike,
-    topSpeed: bike.topSpeed * (1 + 0.06 * up.engine),
-    accel: bike.accel * (1 + 0.08 * up.engine),
-    grip: bike.grip * (1 + 0.05 * up.tires),
-    leanSpeed: bike.leanSpeed * (1 + 0.06 * up.tires),
-    brake: bike.brake * (1 + 0.1 * up.brakes),
-  };
+  const b = { ...bike }; for (const k of ON_BIKE) for (const [what, part] of Object.entries(UPGRADES[k].gives)) b[what] = bike[what] * (1 + part * (up[k] || 0));
+  return b;
 }

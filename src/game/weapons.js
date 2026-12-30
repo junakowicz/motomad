@@ -1,14 +1,18 @@
-import { extras, loadCareer, saveCareer } from './career.js';
+import { extras } from './career.js';
 import { missing } from './parts.js';
 
 // ---------------------------------------------------------------------------
 // The Tyrian layer, part 1: a front-weapon slot with buyable archetypes and
-// power levels. Credits (career PTS) buy the gun in the ARMORY, then buy it
-// again to push its power level — exactly the between-level shop loop.
+// power levels. Scrap buys the gun from the dealer in any town (barter.js), and
+// more scrap pushes its power level.
 // Stats per level: cd (s between shots), pellets/spread (cone), dmg (hit
 // points chipped off vehicles), stun (multiplier on the base stun you
 // inflict), and for the Thumper an explosive payload (boom scale + blast
 // radius in metres).
+// cost is what one shot takes out of the 35 in the charge, and it decides more than
+// anything else what a gun is worth: only half a pistol shot comes back in a
+// second. A dearer gun gets more out of the same charge, each in its own way: close
+// by, in one shot, or in a crowd. The sandbox tab Numbers says how much more.
 // ---------------------------------------------------------------------------
 
 export const WEAPONS = {
@@ -17,44 +21,44 @@ export const WEAPONS = {
     blurb: 'The courier standard. Slow, honest, always loaded.',
     levels: [
       { cd: 0.35, pellets: 1, spread: 0, dmg: 1, stun: 1, cost: 6 },
-      { cd: 0.3, pellets: 1, spread: 0, dmg: 1.3, stun: 1.15, cost: 6 },
-      { cd: 0.26, pellets: 1, spread: 0, dmg: 1.6, stun: 1.3, cost: 6 },
+      { cd: 0.3, pellets: 1, spread: 0, dmg: 1.3, stun: 1.15, cost: 6.4 },
+      { cd: 0.26, pellets: 1, spread: 0, dmg: 1.5, stun: 1.3, cost: 6.8 },
     ],
   },
   smg: {
     name: 'CHATTERBOX SMG', price: 520,
     blurb: 'Hold the trigger, hose the road. Each round stings, the stream drowns.',
     levels: [
-      { cd: 0.12, pellets: 1, spread: 0.028, dmg: 0.4, stun: 0.35, cost: 2.8 },
-      { cd: 0.1, pellets: 1, spread: 0.024, dmg: 0.5, stun: 0.4, cost: 2.6 },
-      { cd: 0.085, pellets: 1, spread: 0.02, dmg: 0.6, stun: 0.45, cost: 2.4 },
+      { cd: 0.12, pellets: 1, spread: 0.028, dmg: 0.4, stun: 0.35, cost: 2.2 },
+      { cd: 0.1, pellets: 1, spread: 0.024, dmg: 0.5, stun: 0.4, cost: 2.1 },
+      { cd: 0.085, pellets: 1, spread: 0.02, dmg: 0.6, stun: 0.45, cost: 2.05 },
     ],
   },
   scatter: {
     name: 'GATEBREAKER SCATTER', price: 680,
     blurb: 'A fistful of pellets. Devastating beside a bike, polite at range.',
     levels: [
-      { cd: 0.85, pellets: 5, spread: 0.075, dmg: 0.5, stun: 0.55, range: 80, cost: 15 },
-      { cd: 0.75, pellets: 6, spread: 0.07, dmg: 0.55, stun: 0.6, range: 90, cost: 14 },
-      { cd: 0.68, pellets: 8, spread: 0.065, dmg: 0.6, stun: 0.65, range: 100, cost: 13 },
+      { cd: 0.85, pellets: 5, spread: 0.055, dmg: 0.5, stun: 0.55, range: 80, cost: 10.5 },
+      { cd: 0.75, pellets: 6, spread: 0.052, dmg: 0.55, stun: 0.6, range: 90, cost: 10.5 },
+      { cd: 0.68, pellets: 8, spread: 0.05, dmg: 0.6, stun: 0.65, range: 100, cost: 10.5 },
     ],
   },
   rail: {
     name: 'PROPHET RAIL', price: 1040,
     blurb: 'Rust Prophet relic. Long wind-up, and something downrange stops existing.',
     levels: [
-      { cd: 1.15, pellets: 1, spread: 0, dmg: 3, stun: 1.9, cost: 24 },
-      { cd: 1.0, pellets: 1, spread: 0, dmg: 4, stun: 2.1, cost: 23 },
-      { cd: 0.85, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 22 },
+      { cd: 1.15, pellets: 1, spread: 0, dmg: 3, stun: 1.9, cost: 16 },
+      { cd: 1.0, pellets: 1, spread: 0, dmg: 4, stun: 2.1, cost: 16 },
+      { cd: 0.85, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 15.5 },
     ],
   },
   thumper: {
     name: 'GUILD THUMPER', price: 1400,
     blurb: 'Fires a fused slug that detonates on arrival. The road remembers.',
     levels: [
-      { cd: 1.5, pellets: 1, spread: 0.012, dmg: 2, stun: 1.2, boom: 0.55, blast: 6, cost: 32 },
-      { cd: 1.3, pellets: 1, spread: 0.01, dmg: 2.5, stun: 1.3, boom: 0.7, blast: 7, cost: 30 },
-      { cd: 1.15, pellets: 1, spread: 0.008, dmg: 3, stun: 1.4, boom: 0.85, blast: 8, cost: 28 },
+      { cd: 1.5, pellets: 1, spread: 0.012, dmg: 2, stun: 1.2, boom: 0.55, blast: 6, cost: 18.5 },
+      { cd: 1.3, pellets: 1, spread: 0.01, dmg: 2.5, stun: 1.3, boom: 0.7, blast: 7, cost: 18.5 },
+      { cd: 1.15, pellets: 1, spread: 0.008, dmg: 3, stun: 1.4, boom: 0.85, blast: 8, cost: 18 },
     ],
   },
 };
@@ -88,17 +92,17 @@ export const UNIQUES = {
   brinedog: {
     base: 'scatter', name: 'BRINE DOG', damageType: 'corrosive', home: 'brine',
     blurb: 'Loaded with evaporator salt. Plate rusts faster than reputations.',
-    stats: { cd: 0.75, pellets: 8, spread: 0.075, dmg: 0.6, stun: 0.65, range: 110, cost: 13 },
+    stats: { cd: 0.75, pellets: 8, spread: 0.062, dmg: 0.6, stun: 0.65, range: 110, cost: 11 },
   },
   thelull: {
     base: 'rail', name: 'THE LULL', damageType: 'cryo', home: 'highcliff',
     blurb: 'Cliff wind in a barrel. Whatever it touches slows down to reconsider.',
-    stats: { cd: 0.81, pellets: 1, spread: 0, dmg: 5, stun: 2.04, cost: 23.1 },
+    stats: { cd: 0.81, pellets: 1, spread: 0, dmg: 5, stun: 2.04, cost: 17.5 },
   },
   hearthbreaker: {
     base: 'thumper', name: 'HEARTHBREAKER', damageType: 'incendiary', home: 'pinehollow',
     blurb: 'Pine Hollow banned it after one demonstration. The stump is still warm.',
-    stats: { cd: 1.27, pellets: 1, spread: 0.008, dmg: 2.7, stun: 1.4, boom: 0.95, blast: 9, cost: 30.8 },
+    stats: { cd: 1.27, pellets: 1, spread: 0.008, dmg: 2.7, stun: 1.4, boom: 0.95, blast: 9, cost: 21 },
   },
   thetaxman: {
     base: 'pistol', name: 'THE TAXMAN', damageType: 'kinetic', home: 'kampong',
@@ -114,7 +118,7 @@ export const UNIQUES = {
   thunderhead: {
     base: 'rail', name: 'THUNDERHEAD', damageType: 'shock', home: 'verde',
     blurb: 'Jungle storm, bottled. The parrots learned to duck.',
-    stats: { cd: 0.98, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 24.2 },
+    stats: { cd: 0.98, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 17.5 },
   },
 };
 
@@ -146,7 +150,7 @@ export const LOST = {
     levels: [{ cd: 1.9, pellets: 1, spread: 0.01, dmg: 0.6, stun: 0.3, turn: 5, blast: 5, cost: 24 }, { cd: 1.65, pellets: 1, spread: 0.008, dmg: 0.7, stun: 0.3, turn: 6.5, blast: 5.5, cost: 22 }, { cd: 1.4, pellets: 1, spread: 0.006, dmg: 0.8, stun: 0.35, turn: 8, blast: 6, cost: 20 }] },
   yesterday: { base: 'rail', act: 'echo', damageType: 'cryo', name: 'YESTERDAY', town: 'tomorrow', price: 1120, more: [700, 1040], color: '#9fd8ff',
     does: 'Hits once now, and once more a moment later, wherever they have got to', blurb: 'The label says NOT FOR SALE UNTIL, and then a year that nobody lived to see. The second shot is the same shot. It is just late.',
-    levels: [{ cd: 1.25, pellets: 1, spread: 0, dmg: 1.75, stun: 1.3, echo: 1, late: 1.3, cost: 22 }, { cd: 1.08, pellets: 1, spread: 0, dmg: 2.1, stun: 1.4, echo: 1, late: 1.2, cost: 21 }, { cd: 0.94, pellets: 1, spread: 0, dmg: 2.5, stun: 1.5, echo: 1, late: 1.1, cost: 20 }] },
+    levels: [{ cd: 1.25, pellets: 1, spread: 0, dmg: 1.75, stun: 1.3, echo: 1, late: 1.3, cost: 15.5 }, { cd: 1.08, pellets: 1, spread: 0, dmg: 2.1, stun: 1.4, echo: 1, late: 1.2, cost: 15.5 }, { cd: 0.94, pellets: 1, spread: 0, dmg: 2.5, stun: 1.5, echo: 1, late: 1.1, cost: 15.5 }] },
   heavy: { base: 'thumper', act: 'well', damageType: 'kinetic', name: 'HEAVY THOUGHT', town: 'gantry', price: 1400, more: [860, 1280], color: '#b48cff',
     does: 'Opens a small heavy place on the road. Everybody near it leans in', blurb: 'The lift needed something to pull against. This is a piece of what it pulled against. Keep it on the bike, not in a pocket. The pocket will not cope.',
     levels: [{ cd: 2.6, pellets: 1, spread: 0.006, dmg: 0.9, stun: 0.4, blast: 11, hold: 1.5, cost: 33 }, { cd: 2.25, pellets: 1, spread: 0.005, dmg: 1.1, stun: 0.45, blast: 12, hold: 1.7, cost: 31 }, { cd: 1.9, pellets: 1, spread: 0.004, dmg: 1.3, stun: 0.5, blast: 13, hold: 1.9, cost: 29 }] },
@@ -183,7 +187,7 @@ export const handGun = (id) => WEAPONS[id] || UNIQUES[id] || LOST[id] || null;
 // the hit points of trucks, aircraft and towers.
 // ---------------------------------------------------------------------------
 export const BIKE_GUNS = {
-  laser: { name: 'COAL EYE', what: 'Laser', town: 'ember', price: 360, more: [260, 420], cd: [5, 4, 3], dmg: 14, machine: 0.6, stun: 0.35, range: 80, color: '#ff5a34',
+  laser: { name: 'COAL EYE', what: 'Laser', town: 'ember', price: 360, more: [260, 420], cd: [5, 4, 3], dmg: 9, machine: 0.6, stun: 0.35, range: 80, color: '#ff5a34',
     does: 'A beam that lands at once and leaves them burning', blurb: 'The eye out of a steelworks furnace door. It still looks for something to keep hot.' },
   acid: { name: 'PICKLER', what: 'Acid', town: 'brine', price: 480, more: [320, 500], cd: [6, 4.8, 3.6], dmg: 12, machine: 0.8, stun: 0.3, range: 65, color: '#a8e63c',
     does: 'Eats armour twice as fast as anything else', blurb: 'What the salt pans leave at the bottom, thrown with feeling.' },
@@ -191,21 +195,21 @@ export const BIKE_GUNS = {
     does: 'Slows whoever it hits, more once their armour is gone', blurb: 'The freezer off a trawler, taught to throw what it makes.' },
   shock: { name: 'BAD WEATHER', what: 'Lightning', town: 'verde', price: 760, more: [480, 720], cd: [7, 5.6, 4.2], dmg: 10, machine: 0.7, stun: 0.6, range: 60, color: '#5fd7ff',
     does: 'Jumps from the first rider to two more beside them', blurb: 'Thirty years of storms went into that airliner. This is where they come out.' },
-  plasma: { name: 'SMALL SUN', what: 'Plasma', town: 'gorge', price: 920, more: [580, 860], cd: [8, 6.4, 5], dmg: 26, machine: 1.5, stun: 0.8, range: 75, color: '#d58cff',
+  plasma: { name: 'SMALL SUN', what: 'Plasma', town: 'gorge', price: 920, more: [580, 860], cd: [8, 6.4, 5], dmg: 30, machine: 1.5, stun: 0.8, range: 75, color: '#d58cff',
     does: 'Slow, heavy, and it bursts on whoever is near', blurb: 'A rock cutter with the safety cage taken off. The rock never complained.' },
   // the south and the east
   bees: { name: 'TIN BEES', what: 'Bees', town: 'lowwater', price: 680, more: [440, 660], cd: [7, 5.6, 4.2], dmg: 5, n: 5, machine: 0.25, stun: 0.25, range: 75, color: '#ffc24a',
     does: 'Lets five of them out. They sting whoever is closest and come home', blurb: 'A box of clockwork bees from a time when that was cheaper than real ones. They were for the flowers. There were not many flowers.' },
-  mirror: { name: 'GOOD NEIGHBOUR', what: 'Mirror', town: 'noon', price: 800, more: [520, 780], cd: [5, 4, 3], dmg: 6, machine: 1.5, stun: 0.25, range: 70, color: '#fff2b8',
+  mirror: { name: 'GOOD NEIGHBOUR', what: 'Mirror', town: 'noon', price: 800, more: [520, 780], cd: [5, 4, 3], dmg: 7, machine: 1.5, stun: 0.25, range: 70, color: '#fff2b8',
     does: 'Burns rockets, grenades and drones out of the air. When the sky is clear it dazzles whoever is in front', blurb: 'One mirror out of ten thousand, still following the sun. It has decided that you are worth keeping out of trouble.' },
   thread: { name: 'LONG HANDSHAKE', what: 'Thread', town: 'mothercap', price: 920, more: [600, 880], cd: [8, 6.4, 5], dmg: 4, hold: 2.2, machine: 0.3, stun: 0.2, range: 60, color: '#e8d2a0',
     does: 'A living thread. It takes hold of the rider ahead, slows them and pulls you along', blurb: 'The wood is one animal, and this is one of its fingers. It does not let go because it is angry. It lets go when it has finished saying hello.' },
   valet: { name: 'THE VALET', what: 'Signal', town: 'tomorrow', price: 1080, more: [680, 1020], cd: [9, 7.2, 5.6], dmg: 0, hold: 1.8, machine: 0.5, stun: 0, range: 65, color: '#7ff0d0',
     does: 'Politely parks the closest rider ahead. Their own bike does it', blurb: 'Every machine built after a certain year still listens for the parking signal. Hardly anybody remembers agreeing to that.' },
-  above: { name: 'ASK ABOVE', what: 'Sky', town: 'gantry', price: 1360, more: [840, 1240], cd: [11, 9, 7], dmg: 30, machine: 2.4, stun: 0.9, range: 95, blast: 5, color: '#cfe4ff',
+  above: { name: 'ASK ABOVE', what: 'Sky', town: 'gantry', price: 1360, more: [840, 1240], cd: [11, 9, 7], dmg: 48, machine: 2.4, stun: 0.9, range: 95, blast: 5, color: '#cfe4ff',
     does: 'Asks something in orbit for help. It answers a second later, from straight above', blurb: 'Nobody has been up there for sixty years. It still says good morning, it still knows where you are, and it is very glad to be asked.' },
   // bits mixed with polymers: out of the works below Mothercap
-  spare: { name: 'SPARE ARM', what: 'Arm', town: 'monomer', price: 1600, more: [980, 1440], cd: [8, 6.4, 5], dmg: 22, machine: 1.6, stun: 0.9, range: 62, color: '#f2d9b8',
+  spare: { name: 'SPARE ARM', what: 'Arm', town: 'monomer', price: 1600, more: [980, 1440], cd: [8, 6.4, 5], dmg: 36, machine: 1.6, stun: 0.9, range: 62, color: '#f2d9b8',
     does: 'An arm. It throws what it finds at the rider ahead, and it catches rockets and throws them back', blurb: 'Cast for somebody who never came to collect it. It has been practising with stones. It waves at people it likes.' },
   cells: { name: 'WHITE CELLS', what: 'Cells', town: 'marrow', price: 1900, more: [1160, 1700], cd: [9, 7.2, 5.6], dmg: 14, bring: 0.8, machine: 0.6, stun: 0.25, range: 65, color: '#f4f0e6',
     does: 'They take the armour off the rider ahead, plate by plate, and bring it home to you', blurb: 'Something in the walls here keeps the town alive by going out and coming back with things. These few asked to see the world.' },
@@ -263,21 +267,14 @@ export function saveArsenal(a) {
   } catch { /* private mode */ }
 }
 
-// buy a weapon (level 1) or raise its power level; spends career points.
-// Returns { arsenal, career } on success, null if unaffordable/invalid.
-export function buyOrUpgrade(id) {
-  const a = loadArsenal();
-  const c = loadCareer();
-  const lvl = a.owned[id] || 0;
-  if (lvl >= WEAPONS[id].levels.length) return null;
-  const cost = lvl === 0 ? WEAPONS[id].price : upgradeCost(id, lvl) * gunCount(`gun:${id}`, a);
-  if (c.points < cost) return null;
-  c.points -= cost;
-  a.owned[id] = lvl + 1;
-  if (lvl === 0) a.equipped = id; // buying a gun holsters it ready
-  saveCareer(c);
-  saveArsenal(a);
-  return { arsenal: a, career: c };
+// what the next level of a factory gun costs in scrap (level 1 is the gun), null when there
+// is none. The same in every town and for everybody: friends pay the factory's price too
+export const factoryPrice = (id, lvl, n = lvl ? gunCount(`gun:${id}`) || 1 : 1) => (!WEAPONS[id] || lvl >= WEAPONS[id].levels.length ? null : lvl ? upgradeCost(id, lvl) * n : WEAPONS[id].price || null);
+// paid in scrap -> { arsenal, rpg }, or null
+export function buyGun(id, rpg) {
+  const a = loadArsenal(), lvl = a.owned[id] || 0, cost = factoryPrice(id, lvl); if (cost == null || !(rpg.scrap >= cost)) return null;
+  a.owned[id] = lvl + 1; if (!lvl) a.equipped = id; // buying a gun holsters it ready
+  saveArsenal(a); return { arsenal: a, rpg: { ...rpg, scrap: rpg.scrap - cost }, cost };
 }
 
 export function equipWeapon(id) {

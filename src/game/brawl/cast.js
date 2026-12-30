@@ -11,7 +11,8 @@ import { grunge } from '../materials.js';
 import { person } from '../physique.js';
 import { styledColors, playerLook } from '../style.js';
 import { getBike } from '../bikes.js';
-import { cubes, afar } from '../voxel.js';
+import { cubes, infight, wish } from '../voxel.js';
+import { peltOf } from './pelt.js';
 import { mend, putOn } from '../wounds.js';
 import { Herd, poseBeast, BODY } from '../beasts.js';
 import { now as lvl } from '../detail.js';
@@ -54,7 +55,7 @@ export class Person extends Body {
   constructor(w, a, r, gun, { muzzle = r.muzzle, iron = null, long = false, tall = 1.75 } = {}) {
     super(w, a); this.r = r; this.gun = gun; this.muzzle = muzzle; this.iron = iron; this.long = long; this.tall = tall; this.wide = 0.44; this.gait = 1.5; this.g.add(r.group); r.gunMount.visible = true; if (iron) { iron.visible = false; r.gunMount.add(iron); }
     this.up = this.upT = this.low = this.lowT = this.kick = this.flat = this.flatT = 0; this.swing = -1; this.aimAt = V(0, 1.2, 0); this.aim = V(0, 0, 1); this.bare = !gun; this.fists = false; this.arm = 0; this.G = new Gait({ ...styleOf({ seed: a.i * 7 + 3, her: !!r.feet, heavy: a.mind === 'heavy' }), arms: 0.8, ...(a.mind === 'heavy' ? { way: 'firm' } : {}) }); this.leg = legOf(r); this.step(0);
-    r.fly?.afoot(r); r.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); cubes(r, afar());
+    r.fly?.afoot(r); r.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); cubes(r, infight());
   }
   get at() { return _a.set(this.x, 1.15, this.z); }
   // where a shot comes out, in the world
@@ -70,7 +71,7 @@ export class Person extends Body {
     this.rag = new Ragdoll(r, V(dir.x * 1.5 * k, 0.5 * k, dir.z * 1.5 * k), V(dir.z * 1.7 * k, (this.i % 2 ? 1 : -1) * 0.9, -dir.x * 1.7 * k)); this.ragT = 0;
   }
   step(dt) {
-    if (this.rag) { this.ragT += dt; if (this.ragT < 5 && dt > 0) { this.rag.step(dt, () => 0); const p = this.r.bones.pelvis.position; this.x = p.x; this.z = p.z; if (this.rag.hit > 2.2 && !this.landed) { this.landed = true; this.w.puff(p.x, 0, p.z, 14, 2); this.w.sound?.('thud', 0.55, p); } } return; }
+    if (this.show) { this.show.step(dt); return; } if (this.rag) { this.ragT += dt; if (this.ragT < 5 && dt > 0) { this.rag.step(dt, () => 0); const p = this.r.bones.pelvis.position; this.x = p.x; this.z = p.z; if (this.rag.hit > 2.2 && !this.landed) { this.landed = true; this.w.puff(p.x, 0, p.z, 14, 2); this.w.sound?.('thud', 0.55, p); } } return; }
     this.pace(dt); this.up += (this.upT - this.up) * ease(13, dt); this.low += (this.lowT - this.low) * ease(8, dt); this.kick *= Math.exp(-dt * (this.long ? 9 : 13)); this.flat += (this.flatT - this.flat) * ease(this.flatT ? 9 : 5, dt); if (this.gun?.id) cycleGun(this.gun, dt);
     const g = this.g, f = this.flat; g.position.set(this.x + this.reachX, f * 0.13, this.z + this.reachZ); g.rotation.set(-f * 1.42, this.h, 0); if (this.away) return;
     // the line of the gun, in their own space, and how far it can be from where they stand
@@ -81,7 +82,7 @@ export class Person extends Body {
     stance(this.r, { g: G, low: this.low, up: this.up * (iron ? 0 : 1) * (1 - f), aim: this.aim, long: this.long && !iron, kick: this.kick, swing: this.swing, flinch: Math.max(this.flinch, f * 0.25), side: this.side, limp: this.limp, arm: this.arm, iron, t: this.t, armed: !!this.gun || iron });
     const hang = this.r.fly; if (hang && dt > 0) { hang.step(this.r, dt, G.v); hang.place(this.r); }
   }
-  dispose() { this.r.vox?.dispose?.(); this.g.removeFromParent(); this.r.group.removeFromParent(); }
+  dispose() { this.show?.dispose(); this.r.vox?.dispose?.(); this.g.removeFromParent(); this.r.group.removeFromParent(); }
 }
 
 // ---- on four, or eight
@@ -98,18 +99,18 @@ export class Beast extends Body {
   async sting(x, z, touch) { let hit = false; this.lash = 0; await this.w.every((t) => { this.lash = t < 0.22 ? -0.5 * (t / 0.22) : t < 0.34 ? -0.5 + 1.5 * ((t - 0.22) / 0.12) : Math.max(0, 1 - (t - 0.42) / 0.3); if (!hit && t >= 0.33) { hit = true; touch(); } return t >= 0.72; }); this.lash = 0; }
   fall(dir) { if (this.lying) return; this.lying = true; this.goT = 0; this.vx = dir.x * 1.3; this.vz = dir.z * 1.3; this.rollS = Math.sin(this.h) * dir.z - Math.cos(this.h) * dir.x > 0 ? 1 : -1; this.w.puff(this.x, 0, this.z, 10, 1.8); }
   step(dt) {
-    if (this.away) return; const g = this.g; if (this.lying) { // over on its side, and then it lies still
+    if (this.show) { this.show.step(dt); return; } if (this.away) return; const g = this.g; if (this.lying) { // over on its side, and then it lies still
       this.dead += dt; if (this.dead > 3 && this.settled) return; this.settled = this.dead > 3; const k = 1 - Math.exp(-this.dead * 7); this.x += this.vx * dt; this.z += this.vz * dt; this.vx *= Math.exp(-dt * 5); this.vz *= Math.exp(-dt * 5); this.go *= Math.exp(-dt * 6); g.position.set(this.x, this.B.lift * k * this.scale, this.z); this.o.rotation.set(0, 0, this.rollS * this.B.roll * k); g.rotation.set(0, this.h, 0); poseBeast(this.kind, this.p, { phase: this.phase, run: this.go, t: 0 }); return;
     }
     this.pace(dt); const lame = this.limp ? Math.max(0, Math.sin(this.phase * Math.PI * 2)) * 0.1 * this.go : 0; g.position.set(this.x + this.reachX, (this.up || 0) - this.flinch * 0.03, this.z + this.reachZ); g.rotation.set((this.nose || 0) + this.flinch * 0.12, this.h + this.flinch * 0.35 * this.side, lame - this.flinch * 0.16 * this.side);
     poseBeast(this.kind, this.p, { phase: this.phase, run: this.go * (this.limp ? 0.62 : 1), t: this.t }); if (this.head) this.p.head.rotation.x += this.head; if (this.lash && this.p.a0) for (let i = 0; i < 5; i++) for (const b of ['a', 'b']) this.p[b + i].rotation.x += this.lash * (i ? 0.2 : 0.32);
   }
-  dispose() { this.g.removeFromParent(); }
+  dispose() { this.show?.dispose(); this.r?.vox?.dispose(); this.g.removeFromParent(); }
 }
 
 // ---- whoever came to watch
 class Watcher {
-  constructor(w, f, s, arms) { this.w = w; this.f = f; this.arms = arms; this.t = s.x * 3 + s.z; this.h0 = s.h; this.glad = 0; f.group.position.set(s.x, s.y, s.z); f.group.rotation.y = s.h; w.scene.add(f.group); poseFolk(f, { arms }); cubes(f, afar()); this.x = s.x; this.z = s.z; }
+  constructor(w, f, s, arms) { this.w = w; this.f = f; this.arms = arms; this.t = s.x * 3 + s.z; this.h0 = s.h; this.glad = 0; f.group.position.set(s.x, s.y, s.z); f.group.rotation.y = s.h; w.scene.add(f.group); poseFolk(f, { arms }); cubes(f, infight()); this.x = s.x; this.z = s.z; }
   cheer(k = 1) { this.glad = Math.max(this.glad, k * (0.6 + Math.random() * 0.6)); }
   step(dt) { this.t += dt; this.glad = Math.max(0, this.glad - dt * 0.8); const c = this.w.focus, want = clamp(turnTo(0, Math.atan2(c.x - this.x, c.z - this.z) - this.h0, 1), -0.9, 0.9); this.hy = (this.hy || 0) + (want - (this.hy || 0)) * ease(3, dt); const k = Math.min(1, this.glad); this.f.group.position.y += (Math.max(0, Math.sin(this.t * 9)) * 0.05 * k - (this.lift || 0)); this.lift = Math.max(0, Math.sin(this.t * 9)) * 0.05 * k; poseFolk(this.f, { arms: this.arms, t: this.t * (1 + k), headY: this.hy, headP: 0.18, talk: k }); }
   dispose() { this.f.dispose(); this.f.group.removeFromParent(); }
@@ -129,11 +130,11 @@ const bar = (mat) => { const m = new THREE.Mesh(IRON, mat); return m; }, IRON = 
 export function castOf(w, f, { you, mates = [] }) {
   const steel = new THREE.MeshStandardMaterial({ color: 0x5a5852, roughness: 0.55, metalness: 0.75 }), mat = machineMat(), fur = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 0.6, dust: 0.04, scale: 1.1, bump: 0.0012, worn: true }), herds = {}; fur.color.setScalar(0.74); // a shade darker than out on the road, where they are never seen against this sand
   w.disp.push(steel, mat, fur, IRON.clone());
-  return f.all.map((a) => {
+  const make = (a) => {
     if (!a.i) return mine(w, a, you, steel); if (!a.foe) { const m = mates[a.i - 1], p = body(w, a, m.look, m.paint, m.gun, m.mark, mat, steel); if (m.wounds.length) { mend(p.r); putOn(p.r, m.wounds); } return p; }
-    if (a.beast) { const H = (herds[a.beast] ||= new Herd(a.beast, fur)); const b = new Beast(w, a, H, a.beast, a.scale || 1); if (a.beast === 'scorpion' && a.scale > 2) saddle(b, w); return b; }
+    if (a.beast) { const H = (herds[a.beast] ||= new Herd(a.beast, fur)); const b = new Beast(w, a, H, a.beast, a.scale || 1); if (a.beast === 'scorpion' && a.scale > 2) saddle(b, w); if (wish().voxel) b.r = peltOf(b, H, infight()); return b; }
     const heavy = a.mind === 'heavy' && (HEAVY[a.name] || HEAVY['THE DOORMAN']), who = heavy ? { look: heavy.look(), paint: heavy.paint } : bodyOf(a); return body(w, a, who.look, who.paint, a.gun.base, a.gun.lvl || 1, mat, steel);
-  });
+  }, L = f.all.map(make); L.again = (i) => { L[i].dispose(); L[i] = make(f.all[i]); return L[i]; }; return L; // again: the same one, whole, for the sandbox
 }
 // the bag somebody lost to the big scorpion (roadTalk.js, carrier), stuck between the plates of its back
 function saddle(b, w) {

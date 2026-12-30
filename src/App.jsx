@@ -79,7 +79,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   useEffect(() => { onScreen(together ? 'together' : screen); }, [screen, together, onScreen]);
   const [bikeId, setBike] = useState(() => loadProfile().bike);
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
-  const [fromMap, setFromMap] = useState(false); // the garage was opened on the wasteland map, and goes back there
+  const [fromMap, setFromMap] = useState(false), [page, setPage] = useState('machine'); // the garage was opened on the wasteland map, and goes back there; the page it opens on
   const [hunting, setHunting] = useState(false); // into town with the gun already out
   const [stopped, setStopped] = useState(false); // somebody is in the road between the results and the town
   const [met, setMet] = useState(null); // who you are back in front of, out of the pit: { town, id, how, top }
@@ -146,12 +146,13 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   }
 
   if (screen === 'garage') {
-    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap ? 'world' : room.link ? 'lan' : 'menu'); }} />;
+    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap ? 'world' : room.link ? 'lan' : 'menu'); }}
+      page={page} onTown={room.link ? null : (to) => { const s = loadRpg(); setRpg(s); setFromMap(false); setHunting(false); setMet(to ? { town: s.location, sent: true, ...to } : null); setScreen('townvisit'); }} />; // into the town you last stood in, without a ride; somebody with no save yet stands in the first one
   }
 
   if (screen === 'lan') {
     return (
-      <Lan link={room.link} host={host} straight={open || calling || (to === 'lan' && !call)} called={calling} onAim={room.aim} onSit={room.sit} onGarage={() => setScreen('garage')}
+      <Lan link={room.link} host={host} straight={open || calling || (to === 'lan' && !call)} called={calling} onAim={room.aim} onSit={room.sit} onGarage={() => { setPage('machine'); setScreen('garage'); }}
         onRider={(who) => (who === 'changed' ? onChanged() : setScreen('setup'))} onBack={(way) => { room.leave(); setCalling(false); if (!way) setScreen(loadProfile().name ? 'menu' : 'setup'); }} />
     );
   }
@@ -177,7 +178,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
         lastLeg={lastLeg}
         onRide={startLeg}
         onArena={() => setScreen('arena')}
-        onGarage={() => { setFromMap(true); setScreen('garage'); }}
+        onGarage={() => { setFromMap(true); setPage('machine'); setScreen('garage'); }}
         onVisit={(_, hunt) => { setHunting(!!hunt); setScreen('townvisit'); }}
         onExit={() => { setRpgLeg(null); setScreen('menu'); }}
       />
@@ -212,15 +213,15 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       onLan={() => setScreen('lan')}
       onKnockout={startKnockout}
       onPackage={startPackage}
-      onGarage={() => setScreen('garage')}
+      onGarage={(to) => { setPage(to === 'rider' ? 'skills' : 'machine'); setScreen('garage'); }}
       cabinet={cabinet}
       service={service}
       onServiceDone={() => setScreen(first())}
       onNewPlayer={onNewPlayer}
       onCabinet={onCabinet}
       onRider={() => setScreen('setup')}
-      onHub={() => setScreen('hub')}
-      onWorld={() => setScreen('world')}
+      onHub={() => { setRpg(loadRpg()); setScreen('hub'); }}
+      onWorld={() => { setRpg(loadRpg()); setScreen('world'); }} // other races give experience too, and it is all one
     />
   ) : (
     <RaceScreen

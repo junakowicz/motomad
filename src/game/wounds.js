@@ -45,6 +45,7 @@ const main = (a, b) => { let k = 0, w = -1; for (let i = 0; i < 32; i += 8) { co
 
 // colours as they are written down: square roots of light
 const SKINLESS = [104, 22, 17], FLESH = [134, 31, 25], BONE = [206, 193, 164], GUTS = [122, 48, 54], BRAIN = [170, 124, 118], BLOOD = [98, 22, 17], OLD = [60, 25, 19], CHAR = [34, 29, 26], ASH = [150, 144, 134], GOO = [112, 118, 42], FROST = [184, 200, 208], FROZEN = [178, 126, 124], DIRT = [104, 88, 70], LINING = [44, 38, 33], METAL = [138, 134, 126], OIL = [20, 18, 17], STEEL = [92, 94, 96], BRASS = [150, 116, 58], WIRE = [126, 40, 30], DRY = [128, 114, 88]; // no blood: they are stuffed with old wool
+const ICHOR = [72, 67, 30], INNARDS = [0, [66, 50, 34], [94, 88, 42], [58, 44, 30], [116, 109, 54], [116, 109, 54]]; // what a scorpion has instead
 // bones, by their joints: how thick they are, metres
 const BONES = [['pelvis', 'spine_01', 0.028], ['spine_01', 'spine_02', 0.026], ['spine_02', 'spine_03', 0.026], ['spine_03', 'neck_01', 0.025], ['neck_01', 'head', 0.022], ...['l', 'r'].flatMap((s) => [['spine_03', `upperarm_${s}`, 0.016], [`upperarm_${s}`, `lowerarm_${s}`, 0.02], [`lowerarm_${s}`, `hand_${s}`, 0.018], [`hand_${s}`, `knuckle_${s}`, 0.016], ['pelvis', `thigh_${s}`, 0.03], [`thigh_${s}`, `calf_${s}`, 0.026], [`calf_${s}`, `foot_${s}`, 0.022], [`foot_${s}`, `ball_${s}`, 0.018]])];
 
@@ -54,17 +55,19 @@ function open(v) {
   if (v.W) return v.W; const S = v.S, { G, nx, ny, nz, n } = S, cells = G.length, dy = nx, dz = nx * ny, many = Math.ceil(n * 1.5) + 512, more = (a) => { const b = new a.constructor(many * (a.length / n)); b.set(a); return b; };
   const W = (v.W = { cell: S.cell, x0: S.x0, y0: S.y0, z0: S.z0, nx, ny, nz, off: [1, -1, dy, -dy, dz, -dz], cs: [0, 1, dy, dy + 1, dz, dz + 1, dy + dz, dy + dz + 1], G: G.slice(), id: new Int32Array(cells), near: new Int32Array(cells), dep: new Uint8Array(cells), n, n0: n, room: many, at: more(new Int32Array(S.at)), si: more(S.si.subarray(0, n)), sw: more(S.sw.subarray(0, n)), nor: more(S.nor), col: more(S.col), surf: more(S.surf), dec: more(S.dec), airy: more(S.airy), raw: new Uint8Array(many), hot: new Uint8Array(many), kind: new Uint8Array(many), slot: new Int32Array(many * 6).fill(-1), F: new Int32Array(S.cap), nf: S.F.length, cap: S.cap, U: new Uint32Array(S.buf.array.buffer), buf: S.buf, flag: new Uint8Array(S.cap), dirty: [], run: [], hots: [], list: [], full: slack(S.F.length) - 60, cut: [] });
   W.pure = W.U.slice(0, (W.nf * 4 * RAW) / 4); W.F.set(S.F); for (let i = 0; i < W.nf; i++) W.slot[S.F[i]] = i;
-  const bones = v.r.skel.bones, B = W.dep, q = new Int32Array(cells); let h = 0, t = 0; W.reg = Uint8Array.from(bones, (b) => part(b.name)); // hair and capes hang on bones without a name
+  const X = v.r.frame, bones = v.r.skel.bones, B = W.dep, q = new Int32Array(cells); let h = 0, t = 0; W.reg = X ? X.reg : Uint8Array.from(bones, (b) => part(b.name)); // hair and capes hang on bones without a name. frame: an animal says itself what is where (brawl/pelt.js)
+  W.only = -1; W.trunk = X ? X.trunk : TORSO; W.thick = X ? X.thick : 1; W.ichor = !!X?.ichor;
   for (let k = 0; k < n; k++) { const c = S.at[k]; W.id[c] = W.near[c] = k + 1; q[t++] = c; } while (h < t) { const c = q[h++], k = W.near[c]; for (let d = 0; d < 6; d++) { const p = c + W.off[d]; if (!G[p] && !W.near[p]) { W.near[p] = k; q[t++] = p; } } } // whose skin each bit of the inside moves with
-  for (const e of S.skin) { const c = Math.abs(e); B[c] += e > 0 ? 255 : 1; } for (let r = 0; r < cells; r += nx) { let w = 0; for (let x = 0; x < nx; x++) { w = (w + B[r + x]) & 255; B[r + x] = w > 0 && w < 128 && G[r + x] !== 2 ? 1 : 0; } }
-  const J = (W.J = joints(v)), inv = 1 / S.cell, ox = S.x0 + 0.5, oy = S.y0 + 0.5, oz = S.z0 + 0.5, cellOf = (p) => V(p.x * inv - ox, p.y * inv - oy, p.z * inv - oz); W.cellOf = cellOf; W.seg = BONES.map(([a, b, r]) => ({ a: cellOf(J[a]), d: cellOf(J[b]).sub(cellOf(J[a])), r: Math.max(r * inv, 0.66) })); W.skull = cellOf(J.skull);
+  if (X) for (let c = 0; c < cells; c++) B[c] = G[c] === 2 ? 0 : 1; else {
+  for (const e of S.skin) { const c = Math.abs(e); B[c] += e > 0 ? 255 : 1; } for (let r = 0; r < cells; r += nx) { let w = 0; for (let x = 0; x < nx; x++) { w = (w + B[r + x]) & 255; B[r + x] = w > 0 && w < 128 && G[r + x] !== 2 ? 1 : 0; } } }
+  const J = (W.J = X ? {} : joints(v)), inv = 1 / S.cell, ox = S.x0 + 0.5, oy = S.y0 + 0.5, oz = S.z0 + 0.5, cellOf = (p) => V(p.x * inv - ox, p.y * inv - oy, p.z * inv - oz); W.cellOf = cellOf; const line = (a, b, r) => ({ a: cellOf(a), d: cellOf(b).sub(cellOf(a)), r: Math.max(r * inv, 0.66) }); W.seg = X ? X.seg.map((s) => line(...s)) : BONES.map(([a, b, r]) => line(J[a], J[b], r)); W.sk = X ? X.sk : [0.077, 0.12, 0.095]; W.skull = X ? X.skull && cellOf(X.skull) : cellOf(J.skull); W.rib = X ? X.rib && line(...X.rib) : line(J.spine_02, J.neck_01, 0); W.gut = X ? X.gut && line(...X.gut) : line(J.pelvis, J.spine_02, 0.12);
   const fill = (c, r, on) => { for (let z = Math.max(1, Math.ceil(c.z - r)); z <= Math.min(nz - 2, c.z + r); z++) for (let y = Math.max(1, Math.ceil(c.y - r)); y <= Math.min(ny - 2, c.y + r); y++) for (let x = Math.max(1, Math.ceil(c.x - r)); x <= Math.min(nx - 2, c.x + r); x++) { const i = x + y * dy + z * dz; if (G[i] !== 2 && on(x, y, z)) B[i] = 1; } };
-  fill(W.skull, 0.125 * inv, (x, y, z) => skullAt(W, x, y, z) < 1.12); for (const s of ['l', 'r']) for (const [a, b] of [['calf', 'foot'], ['foot', 'ball']]) { const A = cellOf(J[`${a}_${s}`]), D = cellOf(J[`${b}_${s}`]).sub(A), R = 0.042 * inv; fill(A.clone().addScaledVector(D, 0.5), D.length() / 2 + R, (x, y, z) => toSeg(A, D, x, y, z) < R); } // no suit goes down into a boot or up into a helmet
+  if (!X) fill(W.skull, 0.125 * inv, (x, y, z) => skullAt(W, x, y, z) < 1.12); for (const s of X ? [] : ['l', 'r']) for (const [a, b] of [['calf', 'foot'], ['foot', 'ball']]) { const A = cellOf(J[`${a}_${s}`]), D = cellOf(J[`${b}_${s}`]).sub(A), R = 0.042 * inv; fill(A.clone().addScaledVector(D, 0.5), D.length() / 2 + R, (x, y, z) => toSeg(A, D, x, y, z) < R); } // no suit goes down into a boot or up into a helmet
   h = t = 0; for (let c = 0; c < cells; c++) if (B[c]) { let d = 0; for (; d < 6; d++) if (!B[c + W.off[d]]) break; if (d < 6) q[t++] = c; else B[c] = 255; } while (h < t) { const c = q[h++], k = B[c]; for (let d = 0; d < 6; d++) { const p = c + W.off[d]; if (B[p] === 255) { B[p] = Math.min(254, k + 1); q[t++] = p; } } } // how deep under the skin
   return W;
 }
 const toSeg = (a, d, x, y, z) => { const ax = x - a.x, ay = y - a.y, az = z - a.z, t = clamp((ax * d.x + ay * d.y + az * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z || 1), 0, 1); return Math.hypot(ax - d.x * t, ay - d.y * t, az - d.z * t); };
-const skullAt = (W, x, y, z) => { const c = W.cell, a = ((x - W.skull.x) * c) / 0.077, b = ((y - W.skull.y) * c) / 0.12, d = ((z - W.skull.z) * c) / 0.095; return Math.sqrt(a * a + b * b + d * d); };
+const skullAt = (W, x, y, z) => { if (!W.skull) return 9; const c = W.cell, K = W.sk, a = ((x - W.skull.x) * c) / K[0], b = ((y - W.skull.y) * c) / K[1], d = ((z - W.skull.z) * c) / K[2]; return Math.sqrt(a * a + b * b + d * d); };
 // where the joints are in the pose the cubes were laid in
 function joints(v) { const r = v.r, J = {}, bones = r.skel.bones; for (const n in r.J) J[n] = r.J[n].clone(); J.skull = r.head ? r.J.head.clone().add(r.head.position) : V(0, 1.432, 0.224); if (v.refs) { const of = (n) => bones.findIndex((b) => b.name === n), M = (n) => v.refs[of(n)]; for (const n in J) { const b = { ball_l: 'foot_l', ball_r: 'foot_r', knuckle_l: 'hand_l', knuckle_r: 'hand_r', headTop: 'head', skull: 'head' }[n] || n; if (of(b) >= 0) J[n].applyMatrix4(M(b)); } } return J; }
 
@@ -72,13 +75,13 @@ function joints(v) { const r = v.r, J = {}, bones = r.skel.bones; for (const n i
 const GOT = { c: [0, 0, 0], rough: 0.9, metal: 0, raw: 0, kind: 0 };
 // what is inside at a cell: 0 what the gear is stuffed with, 1 under the skin, 2 flesh, 3 bone, 4 guts, 5 brain, 6 works, 7 a strut
 function inside(W, c) {
-  const z = (c / (W.nx * W.ny)) | 0, y = ((c - z * W.nx * W.ny) / W.nx) | 0, x = c % W.nx, d = W.dep[c]; if (!d) return 0; const deep = (d - 0.5) * W.cell; if (W.robot) { for (const s of W.seg) if (toSeg(s.a, s.d, x, y, z) < s.r) return 7; return d < 2 ? 0 : 6; }
-  const k = skullAt(W, x, y, z); if (k < 1.12) return k > 0.98 ? 1 : k > 0.76 ? 3 : 5; for (const s of W.seg) if (toSeg(s.a, s.d, x, y, z) < s.r) return 3; if (d < 2) return 0; const g = W.reg[main(W.si[W.near[c] - 1], W.sw[W.near[c] - 1])] === TORSO;
-  if (g && deep > 0.022 && deep < 0.055) { const s = W.seg[2], e = W.seg[3], a = s.a, D = V().copy(e.a).add(e.d).sub(a), t = ((x - a.x) * D.x + (y - a.y) * D.y + (z - a.z) * D.z) / D.length(); if (t > 0 && t < D.length() && ((t * W.cell) / 0.052) % 1 < 0.45) return 3; } // ribs
-  if (g && deep > 0.05) { const s = W.seg[0]; if (toSeg(s.a, V().copy(W.seg[2].a).sub(s.a), x, y, z) < 0.12 / W.cell) return 4; } return deep < 0.03 ? 1 : 2;
+  const z = (c / (W.nx * W.ny)) | 0, y = ((c - z * W.nx * W.ny) / W.nx) | 0, x = c % W.nx, d = W.dep[c]; if (!d) return 0; const deep = ((d - 0.5) * W.cell) / W.thick, hide = W.trunk !== TORSO; if (W.robot) { for (const s of W.seg) if (toSeg(s.a, s.d, x, y, z) < s.r) return 7; return d < 2 ? 0 : 6; }
+  const k = skullAt(W, x, y, z); if (k < 1.12) return k > 0.98 ? 1 : k > 0.76 ? 3 : 5; for (const s of W.seg) if (toSeg(s.a, s.d, x, y, z) < s.r) return 3; if (d < 2) return hide ? 1 : 0; const g = W.reg[main(W.si[W.near[c] - 1], W.sw[W.near[c] - 1])] === W.trunk;
+  if (g && W.rib && deep > 0.022 && deep < 0.055) { const { a, d: D } = W.rib, l = D.length(), t = ((x - a.x) * D.x + (y - a.y) * D.y + (z - a.z) * D.z) / l; if (t > 0 && t < l && ((t * W.cell) / (0.052 * W.thick)) % 1 < 0.45) return 3; } // ribs
+  if (g && W.gut && deep > 0.05 && toSeg(W.gut.a, W.gut.d, x, y, z) < W.gut.r) return 4; return deep < 0.03 ? 1 : 2;
 }
 function stuff(W, c, kind, how) {
-  const o = GOT, h = hash(c, 5), T = kind === 0 ? LINING : kind === 7 ? STEEL : kind === 6 ? (h < 0.5 ? STEEL : h < 0.72 ? OIL : h < 0.86 ? BRASS : WIRE) : how.dry ? DRY : kind === 1 ? SKINLESS : kind === 2 ? FLESH : kind === 3 ? BONE : kind === 4 ? GUTS : BRAIN, l = 0.86 + 0.26 * hash(c, 9);
+  const o = GOT, h = hash(c, 5), T = kind === 0 ? LINING : kind === 7 ? STEEL : kind === 6 ? (h < 0.5 ? STEEL : h < 0.72 ? OIL : h < 0.86 ? BRASS : WIRE) : how.dry ? DRY : W.ichor ? INNARDS[kind] : kind === 1 ? SKINLESS : kind === 2 ? FLESH : kind === 3 ? BONE : kind === 4 ? GUTS : BRAIN, l = 0.86 + 0.26 * hash(c, 9);
   for (let i = 0; i < 3; i++) o.c[i] = T[i] * l; o.metal = kind > 5 ? 0.7 : 0; o.rough = kind === 0 ? 0.95 : kind > 5 ? 0.5 : kind === 3 ? 0.62 : how.dry ? 0.9 : 0.42; o.raw = kind === 0 ? 0.6 : 1; o.kind = kind; return o;
 }
 const touch = (W, i, f) => { if (!W.flag[i]) W.dirty.push(i); W.flag[i] |= f; }; // 1 send, 2 paint, 4 write anew
@@ -96,7 +99,7 @@ function born(W, c, how) {
 }
 // takes cells out: what was behind them is seen now
 function take(W, gone, how) {
-  const { G, id, off } = W; if (how.lost) { const every = Math.ceil(gone.length / 160); for (let i = 0; i < gone.length; i += every) { const c = gone[i], k = id[c] - 1; let q = k >= 0 ? W.col[k] : 0; if (k < 0) { const o = stuff(W, c, how.held ? 0 : inside(W, c), how); q = four(o.c[0], o.c[1], o.c[2], 0); } how.lost.push(c, q); } }
+  const { G, id, off } = W; if (how.lost) { const every = Math.ceil(gone.length / 400); for (let i = 0; i < gone.length; i += every) { const c = gone[i], k = id[c] - 1; let q = k >= 0 ? W.col[k] : 0; if (k < 0) { const o = stuff(W, c, how.held ? 0 : inside(W, c), how); q = four(o.c[0], o.c[1], o.c[2], 0); } how.lost.push(c, q); } }
   for (const c of gone) G[c] = 2;
   for (const c of gone) { const k = id[c] - 1; if (k >= 0) for (let d = 0; d < 6; d++) drop(W, k * 6 + d); }
   for (const c of gone) for (let d = 0; d < 6; d++) { const q = c + off[d]; if (G[q] === 2) continue; let k = id[q] - 1; if (G[q] === 0) k = born(W, q, how); else if (k < W.n0 && !W.raw[k]) look(W, k, 0.6); put(W, k * 6 + (d ^ 1)); }
@@ -119,8 +122,8 @@ function send(v, tell = true) { // tell: the far copies (lod.js) have to know as
 // ---- the kinds of harm ------------------------------------------------------------------------
 const E = { c: 0, k: 0, x: 0, y: 0, z: 0, i: V() }; // where it went in: the cell, its cube, the way into the body
 const same = (a, b) => a === b || a === CLOTH || b === CLOTH || a === TORSO || b === TORSO;
-// every cube round a place, with how far away it is in metres
-function ball(W, at, R, fn) { const r = R / W.cell, { nx, ny, nz } = W, dz = nx * ny; for (let z = Math.max(1, Math.ceil(at.z - r)); z <= Math.min(nz - 2, at.z + r); z++) for (let y = Math.max(1, Math.ceil(at.y - r)); y <= Math.min(ny - 2, at.y + r); y++) for (let x = Math.max(1, Math.ceil(at.x - r)); x <= Math.min(nx - 2, at.x + r); x++) { const c = x + y * nx + z * dz, g = W.G[c]; if (g === 2) continue; const a = x - at.x, b = y - at.y, e = z - at.z, d = a * a + b * b + e * e; if (d <= r * r) fn(c, Math.sqrt(d) * W.cell, g, a, b, e); } }
+// every cube round a place, with how far away it is in metres. only: an animal's parts lie next to each other in the grid and have nothing to do with one another
+function ball(W, at, R, fn) { const r = R / W.cell, { nx, ny, nz } = W, dz = nx * ny; for (let z = Math.max(1, Math.ceil(at.z - r)); z <= Math.min(nz - 2, at.z + r); z++) for (let y = Math.max(1, Math.ceil(at.y - r)); y <= Math.min(ny - 2, at.y + r); y++) for (let x = Math.max(1, Math.ceil(at.x - r)); x <= Math.min(nx - 2, at.x + r); x++) { const c = x + y * nx + z * dz, g = W.G[c]; if (g === 2 || (W.only >= 0 && mine(W, (g === 1 ? W.id[c] : W.near[c]) - 1) !== W.only)) continue; const a = x - at.x, b = y - at.y, e = z - at.z, d = a * a + b * b + e * e; if (d <= r * r) fn(c, Math.sqrt(d) * W.cell, g, a, b, e); } }
 const mine = (W, k) => W.reg[main(W.si[k], W.sw[k])];
 const spare = (W, c, how) => how.alive && W.G[c] !== 2 && (W.G[c] === 1 ? W.kind[W.id[c] - 1] === 3 || W.kind[W.id[c] - 1] === 7 : [3, 7].includes(inside(W, c))); // the living keep their bones
 // a dent that follows the surface: r wide, deep in the middle
@@ -149,7 +152,7 @@ const HARM = {
   incendiary(W, e, dir, s, how) {
     const at = V(e.x, e.y, e.z), h = how.seed, R = 0.185 * s, deep = (c, d) => ss(1, 0.35, d / R + (lump(W, c, h) - 0.5) * 0.7); if (!how.held) dent(W, at, e.i, 0.05 * s, 0.026, how, 0.9);
     const pits = []; ball(W, at, R * 0.7, (c, d, g) => { if (g === 1 && hash(c, h + 4) < (how.held ? 0.1 : 0.2) && same(mine(W, W.id[c] - 1), how.reg) && !spare(W, c, how) && airs(W, c).s > 5) pits.push(c); }); take(W, pits, how);
-    const raw = how.oil ? STEEL : how.dry ? DRY : how.old ? OLD : SKINLESS, wet = how.oil ? OIL : how.dry ? LINING : how.old ? OLD : BLOOD;
+    const raw = how.oil ? STEEL : how.dry ? DRY : W.ichor ? INNARDS[2] : how.old ? OLD : SKINLESS, wet = how.oil ? OIL : how.dry ? LINING : W.ichor ? ICHOR : how.old ? OLD : BLOOD;
     ball(W, at, R, (c, d, g) => { if (g !== 1) return; const k = W.id[c] - 1; if (!same(mine(W, k), how.reg)) return; const a = deep(c, d), q = hash(c, h + 5); if (a <= 0) return;
       if (how.held) { if (a > 0.45 && q < 0.4) { paint(W, k, METAL, 0.75, 0.5, 0.6); W.surf[k] = (W.surf[k] & 0xffff00ff) | (150 << 8); } else paint(W, k, q > 0.8 ? [92, 58, 34] : CHAR, a, 0.95, 0.8 * a); }
       else if (a > 0.62 && q < 0.72) paint(W, k, q < 0.26 ? wet : raw, 0.92, 0.45, 0.9); else paint(W, k, CHAR, a * 1.15, 0.95, 0.9 * a);
@@ -170,22 +173,23 @@ const HARM = {
   },
   explosion(W, e, dir, s, how) {
     const at = V(e.x, e.y, e.z), h = how.seed, R = 0.2 * s; if (how.held) { const pits = []; ball(W, at, 0.13 * s, (c, d, g) => { if (g === 1 && hash(c, h) < 0.3 && airs(W, c).s > 5) pits.push(c); }); take(W, pits, how); } else dent(W, at, e.i, 0.085 * s, 0.05 * s, how, 1.6);
-    ball(W, at, R, (c, d, g) => { if (g !== 1) return; const k = W.id[c] - 1; if (!same(mine(W, k), how.reg)) return; const n = lump(W, c, h), a = ss(1, 0.25, d / R + (n - 0.5) * 0.8); paint(W, k, CHAR, a * (W.kind[k] ? 0.35 : 0.95), 0.9, 0.7 * a); if (!how.held && !how.dry && hash(c, h + 3) < 0.4 * a) paint(W, k, how.oil ? OIL : how.old ? OLD : BLOOD, 0.7, 0.45, 0.8); }); if (!how.held) spill(W, at, 4, 0.08, 0.26, BLOOD, how);
+    ball(W, at, R, (c, d, g) => { if (g !== 1) return; const k = W.id[c] - 1; if (!same(mine(W, k), how.reg)) return; const n = lump(W, c, h), a = ss(1, 0.25, d / R + (n - 0.5) * 0.8); paint(W, k, CHAR, a * (W.kind[k] ? 0.35 : 0.95), 0.9, 0.7 * a); if (!how.held && !how.dry && hash(c, h + 3) < 0.4 * a) paint(W, k, how.oil ? OIL : W.ichor ? ICHOR : how.old ? OLD : BLOOD, 0.7, 0.45, 0.8); }); if (!how.held) spill(W, at, 4, 0.08, 0.26, BLOOD, how);
   },
   scrape(W, e, dir, s, how) {
-    const at = V(e.x, e.y, e.z), h = how.seed, R = 0.085 * s, gone = []; ball(W, at, R, (c, d, g) => { if (g === 1 && !W.kind[W.id[c] - 1] && lump(W, c, h) > 0.42 + 0.4 * (d / R) && airs(W, c).s > 5 && !spare(W, c, how)) gone.push(c); }); how.new = []; take(W, gone, how); for (const k of how.new) paint(W, k, how.held || how.dry ? DIRT : SKINLESS, 0.45, 0.7, 0.5); how.new = null; ball(W, at, R * 1.5, (c, d, g) => { if (g === 1) paint(W, W.id[c] - 1, DIRT, (1 - d / (R * 1.5)) * 0.8 * hash(c, h + 1), 0.95, 0.4); });
+    const at = V(e.x, e.y, e.z), h = how.seed, R = 0.085 * s, gone = []; ball(W, at, R, (c, d, g) => { if (g === 1 && !W.kind[W.id[c] - 1] && lump(W, c, h) > 0.42 + 0.4 * (d / R) && airs(W, c).s > 5 && !spare(W, c, how)) gone.push(c); }); how.new = []; take(W, gone, how); for (const k of how.new) paint(W, k, how.held || how.dry || W.ichor ? DIRT : SKINLESS, 0.45, 0.7, 0.5); how.new = null; ball(W, at, R * 1.5, (c, d, g) => { if (g === 1) paint(W, W.id[c] - 1, DIRT, (1 - d / (R * 1.5)) * 0.8 * hash(c, h + 1), 0.95, 0.4); });
   },
 };
 const lump = (W, c, h) => { const dz = W.nx * W.ny, z = (c / dz) | 0, y = ((c - z * dz) / W.nx) | 0, x = c % W.nx, m = W.cell > 0.02 ? 2 : 3; return 0.6 * hash(((x / m) | 0) + ((y / m) | 0) * 91 + ((z / m) | 0) * 8191, h) + 0.4 * hash(c, h + 7); };
-const blot = (W, at, R, what, how) => { if (how.dry) return; const T = how.oil ? OIL : how.old ? OLD : what; ball(W, at, R, (c, d, g) => { if (g !== 1) return; const k = W.id[c] - 1, b = W.kind[k]; const a = (1 - d / R) * 1.5 - hash(c, how.seed + 6) * 0.75; if (a > 0) paint(W, k, T, b === 3 ? a * 0.4 : a, 0.42, 0.8 * a); }); };
+const blot = (W, at, R, what, how) => { if (how.dry) return; const T = how.oil ? OIL : W.ichor ? ICHOR : how.old ? OLD : what; ball(W, at, R, (c, d, g) => { if (g !== 1) return; const k = W.id[c] - 1, b = W.kind[k]; const a = (1 - d / R) * 1.5 - hash(c, how.seed + 6) * 0.75; if (a > 0) paint(W, k, T, b === 3 ? a * 0.4 : a, 0.42, 0.8 * a); }); };
 const nearest = (W, at) => { let b = 1e9, k = -1; ball(W, at, W.cell * 3.2, (c, d, g) => { if (g === 1 && d < b && airs(W, c).s > 3) { b = d; k = W.id[c] - 1; } }); return k; };
-function spill(W, at, n, a, b, what, how) { if (how.dry && what !== GOO) return; const T = what === GOO ? GOO : how.oil ? OIL : how.old ? OLD : what, L = []; ball(W, at, 0.05 + W.cell, (c, d, g, x, y, z) => { if (g === 1 && airs(W, c).s > 5) L.push([y + hash(c, how.seed) * 2, W.id[c] - 1]); }); L.sort((p, q) => p[0] - q[0]); for (let i = 0; i < n && L.length; i++) { const k = L[Math.min(L.length - 1, i * 2)][1]; paint(W, k, T, 0.9, 0.42, 0.8); drip(W, k, a + (b - a) * hash(i, how.seed + 8), T, how); } }
+function spill(W, at, n, a, b, what, how) { if (how.dry && what !== GOO) return; const T = what === GOO ? GOO : how.oil ? OIL : W.ichor ? ICHOR : how.old ? OLD : what, L = []; ball(W, at, 0.05 + W.cell, (c, d, g, x, y, z) => { if (g === 1 && airs(W, c).s > 5) L.push([y + hash(c, how.seed) * 2, W.id[c] - 1]); }); L.sort((p, q) => p[0] - q[0]); for (let i = 0; i < n && L.length; i++) { const k = L[Math.min(L.length - 1, i * 2)][1]; paint(W, k, T, 0.9, 0.42, 0.8); drip(W, k, a + (b - a) * hash(i, how.seed + 8), T, how); } }
 
 // ---- where it lands ---------------------------------------------------------------------------
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _w = V(), _one = V(1, 1, 1), _q = new THREE.Quaternion(), LIMBS = [['pelvis', 'spine_02', 0.13, 3], ['spine_02', 'neck_01', 0.15, 6], ['head', null, 0.13, 1.4], ...['l', 'r'].flatMap((s) => [[`upperarm_${s}`, `lowerarm_${s}`, 0.06, 1.3], [`lowerarm_${s}`, `hand_${s}`, 0.05, 1], [`thigh_${s}`, `calf_${s}`, 0.085, 1.3], [`calf_${s}`, `foot_${s}`, 0.06, 0.9]])];
 // A shot from `from` towards `to`, as it is in the pose they are in: which limb it meets, and the same line in the pose of the grid.
 // Without `to` it goes for some part of them, mostly the middle; without `from` it comes from anywhere round them
 export function aim(r, { from, to, seed = (Math.random() * 256) | 0, limb } = {}) {
+  if (r.frame) return r.frame.aim(r, { from, to, seed, limb }, hash);
   const B = r.bones, g = r.group; g.updateWorldMatrix(true, false); _m.copy(g.matrixWorld).invert(); const A = from ? V(from.x, from.y, from.z).applyMatrix4(_m) : V(Math.sin(seed * 1.7) * 6, 1.6, Math.cos(seed * 1.7) * 6), T = to && V(to.x, to.y, to.z).applyMatrix4(_m), ends = (L) => [B[L[0]].position, L[1] ? B[L[1]].position : V().copy(r.head ? r.head.position : V(0, 0.06, 0.03)).applyQuaternion(B.head.quaternion).add(B.head.position)];
   let L = limb && LIMBS.find((q) => q[0] === limb), u = 0.2 + 0.6 * hash(seed, 1); const D = V();
   if (!L && T) { D.subVectors(T, A).normalize(); let best = 1e9; for (const q of LIMBS) { const [a, b] = ends(q); for (let i = 0; i < 5; i++) { const p = V().lerpVectors(a, b, (i + 0.5) / 5), w = V().subVectors(p, A), t = w.dot(D), d = w.addScaledVector(D, -t).length() - q[2]; const s = d < 0 ? t * 0.02 - 1 : d; if (s < best) { best = s; L = q; u = (i + 0.5) / 5; } } } }
@@ -197,10 +201,12 @@ function enter(W, p, d, reg, far) { const x = p.clone(), { nx, ny, nz } = W, dz 
 
 // ---- one wound ----------------------------------------------------------------------------------
 // rec: [kind (+8: the plate held), bone, place x y z, way x y z, size, seed], all small whole numbers
-const POW = 50;
+const POW = 50, unit = (r) => (r.frame ? 60 : 200); // steps a metre has, for where it is: half a centimetre on a rider
+// where a bone is, in metres of the world
+const stands = (r, o, M) => (r.frame ? M.copy(o.matrixWorld).scale(_w.setScalar(1 / r.frame.k)) : M.compose(o.position, o.quaternion, _one).premultiply(r.group.matrixWorld));
 function apply(v, rec, how) {
-  const W = open(v), [t, b, x, y, z, dx, dy, dz, s, seed] = rec, bone = v.r.skel.bones[b]; if (!bone || !TYPES[t & 7]) return null; W.robot = v.robot; const J = v.r.J[bone.name], P = V(x / 200, y / 200, z / 200).add(J), D = V(dx, dy, dz).normalize(); if (v.refs) { P.applyMatrix4(v.refs[b]); D.transformDirection(v.refs[b]); }
-  const reg = W.reg[b], p = W.cellOf(P).addScaledVector(D, -0.1 / W.cell); if (!enter(W, p, D, reg, 0.4 / W.cell)) return null; const set = wish().wounds; how = { alive: true, fresh: false, ...how, held: t >= 8, seed, reg, dry: set === 'dry', oil: v.robot }; HARM[TYPES[t & 7]](W, { ...E, i: E.i.clone() }, D, s / POW, how); W.list.push(rec); return how;
+  const W = open(v), [t, b, x, y, z, dx, dy, dz, s, seed] = rec, bone = v.r.skel.bones[b]; if (!bone || !TYPES[t & 7]) return null; W.robot = v.robot; const J = v.r.J[bone.name], U = unit(v.r), P = V(x / U, y / U, z / U).add(J), D = V(dx, dy, dz).normalize(); if (v.refs) { P.applyMatrix4(v.refs[b]); D.transformDirection(v.refs[b]); }
+  const reg = W.reg[b], p = W.cellOf(P).addScaledVector(D, -0.1 / W.cell); W.only = v.r.frame ? reg : -1; if (!enter(W, p, D, reg, 0.4 / W.cell)) return null; const set = wish().wounds; how = { alive: true, fresh: false, ...how, held: t >= 8, seed, reg, dry: set === 'dry', oil: v.robot }; HARM[TYPES[t & 7]](W, { ...E, i: E.i.clone() }, D, s / POW, how); W.list.push(rec); return how;
 }
 // The same on a smooth body: a picture on the clothes (marks.js), and nothing comes off
 function stain(r, hit) {
@@ -212,12 +218,12 @@ function stain(r, hit) {
 export function hurt(r, hit = {}) {
   if (!r.vox) return stain(r, hit);
   const v = r.vox; if (!v || !v.on || wish().wounds === 'off') return null; if (hit.robot) v.robot = true; const W = open(v); if (W.list.length >= MOST || W.nf > W.full) return null; /* there is not much left to hit */ const seed = hit.seed ?? (Math.random() * 256) | 0, a = hit.aim || aim(r, { ...hit, seed }), b = r.skel.bones.findIndex((q) => q.name === a.bone), J = r.J[a.bone], P = a.p.clone().add(J), D = a.d.clone(); if (v.refs) { P.applyMatrix4(v.refs[b]); D.transformDirection(v.refs[b]); }
-  const p = W.cellOf(P).addScaledVector(D, -0.5 / W.cell); if (!enter(W, p, D, W.reg[b], 1 / W.cell)) return null; const at = V(E.x + W.x0 + 0.5, E.y + W.y0 + 0.5, E.z + W.z0 + 0.5).multiplyScalar(W.cell); if (v.refs) at.applyMatrix4(_m.copy(v.refs[b]).invert()); at.sub(J); const i8 = (q) => clamp(Math.round(q), -127, 127), t = Math.max(0, TYPES.indexOf(hit.type || 'kinetic'));
-  const rec = [t + (hit.held ? 8 : 0), b, i8(at.x * 200), i8(at.y * 200), i8(at.z * 200), i8(a.d.x * 100), i8(a.d.y * 100), i8(a.d.z * 100), clamp(Math.round((hit.size ?? 1) * POW), 20, 120), seed]; const how = apply(v, rec, { fresh: true, alive: hit.alive !== false, lost: hit.lost ? [] : null }); if (!how) return null; send(v);
+  const far = r.frame?.far || 0.5, p = W.cellOf(P).addScaledVector(D, -far / W.cell); if (!enter(W, p, D, W.reg[b], (far * 2) / W.cell)) return null; const at = V(E.x + W.x0 + 0.5, E.y + W.y0 + 0.5, E.z + W.z0 + 0.5).multiplyScalar(W.cell); if (v.refs) at.applyMatrix4(_m.copy(v.refs[b]).invert()); at.sub(J); const i8 = (q) => clamp(Math.round(q), -127, 127), t = Math.max(0, TYPES.indexOf(hit.type || 'kinetic'));
+  const U = unit(r), rec = [t + (hit.held ? 8 : 0), b, i8(at.x * U), i8(at.y * U), i8(at.z * U), i8(a.d.x * 100), i8(a.d.y * 100), i8(a.d.z * 100), clamp(Math.round((hit.size ?? 1) * POW), 20, 120), seed]; const how = apply(v, rec, { fresh: true, alive: hit.alive !== false, lost: hit.lost ? [] : null }); if (!how) return null; send(v);
   const o = r.bones[a.bone]; if (hit.lost) { // the cubes it took out, where they were in the world
-    _m.compose(o.position, o.quaternion, _one).premultiply(r.group.matrixWorld).multiply(_m2.makeTranslation(-J.x, -J.y, -J.z)); if (v.refs) _m.multiply(_m2.copy(v.refs[b]).invert());
+    stands(r, o, _m).multiply(_m2.makeTranslation(-J.x, -J.y, -J.z)); if (v.refs) _m.multiply(_m2.copy(v.refs[b]).invert());
     const dz = W.nx * W.ny, L = how.lost; for (let i = 0; i < L.length; i += 2) { const c = L[i], z = (c / dz) | 0, y = ((c - z * dz) / W.nx) | 0, x = c % W.nx; _w.set(x + W.x0 + 0.5, y + W.y0 + 0.5, z + W.z0 + 0.5).multiplyScalar(W.cell).applyMatrix4(_m); hit.lost.push(_w.x, _w.y, _w.z, L[i + 1]); } }
-  return { rec, bone: a.bone, held: how.held, type: TYPES[t], through: !!how.out, at: at.applyQuaternion(o.quaternion).add(o.position).applyMatrix4(r.group.matrixWorld), dir: a.d.applyQuaternion(o.quaternion).transformDirection(r.group.matrixWorld) };
+  return { rec, bone: a.bone, held: how.held, type: TYPES[t], through: !!how.out, at: at.applyMatrix4(stands(r, o, _m)), dir: a.d.transformDirection(_m) };
 }
 // ---- wounds that last -------------------------------------------------------------------------------
 export const listOf = (r) => (!r.vox ? (r.marks?.list || []).map((q) => q.slice()) : r.vox.W ? r.vox.W.list.map((q) => q.slice()) : []);
@@ -252,12 +258,18 @@ export function slice(r, share = 0.5) { const v = r.vox; if (!v) return; const W
 // l: how many times the cubes have doubled. Gives back what spill() in voxel.js takes
 export function far(v, l) { const W = v.W; if (!W) { const S = v.size(l); return { S, U: new Uint32Array(S.buf.array.buffer), n: S.F.length }; } if (!l) return { S: v.S, U: W.U, n: W.nf }; const Z = v.torn?.rev === v.rev ? v.torn : (v.torn = { rev: v.rev, L: [W] }); while (Z.L.length <= l) { const B = half(Z.L[Z.L.length - 1]); build(B); Z.L.push(B); } const S = Z.L[l]; return { S, U: new Uint32Array(S.buf.array.buffer), n: S.F.length }; }
 
+// ---- for whoever takes somebody apart (brawl/torn.js) ----------------------------------------------------------------------
+// The same tools, for harm that is not written down: nobody carries it home. p, d: where and which way, in cells of the grid
+export function harm(v, p, d, kind, size, how) { const W = open(v); W.robot = v.robot; if (!enter(W, p, d, how.reg, how.far ?? 1 / W.cell)) return null; const at = V(E.x, E.y, E.z); HARM[kind](W, { ...E, i: E.i.clone() }, d, size, how); return at; }
+export { open as opened, inside, stuff, take, put as bare, born, paint, send, ball, dent, blot, spill, branch, nearest, airs, touch, hash, lump, main, four as ink4 };
+export const INK = { SKINLESS, FLESH, BONE, GUTS, BLOOD, ICHOR, OLD, CHAR, ASH, GOO, FROST, FROZEN, DRY, LINING, METAL, DIRT }, REG = { TORSO, HEAD, CLOTH };
+
 // ---- everybody who can be hurt in one place --------------------------------------------------------------------------
 // One per scene. Hits are noted at once and cut a few a frame; what flies off is one draw call and none when nothing does
 const LIMBS_OFF = 5, _v = V(), ink = (...T) => T.map((q) => four(...q, 0));
 export class Gore {
-  constructor(scene, { ground = () => 0, eye = null } = {}) {
-    this.scene = scene; this.ground = ground; this.wait = []; this.live = new Set(); this.far = new Map(); this.off = []; this.bits = new Shreds(scene, { ground, eye });
+  constructor(scene, { ground = () => 0, eye = null, more = 1 } = {}) {
+    this.scene = scene; this.ground = ground; this.wait = []; this.live = new Set(); this.far = new Map(); this.off = []; this.bits = new Shreds(scene, { ground, eye, more });
   }
   // get somebody ready, while loading: the first hit costs no more than the next
   open(r) { if (wish().wounds === 'off') return; if (!r.vox) { ready(r, wish().wounds === 'dry'); return; } open(r.vox); for (let i = 0; !this.tried && i < 12; i++) hurt(r, { type: TYPES[i % 6], held: i > 5, seed: i * 21 }); this.tried = true; mend(r); open(r.vox); } // tried out once, unseen: the browser knows the way by then
@@ -269,12 +281,12 @@ export class Gore {
     const c = cut(r, joint); if (!c) return null; if (double) this.far.set(r, double); this.live.add(r); if (this.off.length >= LIMBS_OFF) this.off.shift().dispose(); c.v = V().copy(vel || V()).multiplyScalar(0.92).add(V((Math.random() - 0.5) * 4, 2.2 + Math.random() * 2, (Math.random() - 0.5) * 4)); c.q = new THREE.Quaternion().setFromRotationMatrix(c.hold.matrixWorld); c.w = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(18); c.t = 0; this.off.push(c); this.scene.add(c.mesh); this.shed(c.at, V(0, 1, 0), vel, 'off', [], { robot: r.vox.robot, cell: r.vox.S.cell }); return c;
   }
   // lost: what it took out of them (hurt). The rest is blood, or whatever they have in its place
-  shed(at, dir, vel, type, lost, { held = false, robot = false, size = 1, cell } = {}) {
-    const dry = wish().wounds === 'dry', cols = type === 'corrosive' ? ink(GOO) : type === 'scrape' ? ink(DIRT, CHAR) : held ? ink(METAL, CHAR) : robot ? ink(OIL, STEEL, BRASS, WIRE) : dry ? ink(DRY, LINING) : type === 'cryo' ? ink(FROST, FROZEN) : type === 'off' ? ink(BLOOD, BLOOD, FLESH, SKINLESS, BONE) : ink(BLOOD, BLOOD, FLESH);
+  shed(at, dir, vel, type, lost, { held = false, robot = false, ichor = false, size = 1, cell } = {}) {
+    const dry = wish().wounds === 'dry', cols = type === 'corrosive' ? ink(GOO) : type === 'scrape' ? ink(DIRT, CHAR) : held ? ink(METAL, CHAR) : robot ? ink(OIL, STEEL, BRASS, WIRE) : dry ? ink(DRY, LINING) : type === 'cryo' ? ink(FROST, FROZEN) : ichor ? ink(ICHOR, ICHOR, INNARDS[2], INNARDS[1]) : type === 'off' ? ink(BLOOD, BLOOD, FLESH, SKINLESS, BONE) : ink(BLOOD, BLOOD, FLESH);
     this.bits.burst({ at, dir, vel, type, lost, held, size, cell, cols });
   }
   update(dt) {
-    const busy = this.wait.length; for (let n = 0; n < 2 && this.wait.length; n++) { const { r, hit } = this.wait.shift(); if (!r.vox) { stain(r, hit); continue; } const first = !r.vox.W; hit.lost = []; const h = hurt(r, hit); if (h) { this.live.add(r); this.shed(h.at, h.dir, hit.vel, h.type, hit.lost, { held: h.held, robot: !!hit.robot, size: hit.size ?? 1, cell: r.vox.S.cell }); } if (first) break; }
+    const busy = this.wait.length; for (let n = 0; n < 2 && this.wait.length; n++) { const { r, hit } = this.wait.shift(); if (!r.vox) { stain(r, hit); continue; } const first = !r.vox.W; hit.lost = []; const h = hurt(r, hit); if (h) { this.live.add(r); this.shed(h.at, h.dir, hit.vel, h.type, hit.lost, { held: h.held, robot: !!hit.robot, ichor: !!r.frame?.ichor, size: hit.size ?? 1, cell: r.vox.S.cell }); } if (first) break; }
     for (const r of this.live) if (!r.vox || !tick(r, dt)) this.live.delete(r);
     if (!busy) for (const [r, d] of this.far) { if ((d.tornT = (d.tornT || 0) - dt) > 0) continue; const did = d.torn(); if (did) { if (did !== 'more') d.tornT = 0.25; break; } } // one far copy a frame, and none of them all the time
     for (const c of this.off) { if (c.t < 0) continue; c.t += dt; c.v.y -= 9.81 * dt; c.at.addScaledVector(c.v, dt); const g = this.ground(c.at.x, c.at.z) + c.size * 0.6; if (c.at.y < g) { c.at.y = g; if (c.v.y < 0) c.v.y *= -0.32; const f = Math.exp(-dt * 9); c.v.x *= f; c.v.z *= f; c.w.multiplyScalar(Math.exp(-dt * 7)); if (c.t > 1 && c.v.lengthSq() < 0.05) c.t = -1; } const a = c.w.length() * dt; if (a > 1e-4) c.q.premultiply(_q.setFromAxisAngle(_v.copy(c.w).normalize(), a)); c.hold.matrixWorld.compose(c.at, c.q, _one); }

@@ -16,6 +16,7 @@ import { loadCareer } from '../game/career.js';
 import { WearGlyph } from './Wardrobe.jsx';
 import { gunKind, gunPic } from './Parts.jsx';
 import { LifeNews } from './Life.jsx';
+import { levelSays } from './Points.jsx';
 import { plateFull } from './menuScene.js';
 import { play } from './uiSound.js';
 import { grunge } from './grunge.js';
@@ -88,7 +89,7 @@ function After({ sum, s, town, fought, keep, write, onGo, again }) {
     if (sum.how === 'lost' && !sum.stand) lines.push(['bad', sum.lost ? `They took ${sum.lost} scrap.` : 'You had nothing they wanted.']); if (sum.paid) lines.push(['', `${sum.paid} scrap paid.`]); if (sum.fuel) lines.push(['', `${sum.fuel} fuel gone.`]);
     if (sum.gave) lines.push(['', `${Object.entries(sum.gave).map(([g, k]) => `${k} ${GOODS[g].name.toLowerCase()}`).join(', ')} gone.`]); if (sum.life > 0) lines.push(['good', `Your life went up by ${percent(sum.life)}%.`]);
     if (sum.xp) lines.push(['good', `+${sum.xp} xp.`]); if (sum.trust) lines.push(['good', `${nameOf(sum.trust)} trusts you now.`]); if (sum.pass) lines.push(['good', 'You’ve got a receipt. No chain of theirs will stop you any more.']);
-    if (sum.level) lines.push(['good', `Level ${sum.level}. There’s a new skill to choose on the map.`]);
+    if (sum.level) lines.push(['good', `Level ${sum.level}. ${levelSays()}`]);
     for (const m of sum.mates || []) if (m.down || m.fit < 0.995) lines.push([m.down ? 'bad' : '', m.down ? `${cap(RECRUITS[m.id].name)} is hurt, and stays at home for a ride.` : `${cap(RECRUITS[m.id].name)} has ${percent(m.fit)}% life left. It comes back while you ride.`]);
   }
   return (

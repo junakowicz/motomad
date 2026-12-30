@@ -12,13 +12,14 @@
 // Whatever arrives this way is taken out of the address bar at once and checked
 // before it is believed. A save that was here before is put aside, not lost.
 //
-// Pay: every journey has a number. The page over there adds up what is earned,
+// Pay is experience: every journey has a number. The page over there adds up what is earned,
 // the page at home knows how much of that number it has had already, so the
 // same address opened twice, or a pay that never made it home, does no harm.
 // ---------------------------------------------------------------------------
-import { addPoints, loadCareer, saveCareer } from '../career.js';
+import { gainXp, loadRpg } from '../rpg.js';
 import { cleanName, forgetProfile, loadProfile } from '../profile.js';
 import { forgetPaint } from '../decals.js';
+import { levelFromXp, sound } from '../skills.js';
 
 export const DOOR = 'https://motomad.vercel.app', PORT = 5180; // where the game lives for everybody, and what lan/serve.mjs opens
 const CARRY = ['motomad-rider', 'motomad-style', 'motomad-career', 'motomad-arsenal', 'motomad-rpg', 'motomad-view', 'motomad-field', 'motomad-paint', 'motomad-tally']; // as in cabinet.js; settings belong to the machine
@@ -57,7 +58,7 @@ export async function unsqueeze(t) { if (typeof t !== 'string' || t.length > LON
 export function me() { let m = get(ME); if (typeof m?.id !== 'string' || !/^[a-z0-9]{4,24}$/.test(m.id)) { m = { id: mark(), paid: [] }; set(ME, m); } if (!Array.isArray(m.paid)) m.paid = []; return m; }
 export const callMe = (id) => { const id0 = String(id).replace(/\+.*$/, ''); if (/^[a-z0-9]{4,24}$/.test(id0)) set(ME, { ...me(), id: id0 }); }; // "yes, that one is me"
 // a season's prize, once. -> what was paid now
-export function payPrize(seasonId, n) { const m = me(); if (!(n > 0) || m.paid.includes(seasonId)) return 0; set(ME, { ...m, paid: [...m.paid, seasonId].slice(-20) }); addPoints(n); return n; }
+export function payPrize(seasonId, n) { const m = me(); if (!(n > 0) || m.paid.includes(seasonId)) return 0; set(ME, { ...m, paid: [...m.paid, seasonId].slice(-20) }); gainXp(n); return n; }
 export const isPaid = (seasonId) => me().paid.includes(seasonId);
 export function forgetMe() { count(); const owed = owing(); drop(ME); drop(TRIP); if (owed.length) set(OWED, owed.slice(-8)); } // the next player of a cabinet is somebody else; what a visitor earned waits for them
 
@@ -80,7 +81,7 @@ export function takeHash() {
 function sane(k, v) { // a save as the game itself could have written it
   if (typeof v !== 'string' || v.length > BIG) return false; if (k === 'motomad-view') return /^[a-z]{1,20}$/.test(v); let o; try { o = JSON.parse(v); } catch { return false; } if (!plain(o)) return false;
   if (k === 'motomad-rider') return !!cleanName(o.name).trim();
-  if (k === 'motomad-career') return Number.isFinite(o.points ?? 0) && (o.points ?? 0) >= 0 && (o.upgrades === undefined || (plain(o.upgrades) && Object.values(o.upgrades).every(Number.isFinite))) && (o.tuned === undefined || (plain(o.tuned) && Object.values(o.tuned).every((t) => plain(t) && Object.values(t).every(Number.isFinite))));
+  if (k === 'motomad-career') return Number.isFinite(o.points ?? 0) && (o.points ?? 0) >= 0 && ['upgrades', 'skills'].every((q) => o[q] === undefined || (plain(o[q]) && Object.values(o[q]).every(Number.isFinite))) && (o.tuned === undefined || (plain(o.tuned) && Object.values(o.tuned).every((t) => plain(t) && Object.values(t).every(Number.isFinite))));
   if (k === 'motomad-arsenal') return (o.owned === undefined || plain(o.owned)) && (o.mounts == null || plain(o.mounts));
   if (k === 'motomad-rpg') return ['perks', 'crew', 'gear', 'wear'].every((q) => o[q] === undefined || Array.isArray(o[q])) && ['scrap', 'fuel', 'xp'].every((q) => o[q] === undefined || Number.isFinite(o[q])) && ['bag', 'flags', 'won', 'met', 'parts'].every((q) => o[q] === undefined || plain(o[q]));
   return true;
@@ -90,8 +91,8 @@ export async function openRider(text) {
   try {
     const p = await unsqueeze(text); if (p?.v !== 1 || !plain(p.save) || typeof p.trip !== 'string' || !/^[a-z0-9]{4,24}$/.test(p.trip) || typeof p.me?.id !== 'string' || !/^[a-z0-9]{4,24}$/.test(p.me.id)) return null;
     const save = {}; for (const k of CARRY) if (p.save[k] != null) { if (!sane(k, p.save[k])) return null; save[k] = p.save[k]; } if (!save['motomad-rider']) return null;
-    const c = save['motomad-career'] ? JSON.parse(save['motomad-career']) : {}, r = JSON.parse(save['motomad-rider']);
-    return { trip: p.trip, got: plain(p.got) ? p.got : {}, me: { id: p.me.id, paid: Array.isArray(p.me.paid) ? p.me.paid.filter((x) => typeof x === 'string').slice(-20) : [] }, save, name: cleanName(r.name).trim(), bike: String(r.bike || ''), points: c.points || 0 };
+    const w = save['motomad-rpg'] ? JSON.parse(save['motomad-rpg']) : {}, r = JSON.parse(save['motomad-rider']);
+    return { trip: p.trip, got: plain(p.got) ? p.got : {}, me: { id: p.me.id, paid: Array.isArray(p.me.paid) ? p.me.paid.filter((x) => typeof x === 'string').slice(-20) : [] }, save, name: cleanName(r.name).trim(), bike: String(r.bike || ''), level: levelFromXp(sound(w.xp)) };
   } catch { return null; }
 }
 
@@ -113,8 +114,8 @@ export function moveIn(p, from) {
   try {
     if (here) { const a = JSON.stringify([{ save: was, me: wasMe }, ...had].slice(0, 4)); localStorage.setItem(ASIDE, a); if (localStorage.getItem(ASIDE) !== a) return null; }
     const mine = owed.filter((q) => q.who === p.me.id), back = Math.round(mine.reduce((n, q) => n + Math.max(0, q.earned - (+p.got[q.id] || 0)), 0)), same = tripNow()?.who === p.me.id;
-    lay({ ...(same ? Object.fromEntries(STAY.map((k) => [k, was[k]])) : {}), ...p.save }); if (back) { const c = loadCareer(); c.points += back; saveCareer(c); }
-    localStorage.setItem(TRIP, JSON.stringify({ id: p.trip, who: p.me.id, from: from || null, seen: loadCareer().points, earned: back })); set(ME, p.me); set(OWED, owed.filter((q) => q.who !== p.me.id).slice(-8)); if (from) set(HOME, from);
+    lay({ ...(same ? Object.fromEntries(STAY.map((k) => [k, was[k]])) : {}), ...p.save }); if (back) gainXp(back);
+    localStorage.setItem(TRIP, JSON.stringify({ id: p.trip, who: p.me.id, from: from || null, xp: loadRpg().xp, seen: 0, earned: back })); set(ME, p.me); set(OWED, owed.filter((q) => q.who !== p.me.id).slice(-8)); if (from) set(HOME, from);
     return { back };
   } catch (e) { console.warn('the rider could not move in', e); try { lay(was); if (here) set(ASIDE, had); } catch { /* as good as it gets */ } return null; }
 }
@@ -122,14 +123,14 @@ export function moveIn(p, from) {
 export function bringBack() { const [a, ...rest] = aside(); if (!a) return false; count(); const owed = owing(); try { lay(a.save); } catch { return false; } if (a.me) set(ME, a.me); else drop(ME); set(OWED, owed.slice(-8)); drop(TRIP); if (rest.length) set(ASIDE, rest); else drop(ASIDE); return true; }
 
 // ---- the pay ---------------------------------------------------------------------
-// Whatever comes in counts, whatever is spent does not matter. Called about once a second
-export function count() { const t = tripNow(); if (!t) return null; const p = loadCareer().points; if (p === t.seen) return t; const n = { ...t, seen: p, earned: t.earned + Math.max(0, p - t.seen) }; set(TRIP, n); return n; }
+// Whatever comes in counts. Called about once a second
+export function count() { const t = tripNow(); if (!t) return null; const p = loadRpg().xp; if (p === t.xp) return t; const n = { ...t, xp: p, earned: t.earned + (Number.isFinite(t.xp) ? Math.max(0, p - t.xp) : 0) }; set(TRIP, n); return n; } // a visit that began when races paid PTS has no xp in it yet: what it had earned by then stays, one for one
 export async function wayHome() { const t = count(); return t && `${homeAt(t.from) || homePage()}/#home=${await squeeze({ v: 1, trip: t.id, who: t.who, earned: Math.round(t.earned), name: loadProfile().name, paid: me().paid })}`; }
 // back home: what was not here yet is added. -> { added, name } or null: not a rider who left from here
 export async function unload(text) {
   let p; try { p = await unsqueeze(text); } catch { return null; } const out = get(OUT);
   if (p?.v !== 1 || !plain(out) || !Object.hasOwn(out, p.trip) || p.who !== me().id || !Number.isFinite(p.earned) || p.earned < 0 || p.earned > 1e7) return null;
-  const added = Math.max(0, Math.round(p.earned) - (+out[p.trip] || 0)); if (added) { if (!set(OUT, { ...out, [p.trip]: Math.round(p.earned) })) return null; addPoints(added); } // written down first, so that it can only ever come once
+  const added = Math.max(0, Math.round(p.earned) - (+out[p.trip] || 0)); if (added) { if (!set(OUT, { ...out, [p.trip]: Math.round(p.earned) })) return null; gainXp(added); } // written down first, so that it can only ever come once
   if (Array.isArray(p.paid)) { const m = me(); set(ME, { ...m, paid: [...new Set([...m.paid, ...p.paid.filter((x) => typeof x === 'string')])].slice(-20) }); }
-  return { added, name: cleanName(p.name).trim(), points: loadCareer().points };
+  return { added, name: cleanName(p.name).trim(), level: levelFromXp(loadRpg().xp) };
 }

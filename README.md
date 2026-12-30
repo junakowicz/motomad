@@ -169,17 +169,18 @@ whole scene draws in a few hundred calls.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
-- **Career** — every race pays PTS (a purse for your place, and something for
-  what you hit and destroy: `PAY` in `career.js`), banked to localStorage. Spend them in the
-  GARAGE on six upgrade lines: engine, tyres, brakes, armour, pistol,
-  focus (three levels each). Engine, tyres and brakes belong to one machine, so
-  every new bike starts from zero and keeps its own; the other three are yours
-  on any bike.
+- **Skills and bike work** — things cost scrap, skills cost points, and you get both
+  from people in towns. Every race gives experience, every level a skill point
+  (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
+  seven levels, each dearer than the one before. The mechanic works on engine, tyres
+  and brakes in six levels, which belong to one bike, and the dealer sells the
+  factory guns (`career.js`, `weapons.js`). The garage sells nothing: it shows what
+  you have and takes you to whoever does the next step.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
   the hard ones) fills armour, gun and bullet time; the first, fifth and tenth
   of those bring a small perk that stays. The count is in the ledger, under BAG.
-- **Machines and bike guns** are never sold for PTS. Each one has a single
+- **Machines and bike guns** are not in every town. Each one has a single
   seller in a wasteland town, and a town may sell more than one. Five bikes
   are ready made and cost scrap; the
   others, and all the automatic guns, first need one to three parts
@@ -235,8 +236,8 @@ whole scene draws in a few hundred calls.
   it landed on (`marks.js`), different for bullets, fire, shock, acid, frost, blasts and
   the road itself. It never fades. Rivals are whole again at the next start; in the
   wasteland yours and your crew's stay until a healer sees to them.
-- **People in small cubes** — in the fights on foot everybody is built out of cubes made from the clothes
-  they really wear (`voxel.js`), and a hit leaves its mark where it landed
+- **Small cubes** — in the fights on foot everybody is built out of cubes made from the clothes
+  they really wear (`voxel.js`), and so are the animals (`brawl/pelt.js`). A hit leaves its mark where it landed
   (`wounds.js`): bullets, fire, shock, acid, frost and blasts each look different.
   Every hit throws hundreds of small cubes into the air (`shreds.js`), and they end
   up on the road.
@@ -260,11 +261,27 @@ whole scene draws in a few hundred calls.
   of the game can be fired at riders on a real road, close up, in slow motion, by
   day or night (`src/dev/range.js`), and one with all twelve pit fights, with any gun,
   clothes, level and bag you like (`src/dev/Pit.jsx`). Neither touches your save.
+- **The numbers** — the last tab of `/devsandbox` lists every bike, gun, bike gun and
+  piece of clothing with its price and what its numbers mean in play, side by side if
+  you like, and says what stands out (`src/dev/Numbers.jsx`). Type over a number to see
+  what it would change: the game and your save stay as they are, and COPY MY NOTES
+  takes it along.
+- **The four bars of a bike** — SPEED, ACCEL, GRIP and DIRT go from 1 to 24 and are worked
+  out from the numbers in `src/game/bikes.js` (`bikeLevels`), so they never say anything
+  the bike doesn’t do. Garage, shops and `/devsandbox` show the same ones
+  (`src/ui/BikeBars.jsx`).
 - **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
   action points, against animals, a gang or one heavy, for scrap and with the life and
   the clothes you really have. Nobody has to, and nothing else in the game needs it.
   Two wins there are enough for the town to trust you.
+- **Your riders in a fight** — meet somebody in the road and your crew fights beside you.
+  You play the turns of every one of them as well as your own, in the order you like.
+  LET THEM DO IT hands over one turn, ORDERS: ONLY ME lets them think for themselves, and
+  if you go down, whoever is left can still win it.
+- **Finishing hits** (`finish.js`, `endings.js`) — in fights on foot the last hit, and any
+  other very bad one, takes somebody down in a way that fits the weapon: strangers, animals,
+  your riders and you. WOUNDS in the settings turns it down or off, and nobody dies of it.
 - **Somebody in the road** — after a ride in the wasteland, somebody may be standing between
   you and the town (`src/game/brawl/road.js`). Fight them, pay them or go round. It happens
   on about one ride in six where your flag flies, and on more than one in three where another
@@ -280,9 +297,11 @@ whole scene draws in a few hundred calls.
   stunned carrier KEEPS it clutched — but while they're scrambled, any
   rider within ~3 m can snatch it out of their hands (so the play is:
   shoot the carrier, then close in for the steal). Every AI prioritises
-  shooting whoever holds it. A carrier who is last for 10 seconds loses it to
-  the next rider ahead. Deliver it across the finish to win. The HUD
-  tracks the carrier and the minimap marks the crate.
+  shooting whoever holds it. Bring it over the line to win. The one thing you
+  can't do is come last with it: then it doesn't count, and the first one over
+  the line wins. Riders who are out and your own crew don't count as somebody
+  behind you (`package.js`). The HUD tracks the carrier and the minimap marks
+  the crate.
 - **Settings** — difficulty dials (main menu): missile fire rate and
   opponent gunfire, each OFF / LOW / NORMAL / HIGH, saved to localStorage.
 - **Detail** — AUTO, HIGH, MEDIUM, LOW, LOWEST and POTATO (`detail.js`). AUTO
@@ -302,7 +321,7 @@ whole scene draws in a few hundred calls.
   (respawning ahead of you as the race strings out).
   Three pistol hits and they explode: riders within 6 m crash, within 14 m
   get blast-stunned; the charred wreck stays as an obstacle before
-  respawning up the road. Ram one and you're down. Worth 40 PTS if you
+  respawning up the road. Ram one and you're down. Worth 40 points if you
   time it as your rivals pass.
 - **What you hit is what you see** (`hitzone.js`) — trucks and armour are as
   wide and long as they are built, a crashed gunship as it lies, for you and for
@@ -330,7 +349,7 @@ whole scene draws in a few hundred calls.
   the pack still stings the AI). The oversized
   turret head is the target: the pistol reaches it out to 320 m — well
   before the tower can shoot back — and two hits destroy it for the rest
-  of the stage (30 PTS), leaving the wreck burning on its tower.
+  of the stage (30 points), leaving the wreck burning on its tower.
 - **Gunships** — two attack helicopters hunt each race from the air,
   rubber-banding up to ~260 km/h and holding station AHEAD of you at
   their own firing distance (60 and 95 m up the road), strafing across
@@ -340,7 +359,7 @@ whole scene draws in a few hundred calls.
   always swerve on the warning). The play: stay under
   one and put TWELVE rounds into it — the HUD counts its armour down — and
   it plummets out of the sky, detonating on impact for the biggest blast
-  in the game and a 120 PTS bounty. Clear the wreckage before the
+  in the game and a 120 point bounty. Clear the wreckage before the
   explosion, and mind the one that hunts you from behind (bullet time).
   Tunnels and bridges are anchored to named route marks in `tracks.js`
   (resolved to fractions of the stage); the builder generates the shells, portals, ceiling lights,

@@ -38,7 +38,7 @@ import { vergeY } from './terrain.js';
 import { Tumble, Spray, ALONG, OUT } from './fall.js';
 import { PostFX, RoadDust, ExplosionFX, Wreckage, AirStorm, BlastStorm, GroundStamps, softDotTexture, glowTexture,
   GroundDepth, SmokePlumes, EmberSwarmGPU, SparkGlints, StreakField } from './fx.js';
-import { loadCareer, addPoints, applyUpgrades, upgradesOn, racePayout, PAY } from './career.js';
+import { loadCareer, applyUpgrades, upgradesOn, racePayout, PAY } from './career.js';
 import { tuneBike, fitTownGear } from './gear.js';
 import { loadSettings, fitPixels, lowRes, MISSILE_MULT, AGGRO_MULT } from './settings.js';
 import { dotScale } from './fx.js';
@@ -46,12 +46,14 @@ import { RIVALS, coach } from './rivals.js';
 import { Livery } from './livery.js';
 import { NetRace } from './net/race.js';
 import { Pace, keepTime, timeOn } from './best.js';
+import { over, places, settled, warn } from './package.js';
+import { Watch } from './watch.js';
 import { Flesh } from './life.js';
 import { lentTo, withYou } from './faction.js';
-import { loadRpg } from './rpg.js';
+import { gainXp, loadRpg } from './rpg.js';
+import { SCORE_XP } from './skills.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
-const PKG_GRACE = 10; // s a carrier may be last before the package moves on
 const PHYS_DT = 1 / 120;
 export const AI_NAMES = RIVALS.map((r) => r.name);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -64,7 +66,7 @@ export class Game {
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
     this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
-    // career upgrades tune the player's machine, armour, pistol and focus
+    // what a mechanic did to the machine, and what a healer taught the rider
     this.career = loadCareer();
     const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
@@ -77,7 +79,7 @@ export class Game {
     this.rain = arena ? !!arena.def.wet : net ? !!net.setup.rain : rain ?? Math.random() < 0.2; // rain: given only by the shooting range (src/dev)
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
-    // RPG perks stack multiplicatively on top of the career upgrades
+    // RPG perks stack multiplicatively on top of all that
     const bought = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
     const pmod = addMods(bought, tallyMods()); // and what you have shot down so far
     // one-off parts from the settlements ride along in the same bundle
@@ -87,7 +89,7 @@ export class Game {
     this.breachMul = pmod.breach ?? 1; // extra bite against machines
     this.mendMul = life?.set ? 0 : pmod.mend ?? 1; this.mendWait = 4.5 * (pmod.wait ?? 1); // hard filler: it does not mend at all
     // Tyrian layer: the equipped front weapon sets fire rate / pellets /
-    // damage; career gun upgrades and perks still multiply on top
+    // damage; quick hands and perks still multiply on top
     this.weapon = getEquippedWeapon(); this.bag = withYou(loadRpg(), loadArsenal()); // the guns you set off with: what your riders have is not here
     this.gunCdMul = Math.pow(0.8, up.gun) * pmod.gunCd;
     this.gunCd = this.weapon.cd * this.gunCdMul;
@@ -322,7 +324,7 @@ export class Game {
 
     // CAPTURE THE PACKAGE: a glowing crate 500 m up the road. First touch
     // grabs it; a stunned carrier can be robbed of it; a wrecked one loses it
-    // on the road; deliver it to the finish to win.
+    // on the road; bring it over the line, and not in last place, to win (package.js).
     if (this.mode === 'package') {
       const grp = new THREE.Group();
       const crate = new THREE.Mesh(
@@ -559,8 +561,9 @@ export class Game {
       }
     }
     this.playerDowned = false; this.harm.clear();
+    this.homeT = null; // package run: the clock when you came over the line
     this.fall = null; // over a cliff (playerFell)
-    this.statKills = 0; this.statCrewKills = 0; // the second: by your crew. It fills a contract and pays no points
+    this.statKills = 0; this.statCrewKills = 0; // the second: by your crew. It fills a contract and adds nothing to the score
     this.statIntercepts = 0;
     this.statDrones = 0; this.perksWon = [];
     this.statBirds = 0;
@@ -598,11 +601,11 @@ export class Game {
     if (this.stamps) this.stamps.reset(); // wipe last race's scorch marks
     if (this.skids) this.skids.reset();
     if (this.mode === 'package') {
-      this.pkg = { holder: null, s: 500, lateral: 0, grace: PKG_GRACE }; // holder: 'player' | ai index
-      this.hud.package = { carrier: null, distM: 500 };
+      this.pkg = { holder: null, s: 500, lateral: 0 }; // holder: 'player' | ai index
+      this.hud.package = { carrier: null, last: 0, distM: 500, home: null }; this.hud.run = null;
       const sm = this.track.interpAt(500);
       this.pkgMesh.position.set(sm.x, sm.y + 1.0, sm.z);
-      this.pkgMesh.visible = true;
+      this.pkgMesh.visible = true; (this.watch ||= new Watch(this)).reset();
     }
     // knockout: last place eliminated every 15 s (first cut 20 s after GO)
     this.elimT = 20;
@@ -695,7 +698,9 @@ export class Game {
   setDetail() { this.world.setSun?.(); this.fx.setLens(lvl.lens); }
 
   // your own race is run, whether or not everybody else's is
-  get over() { return this.hud.finished || !!this.net?.over; }
+  get over() { return this.hud.finished || this.isHome; }
+  // over the line, while others still ride: with others on their own computers, or in the package run
+  get isHome() { return !!this.net?.over || this.homeT != null; }
   // what your own gun and bike do to others (net/race.js)
   mine(fn) { return this.net ? this.net.mine(fn) : fn(); }
   // whom an aircraft has come for
@@ -905,8 +910,8 @@ export class Game {
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
         if (o.done && o.kind === 'drones') this.drones.relief = false;
         if (o.done && !wasDone && o.kind !== 'milkrun') {
-          // 'hits' is only half a relic delivery — the win still has to land
-          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW WIN THE RUN' : 'CONTRACT FILLED');
+          // 'hits' is only half a relic delivery: the package still has to get there
+          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW BRING THE PACKAGE IN' : 'CONTRACT FILLED');
           this.audio.beep(980, 0.3);
         }
       }
@@ -955,14 +960,14 @@ export class Game {
       }
     }
     this.updateTankers(simDt, racing);
-    this.mine(() => this.autoGun?.update(simDt, racing && !this.net?.over)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
+    this.mine(() => this.autoGun?.update(simDt, racing && !this.isHome)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
     this.crew?.update(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
     this.net?.speak(); if (this.net && document.hidden && !this.settling) return; // nobody is looking, but the race goes on
-    const seenS = this.net?.at ?? this.player.info.s, wsm = this.track.sampleAt(seenS);
+    const seenS = (this.net || this.watch)?.at ?? this.player.info.s, wsm = this.track.sampleAt(seenS);
     this.world.headlight(this.player.x, this.player.y, this.player.z, this.player.heading);
     this.world.update(this.camera.position, wsm, simDt, seenS);
     this.updateRevs(simDt);
@@ -1059,41 +1064,41 @@ export class Game {
     pkg.fly = { t: 0, s: a.s, lat: a.lateral, up: a.pose().y + 1.0 - t.heightAt(a.s) };
     pkg.holder = null; pkg.s = s;
     pkg.lateral = this.pieces.lane(s) ?? clamp(a.lateral * 0.5, -room, room);
-    this.flash(`${a.name} LOST THE PACKAGE — GRAB IT!`);
+    this.flash(`${a.name} LOST THE PACKAGE${this.isHome ? '' : ' — GRAB IT!'}`);
     this.audio.beep(760, 0.2);
   }
 
-  // Nobody wins by hiding at the back: a carrier who is last has a few seconds
-  // to pass somebody, then the rider next up the road has it. Time comes back
-  // only as fast as it went, so one quick pass does not reset it. The wrecked
-  // do not count, nor does your own crew, who leave the crate to you.
-  packageLast(pkg, dt) {
-    if (pkg.held !== pkg.holder) { pkg.held = pkg.holder; pkg.grace = PKG_GRACE; pkg.last = false; }
-    if (pkg.holder === null) return;
-    const mine = pkg.holder === 'player', at = mine ? this.playerProgress : this.ais[pkg.holder].progress, rest = [];
-    this.ais.forEach((a, i) => { if (i !== pkg.holder && !a.eliminated && !a.friend) rest.push([i, a.progress]); });
-    if (!mine && !this.playerDowned) rest.push(['player', this.playerProgress]);
-    pkg.last = rest.length > 0 && rest.every((r) => r[1] > at);
-    pkg.grace = Math.min(PKG_GRACE, pkg.grace + (pkg.last ? -dt : dt)); if (pkg.grace > 0) return;
-    const to = rest.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
-    this.flash(mine ? `LAST TOO LONG: ${this.ais[to].name} HAS THE PACKAGE` : to === 'player' ? 'THEY WERE LAST: THE PACKAGE IS YOURS' : `${this.ais[to].name} HAS THE PACKAGE!`);
-    this.audio.beep(to === 'player' ? 980 : 420, 0.2);
-    Object.assign(pkg, { holder: to, held: to, v: 0, grace: PKG_GRACE, last: false });
+  // everybody the way package.js wants them, you first and then slot by slot
+  runners() {
+    const all = (this.pkg.all ||= [{ own: false }, ...this.ais.map((a) => ({ own: !!a.friend }))]), me = all[0];
+    me.s = this.playerProgress; me.home = this.homeT; me.out = this.playerDowned && this.homeT === null;
+    for (let i = 0; i < this.ais.length; i++) { const a = this.ais[i], r = all[i + 1]; r.s = a.progress; r.home = a.finishTime; r.out = !!a.eliminated && a.finishTime === null; }
+    return all;
+  }
+  has(all) { const h = this.pkg.holder; return h === null ? null : all[h === 'player' ? 0 : h + 1]; }
+
+  // Over the line in the package run. With the package that settles it, one way
+  // or the other. Without it you are home, and see what becomes of it.
+  getHome() {
+    if (this.homeT !== null || this.playerDowned || this.hud.finished) return;
+    this.homeT = this.raceT; this.gunOut = false;
+    const all = this.runners(); if (settled(all, this.has(all), all[0], this.pkg.s)) this.finishRace(); else this.audio.beep(880, 0.4);
   }
 
   // capture-the-package: free crate waits (and bobs); first touch grabs it;
-  // a stunned or crashed carrier can be robbed, a wrecked one loses it;
-  // carrying it across the finish wins the race outright
+  // a stunned or crashed carrier can be robbed, a wrecked one loses it.
+  // Whoever is over the line has no more to do with it
   updatePackage(dt, racing) {
     const pkg = this.pkg;
     if (!pkg || this.hud.finished) return;
     this.pkgClock = (this.pkgClock || 0) + dt;
     if (pkg.holder !== null && pkg.holder !== 'player') {
       const a = this.ais[pkg.holder];
-      if (a.eliminated) this.loosePackage(pkg);
+      if (a.eliminated && a.finishTime === null) this.loosePackage(pkg);
       else pkg.v = Math.max(a.speed, (pkg.v || 0) - 12 * dt); // their pace before the blast stopped them
     }
-    if (racing) this.packageLast(pkg, dt);
+    const all = this.runners(), end = this.track.finishS;
+    if (!this.playerDowned && settled(all, this.has(all), all[0], this.pkg.s)) { this.finishRace(); return; } // over a cliff: let them fall first
     const carrierPose = () => pkg.holder === 'player'
       ? { x: this.player.x, y: this.player.y, z: this.player.z, s: this.player.info.s }
       : (() => { const a = this.ais[pkg.holder]; const p = a.pose(); return { x: p.x, y: p.y, z: p.z, s: a.s }; })();
@@ -1122,7 +1127,7 @@ export class Game {
       if (!racing) return;
       // pickups: player first (ties go to the human), then AIs
       const P = this.player;
-      if (!P.crashed && P.stunTimer <= 0 &&
+      if (!P.crashed && P.stunTimer <= 0 && !this.isHome &&
           Math.hypot(P.x - x, P.z - z) < 2.6) {
         pkg.holder = 'player'; pkg.fly = null;
         this.flash('PACKAGE SECURED — DELIVER IT!');
@@ -1130,7 +1135,7 @@ export class Game {
       } else {
         for (let i = 0; i < this.ais.length; i++) {
           const a = this.ais[i];
-          if (a.eliminated || a.stunTimer > 0 || a.friend) continue; // yours leave the crate to you
+          if (a.eliminated || a.stunTimer > 0 || a.friend || a.finishTime !== null) continue; // yours leave the crate to you
           const pp = a.pose();
           if (Math.hypot(pp.x - x, pp.z - z) < 2.6) {
             pkg.holder = i; pkg.v = 0; pkg.fly = null;
@@ -1142,11 +1147,11 @@ export class Game {
       }
     } else {
       // carried: strapped to the tail, leaning with the bike; the beam marks a
-      // rival who has it, but never stands in your own view
+      // rival who has it, but never stands in your own view, nor over whoever you are watching
       const cp = carrierPose(), bike = pkg.holder === 'player' ? this.playerMesh : this.aiMeshes[pkg.holder].group;
       this.pkgMesh.quaternion.copy(bike.quaternion);
       this.pkgMesh.position.set(0, 1.0, -0.72).applyQuaternion(bike.quaternion); this.pkgMesh.position.x += cp.x; this.pkgMesh.position.y += cp.y; this.pkgMesh.position.z += cp.z;
-      this.pkgBeam.visible = pkg.holder !== 'player';
+      this.pkgBeam.visible = pkg.holder !== 'player' && !this.watch.who;
       this.pkgBeam.quaternion.copy(bike.quaternion).invert(); // the crate leans, the beam stands
       this.pkgBeam.position.set(0, 30, 0).applyQuaternion(this.pkgBeam.quaternion);
       this.pkgBeam.material.opacity = 0.14;
@@ -1158,14 +1163,14 @@ export class Game {
       if (vulnerable) {
         const SNATCH = 3.2;
         let thief = null;
-        if (pkg.holder !== 'player' && !this.player.crashed && this.player.stunTimer <= 0 &&
+        if (pkg.holder !== 'player' && !this.isHome && !this.player.crashed && this.player.stunTimer <= 0 &&
             Math.hypot(this.player.x - cp.x, this.player.z - cp.z) < SNATCH) {
           thief = 'player';
         } else {
           for (let i = 0; i < this.ais.length; i++) {
             if (i === pkg.holder) continue;
             const a = this.ais[i];
-            if (a.eliminated || a.stunTimer > 0 || a.friend) continue;
+            if (a.eliminated || a.stunTimer > 0 || a.friend || a.finishTime !== null) continue;
             const pp = a.pose();
             if (Math.hypot(pp.x - cp.x, pp.z - cp.z) < SNATCH) { thief = i; break; }
           }
@@ -1181,64 +1186,32 @@ export class Game {
           }
         }
       }
-      const dp = carrierPose(); // fresh — the holder may have just changed
-      if (dp.s >= this.track.finishS) {
-        // delivered!
-        if (pkg.holder === 'player') this.finishRace();
-        else this.packageOver(pkg.holder);
-        return;
-      }
     }
     // HUD: who has it / how far ahead it lies
     const carrier = pkg.holder === null ? null
       : pkg.holder === 'player' ? 'YOU' : this.ais[pkg.holder].name;
-    const refS = pkg.holder === null ? pkg.s : carrierPose().s;
+    const refS = pkg.holder === null ? pkg.s : carrierPose().s, who = this.has(all), last = who ? warn(all, who, end) : warn(all, all[0], end) === 3 ? 3 : 0;
+    for (let i = 0; i < this.ais.length; i++) this.ais[i].late = i === pkg.holder && last > 0; // a rival who has it and is last knows what that is worth
     this.hud.package = {
       carrier,
-      last: carrier && pkg.last ? Math.ceil(pkg.grace) : null, // s until it is taken off whoever is last
-      distM: Math.round(refS - this.player.info.s), // below zero: it lies behind you
+      last, // what being last means for it right now: warn in package.js
+      distM: Math.round(refS - this.player.info.s), // below zero: it is behind you
+      home: this.homeT === null ? null : { place: over(all, all[0]), left: Math.max(0, Math.round(end - refS)) }, // you are over the line, and it still has to come
     };
   }
 
   // what the results say about a rider: name, whose they are and their number in
-  // rivals.js. On a leg, whoever got through the gate has got through, whatever
-  // happens to them after it: a contract on them has failed by then.
-  rowOf(ai) { return { name: ai.name, isPlayer: false, side: ai.side, id: ai.id, i: ai.i, out: ai.eliminated && !(this.leg && ai.finishTime !== null) }; }
-
-  // an AI delivered the package: they win, everyone else ranks by progress
-  packageOver(winnerIdx) {
-    if (this.hud.finished) return;
-    this.hud.finished = true;
-    this.hud.mode = 'finished';
-    const others = this.ais
-      .map((a) => ({ ...this.rowOf(a), progress: a.progress, slot: a.slot }))
-      .filter((e) => e.slot !== winnerIdx);
-    others.push({ name: 'YOU', isPlayer: true, progress: this.playerProgress });
-    others.sort((a, b) => b.progress - a.progress);
-    const entries = [
-      this.rowOf(this.ais[winnerIdx]),
-      ...others,
-    ];
-    this.hud.results = entries.map((e, i) => ({
-      pos: i + 1, name: e.name, side: e.side, id: e.id, i: e.i, out: !!e.out, isPlayer: !!e.isPlayer, time: i === 0 ? formatTime(this.raceT) : '—',
-    }));
-    const me = this.hud.results.find((r) => r.isPlayer);
-    this.awardEarnings(me.pos);
-    this.audio.beep(300, 0.4);
-  }
+  // rivals.js. On a leg and in the package run, whoever got through the gate has got
+  // through, whatever happens to them after it: a contract on them has failed by then.
+  rowOf(ai) { return { name: ai.name, isPlayer: false, side: ai.side, id: ai.id, i: ai.i, out: ai.eliminated && !((this.leg || this.pkg) && ai.finishTime !== null) }; }
 
   trackProgress() {
     // down but not stopped: rider or machine, whichever slides over the line first, takes them over it
     const w = this.wreck, s = w && !this.fall && !this.playerDowned && w.s >= this.track.finishS ? w.s : this.player.info.s;
     // A->B stage: standings run on the furthest point reached down the road
-    this.playerProgress = Math.max(this.playerProgress, s); if (this.raceT > 0) this.pace?.at(this.playerProgress, this.raceT);
+    this.playerProgress = Math.max(this.playerProgress, s); if (this.raceT > 0 && this.homeT === null) this.pace?.at(this.playerProgress, this.raceT);
     this.prevS = s;
-    if (s >= this.track.finishS) {
-      // package mode: the line means nothing without the cargo
-      if (this.mode !== 'package' || (this.pkg && this.pkg.holder === 'player')) {
-        this.finishRace();
-      }
-    }
+    if (s >= this.track.finishS) { if (this.mode === 'package') this.getHome(); else this.finishRace(); }
   }
 
   // eliminated riders coast to the barrier and park (the foot-down pose
@@ -1304,7 +1277,7 @@ export class Game {
     this.field?.raceDone();
     const n = { hits: this.statHits, bikeHits: this.statBikeHits, tankers: this.statTankers, armour: this.statArmour, gunners: this.statGunners, gunships: this.statGunships, launchers: this.statLaunchers, barrels: this.statBarrels, kills: this.statKills, intercepts: this.statIntercepts, drones: this.statDrones };
     const earned = Object.keys(PAY).reduce((a, k) => a + PAY[k] * n[k], racePayout(pos));
-    const bank = addPoints(earned);
+    const xp = this.leg ? null : gainXp(earned * SCORE_XP); // the score. The wasteland counts experience in its own way, once you are back on the map (applyLegResult)
     this.hud.earned = {
       total: earned,
       purse: racePayout(pos),
@@ -1324,7 +1297,7 @@ export class Game {
       hunters: this.statHunters,
       friendly: this.crew?.friendly || {}, // what you did to your own: id -> { hits, wrecked }
       life: this.flesh.out(), // what is left of you, for whoever keeps it
-      balance: bank.points,
+      xp, // { xp, gain, was, level }, or null on a leg
       tally: loadTally(), perks: this.perksWon,
     };
   }
@@ -1334,33 +1307,31 @@ export class Game {
     this.hud.finished = true;
     this.hud.mode = 'finished';
     // a dead rider has not finished: they rank behind everyone still riding
-    const out = this.playerDowned, playerTime = out ? null : this.raceT;
-    const entries = [
-      { name: 'YOU', isPlayer: true, progress: this.playerProgress, time: playerTime, out, at: this.outAt },
-      ...this.ais.map((ai) => { const row = this.rowOf(ai); return { ...row, progress: ai.progress, time: row.out ? null : ai.finishTime, at: ai.outAt }; }),
-    ];
+    const out = this.playerDowned && this.homeT === null, playerTime = out ? null : this.pkg ? this.homeT : this.raceT; // the package run can be over while you are still on the road
+    const mine = { name: 'YOU', isPlayer: true, progress: this.playerProgress, time: playerTime, out, at: this.outAt };
+    const theirs = this.ais.map((ai) => { const row = this.rowOf(ai); return { ...row, progress: ai.progress, time: row.out ? null : ai.finishTime, at: ai.outAt }; });
+    let entries = [mine, ...theirs];
     entries.sort((a, b) => {
       if (a.time !== null && b.time !== null) return a.time - b.time;
       if (a.time !== null) return -1;
       if (b.time !== null) return 1;
       return !!a.out - !!b.out || b.progress - a.progress;
     });
-    // package mode: delivering IS winning. AIs cross the empty line on the
-    // clock, but the cargo outranks the stopwatch — mirror of packageOver,
-    // which already force-ranks an AI deliverer first. A RIDER DOWN finish
-    // (player killed holding the crate) stays honest: they are out.
-    if (this.mode === 'package' && this.pkg && this.pkg.holder === 'player' && !out) {
-      const meIdx = entries.findIndex((e) => e.isPlayer);
-      if (meIdx > 0) entries.unshift(entries.splice(meIdx, 1)[0]);
+    // the package run: whoever brought it in comes first, and if nobody did, it goes by the line (package.js)
+    let run = null;
+    if (this.pkg) {
+      const all = this.runners(), end = settled(all, this.has(all), all[0], this.pkg.s) || { how: 'none', by: null }, row = [mine, ...theirs], by = all.indexOf(end.by);
+      entries = places(all, end).map((r) => row[all.indexOf(r)]); if (end.how === 'in') row[by].cargo = true;
+      run = this.hud.run = { how: end.how, mine: by === 0, who: by > 0 ? this.ais[by - 1].name : null, place: end.how === 'in' ? over(all, end.by) : null, own: by === 0 && all.some((r) => r.own && !r.out && (r.home === null || r.home > this.homeT)) }; // own: somebody of yours came in behind you
     }
     this.hud.results = entries.map((e, i) => ({
       pos: i + 1, name: e.name, side: e.side, id: e.id, i: e.i, isPlayer: e.isPlayer, out: !!e.out, at: e.out ? e.at : null, // when they were wrecked: a season sends the first one home
-      time: e.out ? 'OUT' : e.time !== null ? formatTime(e.time) : '—',
+      time: e.out ? 'OUT' : e.time !== null ? formatTime(e.time) : '—', ...(run && { cargo: !!e.cargo }), // cargo: brought the package in, and it counted
     }));
-    // pay the rider: position purse + combat bonuses, banked to the career
+    // the score: the place, and everything on the way
     const me = this.hud.results.find((r) => r.isPlayer);
-    this.awardEarnings(me.pos); if (this.pace && !out) { this.hud.earned.ride = this.pace.done(this.raceT, this.bikeDef.id); if (this.timed) this.hud.mark = keepTime(this.timed, this.hud.earned.ride); } // of a leg, rpg.js keeps it if it is the best
-    this.audio.beep(880, 0.4);
+    this.awardEarnings(me.pos); if (this.pace && playerTime !== null) { this.hud.earned.ride = this.pace.done(playerTime, this.bikeDef.id); if (this.timed) this.hud.mark = keepTime(this.timed, this.hud.earned.ride); } // of a leg, rpg.js keeps it if it is the best
+    this.audio.beep(run?.how === 'in' && !run.mine ? 300 : 880, 0.4);
   }
 
   // red skull pin floating over the assassination target — a sprite, so it
@@ -1408,7 +1379,7 @@ export class Game {
   // every weapon hit on the player lands here: armour soaks it into a
   // brief wobble; with the plate beaten flat you take the full stun
   damagePlayer(dmg, stunDur) {
-    if (this.net?.over) return true; // home: nobody can take that away again
+    if (this.isHome) return true; // nobody can take that away again
     this.armorRegenDelay = this.mendWait / this.mendMul;
     if (this.armor >= 1) {
       const spill = dmg - this.armor; // overflow once the plate cracks
@@ -2035,7 +2006,7 @@ export class Game {
       // so vertical distance is ignored)
       let best = null, bestD = 130;
       const vp = v.mesh.position;
-      if (!this.player.crashed && this.playerImmunT <= 0 && this.player.stunTimer <= 0 && !this.net?.over) {
+      if (!this.player.crashed && this.playerImmunT <= 0 && this.player.stunTimer <= 0 && !this.isHome) {
         const d = Math.hypot(this.player.x - vp.x, this.player.z - vp.z);
         if (d < bestD) { best = { isPlayer: true }; bestD = d; }
       }
@@ -2342,7 +2313,7 @@ export class Game {
     const racers = this.ais
       .map((a, i) => ({ progress: a.progress, ref: a, isPlayer: false, idx: i }))
       .filter((r) => !r.ref.eliminated);
-    if (!this.net?.over) racers.push({ progress: this.playerProgress, ref: this.player, isPlayer: true, idx: -1 });
+    if (!this.isHome) racers.push({ progress: this.playerProgress, ref: this.player, isPlayer: true, idx: -1 });
 
     for (let i = 0; i < this.ais.length; i++) {
       const ai = this.ais[i];
@@ -2381,11 +2352,12 @@ export class Game {
           if (carr && Math.abs(carr.progress - ai.progress) < 65 && (!this.crew || this.crew.fair(ai, carr))) best = carr;
         }
         if (ai.turnT > 0) { if (!(best = this.lost.grudge(ai, racers))) continue; } // spores: anybody but the player
-        else if (!best && this.crew) best = this.crew.pick(ai, racers);
+        else if (!best && this.crew && !ai.late) best = this.crew.pick(ai, racers);
         else if (!best) for (const r of racers) {
           if (r.ref === ai) continue;
           if (r.isPlayer && (this.playerImmunT > 0 || this.player.crashed || this.player.stunTimer > 0)) continue;
           if (!r.isPlayer && (r.ref.stunTimer > 0 || r.ref.spared)) continue;
+          if (ai.late && r.ref.finishTime != null) continue; // past the line there is nobody left to pass
           const dp = r.progress - ai.progress;
           if (dp > 3 && dp < bestDp) { best = r; bestDp = dp; }
         }
@@ -2402,7 +2374,7 @@ export class Game {
           : (() => { const p = c.target.ref.pose(); return { x: p.x, y: p.y + 0.8, z: p.z }; })();
         const mp = this.aiMeshes[i].group.position;
         const dist = Math.hypot(tp.x - mp.x, tp.y - mp.y, tp.z - mp.z);
-        if (dist > 80 || (c.target.isPlayer ? this.playerImmunT > 0 || !!this.net?.over : c.target.ref.spared)) {
+        if (dist > 80 || (c.target.isPlayer ? this.playerImmunT > 0 || this.isHome : c.target.ref.spared)) {
           c.target = null;
           ai.aiming = false;
           c.hideT = 0.3;
@@ -2470,7 +2442,7 @@ export class Game {
 
   // a rival's bullet has found you
   shotAt(end) {
-    if (this.net && (this.net.over || this.player.crashed || this.playerImmunT > 0)) return; // it was on its way when you went down
+    if (this.isHome || (this.net && (this.player.crashed || this.playerImmunT > 0))) return; // it was on its way when you went down
     this.damagePlayer(14 * (this.field?.punch ?? 1), 1.15 * this.armourScale * this.selfStunMul);
     this.playerImmunT = this.immunTime; // no chain-stuns
     this.sparks.burst(end, 16, 6);
@@ -2652,12 +2624,12 @@ export class Game {
     this.spray?.update(dt, this.camera);
 
     // dip the lights while the player is inside a tunnel
-    const inTunnel = this.track.isInTunnel(this.net?.at ?? P.info.s) ? 1 : 0;
+    const inTunnel = this.track.isInTunnel((this.net || this.watch)?.at ?? P.info.s) ? 1 : 0;
     if (this._tunnelDim === undefined) this._tunnelDim = 0;
     this._tunnelDim += (inTunnel - this._tunnelDim) * Math.min(1, dt * 5);
     this.track.setLightDim(this._tunnelDim);
 
-    if (!this.net?.film(dt)) this.updateCamera(dt); this.net?.tagUp(); this.eye.settle(!this.btActive || this.eye.now.id === 'top');
+    if (!(this.net || this.watch)?.film(dt)) this.updateCamera(dt); this.net?.tagUp(); this.eye.settle(!this.btActive || this.eye.now.id === 'top');
   }
 
   // first touch of a barrier is a blow, staying on it a scrape
@@ -2951,7 +2923,7 @@ export class Game {
     } else if (!h.finished) {
       if (h.mode === 'countdown') { this.audio.beep(880, 0.3); }
       h.mode = 'race';
-      h.time = this.net?.over ? this.net.time ?? this.net.doneT : this.raceT;
+      h.time = this.net?.over ? this.net.time ?? this.net.doneT : this.homeT ?? this.raceT;
     }
     h.speedKmh = Math.round(Math.abs(P.speed) * 3.6);
     h.gear = P.electric ? 'E' : P.info.gear;
@@ -2973,7 +2945,7 @@ export class Game {
       if (gap > 0) { pos++; if (!up || gap < up.gap) up = { i, gap }; }
       else if (!down || -gap < down.gap) down = { i, gap: -gap };
     }
-    h.position = pos;
+    h.position = h.package?.home?.place ?? pos; // home: as you came over the line, whoever has rolled further since
     h.rivalUp = up; h.rivalDown = down;
     if (h.knockout) {
       h.knockout.nextIn = Math.max(0, Math.ceil(this.elimT));
@@ -3020,11 +2992,11 @@ export class Game {
     this.hud.messageT = 2.2;
   }
 
-  // what went down, the points for it, how many of its kind that makes in this
+  // what went down, what it adds to the score, how many of its kind that makes in this
   // race, and under it how many there have ever been. Round numbers pay (tally.js)
   cash(what, k, n) {
     if (this.hud.finished) return; const T = TALLY[k], c = count(k), next = ahead(k, c.n);
-    this.flash(`${what} · +${PAY[k]}\u00a0PTS · ${n}\u00a0${n === 1 ? T.one : T.many}`);
+    this.flash(`${what} · SCORE\u00a0+${PAY[k]} · ${n}\u00a0${n === 1 ? T.one : T.many}`);
     this.hud.small = `${c.n} IN ALL · ${c.perk ? `PERK: ${c.perk.name} ${roman(c.perk.lvl)}, ${c.perk.text.toUpperCase()}` : c.boost ? 'BOOST: ARMOUR, GUN AND BULLET TIME FULL' : `${next.perk ? 'PERK' : 'BOOST'} AT ${next.at}`}`;
     this.hud.round = c.boost; if (!c.boost) return;
     if (c.perk) { this.perksWon = [...this.perksWon.filter((p) => p.k !== k), c.perk]; this.gain(T.mod(c.perk.lvl - 1), T.mod(c.perk.lvl)); }

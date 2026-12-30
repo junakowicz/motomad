@@ -192,6 +192,7 @@ export class HubWorld {
 
   auto(g) { this.kitted.auto = g; applyGearVisuals(this.pm, this.kitted); cubes(this.player.r, afar()); this.hurt(); } // the gun that aims itself
   stood(r) { r.afoot(); poseFolk(r); r.fly?.afoot(r); cubes(r, afar()); } // on their feet, and then in cubes
+  tuned() { const up = upgradesOn(this.ridden); Object.assign(this.kitted, { engineLvl: up.engine, upgrades: up }); applyGearVisuals(this.pm, this.kitted); this.gear(this.worn); } // the mechanic is done with it
   gear(ids) { this.worn = ids; fitTownGear(this.pm, ids); this.livery.dress(this.pm, 'me', 2); if (this.player) { cubes(this.player.r, afar()); this.hurt(); } } // a part goes on while you watch
   hurt(list = this.wounds) { this.wounds = list || []; const r = this.player.r; mend(r); putOn(r, this.wounds); } // what the last rides left on you (life.js)
 
@@ -204,7 +205,7 @@ export class HubWorld {
 
   // your own machine on its stand, with everything you have bolted to it
   park(id, at) {
-    const b = getBike(id || undefined), pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()), up = upgradesOn(b.id); Object.assign(this.kitted, { armourLvl: up.armour, engineLvl: up.engine, upgrades: up }); applyGearVisuals(pm, this.kitted); pm.stock = b.colors;
+    const b = getBike(id || undefined), pm = createBikeMesh(styledColors(b.colors), b.style, 7, playerLook()), up = upgradesOn(b.id); Object.assign(this.kitted, { armourLvl: up.armour, engineLvl: up.engine, upgrades: up }); applyGearVisuals(pm, this.kitted); pm.stock = b.colors; this.ridden = b.id;
     this.pm = pm; this.gear(this.worn); if (this.player) pm.rider.group.removeFromParent(); // once you are walking about, nobody is on it
     return this.stand(pm, at);
   }
@@ -382,6 +383,14 @@ export class HubWorld {
   pins() { // amber chevron over whoever has something to say
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'); g.lineJoin = 'round'; g.beginPath(); g.moveTo(10, 16); g.lineTo(32, 30); g.lineTo(54, 16); g.lineTo(32, 54); g.closePath(); g.lineWidth = 9; g.strokeStyle = '#1a0d05'; g.stroke(); g.fillStyle = '#ffb040'; g.fill();
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, fog: false }), mb = m.clone(); mb.color.set(0xff6a3c); this.disp.push(t, m, mb); this.bikePin = new THREE.Sprite(mb); this.bikePin.scale.setScalar(0.42); this.bikePin.renderOrder = 9; this.scene.add(this.bikePin); this.lootPin = this.glint(); for (const n of this.npcs) { n.pin = new THREE.Sprite(m); n.pin.scale.setScalar(0.42); n.pin.renderOrder = 9; this.scene.add(n.pin); }
+  }
+
+  // a small brass tag with a number on it, over somebody's chevron: they could teach you something. 0 takes it off
+  tag(id, n = 0) {
+    const f = this.npcs.find((q) => q.id === id); if (!f?.pin) return; let t = f.tag; if (!n) { if (t) t.visible = false; return; }
+    if (!t) { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const map = new THREE.CanvasTexture(cv), m = new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, fog: false }); map.colorSpace = THREE.SRGBColorSpace; this.disp.push(map, m); t = f.tag = new THREE.Sprite(m); t.scale.set(2.1, 1.05, 1); t.position.y = 1.02; t.renderOrder = 9; f.pin.add(t); } // it hangs on the chevron, so it goes wherever that goes, and away with it
+    const g = t.material.map.image.getContext('2d'), b = g.createLinearGradient(0, 4, 0, 60); b.addColorStop(0, '#a98443'); b.addColorStop(0.5, '#8c6a31'); b.addColorStop(1, '#6c4c20'); g.clearRect(0, 0, 128, 64); g.beginPath(); g.moveTo(8, 9); g.lineTo(60, 6); g.lineTo(121, 9); g.lineTo(119, 54); g.lineTo(70, 58); g.lineTo(6, 55); g.closePath(); g.lineWidth = 7; g.strokeStyle = '#140b04'; g.stroke(); g.fillStyle = b; g.fill();
+    g.fillStyle = '#140b04'; g.beginPath(); g.arc(23, 32, 6, 0, 7); g.fill(); g.font = `${n > 9 ? 44 : 48}px Impact, 'Arial Narrow Bold', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n > 99 ? '99' : String(n), 74, 34); t.material.map.needsUpdate = true; t.visible = true;
   }
 
   glint() { // a cold four-point star: light catching on something

@@ -4,7 +4,10 @@ import { getBike } from '../game/bikes.js';
 import { TRACKS } from '../game/tracks.js';
 import { loadTimes } from '../game/best.js';
 import { formatTime } from '../game/Game.js';
-import { loadCareer, ownedBikes } from '../game/career.js';
+import { forgetTold, loadCareer, ownedBikes, toSpend } from '../game/career.js';
+import { levelFromXp, toldText } from '../game/skills.js';
+import { loadRpg } from '../game/rpg.js';
+import { PointsTag } from './Points.jsx';
 import { loadArsenal } from '../game/weapons.js';
 import { riderName } from '../game/profile.js';
 import { loadStyle } from '../game/style.js';
@@ -25,15 +28,15 @@ import Version from './Version.jsx';
 const MODES = {
   race: { name: 'RACE', line: 'One stage. Twelve armed riders. First across.' },
   knockout: { name: 'KNOCKOUT', line: 'One race. Every fifteen seconds, last place is cut. Do not be last.' },
-  package: { name: 'PACKAGE RUN', line: 'Take the package. Keep the package. Get it over the line.' },
+  package: { name: 'PACKAGE RUN', line: 'Get the package over the line. If you come last with it, it doesn’t count.' },
 };
 const HOME = [
   { id: 'world', name: 'WASTELAND', line: 'Contracts, settlements and a name worth killing for', test: 'start-world' },
   { id: 'race', name: 'RACE', line: 'Pick a stage and run it', test: 'menu-race' },
   { id: 'championship', name: 'CHAMPIONSHIP', line: 'A whole season, saved after every race', test: 'menu-championship' },
   { id: 'knockout', name: 'KNOCKOUT', line: 'One race. Last place is cut every fifteen seconds', test: 'menu-knockout' },
-  { id: 'package', name: 'PACKAGE RUN', line: 'Carry it. Lose it. Take it back', test: 'menu-package' },
-  { id: 'garage', name: 'GARAGE', line: 'Machines, upgrades, guns and paint', test: 'open-garage' },
+  { id: 'package', name: 'PACKAGE RUN', line: 'Take it, keep it, and don’t come last with it', test: 'menu-package' },
+  { id: 'garage', name: 'GARAGE', line: 'Your machines, your guns, what you wear, and paint', test: 'open-garage' },
   { id: 'rider', name: 'RIDER', line: 'Your name, body and colours', test: 'open-rider' },
   { id: 'options', name: 'SETTINGS', line: 'Hazards, picture and controls', test: 'open-settings' },
 ];
@@ -84,6 +87,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const [launch, setLaunch] = useState(false);
   const [settings, setSettings] = useState(loadSettings), [cam, setCam] = useState(loadView), [lesson, teach] = useState(lessonOn);
   const [save, setSave] = useState(() => ({ career: loadCareer(), arsenal: loadArsenal(), style: loadStyle() }));
+  const [me] = useState(() => { const { xp } = loadRpg(); return { level: levelFromXp(xp), points: toSpend(xp) }; }), [told, setTold] = useState(() => (save.career.told ? toldText(save.career.told) : null)); // told: a save from when races paid PTS, once
+  useEffect(() => { if (told) forgetTold(); }, []);
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
   const [format, setFormat] = useState(null), title = mode === 'championship', season = useMemo(() => (title && view === 'deploy' ? seasonOf(format) : null), [title, view, format]);
   const shown = season ? season.tracks[leg] : trackId, what = season ? { name: FORMATS[format].name, line: FORMATS[format].rule } : MODES[mode];
@@ -112,7 +117,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
   const choose = (id) => {
     if (launch) return;
     if (id === 'new') { if (!sure) { play('pick'); setSure(true); } else { play('launch'); onNewPlayer(); } return; }
-    const door = { world: onWorld, garage: onGarage, rider: onRider }[id];
+    const door = { world: onWorld, garage: onGarage, rider: onRider, 'rider-page': () => onGarage('rider') }[id];
     if (door) { play('pick'); setLaunch('door'); setTimeout(door, 260); }
     else if (id === 'options') go(id);
     else { setMode(id); setFormat(null); go(id === 'championship' ? 'season' : 'deploy'); }
@@ -165,7 +170,9 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
 
       <div className="mm-stage">
         <header className="mm-logo" aria-label="MOTOMAD"><img src={kit.logo.back} alt="" draggable={false} /><img src={kit.logo.face} alt="" draggable={false} className="face" /></header>
-        <div className="mm-pts" data-testid="points"><b>{save.career.points.toLocaleString('en-US')}</b><span>PTS</span></div>
+        <div className="mm-pts" data-testid="level"><span>LEVEL</span><b>{me.level}</b></div>
+        {view === 'home' && <PointsTag n={me.points} className="mm-tagged" onClick={press(() => choose('rider-page'))} title="See what you could learn" />}
+        {view === 'home' && told && <button className="mm-told" onClick={press(() => { play('back'); setTold(null); })} data-testid="told-pts">{told}<b>GOOD</b></button>}
 
         {view === 'home' && (
           <nav className="mm-list" key="home">

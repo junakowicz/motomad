@@ -10,6 +10,7 @@ import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from '../game/weapons.
 import { PARTS, partDeal } from '../game/parts.js';
 import { BAG, bagCount, bagged, leftWith, market } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
+import { SKILLS, TOP, allLearned, does, freePoints, inPoints } from '../game/skills.js';
 import { TALLY, loadTally, perkAhead, perkLevel, perkText, roman } from '../game/tally.js';
 import { wares } from '../game/wares.js';
 import { TRACKS } from '../game/tracks.js';
@@ -42,7 +43,7 @@ const trackName = (id) => TRACKS.find((t) => t.id === id)?.name || id;
 const KIND = {
   siege: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM12 8v5M12 16v.5',
   boss: GATE,
-  bike: 'M9.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5.5 16l4-7h6l3 7M9 9H6M15.5 9l-1-3h3M9.5 13h6', gun: 'M3 9h11v5H3zM14 10.5h7M14 12.5h7M8 14v6M4 20h8M6 9V6h5v3', arm: 'M2 7h19v4H12l-1 3H8l-1 6H3l1.5-9H2z', letter: 'M2 5h20v14H2zM2 6l10 8 10-8', crew: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0', talk: 'M3 4h18v11H11l-5 5v-5H3zM8 9.5h8',
+  bike: 'M9.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22.5 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0M5.5 16l4-7h6l3 7M9 9H6M15.5 9l-1-3h3M9.5 13h6', gun: 'M3 9h11v5H3zM14 10.5h7M14 12.5h7M8 14v6M4 20h8M6 9V6h5v3', arm: 'M2 7h19v4H12l-1 3H8l-1 6H3l1.5-9H2z', letter: 'M2 5h20v14H2zM2 6l10 8 10-8', crew: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21c0-9 16-9 16 0', talk: 'M3 4h18v11H11l-5 5v-5H3zM8 9.5h8', learn: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
 };
 const Icon = ({ kind, power }) => (power ? <img src={bannerArt(power)} alt="" draggable={false} /> : kind === 'flag' ? <img src={flagArt()} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIND[kind]} /></svg>);
 const Caps = ({ n, of = 3, label }) => <span className="lg-caps" aria-label={label}>{Array.from({ length: of }, (_, i) => <img key={i} src={capArt()} alt="" className={i < n ? '' : 'off'} />)}</span>;
@@ -110,7 +111,7 @@ function Missions({ rpg, save, nav, narrow }) {
 
 // ---- BAG ------------------------------------------------------------------------
 function Bag({ rpg, nav, ctx }) {
-  const tally = useMemo(loadTally, []), box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
+  const me = useMemo(loadCareer, []), tally = useMemo(loadTally, []), box = useRef(null), all = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned), a = ctx.arsenal;
   nav.current = (k) => { if (k === 'u' || k === 'd') { box.current?.scrollBy({ top: k === 'u' ? -90 : 90 }); return true; } return k === 'ok'; };
   const mineHere = (w) => +(w.known && w.town === rpg.location);
   const parts = Object.keys(PARTS).filter((id) => rpg.parts?.[id]).map((id) => [id, all.find((w) => w.id === PARTS[id].for)]).filter(([, w]) => w && !w.own && !w.sold).sort(([, a], [, b]) => mineHere(b) - mineHere(a)); // built in: gone from the bag
@@ -131,7 +132,8 @@ function Bag({ rpg, nav, ctx }) {
       <section><h4>THINGS WITH A STORY</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => (LOST[id] ? a.owned[id] : 0), gunKind)}</ul> : <p className="lg-none">None yet. Seasoned riders are paid in them, and a few people in the south build them.</p>}</section>
       <section><h4>GUNS FOR THE BIKE</h4>{rack.length ? <ul className="lg-things">{things('mount', rack, (id) => BIKE_GUNS[id].name, (id) => a.mounts[id], (id) => `a:${id}`)}</ul> : <p className="lg-none">None yet.</p>}</section>
       <section className="all" data-testid="bag-tally"><h4>WHAT YOU HAVE SHOT DOWN</h4><ul className="lg-parts three plain">{Object.entries(TALLY).map(([k, t]) => { const n = tally[k], l = perkLevel(k, n), next = perkAhead(k, n); return <li key={k}><b>{t.label.toUpperCase()} {n}</b><small>{l > 0 && `${t.perk} ${roman(l)}: ${perkText(k, l)}. `}{next ? `${l ? 'More' : `${t.perk}, ${perkText(k, 1)},`} at ${next}.` : 'It does not get better than that.'}</small></li>; })}</ul></section>
-      {rpg.perks.length + rpg.gear.length > 0 && <section className="all"><h4>WHAT YOU HAVE LEARNED, AND BOLTED ON</h4><ul className="lg-parts three">{rpg.perks.filter((id) => PERKS[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg><b>{PERKS[id].name}</b><small>{PERKS[id].desc}</small></li>)}{rpg.gear.filter((id) => GEAR[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GEAR[id].glyph} /></svg><b>{GEAR[id].name}</b><small>{GEAR[id].does}</small></li>)}</ul></section>}
+      <section className="all" data-testid="bag-skills"><h4>WHAT THE HEALERS TAUGHT YOU</h4><ul className="lg-parts three plain">{Object.keys(SKILLS).map((k) => <li key={k}><b>{SKILLS[k].name} {me.skills[k]} of {TOP}</b><small>{does(k, me.skills[k])}</small></li>)}</ul><p className="lg-none">{allLearned(me) ? 'There’s nothing left to learn.' : `You have ${inPoints(freePoints(me, rpg.xp))}. A healer in any town teaches you, and every level brings more.`}</p></section>
+      {rpg.perks.length + rpg.gear.length > 0 && <section className="all"><h4>YOUR PERKS, AND WHAT IS BOLTED ON</h4><ul className="lg-parts three">{rpg.perks.filter((id) => PERKS[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg><b>{PERKS[id].name}</b><small>{PERKS[id].desc}</small></li>)}{rpg.gear.filter((id) => GEAR[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GEAR[id].glyph} /></svg><b>{GEAR[id].name}</b><small>{GEAR[id].does}</small></li>)}</ul></section>}
     </div>
   );
 }

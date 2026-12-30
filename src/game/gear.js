@@ -31,7 +31,7 @@ export const GEAR = {
   tidetank: { town: 'lastlight', name: 'LAMP OIL CASK', price: 260, deed: ['legs', 7], tank: 10, does: 'Fuel tank holds 10 more', glyph: 'M18 8h28l6 12v24l-6 12H18l-6-12V20zM12 24h40M12 40h40M32 26v12' },
   prayerwheel: { town: 'oracle', name: 'PRAYER FLYWHEEL', price: 400, mods: { accel: 1.05 }, does: '5% harder acceleration', glyph: 'M18 14h28v34H18zM32 4v10M32 48v12M18 24h28M18 38h28M25 24v14M39 24v14' },
   blessedcore: { town: 'oracle', name: 'BLESSED CORE', price: 340, deed: ['wins', 4], mods: { focus: 1.2 }, does: '20% more bullet time', glyph: 'M16 16h32v32H16zM26 26h12v12H26zM22 16V6M32 16V6M42 16V6M22 58V48M32 58V48M42 58V48M16 22H6M16 42H6M58 22H48M58 42H48' },
-  netweave: { town: 'kampong', name: 'NET WEAVE', price: 300, deed: ['wins', 2], mods: { mend: 1.6 }, does: 'Armour starts mending sooner, and mends 60% faster', glyph: 'M8 8l48 48M24 8l32 32M40 8l16 16M8 24l32 32M8 40l16 16M56 8 8 56M40 8 8 40M24 8 8 24M56 24 24 56M56 40 40 56' },
+  netweave: { town: 'kampong', name: 'NET WEAVE', price: 300, deed: ['wins', 2], mods: { mend: 1.2 }, does: 'Armour starts mending sooner, and mends 20% faster', glyph: 'M8 8l48 48M24 8l32 32M40 8l16 16M8 24l32 32M8 40l16 16M56 8 8 56M40 8 8 40M24 8 8 24M56 24 24 56M56 40 40 56' },
 };
 
 export const DEEDS = { contracts: 'contracts finished', hits: 'hits landed', gunships: 'gunships down', launchers: 'towers destroyed', legs: 'legs ridden', top3: 'top 3 finishes', kills: 'riders taken out', wins: 'legs won' }; // counted by applyLegResult

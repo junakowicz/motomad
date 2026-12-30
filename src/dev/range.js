@@ -61,14 +61,15 @@ export class Range extends Game {
 
   // ---- what you asked for
   set(o) {
-    const was = this.o, q = (this.o = { ...was, ...o }); if (!this.armed || q.gun !== was.gun || q.lvl !== was.lvl || q.mount !== was.mount) this.arm();
+    const was = this.o, q = (this.o = { ...was, ...o }); if (!this.armed || q.gun !== was.gun || q.lvl !== was.lvl || q.mount !== was.mount || q.nums !== was.nums) this.arm();
     if (q.dist !== was.dist || q.ride !== was.ride) this.again(); else if (q.plate !== was.plate) this.ais.forEach((ai) => this.revive(ai)); if (q.close !== was.close) { this.snapCamera(); this.fx.cut(); }
   }
   arm() {
     const { gun, lvl, mount } = this.o; this.armed = true; this.input.fireHeld = this.queue = false; this.shootCd = 0; if (this.autoGun) { this.autoGun.reset(); for (const m of this.extra || []) { m.removeFromParent(); m.geometry?.dispose(); m.material?.dispose?.(); } this.autoGun = null; }
-    if (!mount) { this.weapon = gunAt(gun, lvl); this.gunCd = this.weapon.cd * this.gunCdMul; } this.lost.reset();
+    const nums = this.o.nums; // numbers somebody is trying (numbers.js), in place of the game's
+    if (!mount) { this.weapon = { ...gunAt(gun, lvl), ...nums }; this.gunCd = this.weapon.cd * this.gunCdMul; } this.lost.reset();
     applyGearVisuals(this.playerPM, { ...this.gunLook(), armourLvl: this.fitted.armour, engineLvl: this.fitted.engine, upgrades: this.fitted, auto: mount ? { id: gun, lvl } : null }); this.playerPM.double.follow();
-    if (mount) { const old = new Set(this.scene.children); this.autoGun = new AutoGun(this, this.playerPM.autoGun, {}); this.extra = this.scene.children.filter((m) => !old.has(m)); } else this.audio.arm([this.weapon.id]);
+    if (mount) { const old = new Set(this.scene.children); this.autoGun = new AutoGun(this, this.playerPM.autoGun, {}); if (nums) { this.autoGun.w = nums; this.autoGun.cd = nums.cd[Math.min(lvl, 3) - 1]; } this.extra = this.scene.children.filter((m) => !old.has(m)); } else this.audio.arm([this.weapon.id]);
   }
   shot() { this.audio.ensure(); if (this.autoGun) this.autoGun.charge = 1; else this.queue = true; }
   hold(on) { this.audio.ensure(); this.auto = on; this.input.fireHeld = on && !this.autoGun; this.keen = on; }

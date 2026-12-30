@@ -15,7 +15,7 @@ import './setup.css';
 // First run: name, body, machine. Every step works with a stick and one button
 // (the cabinet), a keyboard, a mouse or a thumb.
 const STEPS = ['NAME', 'BODY', 'MACHINE'], TITLES = ['YOUR NAME', 'YOUR RIDER', 'YOUR MACHINE'];
-const LINES = ['It goes on the results board. Make them remember it.', 'You will see this back for a lot of miles.', 'Better machines are bought with points, or found on the road.'];
+const LINES = ['It goes on the results board. Make them remember it.', 'You will see this back for a lot of miles.', 'Better machines stand in the towns of the wasteland, and they cost scrap.'];
 const CELLS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.', ' ', 'DEL'], COLS = 10, RANDOM = CELLS.length, NEXT = RANDOM + 1;
 const HANDLES = ['RUST', 'MAGPIE', 'DIESEL', 'SISTER ASH', 'NAILS', 'HALFTANK', 'CROW', 'SPARKPLUG', 'GRAVEL', 'LAST CALL', 'TWO STROKE', 'MOTH EATER', 'OLD NEWS', 'KEROSENE', 'BAD WEATHER', 'JACKAL'];
 const hexed = (n) => '#' + n.toString(16).padStart(6, '0');

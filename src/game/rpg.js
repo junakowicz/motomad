@@ -15,6 +15,7 @@ import { wares } from './wares.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { GUESTS, afterLeg, flagCount, flagState, legKey } from './faction.js';
 import { keepBest } from './best.js';
+import { PACK } from './package.js';
 import { SWEEP, afterSiege, defence, defended, swept } from './siege.js';
 import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled } from './powers.js';
 import { wildName } from './wildcards.js';
@@ -22,6 +23,7 @@ import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { heldBy } from './barter.js';
 import { comeOut } from './life.js';
 import { rollRoad } from './brawl/road.js';
+import { levelFromXp, sound, xpForLevel } from './skills.js';
 
 const KEY = 'motomad-rpg';
 
@@ -204,15 +206,14 @@ export function perkMods(perks, gear = []) {
 }
 
 // ------------------------------------------------------------------ levelling
-export function xpForLevel(level) {
-  // total xp needed to REACH this level: 0, 150, 400, 750, 1200 ...
-  return 25 * (level - 1) * (level + 4);
-}
+export { xpForLevel, levelFromXp }; // skills.js has the numbers
 
-export function levelFromXp(xp) {
-  let lv = 1;
-  while (xpForLevel(lv + 1) <= xp) lv++;
-  return lv;
+// Experience from anywhere but the wasteland's own pages, which carry their own copy
+// of the save: the score of a race, a season's prize, what was earned on somebody
+// else's page. -> { xp, gain, was, level }
+export function gainXp(n) {
+  const s = loadRpg(), gain = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0, was = levelFromXp(s.xp); if (!gain) return { xp: s.xp, gain, was, level: was };
+  s.xp += gain; const level = levelFromXp(s.xp); s.pendingPerks += level - was; saveRpg(s); return { xp: s.xp, gain, was, level };
 }
 
 // deterministic 3-perk offer for a given level-up (unowned first)
@@ -244,12 +245,12 @@ function relicify(c, relicId, rnd) {
   if (c.type === 'milkrun') {
     c.type = 'delivery';
     c.title = c.title.replace('ESCORT SEAT TO', 'RUN A CRATE TO');
-    c.goal = 'Win the package run';
+    c.goal = PACK;
     delete c.pos;
   }
   if (c.type === 'delivery') {
     c.needHits = 5;
-    c.goal = 'Win the run AND land 5 hits on riders';
+    c.goal = 'Get the package there, but not in last place, and land 5 hits on riders';
   } else if (c.type === 'gunships') {
     c.n = 2;
     c.goal = 'Down 2 gunships on the leg';
@@ -321,7 +322,7 @@ export function errand(key, state, at = state.location) {
   else if (k.job === 'guest') { const guest = GUESTS.find((g) => g.id === k.guest); c = { ...fieldJob('escort', road, rnd), guest, title: `BRING ${guest.name} TO ${to}`, goal: `Keep ${guest.name} alive to the finish`, short: `Get ${guest.name} through` }; }
   else if (k.job === 'duel') c = { ...fieldJob('duel', road, rnd), foes: [mark], targetName: k.mark, title: `BEAT ${k.mark} TO ${to}`, goal: `Finish before ${k.mark}`, short: `Beat ${k.mark}` };
   else if (k.job === 'thief') c = { type: 'assassin', road, targetIdx: mark, targetName: k.mark, top: k.top || null, reward: 150, xp: 180, title: `STOP ${k.mark}`, goal: `Take out ${k.mark} before they cross the line${k.top ? `, and finish in the top ${k.top}` : ''}`, short: `Stop ${k.mark}` };
-  else c = { type: 'delivery', road, reward: 90, xp: 120, title: `${k.what} TO ${to}`, goal: 'Win the package run', short: `Win the run with ${/^(THE|A) /.test(k.what) ? '' : 'the '}${low(k.what)}` };
+  else c = { type: 'delivery', road, reward: 90, xp: 120, title: `${k.what} TO ${to}`, goal: PACK, short: `Get ${/^(THE|A) /.test(k.what) ? '' : 'the '}${low(k.what)} through` };
   return { ...c, key, by, desc: k.ask, reward: Math.round(c.reward * 0.4), ...(k.town ? { trust: k.town } : { partId: key, partName: PARTS[key].name }) };
 }
 
@@ -352,8 +353,8 @@ export function contractsAt(loc, state) {
       out.push({
         type, road, reward: 90, xp: 120,
         title: `RUN A CRATE TO ${destName}`,
-        desc: 'Medicine, if anyone asks. Grab the package on the road and be first through the gate.',
-        goal: 'Win the package run',
+        desc: 'Medicine, if anyone asks. Grab the package on the road and bring it through the gate. If you’re the last one through, it doesn’t count.',
+        goal: PACK,
       });
     } else if (type === 'gunships') {
       out.push({
@@ -420,7 +421,7 @@ export function contractsAt(loc, state) {
     // may find the job pays in iron instead of scrap
     const relicId = RELIC_HOME[road.dest];
     if (relicId && !loadArsenal().owned[relicId] && !heldBy(state, `gun:${relicId}`) // one of each: traded in is not lost
-        && levelFromXp(state.xp) >= 3 && rnd() < 0.15) {
+        && levelFromXp(state.xp) >= 3 && state.legsRidden > 0 && rnd() < 0.15) { // seasoned out here: a level can come from anywhere
       relicify(out[out.length - 1], relicId, rnd);
     }
   }
@@ -487,7 +488,7 @@ export function contractDone(contract, results, earned) {
   if (me.out && (contract.type === 'milkrun' || contract.type === 'delivery' || contract.relicId)) return false; // a place counts for those who get there
   if (contract.type === 'delivery') {
     if (contract.needHits && (earned?.hits || 0) < contract.needHits) return false;
-    return me.pos === 1;
+    return me.pos === 1 && me.cargo !== false; // first over the line without the package is no delivery (package.js)
   }
   if (contract.type === 'assassin') {
     const t = results.find((r) => r.name === contract.targetName);
@@ -523,7 +524,7 @@ const DEFAULTS = {
 export function loadRpg() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const old = JSON.parse(raw), s = { ...DEFAULTS, ...old }; if (!old.powers) s.freed = settled(s); return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
+    if (raw) { const old = JSON.parse(raw), s = { ...DEFAULTS, ...old, xp: sound(old.xp), pendingPerks: Number.isInteger(old.pendingPerks) && old.pendingPerks > 0 ? old.pendingPerks : 0 }; if (!old.powers) s.freed = settled(s); return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
   } catch (e) { /* fresh rider */ }
   return { ...DEFAULTS };
 }
@@ -546,7 +547,7 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 
   const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
-  // a little for turning up, more for every place, and most for the first three; no place without a finish. Hits pay in PTS
+  // a little for turning up, more for every place, and most for the first three; no place without a finish. Hits are for the score
   let scrap = Math.round((10 + (wrecked ? 0 : Math.max(0, 14 - pos) * 2 + ([0, 20, 10, 5][pos] || 0))
     + (earned?.gunships || 0) * 8 + (earned?.launchers || 0) * 2) * scrapMul);
   let xp = 40 + (wrecked ? 0 : Math.max(0, 14 - pos) * 12)

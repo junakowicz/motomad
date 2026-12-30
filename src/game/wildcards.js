@@ -82,5 +82,5 @@ const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 export function wildCast(id) {
   const n = ALL.findIndex((w) => w.id === id), w = ALL[n], [body, accent, helmet] = w.paint;
   return { side: 'foe', id, i: null, friend: false, name: w.name, tag: w.tag, stars: w.stars, style: w.style, look: w.look, bike: getBike(w.bike), number: RIVALS.length + n, colors: { body, accent, helmet, rider: w.look.rider }, dot: hex(body),
-    tier: w.plate, rank: w.plate, armorMax: 70 + 30 * w.plate, engine: w.plate, gun: w.gun, gunLvl: 1, power: 1, mount: null, robot: false, side2: w.power || null };
+    tier: w.plate, rank: w.plate, armorMax: 70 + 30 * w.plate, engine: 2 * w.plate, gun: w.gun, gunLvl: 1, power: 1, mount: null, robot: false, side2: w.power || null };
 }

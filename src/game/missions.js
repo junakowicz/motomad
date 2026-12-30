@@ -13,6 +13,7 @@
 //     town   where you have to be for it; ride: { trackId, dest } a leg to win
 //     effort what it costs you, roughly in scrap: the cheapest one is suggested
 // ---------------------------------------------------------------------------
+import { pointsOf } from './skills.js';
 import { SETTLEMENTS, ROADS, PERKS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { getBike } from './bikes.js';
 import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
@@ -28,6 +29,8 @@ import { GANGS, gangOf, ridesLeft } from './siege.js';
 import { POWERS, IDS, waiting, atFork, canEnd, endsOf, heldBy, isGone, jobNow, stateOf } from './powers.js';
 import { howTrust } from './quarry.js';
 import { COPIER } from './copy.js';
+import { HEALERS } from './healTalk.js';
+import { canLearn, freePoints, inPoints } from './skills.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
 export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
@@ -42,7 +45,7 @@ export const DO = { // deeds as something you go and do
 const PAINS = { contracts: 35, hits: 2, gunships: 45, launchers: 20, legs: 18, top3: 25, kills: 25, wins: 40 };
 const JOB = { escort: 'You bring one rider through alive.', duel: 'You against one rider, alone.', purge: 'You clear a few riders off the road.' };
 export const tester = (town) => Object.values(TOWNSFOLK[town] || {}).find((p) => p?.test) || null;
-export const owns = () => { const a = loadArsenal(), c = loadCareer(); return { bikes: c.bikes, mounts: a.mounts, owned: a.owned, single: !Object.keys(c.extra || {}).length && !Object.keys(a.extra || {}).length }; }; // single: one of each thing, nothing copied yet
+export const owns = () => { const a = loadArsenal(), c = loadCareer(); return { bikes: c.bikes, mounts: a.mounts, owned: a.owned, single: !Object.keys(c.extra || {}).length && !Object.keys(a.extra || {}).length, skills: c.skills, credit: c.credit }; }; // single: one of each thing, nothing copied yet
 
 // shortest way over the roads -> { hops, km, first: the road to take now, roads: all of them }
 // Give the flags as well and a road between two towns of ours counts for nothing:
@@ -99,6 +102,13 @@ function talkMission(s, shop) { // nobody has told you anything yet
   const town = [...dark].sort((a, b) => wayTo(s.location, a).km - wayTo(s.location, b).km)[0], n = Object.values(TOWNSFOLK[town] || {}).filter((p) => p?.id && !s.met?.[p.id]).length;
   return mission({ id: 'talk', kind: 'talk', name: 'TALK TO PEOPLE', what: 'Free', does: 'The people who sell bikes and guns tell you what they need. Then it is written down here.' },
     [step(s, { key: 'talk', town, text: town === s.location ? `Walk into ${cap(town)} and talk.` : `Ride to ${cap(town)}, walk in and talk.`, note: `${many(n, 'person', 'people')} there ${n === 1 ? 'does' : 'do'} not know you yet.` })]);
+}
+
+// the first skill point there ever was, and nobody has said yet what it is for. Whoever has learned something knows
+function learnMission(s, own) {
+  if (!own.skills || Object.values(own.skills).some(Boolean)) return null; const c = { skills: own.skills, credit: own.credit || 0 }, T = cap(s.location); if (!canLearn(c, s.xp)) return null;
+  return mission({ id: 'learn', kind: 'learn', name: 'LEARN SOMETHING', what: 'Free', does: 'Riding brings skill points, and a healer teaches you something for them. There is one in every town.' },
+    [step(s, { key: 'learn', town: s.location, effort: 5, text: `Walk into ${T} and talk to ${cap(HEALERS[s.location].name)}, under the green cross.`, note: `You have ${inPoints(freePoints(c, s.xp))}.` })]);
 }
 
 function letterMission(s) {
@@ -185,7 +195,7 @@ export function nextFlag(s) { // the town that is closest to being ours
 // everything open, most useful first
 export function missions(s, own = owns()) {
   const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own && !w.sold).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
-  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), letterMission(s), crewMission(s), copyMission(s, own)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
+  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), learnMission(s, own), letterMission(s), crewMission(s), copyMission(s, own)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
   if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
   for (const id of [...IDS].sort((a, b) => stateOf(s, b).on - stateOf(s, a).on)) { const m = powerMission(id, s); if (m) us.push(m); }
@@ -193,7 +203,7 @@ export function missions(s, own = owns()) {
   return [...us, talk, ...items].filter(Boolean);
 }
 const hot = (m) => (m.kind === 'letter' && m.left === 1) || (m.kind === 'flag' && m.left === 1); // it only has to be opened, or planted
-const worth = (m) => (hot(m) ? -1e4 : m.lost ? -200 : 0) + (m.next?.effort || 0) + (m.any ? 0 : (m.left - 1) * 10) + (m.kind === 'talk' ? -60 : 0);
+const worth = (m) => (hot(m) ? -1e4 : m.lost ? -200 : 0) + (m.next?.effort || 0) + (m.any ? 0 : (m.left - 1) * 10) + (m.kind === 'talk' ? -60 : m.kind === 'learn' ? -80 : 0);
 export const suggest = (list) => (list.length ? list.reduce((a, b) => (worth(b) < worth(a) ? b : a)) : null);
 export const pin = (s, id) => ({ ...s, goal: s.goal === id ? null : id });
 
@@ -221,6 +231,6 @@ export function rumours(s, own = owns()) {
 // what a level brings, for the bar on the faction page
 export function levelBrings(level, s) {
   const slot = SLOTS.indexOf(level), perk = s.perks.length + s.pendingPerks < Object.keys(PERKS).length;
-  return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : perk ? 'You pick a perk' : 'Nothing but the respect';
+  return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : `${pointsOf(level) > 1 ? 'Two skill points' : 'A skill point'}${perk ? ' and a perk' : ''}`;
 }
 export const levelOf = (s) => levelFromXp(s.xp), roadsTotal = ROADS.length * 2;

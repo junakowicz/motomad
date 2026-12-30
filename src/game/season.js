@@ -17,7 +17,8 @@
 import { TRACKS } from './tracks.js';
 import { RIVALS } from './rivals.js';
 import { WILDCARDS } from './wildcards.js';
-import { RACE_POINTS, addPoints } from './career.js';
+import { RACE_POINTS } from './career.js';
+import { gainXp } from './rpg.js'; // only ever used inside functions
 
 const KEY = 'motomad-season';
 export const ME = 'YOU'; // as in Game's results
@@ -26,10 +27,9 @@ export const FORMATS = {
   last: { name: 'LAST ONE STANDING', line: 'After every race one rider goes home for good. The last race is a duel.', rule: 'Last one home is out for good. The first one wrecked counts as last.' },
 };
 
-// PTS when a season is over, on top of what every single race pays (racePayout
-// in career.js). By final place; `finished` for everybody else who rode a full
-// season to its end. The two titles are worth the same, about ten wins. Tune the
-// money here.
+// Experience when a season is over, on top of the score of every single race
+// (career.js). By final place; `finished` for everybody else who rode a full
+// season to its end. The two titles are worth the same, about ten wins.
 export const PRIZE = { full: [1000, 600, 400], finished: 150, last: [1000, 400] };
 
 // ---- the roads -------------------------------------------------------------
@@ -146,7 +146,7 @@ export function settle(ride, results) {
   let s = saved(kind);
   if (s && s.log.length === race) {
     const next = { ...s, log: [...s.log, entry] };
-    if (sound(kind, next)) { s = next; write({ ...read(), [kind]: s }); const { prize } = seasonOf(kind, s); if (prize) addPoints(prize); }
+    if (sound(kind, next)) { s = next; write({ ...read(), [kind]: s }); const { prize } = seasonOf(kind, s); if (prize) gainXp(prize); }
   }
   if (!s || s.log.length <= race) return null; // the save went away during the race: then it was just a race
   const now = { ...s, log: s.log.slice(0, race + 1) }, v = seasonOf(kind, now);

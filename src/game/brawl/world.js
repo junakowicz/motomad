@@ -51,7 +51,7 @@ function opened(mat, U) {
   mat.customProgramCacheKey = () => `pit|${key}`;
 }
 
-// chalk on the ground. One texel for every hex: [can walk there, path 1 or the end of it 2, about to blow 1 or would 2, whose: 1 yours, 2 theirs]
+// chalk on the ground. One texel for every hex: [can walk there, path 1 or the end of it 2, about to blow 1 or would 2, whose: 1 yours, 2 theirs, 4 the one of yours who has the turn]
 const GRID_V = 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }';
 const GRID_F = `varying vec2 vP; uniform sampler2D tH; uniform float uT,uK,uOn;
   vec4 T(vec2 h){ return floor(texture2D(tH,(h+32.5)/64.)*255.+.5); }
@@ -66,7 +66,7 @@ const GRID_F = `varying vec2 vP; uniform sampler2D tH; uniform float uT,uK,uOn;
     if(t.g>.5&&t.g<1.5) A=max(A,(1.-smoothstep(.1,.14,l))*.85);
     if(t.g>1.5){ A=max(A,bar(e,.07,.15)); C=vec3(.98,.93,.8); }
     if(t.b>.5){ float s=smoothstep(.42,.5,abs(fract((vP.x+vP.y)*1.35+(t.b<1.5?uT*.35:0.))-.5)+.18), b=(u.b<.5?bar(e,.02,.11):0.); float A2=max(s*(t.b<1.5?.5:.22),b*(t.b<1.5?.95:.6)); C=mix(C,vec3(1.,.36,.08),step(A,A2)); A=max(A,A2); }
-    if(t.a>.5){ float R=bar(l,.47,.54); vec3 K=t.a<1.5?vec3(.86,.82,.72):vec3(.92,.2,.1); if(t.a>2.5) R*=.5; else if(t.a>1.5) R*=step(.16,abs(fract(atan(o.y,o.x)/1.5707963+.25*uT*.6)-.5)*2.-.3)+.0; C=mix(C,K,step(A,R)); A=max(A,R*.95); }
+    if(t.a>.5){ float R=bar(l,.47,.54); vec3 K=t.a<1.5?vec3(.86,.82,.72):vec3(.92,.2,.1); if(t.a>3.5){ K=vec3(1.,.66,.16); float g=.55+.05*sin(uT*4.); R=max(bar(l,g-.1,g),bar(l,.3,.33)*.6); } else if(t.a>2.5) R*=.5; else if(t.a>1.5) R*=step(.16,abs(fract(atan(o.y,o.x)/1.5707963+.25*uT*.6)-.5)*2.-.3)+.0; C=mix(C,K,step(A,R)); A=max(A,R*.95); }
     A*=uOn*mix(.35,1.,chalk); if(A<.01) discard; gl_FragColor=vec4(C*uK,A);
   }`;
 
@@ -110,7 +110,7 @@ export class BrawlWorld {
     // ---- what flies about. All of it is on the stage from the start, so nothing is built in the middle of a fight
     this.gdepth = new GroundDepth(R, 2, 2); this.boomFx = new ExplosionFX(scene, this.gdepth, this.camera, { quality: Math.min(1, q), night: !!C.night, sunDir: sky.sunDir, sunColor: look.sun, sunK: look.sunK * 0.34, sky: scene.fog.color, skyK: 1.1 });
     this.dirt = new RoadDust(scene, this.gdepth, this.camera, { color: new THREE.Color(look.road.dirt).lerp(new THREE.Color(look.ground.soil), 0.5).multiplyScalar(C.night ? 0.14 : 1.05), sunDir: sky.sunDir.clone(), glow: this.boomFx.glow, count: 260 });
-    this.sparks = new SparkGlints(scene, 300); this.flash = new MuzzleFX(scene); this.stamps = new GroundStamps(scene, 16); this.gore = new Gore(scene, { ground: () => 0, eye: this.camera });
+    this.sparks = new SparkGlints(scene, 300); this.flash = new MuzzleFX(scene); this.stamps = new GroundStamps(scene, 16); this.gore = new Gore(scene, { ground: () => 0, eye: this.camera, more: 3 });
     this.tracers = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(TRACE, new THREE.MeshBasicMaterial({ color: 0xffd890, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; m.frustumCulled = false; scene.add(m); return { m, t: 0 }; });
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb060 })); this.shell.visible = false; scene.add(this.shell); this.disp.push(this.shell.geometry, this.shell.material); this.flying = [];
 
@@ -135,15 +135,15 @@ export class BrawlWorld {
   slow(k, s) { if (this.still) return; this.slowK = k; this.slowT = s; }
 
   // ---- chalk. what: { reach: Map or null, path: [hexes], marks, would, ring: hex, on: hex }
-  chalk({ reach = null, path = null, marks = null, would = null, mine = null, theirs = null, foes = null } = {}) {
+  chalk({ reach = null, path = null, marks = null, would = null, mine = null, crew = false, theirs = null, foes = null } = {}) {
     const c = this.cells; c.fill(0); if (reach) for (const [h, v] of reach) if (v.cost) c[h * 4] = 1; if (path) for (let i = 1; i < path.length; i++) c[path[i] * 4 + 1] = i === path.length - 1 ? 2 : 1;
-    if (would) for (const h of would) c[h * 4 + 2] = 2; if (marks) for (const h of marks) c[h * 4 + 2] = 1; if (foes) for (const h of foes) c[h * 4 + 3] = 3; if (mine != null) c[mine * 4 + 3] = 1; if (theirs != null) c[theirs * 4 + 3] = 2; this.tH.needsUpdate = true;
+    if (would) for (const h of would) c[h * 4 + 2] = 2; if (marks) for (const h of marks) c[h * 4 + 2] = 1; if (foes) for (const h of foes) c[h * 4 + 3] = 3; if (mine != null) c[mine * 4 + 3] = crew ? 4 : 1; if (theirs != null) c[theirs * 4 + 3] = 2; this.tH.needsUpdate = true;
   }
 
   // ---- what is under a point of the screen: { h: a hex or null, i: whoever stands there }
   pick(cx, cy, wide = 0) {
     const b = this.renderer.domElement.getBoundingClientRect(), ray = (this._ray ||= new THREE.Raycaster()), p = (this._p ||= new THREE.Vector3()), m = (this._q ||= new THREE.Vector3()), s0 = (this._s0 ||= new THREE.Vector3()), s1 = (this._s1 ||= new THREE.Vector3()); ray.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, 1 - ((cy - b.top) / b.height) * 2), this.camera);
-    let who = null, bd = 1e9, sure = true; for (const f of this.cast) { if (f.lying || f.away) continue; const d = Math.sqrt(ray.ray.distanceSqToSegment(s0.set(f.x, 0.1, f.z), s1.set(f.x, f.tall, f.z), p, m)), r = f.wide + wide; if (d < r && d / r < bd) { bd = d / r; who = f.i; sure = d < f.wide; } }
+    let who = null, bd = 1e9, sure = true; for (const f of this.cast) { if (f.lying || f.away) continue; const d = Math.sqrt(Math.max(0, ray.ray.distanceSqToSegment(s0.set(f.x, 0.1, f.z), s1.set(f.x, f.tall, f.z), p, m))), r = f.wide + wide; if (d < r && d / r < bd) { bd = d / r; who = f.i; sure = d < f.wide; } }
     const t = -ray.ray.origin.y / ray.ray.direction.y; let h = null; if (t > 0) { p.copy(ray.ray.origin).addScaledVector(ray.ray.direction, t); const u = under(p.x, p.z); if (this.G.all.has(u)) h = u; } return { h, i: who, sure }; // sure: on them, and not only close
   }
   // a point of the world on the page
@@ -175,17 +175,23 @@ export class BrawlWorld {
     this.boomFx.update(dt); this.dirt.update(dt); this.sparks.update(dt); this.flash.update(dt); this.gore.update(dt); this.stamps.update?.(dt);
   }
   // the lens keeps all of these in the picture, and comes as close as that lets it: things with an x and a z
-  frame(points) { this.points = points; }
-  framed(dt, a) {
-    const L = this.points, s = Math.sin(this.yawT), c = Math.cos(this.yawT), tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)); if (!L?.length) return; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of L) { const u = p.x * c - p.z * s, v = -p.x * s - p.z * c; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+  frame(points) { this.points = points; this.lean = null; } // lean: one of them it is a little nearer to, after frame()
+  // everybody of L in the picture, looking that way: [to the side, back, how far away it has to be]
+  room(L, yaw, a) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of L) { const u = p.x * c - p.z * s, v = -p.x * s - p.z * c; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
     // the middle is where the nearest and the farthest have as much room: whoever is near to the lens leaves the picture sooner
-    const tall = a < 0.8, t = tan * (1 - (this.lift || 0) * 2), sp = Math.sin(PITCH) / t, cp = Math.cos(PITCH), lo = 1.5 / t, hi = (tall ? 5 : 4) / t, span = y1 - y0, n = THREE.MathUtils.clamp((span * (sp - cp) + hi - lo) / (2 * sp), 0, span + 1.5), v = y0 + n, u = (x0 + x1) / 2; let D = n * (sp + cp) + lo; for (const p of L) D = Math.max(D, (Math.abs(p.x * c - p.z * s - u) + 1.7) / (tan * a) + (v + p.x * s + p.z * c) * cp);
-    this.want.set(u * c - v * s, 1.1, -u * s - v * c);     const f = THREE.MathUtils.clamp(D / 21, 0.74, tall ? 2.2 : 1.85); this.fit += (f - this.fit) * ease(f > this.fit ? 3.4 : 1, dt); // back at once, closer only slowly: a turn doesn’t pump
+    const tall = a < 0.8, t = tan * (1 - (this.lift || 0) * 2), sp = Math.sin(PITCH) / t, cp = Math.cos(PITCH), lo = 1.5 / t, hi = (tall ? 5 : 4) / t, span = y1 - y0, n = THREE.MathUtils.clamp((span * (sp - cp) + hi - lo) / (2 * sp), 0, span + 1.5), v = y0 + n, u = (x0 + x1) / 2; let D = n * (sp + cp) + lo; for (const p of L) D = Math.max(D, (Math.abs(p.x * c - p.z * s - u) + 1.7) / (tan * a) + (v + p.x * s + p.z * c) * cp); return [u, v, D];
+  }
+  framed(dt, a) {
+    const L = this.points, s = Math.sin(this.yawT), c = Math.cos(this.yawT), tall = a < 0.8; if (!L?.length) return; let [u, v, D] = this.room(L, this.yawT, a);
+    this.want.set(u * c - v * s, 1.1, -u * s - v * c); this.wide = tall && D / 21 > 2.2; if (this.wide && this.flat) this.narrow(); this.flat = !tall; const q = tall ? null : this.lean; if (q) { const dx = q.x - this.want.x, dz = q.z - this.want.z, k = Math.min(0.3, 1.7 / (Math.hypot(dx, dz) || 1)); this.want.x += dx * k; this.want.z += dz * k; D += 1; } const f = THREE.MathUtils.clamp(D / 21, 0.74, tall ? 3 : 1.85); this.fit += (f - this.fit) * ease(f > this.fit ? 3.4 : 1, dt); // back at once, closer only slowly: a turn doesn’t pump
   }
   // held upright there is no room at the sides: start from where you see them behind one another, with you in front
   along(me, them) { let best = 1e9; for (let k = 0; k < 6; k++) { const y = Math.PI / 4 + (k * Math.PI) / 3, s = Math.sin(y), c = Math.cos(y); let w = 0; for (const p of them) { const dx = p.x - me.x, dz = p.z - me.z; w = Math.max(w, Math.abs(dx * c - dz * s) + Math.max(0, dx * s + dz * c) * 1.5); } if (w < best - 0.01) { best = w; this.yawT = this.yaw = y; } } }
+  // upright, and they stand too wide (framed() says so): turn to where they need the least room, on every turn of yours and as soon as the phone is turned (flat: it was on its side)
+  narrow() { const a = this.camera.aspect, L = this.points; let best = this.room(L, this.yawT, a)[2] * 0.88, to = 0; for (let k = 1; k < 6; k++) { const D = this.room(L, this.yawT + (k * Math.PI) / 3, a)[2]; if (D < best) { best = D; to = k; } } this.yawT += ((to > 3 ? to - 6 : to) * Math.PI) / 3; }
   lensStep(dt) {
-    const a = this.camera.aspect; this.framed(dt, a); this.intro = Math.min(1, this.intro + dt / 2.4); const e = sm(this.intro, 0, 1); this.yaw += (this.yawT - this.yaw) * ease(7, dt); this.zoom += (this.zoomT - this.zoom) * ease(8, dt); this.close += (this.closeT - this.close) * ease(4, dt); this.focus.lerp(this.want, ease(this.close > 0.3 ? 5 : 3.2, dt));
+    const a = this.camera.aspect; this.framed(dt, a); this.intro = Math.min(1, this.intro + dt / 2.4); const e = sm(this.intro, 0, 1); this.yaw += (this.yawT - this.yaw) * ease(7, dt); this.zoom += (this.zoomT - this.zoom) * ease(8, dt); this.close += (this.closeT - this.close) * ease(4, dt); this.haste = Math.max(0, (this.haste || 0) - dt); this.focus.lerp(this.want, ease(this.haste ? 8 : this.close > 0.3 ? 5 : 3.2, dt)); // haste: seconds of getting there quickly, to somebody else’s turn
     const D = 21 * this.zoom * this.fit * (1 - this.close * 0.42) * (1 + (1 - e) * 0.25), pitch = THREE.MathUtils.lerp(0.2, PITCH, e) - this.close * 0.12, yaw = this.yaw + (1 - e) * 0.5, C = this.camera, f = this.focus, cp = Math.cos(pitch);
     C.position.set(f.x + Math.sin(yaw) * cp * D, f.y + Math.sin(pitch) * D, f.z + Math.cos(yaw) * cp * D); C.lookAt(f.x, f.y, f.z); C.translateY(-(this.lift || 0) * 2 * D * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
     this.aside += (this.asideT - this.aside) * ease(2.5, dt); if (this.aside > 0.002) C.translateX(-this.aside * 2 * D * a * Math.tan(THREE.MathUtils.degToRad(FOV / 2))); // the last page takes the left of the picture

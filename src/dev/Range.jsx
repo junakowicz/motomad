@@ -8,9 +8,9 @@ export const RANGE = { gun: 'pistol', mount: false, lvl: 1, dist: 15, ride: fals
 
 // ask: what is chosen, set: change it, game: a ref to the open range
 export function RangeList({ ask, set, game, verdict, mood, pick, hold }) {
-  const take = (gun, mount) => { if (ask.gun !== gun || ask.mount !== mount) set({ gun, mount }); }, act = (gun, mount, f) => { take(gun, mount); requestAnimationFrame(() => game.current && f(game.current)); }; // the gun first, then the shot
+  const take = (gun, mount) => { if (ask.gun !== gun || ask.mount !== mount) set({ gun, mount, nums: null }); }, act = (gun, mount, f) => { take(gun, mount); requestAnimationFrame(() => game.current && f(game.current)); }; // the gun first, then the shot
   return <><p>Pick a gun and click on somebody in the picture. Hold the button to keep firing. SHOT aims for you.</p>
-    <div className="sb-pick">{pick('Mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], ask.lvl, (lvl) => set({ lvl }))}</div>
+    <div className="sb-pick">{pick('Mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], ask.lvl, (lvl) => set({ lvl, nums: null }))}{ask.nums && <span className="sb-pick" data-testid="with-nums"><b>With your changed numbers</b><button onClick={() => set({ nums: null })}>AS IN THE GAME</button></span>}</div>
     {SETS.map(([head, list, what]) => { const mount = list === BIKE_GUNS; return <React.Fragment key={head}><h2>{head}</h2><ul>{Object.entries(list).map(([id, w]) => { const on = ask.gun === id && ask.mount === mount, note = `look shot ${id}`; return (
       <li key={id} className={`sb-row ${mood(note)} ${on ? 'is-shown' : ''}`} data-testid={`shoot-${id}`}>
         <button className="sb-name" style={{ '--tint': w.color }} onClick={() => take(id, mount)} aria-pressed={on}><b>{w.name}</b><small>{what(w)}</small></button>

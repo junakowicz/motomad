@@ -13,6 +13,7 @@ import { Choices, Dark } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
+import { levelSays } from './Points.jsx';
 import { grunge } from './grunge.js';
 import { comeBack, newer, renew } from './renew.js';
 import './menu.css';
@@ -140,7 +141,7 @@ function Sheet({ end, boss, home, town, rpg, onAgain, onDone }) {
       <div className="mm-tag">{boss.name}</div><h2 className="mm-title">{end.won ? 'IT IS DOWN' : end.left ? 'YOU LEFT' : 'YOU LOST'}</h2>
       <p className="a-line">{end.won ? boss.beaten : boss.lost}</p>
       {end.won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Scrap</td><td /><td>+{end.scrap}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
-      {end.won && end.levelUp && <p className="a-road good"><b>LEVEL {end.levelUp}</b>There is a new skill to choose on the map.</p>}
+      {end.won && end.levelUp && <p className="a-road good"><b>LEVEL {end.levelUp}</b>{levelSays()}</p>}
       {end.life && <LifeNews n={end.life} />}
       {flag && <p className="a-road good"><b>NOW THE FLAG CAN GO UP</b>Nothing in {cap(town)} is against it any more.</p>}
       {road && <p className="a-road" data-testid="road-lost"><b>THEY TOOK BACK {road.toUpperCase()}</b>Win it again and the arena opens.</p>}

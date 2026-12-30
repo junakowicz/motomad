@@ -14,6 +14,7 @@ import { now } from './detail.js';
 //                      anything that may have changed their looks. It does nothing when nothing
 //                      has, and nothing at all when the settings say smooth. Gives the body or null
 //   close(), afar()    cube sizes for a rider who fills the picture and for one across a square
+//   infight()          and for everybody in a fight on foot, the finest of the three
 //   wish()             { voxel, wounds } as the settings have it
 //   r.vox              the body, a VoxelBody. .show(false) puts the smooth one back for a while,
 //                      .follow() after a piece of clothing was swapped for the same one,
@@ -48,7 +49,7 @@ const h1 = (i) => { let h = Math.imul(i ^ 0x5bd1e995, 0x9e3779b1); h ^= h >>> 15
 
 // The body's skin is open where a glove, a boot or a head covers it. Here the holes are closed, or air would get in
 const plugs = new WeakMap();
-function plug(g) {
+export function plug(g) {
   const I = g.index.array; let out = plugs.get(I); if (out) return out; const P = g.attributes.position.array, n = P.length / 3, m = new Map(), w = new Int32Array(n), E = new Map(); out = [];
   for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 1e4)},${Math.round(P[i * 3 + 1] * 1e4)},${Math.round(P[i * 3 + 2] * 1e4)}`; if (!m.has(k)) m.set(k, i); w[i] = m.get(k); }
   for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = w[I[t + k]], b = w[I[t + ((k + 1) % 3)]]; if (a === b) continue; if (!E.delete(b * n + a)) E.set(a * n + b, 1); }
@@ -90,8 +91,9 @@ export function gather(r, cell) {
 // ---- the cubes themselves ------------------------------------------------------------
 // G: 0 inside, 1 a cube with a skin of its own, 2 air. at: which cell a cube is in
 export function lay(A, cell) {
-  const { P, N, I, J, K } = A, inv = 1 / cell; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  const { P, N, I, J, K } = A; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
   for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  cell = Math.max(cell, Math.max(x1 - x0, y1 - y0, z1 - z0) / 244); const inv = 1 / cell; // a place is written down in a byte: somebody very tall gets cubes a little larger
   x0 = Math.floor(x0 * inv) - 2; y0 = Math.floor(y0 * inv) - 2; z0 = Math.floor(z0 * inv) - 2; const nx = Math.min(250, Math.ceil(x1 * inv) + 3 - x0), ny = Math.min(250, Math.ceil(y1 * inv) + 3 - y0), nz = Math.min(250, Math.ceil(z1 * inv) + 3 - z0), dy = nx, dz = nx * ny, cells = dz * nz, G = new Uint8Array(cells);
   const Q = new Float32Array(P.length); for (let i = 0; i < P.length; i += 3) { Q[i] = P[i] * inv - x0 - 0.5; Q[i + 1] = P[i + 1] * inv - y0 - 0.5; Q[i + 2] = P[i + 2] * inv - z0 - 0.5; } // the middle of cell i is at i
   if (head.length < cells) { head = grown(head, cells); head.fill(-1); own = grown(own, cells); id = grown(id, cells); } room(1 << 15);
@@ -99,7 +101,7 @@ export function lay(A, cell) {
   const skin = [], S = { cell, x0, y0, z0, nx, ny, nz, G, step, skin }; // skin: where a row of cells goes into the body and where it comes out, all that is needed to tell flesh from luggage
   let W = new Float32Array(cap), Cc = new Float32Array(cap * 3), Nn = new Float32Array(cap * 3), Ss = new Float32Array(cap * 4), Dd = new Float32Array(cap * 5), top = new Int32Array(cap), best = new Float32Array(cap), sub = new Int32Array(cap);
   const cube = (c) => { if (G[c]) return id[c]; G[c] = 1; const k = nv++; id[c] = k; at.push(c); if (nv > cap) { cap *= 2; const g = (a) => { const b = new a.constructor((a.length * cap) / (cap / 2)); b.set(a); return b; }; W = g(W); Cc = g(Cc); Nn = g(Nn); Ss = g(Ss); Dd = g(Dd); top = g(top); best = g(best); sub = g(sub); } top[k] = sub[k] = -1; return k; };
-  const suit = A.parts[0], glow = A.r.glow || 0, uv = suit.uv, tint = suit.tint, ink = suit.ink, rgb = [0, 0, 0], unit = uv.normalized ? 1 / 65535 : 1, tn = tint ? (tint.normalized ? 1 / 255 : 1) : 0, ts = tint?.itemSize;
+  const suit = A.parts[0], glow = A.r.glow || 0, uv = suit.uv, tint = suit.tint, ink = suit.ink, rgb = [0, 0, 0], unit = uv?.normalized ? 1 / 65535 : 1, tn = tint ? (tint.normalized ? 1 / 255 : 1) : 0, ts = tint?.itemSize;
   // crossing c is what is seen of the body in cell `to`
   const show = (c, to, share) => { const t = X.tri[c], u = X.u[c], v = X.v[c], w = 1 - u - v, a = I[t * 3], b = I[t * 3 + 1], d = I[t * 3 + 2], k = cube(to), near = w >= u && w >= v ? a : u >= v ? b : d, o = k * 3, q = k * 4, h = k * 5;
     W[k] += share; if (share > best[k]) { best[k] = share; top[k] = near; } for (let i = 0; i < 3; i++) Nn[o + i] += share * (w * N[a * 3 + i] + u * N[b * 3 + i] + v * N[d * 3 + i]);
@@ -206,6 +208,8 @@ export function spill(S, g, v0, U = new Uint32Array(S.buf.array.buffer), n = S.F
 // ---- whoever wants somebody in cubes calls this -----------------------------------------
 // close: for a rider who fills the picture. Slow machines get larger cubes
 export const close = () => (now.rank > 1 ? FINE : RACE), afar = () => (now.rank > 1 ? PACK : 0.034);
+// In a fight on foot nobody rides anywhere, so everybody there can have many more of them than on a road
+export const infight = () => [0.021, 0.0135, 0.0095, 0.008][now.rank];
 const looks = (r, cell) => { const L = [cell], P = r.suit.material.userData.paint; for (const k in P) { const v = P[k].value; L.push(v?.isColor ? v.getHex() : v?.toArray ? v.toArray().map((q) => +q.toFixed(3)) : v?.isTexture ? 0 : v); } const walk = (o) => { for (const c of o.children) if (c !== r.gunMount && !c.userData.vox) { if (c.isMesh && c.geometry.attributes.aSurf) L.push(c.geometry.attributes.position.count, c.material.userData.tile?.value.toArray()); walk(c); } }; walk(r.group); return JSON.stringify(L); };
 // Again after anything that may have changed how they look: it does nothing when it has not. In a race the double does it (lod.js)
 export function cubes(r, cell = close(), paint = null) { if (!wish().voxel) { r.vox?.dispose(); return null; } const s = looks(r, cell); if (r.vox?.looks === s) { r.vox.follow(); return r.vox; } r.vox?.dispose(); const v = new VoxelBody(r, cell); if (paint) v.mesh.material = paint; v.looks = s; return v; }

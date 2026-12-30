@@ -54,7 +54,7 @@ const chitin = {
 
 // ---- bionic ----------------------------------------------------------------
 const bionic = {
-  pad: 0.009, name: 'BIONIC HARNESS', sleeve: 1.05, price: 1150, towns: ['gantry', 'neon', 'bitomer'], text: 'Fibre muscles and metal joints over your own. The armour starts to mend much sooner after a hit.', deep: 0.008,
+  pad: 0.009, name: 'BIONIC HARNESS', sleeve: 1.05, price: 1150, towns: ['gantry', 'neon', 'bitomer'], text: 'Fibre muscles and metal joints over your own. The armour starts to mend sooner after a hit.', deep: 0.008,
   loose: {}, folds: 0, tint: () => null, fits: { shoulders: ['ruff', 'pelt'], back: ['spanner', 'cape', 'bottles'] }, stands: (a) => 0.012 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x26231f, C.rider, 0.06), dark: 0x141210, acc: 0x26231f, stuff: [0.8, 0, 0.9], mask: [0, 0.6, 0], patch: 0 }), boot: 0x24211d, trim: 0x37312a,
   build: (c, C) => {

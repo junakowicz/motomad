@@ -4,7 +4,8 @@ import { GOODS } from '../game/goods.js';
 import { GEAR } from '../game/gear.js';
 import { PARTS, missing } from '../game/parts.js';
 import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, WEAPONS } from '../game/weapons.js';
-import { bikeStats, getBike } from '../game/bikes.js';
+import { getBike } from '../game/bikes.js';
+import BikeBars from './BikeBars.jsx';
 import { SECTIONS, compare, item, worn } from '../game/rack.js';
 import { wares } from '../game/wares.js';
 import { both } from '../game/missions.js';
@@ -59,7 +60,6 @@ function Versus({ q, st, on, trying, why }) {
   );
 }
 
-const BARS = [['SPEED', 'speed'], ['ACCEL', 'accel'], ['GRIP', 'handling'], ['DIRT', 'offroad']];
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is.</p></div>;
   let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
@@ -71,9 +71,9 @@ function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   } else if (r.kind === 'wear') { const q = item(r.id); extra = <><h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5><Versus q={q} st={ctx.style} on={!other && worn(ctx.style).includes(r.id)} trying={other && !r.lock} why={r.lock ? '' : r.why} /></>; }
   else if (r.kind === 'gear') { text = `${GEAR[r.id].does}.`; small = 'It counts on wasteland roads and in the arenas.'; }
   else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
-  else if (r.kind === 'bike') { const st = bikeStats(getBike(r.id)), need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays right here${r.under && home ? `, and you ride home on the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <ul className="bt-bars">{BARS.map(([l, k]) => <li key={k}><small>{l}</small><s><u style={{ transform: `scaleX(${st[k]})` }} /></s></li>)}</ul>; }
+  else if (r.kind === 'bike') { const need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays right here${r.under && home ? `, and you ride home on the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <BikeBars bike={getBike(r.id)} />; }
   else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else { tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${g.cd[r.lvl - 2]} s` }); } }
-  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = u ? u.blurb : g ? `${g.does}.` : WEAPONS[r.id].blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u) tags.push({ text: 'a relic, there is only one' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (g) tags.push({ text: `fires every ${g.levels[r.lvl - 1].cd} s` }); }
+  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = u ? u.blurb : g ? `${g.does}.` : WEAPONS[r.id].blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u) tags.push({ text: 'a relic, there is only one' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else { const l = (g || WEAPONS[r.id]).levels; tags.push({ text: `fires every ${l[r.lvl - 1].cd} s` }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${l[r.lvl - 2].cd} s` }); } }
   return (
     <div className={`bt-what ${r.lock ? 'lock' : ''} ${r.kind === 'wear' ? 'vs' : ''}`} data-testid="bt-what">
       <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}{text && <p>{text}</p>}{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}

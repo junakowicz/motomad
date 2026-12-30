@@ -126,7 +126,7 @@ export function SeasonEnd({ kind, onAgain, onDone }) {
         <div className="mm-tag">{won ? riderName() : FORMATS[kind].name}</div>
         <h2 className="mm-title">{title}</h2>
         <p className="mm-sub">{say}</p>
-        {prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(prize)}</b> PTS {won ? 'for the title' : `for ${ord(v.place)} place`}</p>}
+        {prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(prize)}</b> XP {won ? 'for the title' : `for ${ord(v.place)} place`}</p>}
         <Choices items={[{ name: 'START AGAIN', line: kind === 'full' ? 'From the first race' : 'Same riders, new roads', go: onAgain, test: 'season-again' }, { name: 'MENU', go: onDone, test: 'season-done' }]} onEsc={onDone} />
       </div>
       <div className="rr-right"><div className="rr-sheet"><h3>{kind === 'last' ? 'WHO WENT HOME, AND WHEN' : 'POINTS'}</h3><Board rows={v.table.map((r, i) => ({ n: kind === 'full' ? i + 1 : r.place || '', name: r.name, me: r.name === ME, gone: kind === 'last' && r.place > 1, value: kind === 'full' ? r.pts : r.place === 1 ? 'STANDING' : r.place ? `RACE ${r.race + 1}` : 'STILL RIDING', rival: riderOf(r.name), bare: kind === 'last' }))} /></div></div>
