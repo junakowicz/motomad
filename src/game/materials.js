@@ -79,6 +79,10 @@ const TRI = (calm) => /* glsl */ `
   }
 `;
 
+const TRI_LEAN = /* glsl */ `
+  uniform sampler2D tGrime; uniform vec3 uDust; uniform float uWetK; uniform vec4 uGr; varying vec3 vGW; varying vec3 vGN; vec4 gG; float gUp; float gRustM;
+  void triGrime(){ vec3 n=normalize(vGN), w=abs(n), p=vGW*uGr.w; bool top=w.y>0.71; gG=texture2D(tGrime,top?p.xz:w.x>w.z?p.zy:p.xy); if(top) gG.b=0.0; gG.r=mix(gG.r,0.406,0.45); gUp=n.y; }
+`;
 
 // Layered wear for machines people kept alive: topcoat over primer over steel.
 // Paint lets go where metal is folded or handled (aWear.y, from the geometry),
@@ -117,6 +121,19 @@ const WORN_COLOR = /* glsl */ `
 // and the glow makes a coloured flash of it. `centroid` reckons it where the two really meet.
 export const inside = (k) => THREE.ShaderChunk[k].replace(/varying /g, 'centroid varying ');
 
+// POTATO: the same wear, but the blotches come out of the one look at the grime that has been taken anyway. Above,
+// every pixel of a machine throws about a hundred dice for them
+const WORN_COLOR_LEAN = /* glsl */ `
+  gBare=0.0; gOil=0.0; float wRust=0.0, wMud=0.0;
+  if(vWear.z>0.5){ vec3 q=vGW; float a=clamp(0.5+(gG.a-0.724)*0.8+(gG.g-0.09)*0.25,0.0,1.0), b=clamp(0.5+(gG.r-0.406)*0.75,0.0,1.0), c=a*0.62+b*0.50+vWear.y*0.34, pt=vWear.x;
+    vec3 col=diffuseColor.rgb; col=mix(col,dot(col,vec3(0.3,0.59,0.11))*vec3(0.95,0.84,0.68)+0.006,0.06+0.16*smoothstep(0.1,0.9,gUp)); col*=0.62+0.56*a;
+    col=mix(col,col*vec3(0.40,0.35,0.29)+vec3(0.012,0.009,0.006),0.7*smoothstep(0.42,0.75,gG.r));
+    gBare=smoothstep(0.705,0.745,c)*pt; col=mix(col,vec3(0.18,0.13,0.11),smoothstep(0.655,0.695,c)); col=mix(col,vec3(0.25,0.24,0.23)*(0.7+0.6*b),gBare/max(pt,0.001));
+    diffuseColor.rgb=mix(diffuseColor.rgb,col,pt); wRust=pt*smoothstep(0.735,0.82,c);
+    vec3 e=(q-vec3(0.0,0.42,0.02))*vec3(2.6,3.4,2.5); gOil=exp(-dot(e,e))*smoothstep(0.34,0.62,a)*0.85; wMud=smoothstep(0.58,0.10,q.y+(a-0.5)*0.7)*smoothstep(0.36,0.60,b*0.6+a*0.5)*0.72;
+  }
+`;
+
 // opts: amt staining, rust, dust, scale (tiles per metre), attr = per-vertex
 // (roughness, metalness, rust, emissive) from the prop kit
 // Paint somebody put on by hand. aDec: place in the picture, how much of it this
@@ -132,7 +149,7 @@ const DEC = /* glsl */ `
 
 export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35, attr = false, bump = 0.012, local = false, lit = null, worn = false, art = false, fine = false, calm = null } = {}) {
   fine &&= worn && attr && lvl.rank > 1; // the grain of things costs up to three more looks at a picture: not on a small machine
-  const rides = worn || local === 'bind'; // a machine, or somebody on one
+  const rides = worn || local === 'bind', lean = lvl.lean; // a machine, or somebody on one
   if (art) mat.userData.tile = { value: new THREE.Vector2(-1, -1) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.tGrime = shared.grime;
@@ -152,13 +169,13 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${local === 'bind' ? 'vGW=position; vGN=normal;' : local ? 'vGW=gw.xyz; vGN=gn;' : 'vGW=(modelMatrix*gw).xyz; vGN=mat3(modelMatrix)*gn;'}
         ${attr ? 'vSurf=aSurf;' : ''} ${worn ? 'vWear=aWear;' : ''} ${art ? 'vDec=vec4(aDec.xyz/8192.0,aDec.w<0.5?uTile.x:aDec.w<1.5?uTile.y:aDec.w-2.0);' : ''} }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${TRI(calm)}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}${fine ? FINE : ''}`)
+      .replace('#include <common>', `#include <common>\n${lean ? TRI_LEAN : TRI(calm)}${attr ? 'centroid varying vec4 vSurf;' : ''}${worn ? WORN : ''}${art ? DEC_F : ''}${fine ? FINE : ''}`)
       .replace('#include <color_pars_fragment>', inside('color_pars_fragment'))
       .replace('#include <color_fragment>', `#include <color_fragment>
         triGrime();
         ${worn ? 'if(abs(vWear.z-(vWear.z>0.5?1.0:0.0))>19.5) { gG=vec4(gG.r*0.12,0.0,0.0,0.62); gUp=min(gUp,0.62); }' : ''} // glass and lacquer (CLS.GLASS): somebody wipes it
         ${fine ? 'fine();' : ''} ${art ? DEC : ''}
-        ${worn ? WORN_COLOR : ''} ${worn && art ? 'gDec*=1.0-gBare;' : ''}
+        ${worn ? (lean ? WORN_COLOR_LEAN : WORN_COLOR) : ''} ${worn && art ? 'gDec*=1.0-gBare;' : ''}
         { float rk=${attr ? 'vSurf.z' : 'uGr.y'};
           float st=gG.r*uGr.x, run=gG.b*uGr.x;
           diffuseColor.rgb*=1.0-0.42*st*smoothstep(0.1,0.7,gG.r)-0.30*run; diffuseColor.rgb*=0.82+0.36*gG.a;
@@ -176,7 +193,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
         ${attr ? 'metalnessFactor=vSurf.y;' : ''} ${art ? 'metalnessFactor*=1.0-0.96*gDec;' : ''}
         ${worn ? 'metalnessFactor=mix(metalnessFactor,0.85,gBare); metalnessFactor*=1.0-gOil*0.7;' : ''}
         metalnessFactor*=1.0-gRustM*0.9;`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', lean ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
         { float bk=${bump.toFixed(4)}*clamp(1.0-length(vViewPosition)/38.0,0.0,1.0); normal=gBump(normal,gG.a+gRustM*0.25${worn ? '-gBare*0.5' : ''},bk); ${fine ? 'vec3 fn=normalize(vGN); normal=normalize(normal+normalMatrix*(fD-fn*dot(fD,fn))*(1.0-0.55*max(gRustM,gOil)));' : ''} }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         ${attr ? 'totalEmissiveRadiance+=vColor.rgb*vSurf.w;' : ''}
@@ -184,7 +201,7 @@ export function grunge(mat, { amt = 0.8, rust = 0.25, dust = 0.55, scale = 0.35,
     if (rides) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uBounce;').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { float dn=0.5-0.5*inverseTransformDirection(normal,viewMatrix).y; reflectedLight.indirectDiffuse+=uBounce*dn*BRDF_Lambert(material.diffuseColor); }');
     if (fine) sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=fA; reflectedLight.indirectSpecular*=fA*fA; reflectedLight.directSpecular*=mix(1.0,fA,0.6);');
   };
-  const key = `grunge|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}|${calm}`;
+  const key = `grunge${lean ? '-lean' : ''}|${attr}|${local}|${bump}|${lit}|${worn}|${art}|${fine}|${calm}`;
   mat.customProgramCacheKey = () => key;
   return mat;
 }

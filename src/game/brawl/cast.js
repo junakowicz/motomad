@@ -146,7 +146,7 @@ function body(w, a, look, paint, base, mark, mat, steel) {
 }
 function mine(w, a, you = {}, steel) {
   const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
-  w.livery = new Livery({ px: lvl.rank > 1 ? 1024 : 512 }); w.livery.dress(pm, 'me', 2); r.group.removeFromParent(); w.disp.push(pm.mat);
+  w.livery = new Livery({ px: lvl.paint }); w.livery.dress(pm, 'me', 2); r.group.removeFromParent(); w.disp.push(pm.mat);
   if (w.def.open) { poseBike(pm, 0.4, 0, 0); pm.group.position.set(-1.9, 0, 11.4); pm.group.rotation.set(0, 2.7, -0.13); pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); w.scene.add(pm.group); } else pm.group.traverse((o) => { o.geometry?.dispose(); }); // out here it stands where you got off it
   r.afoot(); poseFolk(r);
   const P = new Person(w, a, r, r.gun, { iron: bar(steel), long: LONG.has(a.gun?.base), tall: 1.76 * (r.look?.build?.tall || 1) }); mend(r); putOn(r, you.wounds || []); return P;

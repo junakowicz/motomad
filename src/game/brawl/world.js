@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { retire } from '../retire.js';
 import { SurfaceBakery } from '../surfaces.js';
 import { Sky } from '../sky.js';
 import { getLook } from '../looks.js';
@@ -79,7 +80,7 @@ export class BrawlWorld {
 
     // ---- air and light: the town's own
     const look = (this.look = getLook(C.look)); look.sky.az = C.sun[0]; look.sky.el = C.sun[1];
-    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? lvl.bake : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
+    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? lvl.bake : Math.min(512, lvl.bake) })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
     shared.grime.value = grime.map; shared.keepAlpha.value = 0; shared.time.value = 0; shared.wet.value = C.wet || 0; shared.dust.value.set(look.ground.soil).multiplyScalar(0.62);
     const sky = (this.sky = new Sky(R, look, { seed: 3.1, night: !!C.night })); installFog(sky.sunDir, sky.sunGlow, 9);
     scene.fog = new THREE.Fog(sky.fogColor.clone(), 60, C.night ? 210 : 300); scene.environment = sky.env; scene.environmentIntensity = look.env * (C.night ? 2.2 : 0.85); scene.add(sky.dome);
@@ -208,7 +209,7 @@ export class BrawlWorld {
     onFoot(false);
     if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.disposed = true; this.waits = []; window.removeEventListener('resize', this._resize); restoreFog(); this.scene.environment = null;
     for (const f of [...this.cast, ...this.crowd]) f.dispose(); this.gore.dispose(); this.gdepth.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.(); this.scene.traverse((o) => { if (o.geometry && o.geometry !== TRACE) o.geometry.dispose?.(); });
-    shared.grime.value = null; this.livery?.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    shared.grime.value = null; this.livery?.dispose(); shared.wet.value = 0; retire(this.renderer);
   }
 }
 const SHADE = 17, UP = new THREE.Vector3(0, 1, 0), TRACE = new THREE.CylinderGeometry(0.012, 0.02, 1, 5, 1, true).translate(0, 0.5, 0);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { onCard } from './lod.js';
 import { SurfaceBakery } from './surfaces.js';
 import { Sky } from './sky.js';
 import { getLook, ZONE_MOODS } from './looks.js';
@@ -109,7 +110,7 @@ export class World {
     this.treeWalls(scene, renderer);
     this.tunnels(); drawPortals(this); this.bridges();
     if (def.neon ?? night) this.neon();
-    kit.build(scene, track.disposables);
+    kit.build(scene, track.disposables); if (lvl.rank < 1) for (const h of kit.heap.L) onCard(h.g);
     this.flora.build(scene);
     this.fires(scene); this.setSun();
     this.still = new Set(scene.children); // all that stands: what is added from here on may move

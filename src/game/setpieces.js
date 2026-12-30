@@ -128,7 +128,8 @@ export class SetPieces {
     }
     this.fires = new Fires(this.root); t.disposables.push(this.fires.geo, this.fires.mat);
     for (const [k, list] of [['stack', [this.stump, this.shaft]], ['sphere', [this.ball, this.legs]], ['plane', [this.jet]], ['station', [this.hulk]]]) if (has(k)) this.parts[k] = list;
-    for (const k of this.pool) if (DISASTERS[k]) { const q = (this.groups[k] = new THREE.Group()); this.root.add(q); this.parts[k] = DISASTERS[k].build(this, make, r); q.add(...this.parts[k]); }
+    this.acts = Object.fromEntries(Object.entries(DISASTERS).map(([k, D]) => [k, Object.create(D)])); // of this race and no other: what they remember went on holding every race before it
+    for (const k of this.pool) if (this.acts[k]) { const q = (this.groups[k] = new THREE.Group()); this.root.add(q); this.parts[k] = this.acts[k].build(this, make, r); q.add(...this.parts[k]); }
     this.list = []; this._v = new THREE.Vector3(); this.mown = [];
     for (const k in this.parts) for (const o of this.parts[k]) o.visible = true;
     game.renderer.compile(this.root, game.camera, scene); // no hitch when the sky falls in
@@ -156,7 +157,7 @@ export class SetPieces {
   }
   clear(x, z, pad) { for (const o of this.g.world.dress.solid0) if (Math.hypot(x - o[0], z - o[1]) < o[2] + pad) return false; return true; }
   room(kind, s, side) {
-    const t = this.t, W = this.g.world, D = DISASTERS[kind], tall = kind === 'stack' ? STACK_H : D ? D.reach : 0, len = kind === 'plane' ? 120 : 20, wd = t.wallDist;
+    const t = this.t, W = this.g.world, D = this.acts[kind], tall = kind === 'stack' ? STACK_H : D ? D.reach : 0, len = kind === 'plane' ? 120 : 20, wd = t.wallDist;
     if (kind === 'station' || (D && !D.reach)) return !D || D.fits(this, s, side);
     for (const sg of kind === 'sphere' ? [side, -side] : [side]) for (let l = wd + 2; l <= (kind === 'plane' ? wd + 9 : sg !== side ? wd + 11 : tall ? tall + 4 : wd + 24); l += 3) for (let d = 0; d <= len; d += 20) {
       const p = this.at(s + d, l * sg); if (W.land.query(p.x, p.z).d < l - 3 || Math.abs(p.y - p.m.y) > (tall ? 7 : 4) || !this.clear(p.x, p.z, 2.5)) return false;
@@ -181,12 +182,12 @@ export class SetPieces {
     for (const k in this.parts) for (const o of this.parts[k]) o.visible = false;
     for (const v of this.g.tankers?.list || []) if (v.lane !== undefined) v.lateral = v.lane;
     for (const [m, i, e] of this.mown) { m.instanceMatrix.array.set(e, i); m.instanceMatrix.needsUpdate = true; }
-    for (const k in this.groups) { this.groups[k].visible = false; DISASTERS[k].reset?.(this); } for (const p of this.list) p.voice?.stop?.();
+    for (const k in this.groups) { this.groups[k].visible = false; this.acts[k].reset?.(this); } for (const p of this.list) p.voice?.stop?.();
     this.mown = []; this.list = []; this.fires.clear(); this.fires.mat.uniforms.uK.value = 1; this.g.boomFx.pyre = null;
   }
 
   add(kind, at) {
-    if (!at) return false; const t = this.t, hw = t.halfWidth, sg = at.side, p = { kind, s: at.s, side: sg, state: 'wait', t: 0, solids: [], near: at.s - 4, far: at.s + 4 }, D = DISASTERS[kind];
+    if (!at) return false; const t = this.t, hw = t.halfWidth, sg = at.side, p = { kind, s: at.s, side: sg, state: 'wait', t: 0, solids: [], near: at.s - 4, far: at.s + 4 }, D = this.acts[kind];
     if (D) { for (const o of this.parts[kind]) o.visible = true; D.place(this, p, this.make); this.list.push(p); return true; }
     if (kind === 'stack') { // falls from `side` and stops just over the middle
       const base = this.at(p.s, sg * (STACK_H + hw * 0.1)), tip = this.at(p.s, sg * hw * 0.1); p.gap = -sg * hw * 0.56; p.py = base.y + 2.6 * BIG;
@@ -205,7 +206,7 @@ export class SetPieces {
   // a rival's view: which lane to take, and to lift while not in it yet
   block(ai) {
     for (const p of this.list) {
-      if (p.state === 'wait' || p.state === 'gone') continue; const ds = p.near - ai.s, D = DISASTERS[p.kind]; if (ds > 170 || ai.s > p.far + 3) continue;
+      if (p.state === 'wait' || p.state === 'gone') continue; const ds = p.near - ai.s, D = this.acts[p.kind]; if (ds > 170 || ai.s > p.far + 3) continue;
       if (D?.tell) { const q = D.tell(this, p, ai, ds); if (q) { ai.passSide = 0; return q; } continue; }
       // spoken in the terms ai.js knows: a stopped truck, and the side to take
       const sg = (ai.passSide = Math.sign(p.gap)), clear = (ai.lateral - p.gap) * sg > -1.5; // out of its reach
@@ -220,7 +221,7 @@ export class SetPieces {
 
   // the lane that is left at s, or null where nothing lies in the way
   lane(s) {
-    const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && Number.isFinite(q.gap) && !DISASTERS[q.kind]?.shut && s > q.near - 14 && s < q.far + 14);
+    const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && Number.isFinite(q.gap) && !this.acts[q.kind]?.shut && s > q.near - 14 && s < q.far + 14);
     return p ? p.gap : null;
   }
 
@@ -228,7 +229,7 @@ export class SetPieces {
   update(dt, racing) {
     if (dt <= 0) return; const g = this.g, P = g.player; this.fires.t += dt; this.fires.mat.uniforms.uT.value = this.fires.t;
     for (const p of this.list) {
-      const D = DISASTERS[p.kind], off = p.s - P.info.s; if (D) this.groups[p.kind].visible = off < 1100 && off > -400;
+      const D = this.acts[p.kind], off = p.s - P.info.s; if (D) this.groups[p.kind].visible = off < 1100 && off > -400;
       if (p.state === 'wait') {
         const ds = off, N = g.net; if (ds < -5 && !N) { p.state = 'gone'; continue; } if (D?.idle && ds < 1100) D.idle(this, p, dt);
         // half a road is no place for a truck as well: send on, while still out of sight, any that would be there
@@ -244,13 +245,13 @@ export class SetPieces {
     }
     // trucks take the open lane too
     for (const v of g.tankers.list) {
-      v.lane ??= v.lateral; const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && !DISASTERS[q.kind]?.shut && v.s > q.near - 110 && v.s < q.far + 12);
+      v.lane ??= v.lateral; const p = this.list.find((q) => q.state !== 'wait' && q.state !== 'gone' && !this.acts[q.kind]?.shut && v.s > q.near - 110 && v.s < q.far + 12);
       const to = p ? p.gap : v.lane; v.lateral += clamp(to - v.lateral, -4.5 * dt, 4.5 * dt);
     }
   }
 
   start(p) {
-    p.state = 'live'; const g = this.g, D = DISASTERS[p.kind]; saw(p.kind);
+    p.state = 'live'; const g = this.g, D = this.acts[p.kind]; saw(p.kind);
     if (D) { g.flash(`${D.say} — ${D.way || 'KEEP'}${D.shut ? '' : p.gap > 0 ? ' LEFT' : ' RIGHT'}`); g.hud.messageT = 3.4; D.start?.(this, p); return; }
     const name = { stack: 'CHIMNEY COMING DOWN', sphere: 'GAS SPHERE LOOSE', plane: 'AIRLINER GOING DOWN', station: 'LOOK UP' }[p.kind];
     g.flash(`${name} — KEEP ${p.gap > 0 ? 'LEFT' : 'RIGHT'}`); g.hud.messageT = 3.2;
@@ -348,7 +349,7 @@ export class SetPieces {
   }
 
   collide(p, dt) {
-    const g = this.g, P = g.player, D = DISASTERS[p.kind], over = (x, y, z, pad) => p.solids.find(({ a, b, r }) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, k = L ? clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1) : 0; return Math.hypot(x - a.x - dx * k, z - a.z - dz * k) < r + pad && Math.abs(y + 0.7 - (a.y + (b.y - a.y) * k)) < r + 0.9; }) || (D?.swallows?.(this, p, x, y, z) ? { hole: true } : null);
+    const g = this.g, P = g.player, D = this.acts[p.kind], over = (x, y, z, pad) => p.solids.find(({ a, b, r }) => { const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz, k = L ? clamp(((x - a.x) * dx + (z - a.z) * dz) / L, 0, 1) : 0; return Math.hypot(x - a.x - dx * k, z - a.z - dz * k) < r + pad && Math.abs(y + 0.7 - (a.y + (b.y - a.y) * k)) < r + 0.9; }) || (D?.swallows?.(this, p, x, y, z) ? { hole: true } : null);
     if (P.crashed) p.hitP = 2.5; else {
       p.hitP = Math.max(0, (p.hitP || 0) - dt); const hit = over(P.x, P.y, P.z, 0.35);
       if (hit) {
@@ -359,5 +360,5 @@ export class SetPieces {
     for (const ai of g.ais) { if (ai.eliminated || ai.s < p.near - 60 || ai.s > p.far + 60 || ai.stunTimer > 0) continue; const q = ai.pose(); if (over(q.x, q.y, q.z, 0.3)) { ai.stun(1.1); ai.speed *= 0.35; if (D && !D.shut) ai.hitV = Math.sign(p.gap - ai.lateral) * 5; } }
   }
   // how far the ground has dropped away here
-  sag(x, z) { for (const p of this.list) if (p.state === 'live' && DISASTERS[p.kind]?.sag && this.near(p, 60)) return DISASTERS[p.kind].sag(this, p, x, z); return 0; }
+  sag(x, z) { for (const p of this.list) if (p.state === 'live' && this.acts[p.kind]?.sag && this.near(p, 60)) return this.acts[p.kind].sag(this, p, x, z); return 0; }
 }

@@ -45,7 +45,7 @@ export class Place {
     let seed = 7; for (const ch of town) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0; this.r = mulberry(seed);
     const sun = spec.sun || C.sun; look.sky.az = sun[0]; look.sky.el = sun[1]; spec.air?.(look);
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = lvl.rank > 1 ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap; renderer.toneMapping = THREE.NoToneMapping;
-    const bk = (this.bakery = new SurfaceBakery(renderer, { size: quality > 0 ? lvl.bake : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
+    const bk = (this.bakery = new SurfaceBakery(renderer, { size: quality > 0 ? lvl.bake : Math.min(512, lvl.bake) })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
     shared.grime.value = grime.map; shared.keepAlpha.value = 0; shared.time.value = 0; shared.wet.value = wet; shared.dust.value.set(look.ground.soil).multiplyScalar(0.62);
     const sky = (this.sky = new Sky(renderer, look, { seed: 1 + (seed % 97) * 0.13, night })); this.exposure = look.exposure;
     installFog(sky.sunDir, sky.sunGlow, look.sky.haloP ?? 9); scene.background = null; scene.fog = new THREE.Fog(sky.fogColor.clone(), 60 * (spec.haze ?? 1), floor.def.fogDist); this.fog0 = sky.fogColor.clone();

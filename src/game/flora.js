@@ -135,6 +135,13 @@ const LIMB = [0, 0.18, 0.3, 0.45, 0.7];
 function twigs(geo) { bySize(geo); return LIMB.map((min) => { if (!min) return geo; const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setDrawRange(0, Math.max(3, geo.userData.cut(min))); return g; }); }
 const limbs = (size) => { let l = 0; while (l < LIMB.length - 1 && size > LIMB[l + 1]) l++; return l; };
 
+// A picture that is painted once and only looked at from then on: what the painting itself needed, its smooth
+// edges and its depth, is nine times as large as the picture and would lie on the card for the whole race
+function dry(renderer, rt) {
+  const gl = renderer.getContext(), q = renderer.properties.get(rt); for (const b of q.__webglColorRenderbuffer || []) gl.deleteRenderbuffer(b); q.__webglColorRenderbuffer = undefined;
+  for (const k of ['__webglDepthRenderbuffer', '__webglDepthbuffer']) if (q[k]) { gl.deleteRenderbuffer(q[k]); q[k] = undefined; }
+}
+
 export class Flora {
   constructor(renderer, look, sun, { density = 1 } = {}) {
     const an = Math.min(8, renderer.capabilities.getMaxAnisotropy()), F = look.flora;
@@ -194,7 +201,7 @@ export class Flora {
 
   // photograph a wrapping rank of trees, flat-lit, onto a transparent strip
   wall(renderer, kinds) {
-    const w = 84, h = 36, rt = new THREE.WebGLRenderTarget(2048, 878, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4, wrapS: THREE.RepeatWrapping, anisotropy: 8, colorSpace: THREE.SRGBColorSpace });
+    const w = 84, h = 36, small = lvl.lean ? 2 : 1, rt = new THREE.WebGLRenderTarget(2048 / small, 878 / small, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 / small, wrapS: THREE.RepeatWrapping, anisotropy: 8, colorSpace: THREE.SRGBColorSpace });
     const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(0, w, h, 0, 0, 200), made = []; cam.position.z = 100;
     sc.add(new THREE.HemisphereLight(0xffffff, 0x60584c, 2.6)); const col = new THREE.Color();
     let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 5; i++) r();
@@ -202,7 +209,7 @@ export class Flora {
     for (let i = 0; i < 34; i++) { const u = (i + r() * 0.8) / 34 * w, T = this.types[kinds[Math.floor(r() * kinds.length)]], k = 0.75 + r() * 0.4, ry = r() * 6, sh = 0.55 + r() * 0.5, z = -r() * 40; for (const q of [-w, 0, w]) if (u + q > -14 && u + q < w + 14) put(T, u + q, z, k, ry, sh); }
     for (let i = 0; i < 46; i++) { const u = r() * w, k = 1.6 + r() * 1.8, z = 2 + r() * 8, sh = 0.4 + r() * 0.4; for (const q of [-w, 0, w]) if (u + q > -6 && u + q < w + 6) put(this.types[kinds[0][0] === 'c' ? 'bushD' : 'bushL'], u + q, z, k, r() * 6, sh); }
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.setClearColor(0x2a2a1c, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
-    made.forEach((m) => m.dispose()); const t = rt.texture; const d0 = t.dispose.bind(t); t.dispose = () => { d0(); rt.dispose(); };
+    made.forEach((m) => m.dispose()); dry(renderer, rt); const t = rt.texture; const d0 = t.dispose.bind(t); t.dispose = () => { d0(); rt.dispose(); };
     return { texture: t, w, h };
   }
 

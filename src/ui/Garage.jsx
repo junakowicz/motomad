@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { retire } from '../game/retire.js';
 import { loadCareer, ownedBikes, bikeCount, buyUpgrade, upgradesOn, ON_BIKE, UPGRADES } from '../game/career.js';
 import { heldBy, leftWith } from '../game/barter.js';
 import { WEAPONS, UNIQUES, DAMAGE_TYPES, gunModel, loadArsenal, buyOrUpgrade, equipWeapon, gunCount, upgradeCost, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
@@ -114,7 +115,7 @@ export class Workshop {
     this.renderer.setAnimationLoop(null); window.removeEventListener('resize', this._size); this.drop(); this.blocks.dispose(); this.bakery.dispose(); this.env.dispose(); this.livery?.dispose(); shared.grime.value = null;
     this.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
     // dispose() alone never frees the context slot (r166)
-    this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    retire(this.renderer);
   }
 }
 const STILL = { speed: 0, lean: 0, yaw: 0, top: 65, onRoad: true, look: 0 };

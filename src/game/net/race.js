@@ -361,10 +361,10 @@ export class NetRace {
 
 // ---- somebody else's crash ------------------------------------------------------
 // What startRagdoll and updateRagdoll in Game.js do for you, with less around it.
-class Spill {
+export class Spill {
   constructor(G, i) {
     const a = G.ais[i], pm = (this.pm = G.aiMeshes[i]), m = pm.group, r = pm.rider, v = clamp(a.crashV || 0, 4, 60), h = m.rotation.y, side = Math.sign(a.lean) || (Math.random() < 0.5 ? 1 : -1); this.G = G; this.i = i; this.t = 0; this.hint = null;
-    this.w = { x: m.position.x, z: m.position.z, v: v * 0.78, dir: h, yaw: h, w: -side * (1.4 + Math.random() * 2), roll: -m.rotation.z, rv: side * 2.5, side, hint: null }; pm.double.show(0); pm.loose = true; m.updateWorldMatrix(true, true); this.w.rest = restOn(m, r.group, side * -1.36); G.aiRides[i].wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
+    this.w = { x: m.position.x, z: m.position.z, v: v * 0.78, dir: h, yaw: h, w: -side * (1.4 + Math.random() * 2), roll: -m.rotation.z, rv: side * 2.5, side, hint: null }; pm.double.show(0); pm.loose = true; m.updateWorldMatrix(true, true); this.w.rest = pm.rests?.[side] ?? restOn(m, r.group, side * -1.36); G.aiRides[i].wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
     G.scene.attach(r.group); r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); const s = Math.sin(h), c = Math.cos(h);
     this.rd = new Ragdoll(r, new THREE.Vector3(s * v * 0.86, 2.2 + Math.min(2.6, v * 0.07), c * v * 0.86), new THREE.Vector3(c, 0, -s).multiplyScalar(2 + v * 0.09).add(new THREE.Vector3(Math.random() * 3 - 1.5, Math.random() * 4 - 2, side * -2))); G.audio.say('hurt', a.voice, 0.08);
   }

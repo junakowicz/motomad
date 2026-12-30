@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // Sky — one expensive bake at load, then free. A fullscreen pass paints an
@@ -91,8 +92,8 @@ export class Sky {
     const mk = (w, h) => new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter });
     const prev = renderer.getRenderTarget();
-    this.rt = mk(4096, 2048);
-    renderer.setRenderTarget(this.rt); renderer.render(sc, cam);
+    const [W, H] = lvl.sky; this.rt = mk(W, H); this.rt.scissorTest = true; // in strips: one piece this size keeps a slow card busy so long that the browser takes it for hung
+    for (let i = 0; i < 8; i++) { this.rt.scissor.set(0, (i * H) / 8, W, H / 8); renderer.setRenderTarget(this.rt); renderer.render(sc, cam); renderer.getContext().flush(); }
     const small = mk(512, 256);
     uniforms.uForEnv.value = 1;
     renderer.setRenderTarget(small); renderer.render(sc, cam);

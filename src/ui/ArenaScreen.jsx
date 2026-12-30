@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArenaGame } from '../game/arena.js';
+import { start } from '../game/start.js';
 import { loadBoss } from '../game/arena/index.js';
 import { arenaState, atStake, attempt, ATTEMPTS, BOSSES } from '../game/bosses.js';
 import { applyBoss, applyBossLoss, perkMods, saveRpg, SETTLEMENTS } from '../game/rpg.js';
@@ -8,7 +9,7 @@ import { goIn, lifeOf, percent } from '../game/life.js';
 import { cap } from '../game/missions.js';
 import { TRACKS } from '../game/tracks.js';
 import { Num, Ready, Bar } from './HUD.jsx';
-import { Choices } from './Results.jsx';
+import { Choices, Dark } from './Results.jsx';
 import TouchControls, { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
@@ -27,41 +28,44 @@ const REVS = 22, HURT = /^(CRASHED|RIDER DOWN|SHOT|BLAST|THE BANDAGE|YOUR SUIT)/
 //   town, rpg, setRpg   whose arena, and the save
 //   onDone()            back to the town. trial: nothing is saved (tests)
 // ---------------------------------------------------------------------------
-export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial = false }) {
+export default function ArenaScreen(props) { const [n, setN] = useState(0); return <Bout key={n} {...props} again={() => setN(n + 1)} />; } // again: there was no picture (start.js)
+
+function Bout({ town, bikeId, rpg, setRpg, onDone, trial = false, again: anew }) {
+  const [dark, setDark] = useState(null);
   const mount = useRef(null), game = useRef(null), was = useRef(rpg), told = useRef(false), opened = useRef(false);
   const [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(null), [end, setEnd] = useState(null), [round, setRound] = useState(0), [boss, setBoss] = useState(BOSSES[town]), [stuck, setStuck] = useState(0); // stuck: the machine did not arrive, and how often you have asked
   const home = SETTLEMENTS[town]?.name || cap(town), chance = atStake(rpg, town) && !end ? attempt(rpg, town) : 0, last = chance === ATTEMPTS, save = (state) => { if (trial) saveRpg(was.current); else setRpg(state); };
 
   useEffect(() => {
-    let off = false, G = null; told.current = opened.current = false;
+    let off = false, G = null, run = null; told.current = opened.current = false;
     const t = setTimeout(async () => { // the card first, then the long build
       const file = await loadBoss(town).catch(async (e) => { console.warn('the arena did not load', e); if (!off && !(await renew('arena')) && !off) setStuck(1); }); if (off || !file) return; const s = was.current, tries = s.tries?.[town] || 0;
-      G = new ArenaGame(mount.current, { bikeId, file, rpgMods: perkMods(s.perks, s.gear), crew: crewOf(s), tries, stake: atStake(s, town), life: goIn(s) }); game.current = window.__game = G; G.paused = true; setBoss(file.def); setReady(true); // life: every attempt starts with what you came in with
+      run = start(() => new ArenaGame(mount.current, { bikeId, file, rpgMods: perkMods(s.perks, s.gear), crew: crewOf(s), tries, stake: atStake(s, town), life: goIn(s) }), (what) => { if (told.current) return; told.current = true; if (G) G.paused = true; setDark(what); }); G = run.game; if (!G) return; game.current = window.__game = G; G.paused = true; setBoss(file.def); setReady(true); // life: every attempt starts with what you came in with
     }, 120);
-    return () => { off = true; clearTimeout(t); if (!G) return; G.dispose(); game.current = null; if (window.__game === G) window.__game = null; };
+    return () => { off = true; clearTimeout(t); run?.end(); if (!G) return; G.dispose(); game.current = null; if (window.__game === G) window.__game = null; };
   }, [town, bikeId]);
 
   // how it ended, once. A moment to see it, then the sheet
   const won = () => { if (told.current) return; told.current = true; const { state, summary } = applyBoss(was.current, game.current?.flesh.out()); save(state); setEnd({ won: true, ...summary }); };
   const lost = (left) => { if (told.current) return; told.current = true; const risk = atStake(was.current, town), { state, summary } = applyBossLoss(was.current); save(state); setEnd({ won: false, left, risk, ...summary }); };
   useEffect(() => { const iv = setInterval(() => { const F = game.current?.fight; if (!F || told.current) return; if (F.phase === 'won') won(); else if (F.phase === 'lost') lost(false); }, 200); return () => clearInterval(iv); });
-  const again = () => { was.current = rpg; const F = game.current.fight; F.tries = rpg.tries?.[town] || 0; told.current = false; setEnd(null); setRound((n) => n + 1); game.current.restart(); };
+  const again = () => { if (game.current.renderer.getContext().isContextLost()) { anew(); return; } was.current = rpg; const F = game.current.fight; F.tries = rpg.tries?.[town] || 0; told.current = false; setEnd(null); setRound((n) => n + 1); game.current.restart(); };
 
   const hold = (on) => { const G = game.current; if (!G) return; G.paused = !!on; setPaused(on); };
   const leave = () => { // from the pause. Before it has begun, and against one already beaten, it costs nothing
     const F = game.current?.fight; if (F?.phase === 'fall') { won(); hold(null); return; } if (F?.phase === 'fight' && atStake(was.current, town)) { if (paused === 'sure') { lost(true); setPaused(null); } else setPaused('sure'); return; } onDone();
   };
   const keys = useRef(null); keys.current = (e) => {
-    const F = game.current?.fight; if (!F || !opened.current || end || e.repeat) return;
+    const F = game.current?.fight; if (!F || !opened.current || end || dark || e.repeat) return;
     if (e.key === 'Escape') { if (F.phase !== 'won' && F.phase !== 'lost') hold(paused ? null : 'yes'); } else if (!paused && F.phase === 'enter') F.skip();
   };
   useEffect(() => { const f = (e) => keys.current(e), p = () => { if (!game.current?.paused) game.current?.fight.skip(); }; window.addEventListener('keydown', f); window.addEventListener('pointerdown', p); return () => { window.removeEventListener('keydown', f); window.removeEventListener('pointerdown', p); }; }, []);
 
   return (
     <div className={`race-screen arena-screen${isTouchDevice() ? ' touch' : ''}`} data-testid="arena-screen">
-      <div className="canvas-mount" ref={mount} />
-      {ready && !end && !paused && <Hud key={round} game={game} chance={chance} />}
-      {ready && up && !end && isTouchDevice() && <TouchControls gameRef={game} />}
+      <div className="canvas-mount" ref={mount} style={dark ? { visibility: 'hidden' } : undefined} />
+      {ready && !end && !dark && !paused && <Hud key={round} game={game} chance={chance} />}
+      {ready && up && !end && !dark && isTouchDevice() && <TouchControls gameRef={game} />}
       {stuck > 0 && (
         <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-stuck"><div className="rr-left">
           <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">IT DID NOT LOAD</h2>
@@ -69,8 +73,9 @@ export default function ArenaScreen({ town, bikeId, rpg, setRpg, onDone, trial =
           <Choices items={[{ name: 'TRY AGAIN', go: async () => { if ((await newer()) === null) setStuck((n) => n + 1); else comeBack('arena'); }, test: 'try-again' }, { name: 'LEAVE', line: `Back to ${cap(town)}`, go: onDone, test: 'quit' }]} />
         </div></div>
       )}
-      {!stuck && <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>}
-      {paused && (
+      {dark && <Dark what={dark} place={`THE ARENA OF ${home}`} note="This does not cost you an attempt." onExit={onDone} exitName="LEAVE" again={anew} />}
+      {!stuck && !dark && <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>}
+      {paused && !dark && (
         <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-pause"><div className="rr-left">
           <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">{paused === 'sure' ? 'LEAVE NOW?' : 'PAUSED'}</h2>
           {paused === 'sure' && <p className="a-line">{boss.name} will call it a win. {last ? `This is your last attempt: one of the roads into ${cap(town)} is theirs again, and the arena shuts until you have won it back.` : `That uses up attempt ${chance} of ${ATTEMPTS}. No road is lost yet.`}</p>}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js';
+import { now as lvl, fewer } from './detail.js';
 
 export { PostFX } from './post.js';
 export { ExplosionFX, Wreckage } from './blast.js';
@@ -333,7 +334,7 @@ export class BlastStorm {
   // the main event: ember-ribbon storm + dirt streamers + shrapnel streaks
   blast(p, scale = 1) {
     const s = Math.min(scale, 2.2);
-    const nE = Math.round(160 * s);
+    const nE = fewer(Math.round(160 * s));
     for (let k = 0; k < nE; k++) {
       const i = this.eNext;
       this.eNext = (this.eNext + 1) % EMBER_N;
@@ -347,7 +348,7 @@ export class BlastStorm {
       this.eVel[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * v;
       this.eLife[i] = this.eMax[i] = 0.7 + Math.random() * 1.2;
     }
-    const nD = Math.round(55 * s); // clods, thrown wide: a blast, not a fountain
+    const nD = fewer(Math.round(55 * s)); // clods, thrown wide: a blast, not a fountain
     for (let k = 0; k < nD; k++) {
       const i = this.dNext;
       this.dNext = (this.dNext + 1) % DIRT_N;
@@ -368,7 +369,7 @@ export class BlastStorm {
       this.dCol[i * 3 + 1] = sh * 1.1;
       this.dCol[i * 3 + 2] = sh * 0.75;
     }
-    const nS = Math.round(26 * s);
+    const nS = fewer(Math.round(26 * s));
     for (let k = 0; k < nS; k++) {
       const i = this.sNext;
       this.sNext = (this.sNext + 1) % SHRAP_N;
@@ -688,7 +689,7 @@ export class RoadDust {
 
 export class SmokePlumes {
   constructor(scene, gdepth, camera, opts = {}) {
-    this.count = opts.count || 300;
+    this.count = fewer(opts.count || 300); this.few = lvl.few; this.odd = 0; // fewer puffs, each a little larger: a cloud is still a cloud
     this.geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(this.count * 3);
     this.vel = new Float32Array(this.count * 3);
@@ -739,6 +740,7 @@ export class SmokePlumes {
   }
 
   _emit(x, y, z, vx, vy, vz, life, size, kind = 0, mode = 0, ax = 0, az = 0) {
+    if (this.few < 1) { if ((this.odd += this.few) < 1) return; this.odd -= 1; size *= 1.25; }
     const i = this.next;
     this.next = (this.next + 1) % this.count;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
@@ -1142,7 +1144,7 @@ export class SparkGlints {
 
   // radial impact burst (bullet hits, rocket strikes)
   burst(at, n, speed) {
-    n = Math.round(n * 1.7);
+    n = fewer(Math.round(n * 1.7));
     for (let k = 0; k < n; k++) {
       const th = Math.random() * Math.PI * 2;
       const ph = Math.acos(2 * Math.random() - 1);

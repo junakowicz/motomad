@@ -8,6 +8,7 @@
 // camera at z = -3.9 has +x on its LEFT.
 // ---------------------------------------------------------------------------
 import * as THREE from 'three';
+import { retire } from '../game/retire.js';
 import { SurfaceBakery } from '../game/surfaces.js';
 import { shared } from '../game/materials.js';
 import { createBikeMesh, applyGearVisuals } from '../game/bikeMesh.js';
@@ -347,6 +348,6 @@ export class MenuScene {
     for (const p of this.cache.values()) this._drop(p); this.cache.clear();
     for (const s of [this.back, this.scene, this.front]) s.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose?.(); m.dispose?.(); } });
     this.mirror.dispose(); this.wetMat.dispose(); this.blocks.dispose(); this.bakery.dispose(); this.pmrem.dispose(); this.livery?.dispose(); shared.grime.value = null;
-    this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    retire(this.renderer);
   }
 }

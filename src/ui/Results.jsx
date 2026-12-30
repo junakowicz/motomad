@@ -14,6 +14,7 @@ import { BOSSES } from '../game/bosses.js';
 import { cap, missions } from '../game/missions.js';
 import { bannerArt, capArt } from './cap.js';
 import { PAY } from '../game/career.js';
+import { loadSettings, saveSettings } from '../game/settings.js';
 import { TALLY, perkAhead, roman } from '../game/tally.js';
 import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
@@ -68,8 +69,17 @@ export function Paused({ place, onResume, onRestart, onExit, exitName, season, n
 }
 
 // a race with others that ended before anybody could win it
-export function Broken({ place, title, children, onExit }) {
-  return <div className="mm rr rr-pause" style={grunge().vars} data-testid="net-over"><div className="rr-left"><div className="mm-tag">{place}</div><h2 className="mm-title">{title}</h2><p className="mm-sub">{children}</p><Choices items={[{ name: 'BACK TO THE LOBBY', go: onExit, test: 'net-back' }]} /></div></div>;
+export function Broken({ place, title, children, onExit, items }) {
+  return <div className="mm rr rr-pause" style={grunge().vars} data-testid="net-over"><div className="rr-left"><div className="mm-tag">{place}</div><h2 className="mm-title">{title}</h2><p className="mm-sub">{children}</p><Choices items={items || [{ name: 'BACK TO THE LOBBY', go: onExit, test: 'net-back' }]} /></div></div>;
+}
+
+// no picture, or no race at all: see start.js. note: what it costs you, which is nothing. again: start over
+export function Dark({ what, place, note, onExit, exitName, again }) {
+  const { level, auto, late, asleep } = what, least = level === 'potato', full = 'Most likely your graphics card ran out of room.';
+  const why = asleep ? 'The computer took the graphics card away while you were in another window.' : least ? `${full} Close other tabs and programs, or set RESOLUTION to 240 in the settings.` : auto ? `${full} From now on the game draws less: DETAIL AUTO starts at POTATO.` : `${full} You have set DETAIL to ${level.toUpperCase()}.`;
+  const items = [{ name: 'START AGAIN', line: asleep || least ? undefined : auto ? 'With less detail this time' : 'Sets DETAIL to POTATO', go: () => { if (!asleep && !least && !auto) saveSettings({ ...loadSettings(), detail: 'potato' }); again(); }, test: 'dark-again' }];
+  if (!asleep && !least && !auto) items.push({ name: 'TRY AS IT IS', line: `DETAIL stays on ${level.toUpperCase()}`, go: again, test: 'dark-same' });
+  return <Broken place={place} title={late ? 'THE PICTURE IS GONE' : 'IT DID NOT LOAD'} onExit={onExit} items={again ? [...items, { name: exitName, go: onExit, test: 'quit' }] : undefined}>{why} {note}</Broken>;
 }
 
 export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;

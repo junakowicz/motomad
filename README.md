@@ -285,6 +285,15 @@ whole scene draws in a few hundred calls.
   tracks the carrier and the minimap marks the crate.
 - **Settings** — difficulty dials (main menu): missile fire rate and
   opponent gunfire, each OFF / LOW / NORMAL / HIGH, saved to localStorage.
+- **Detail** — AUTO, HIGH, MEDIUM, LOW, LOWEST and POTATO (`detail.js`). AUTO
+  finds out what the machine can take and remembers it. POTATO is for weak
+  laptops: rivals exist only as their simplified copies (`Double.only()` in
+  `lod.js`), surfaces and paint are baked at 256, the wear on metal is a cheaper
+  shader, there are fewer particles and the picture is 360 lines. The road, what
+  is solid, how rivals ride and what fires at you are the same at every level.
+  A race that does not load, or loses its picture half way, shows a card with
+  START AGAIN (`start.js`), and AUTO then starts at POTATO. A material that
+  builds on `grunge` has to work with its short version too.
 - **Knockout** — elimination race on the selected track: every 15 seconds
   the last-placed rider is out (they pull over, park and put a foot down).
   Survive all twelve cuts to win — or simply reach B before the axe

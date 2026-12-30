@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { shared } from './materials.js';
-import { now } from './detail.js';
+import { now, fewer } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // The small cubes that fly off somebody who is hit (wounds.js). Hundreds at a time, so they
@@ -52,7 +52,7 @@ function paint() {
 
 export class Shreds {
   constructor(scene, { ground = () => 0, eye = null } = {}) {
-    this.ground = ground; this.eye = eye; this.room = ROOM[now.rank]; this.k = 0; this.end = -1; this.data = new Float32Array(this.room * 16);
+    this.ground = ground; this.eye = eye; this.room = fewer(ROOM[now.rank]); this.k = 0; this.end = -1; this.data = new Float32Array(this.room * 16);
     const g = (this.g = new THREE.InstancedBufferGeometry()), box = new THREE.BoxGeometry(1, 1, 1); g.index = box.index; g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, 16, 1); this.buf.setUsage(THREE.DynamicDrawUsage); ['iA', 'iB', 'iC', 'iD'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4))); g.instanceCount = 1;
     const { m, uT, uNear } = paint(); this.uT = uT; this.near = uNear; this.data[3] = 1e9; this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; scene.add(this.mesh); this.shy = 3; // there for the first few pictures, with one that never starts, so that it is all built while loading

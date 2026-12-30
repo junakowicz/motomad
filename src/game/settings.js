@@ -27,7 +27,7 @@ export const WOUND_STOPS = ['full', 'dry', 'off'];
 
 // how finely the world is cut and how far it is drawn; what each level means is
 // in detail.js. AUTO finds out what the machine can do and remembers it
-export const DETAIL_STOPS = ['auto', 'high', 'medium', 'low', 'lowest'];
+export const DETAIL_STOPS = ['auto', 'high', 'medium', 'low', 'lowest', 'potato'];
 
 // Set how many real pixels a canvas `h` CSS pixels tall gets. `cap` is what AUTO
 // would use. Low settings snap to whole screen pixels, so every block is the

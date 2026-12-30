@@ -141,13 +141,14 @@ class Fit {
     const T = 14, H = 24, st = 0.16, bi = this.D.bi, sd = s > 0 ? 'l' : 'r', own = [bi[`clavicle_${sd}`], bi[`upperarm_${sd}`], bi.spine_03, bi.spine_02, bi.neck_01], K = own.length, slot = new Map(own.map((b, i) => [b, i]).concat([[bi[`lowerarm_${sd}`], 1]])), { I, SI, SW, dom } = this;
     const inv = F.clone().invert(), q = V(), near = new Map(), tris = [], at = (i) => { if (!near.has(i)) near.set(i, q.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(inv).toArray()); return near.get(i); };
     const ok = new Set([own[0], own[1], own[2]]), o = F.elements; for (let t = 0; t < I.length; t += 3) { const a = I[t]; if (!ok.has(dom[a]) || !ok.has(dom[I[t + 1]]) || !ok.has(dom[I[t + 2]]) || Math.abs(P[a * 3] - o[12]) > 0.19 || Math.abs(P[a * 3 + 1] - o[13]) > 0.19 || Math.abs(P[a * 3 + 2] - o[14]) > 0.19) continue; tris.push([a, I[t + 1], I[t + 2]]); }
+    const Q = new Float64Array(tris.length * 9); tris.forEach((t, n) => { for (let c = 0; c < 3; c++) Q.set(at(t[c]), n * 9 + c * 3); }); // side by side: they are gone through 336 times for every shoulder
     const pole = V(0.56 * s, 0.83, 0).normalize(), u = V(0, 0, 1), v = V().crossVectors(pole, u), R = new Float32Array(T * H).fill(-1), W = new Float32Array(T * H * K), d = V();
     for (let i = 0; i < T; i++) for (let j = 0; j < H; j++) {
-      const th = i * st, ph = (j / H) * 2 * PI; d.copy(pole).multiplyScalar(Math.cos(th)).addScaledVector(u, Math.sin(th) * Math.cos(ph)).addScaledVector(v, Math.sin(th) * Math.sin(ph)); let best = 0.15, hit = null;
-      for (const t of tris) { // the first way out of the body
-        const a = at(t[0]), b = at(t[1]), c = at(t[2]), e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2], px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-13) continue; // seen from inside
-        const f = 1 / det, y = -f * (a[0] * px + a[1] * py + a[2] * pz); if (y < 0 || y > 1) continue; const qx = -(a[1] * e1z - a[2] * e1y), qy = -(a[2] * e1x - a[0] * e1z), qz = -(a[0] * e1y - a[1] * e1x), z = f * (d.x * qx + d.y * qy + d.z * qz); if (z < 0 || y + z > 1) continue;
-        const l = f * (e2x * qx + e2y * qy + e2z * qz); if (l > 0.02 && l < best) { best = l; hit = [t, 1 - y - z, y, z]; }
+      const th = i * st, ph = (j / H) * 2 * PI; d.copy(pole).multiplyScalar(Math.cos(th)).addScaledVector(u, Math.sin(th) * Math.cos(ph)).addScaledVector(v, Math.sin(th) * Math.sin(ph)); let best = 0.15, hit = null; const dx = d.x, dy = d.y, dz = d.z;
+      for (let m = 0; m < Q.length; m += 9) { // the first way out of the body
+        const ax = Q[m], ay = Q[m + 1], az = Q[m + 2], e1x = Q[m + 3] - ax, e1y = Q[m + 4] - ay, e1z = Q[m + 5] - az, e2x = Q[m + 6] - ax, e2y = Q[m + 7] - ay, e2z = Q[m + 8] - az, px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (det > -1e-13) continue; // seen from inside
+        const f = 1 / det, y = -f * (ax * px + ay * py + az * pz); if (y < 0 || y > 1) continue; const qx = -(ay * e1z - az * e1y), qy = -(az * e1x - ax * e1z), qz = -(ax * e1y - ay * e1x), z = f * (dx * qx + dy * qy + dz * qz); if (z < 0 || y + z > 1) continue;
+        const l = f * (e2x * qx + e2y * qy + e2z * qz); if (l > 0.02 && l < best) { best = l; hit = [tris[m / 9], 1 - y - z, y, z]; }
       }
       if (!hit) continue; const n = i * H + j; R[n] = best; for (let c = 0; c < 3; c++) for (let k = 0; k < 4; k++) { const w = (SW[hit[0][c] * 4 + k] / 255) * hit[c + 1]; W[n * K + (slot.get(SI[hit[0][c] * 4 + k]) ?? 2)] += w; }
     }

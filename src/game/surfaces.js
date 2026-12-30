@@ -300,6 +300,8 @@ const ROADS = {
     s.c=a; s.h=h; s.r=r; s.m=0.; s.ao=1.-crk*scab*.5-smoothstep(.45,.2,h)*.35; return s; }`,
 };
 
+const flat = () => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; }; // no relief at all, for whoever asks for one
+
 export class SurfaceBakery {
   constructor(renderer, { size = 1024 } = {}) {
     this.r = renderer;
@@ -328,7 +330,7 @@ export class SurfaceBakery {
     const prev = this.r.getRenderTarget();
     this.r.setRenderTarget(rt);
     this.r.render(this.scene, this.cam);
-    this.r.setRenderTarget(prev);
+    this.r.setRenderTarget(prev); this.r.getContext().flush(); // one at a time: a slow card is not to choke on all of them together
     mat.dispose();
   }
 
@@ -345,6 +347,7 @@ export class SurfaceBakery {
     this._draw(map, head + 'void main(){ S s=surf(vUv); gl_FragColor=vec4(clamp(s.c,0.,1.),clamp(s.h,0.,1.)); }', uniforms);
     const orm = this._rt(w, h, mips);
     this._draw(orm, head + 'void main(){ S s=surf(vUv); gl_FragColor=vec4(clamp(s.ao,0.,1.),clamp(s.r,.03,1.),s.m,1.); }', uniforms);
+    if (lvl.lean) { ht.dispose(); this.targets.splice(this.targets.indexOf(ht), 1); return { map: map.texture, normal: (this.flat ||= flat()), orm: orm.texture }; }
     const nrm = this._rt(w, h, mips);
     // relief is the height range in metres; Sobel gives rounder edges than
     // a plain central difference
@@ -384,7 +387,7 @@ export class SurfaceBakery {
   dispose() {
     for (const t of this.targets) t.dispose();
     this.targets = [];
-    this.cache = {};
+    this.cache = {}; this.flat?.dispose();
     this.quad.geometry.dispose();
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // What a hit leaves on a smooth body: a picture laid on the clothes, skin or plate
@@ -15,7 +16,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), mixn = (a, b, t) 
 const rnd = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // ---- the pictures: 7 kinds and a second bullet hole; through or held; with blood or without
-const T = 256, COLS = 8, ROWS = 4;
+let T = 256; const COLS = 8, ROWS = 4; // T: points across one picture
 let noise = null; // a tile of it, asked instead of worked out: there are two million points to paint
 function lattice(n, seed) { const g = new Float32Array(n * n); for (let i = 0; i < g.length; i++) g[i] = rnd(i + 1, seed); return (x, y) => { const X = Math.floor(x), Y = Math.floor(y); let u = x - X, v = y - Y; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = X % n, b = (X + 1) % n, c = (Y % n) * n, d = ((Y + 1) % n) * n; return mixn(mixn(g[c + a], g[c + b], u), mixn(g[d + a], g[d + b], u), v); }; }
 function makeNoise() { const f = (k, seed) => { const o = new Float32Array(T * T), L = [1, 2, 4].map((m) => lattice(k * m, seed + m)); for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) o[y * T + x] = L[0]((x * k) / T, (y * k) / T) * 0.55 + L[1]((x * k * 2) / T, (y * k * 2) / T) * 0.29 + L[2]((x * k * 4) / T, (y * k * 4) / T) * 0.16; return o; }; return [f(5, 3), f(14, 11), f(44, 23)]; }
@@ -74,7 +75,7 @@ const half = (dry) => { // one half of the sheet, the first time anybody needs i
       if (d < 1.2) f(B, x, y, d, N(0, u + ox, v + oy), N(1, u + oy, v + ox), N(2, u + ox, v + oy)); const q = ((y0 + j) * w + x0 + i) * 4, m = Math.max(Math.abs(x), Math.abs(y)), g = 0.82 + 0.36 * N(2, u * 1.7 + 0.2, v * 1.7);
       C[q] = Math.min(255, p.r * g); C[q + 1] = Math.min(255, p.g * g); C[q + 2] = Math.min(255, p.b * g); C[q + 3] = 255 * p.a * ss(0.99, 0.9, m); H[j * T + i] = p.h * p.a; K[j * T + i] = p.k;
     }
-    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const a = H[j * T + Math.max(0, i - 1)] - H[j * T + Math.min(T - 1, i + 1)], b = H[Math.max(0, j - 1) * T + i] - H[Math.min(T - 1, j + 1) * T + i], X = a * 2.6, Y = b * 2.6, l = 1 / Math.sqrt(X * X + Y * Y + 1), q = ((y0 + j) * w + x0 + i) * 4; M[q] = 127.5 + 127.5 * X * l; M[q + 1] = 127.5 + 127.5 * Y * l; M[q + 2] = 127.5 + 127.5 * l; M[q + 3] = 255 * K[j * T + i]; }
+    for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) { const a = H[j * T + Math.max(0, i - 1)] - H[j * T + Math.min(T - 1, i + 1)], b = H[Math.max(0, j - 1) * T + i] - H[Math.min(T - 1, j + 1) * T + i], k = 2.6 * (T / 256), X = a * k, Y = b * k, l = 1 / Math.sqrt(X * X + Y * Y + 1), q = ((y0 + j) * w + x0 + i) * 4; M[q] = 127.5 + 127.5 * X * l; M[q + 1] = 127.5 + 127.5 * Y * l; M[q + 2] = 127.5 + 127.5 * l; M[q + 3] = 255 * K[j * T + i]; }
   }
   A.map.needsUpdate = A.nrm.needsUpdate = true;
 };
@@ -103,6 +104,7 @@ function parts(r) {
   dig(r.group, -1, null); return out;
 }
 function skinOf(r) {
+  if (r.surface) return (r._skin ||= { key: 'double', ...r.surface() }); // nothing is left of them but a double (lod.js)
   const L = parts(r), key = L.map((q) => q[0].uuid).join(); if (r._skin?.key === key) return r._skin; let n = 0, t = 0; for (const [g] of L) { n += g.attributes.position.count; t += g.index ? g.index.count : g.attributes.position.count; }
   const S = { key, p: new Float32Array(n * 3), n: new Float32Array(n * 3), j: new Uint8Array(n * 4), w: new Uint8Array(n * 4), own: new Uint8Array(n), i: new Uint32Array(t) }; let v0 = 0, i0 = 0;
   for (const [g, bone, M] of L) {
@@ -137,7 +139,9 @@ function bookOf(r) {
   const mesh = sheet(g, r.skel); mesh.bind(r.skel, new THREE.Matrix4()); mesh.layers.mask = r.suit.layers.mask; r.group.add(mesh); return (r.marks = { list: [], geometry: g, mesh, nv: 0, ni: 0 });
 }
 export function sheet(g) { const m = new THREE.SkinnedMesh(g, paper()); m.userData.double = true; m.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 2); m.receiveShadow = true; m.renderOrder = 1; Object.defineProperty(m, 'castShadow', { get: () => false, set() {} }); return m; } // a picture has no shade of its own, whoever asks for one
-export function ready(r, dry = false) { half(dry); skinOf(r); bookOf(r); }
+// where room is short the sheet is a quarter of the size, whoever is hurt from now on
+function fits() { const t = lvl.lean ? 128 : 256; if (t === T) return; forget(); art = ink = noise = null; T = t; }
+export function ready(r, dry = false) { fits(); half(dry); skinOf(r); bookOf(r); }
 
 const POW = 50;
 // rec: see scars.js. fresh: just now, so the line comes from outside. dry: no blood in it

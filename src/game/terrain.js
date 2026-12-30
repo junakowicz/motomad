@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sight, now as lvl } from './detail.js';
 import { shared, HOLE } from './materials.js';
 import { canSink } from './events.js';
+import { snug, onCard } from './lod.js';
 
 // ---------------------------------------------------------------------------
 // Terrain — one heightfield the whole stage agrees on. height(x,z) is the
@@ -352,9 +353,9 @@ export class Terrain {
     if (!tiles.length) return; const geo = new THREE.BufferGeometry(), join = (k, n) => { const a = new Float32Array(tiles.reduce((q, t) => q + t[k].length, 0)); let o = 0; for (const t of tiles) { a.set(t[k], o); o += t[k].length; } return new THREE.BufferAttribute(a, n); };
     geo.setAttribute('position', join('pos', 3)); geo.setAttribute('normal', join('nor', 3)); geo.setAttribute('aMix', join('aM', 4)); geo.setAttribute('color', join('aC', 3));
     const all = []; let full = 0; for (const k of ['idx', 'far']) { let v0 = 0; for (const t of tiles) { for (const i of t[k]) all.push(i + v0); v0 += t.pos.length / 3; } if (k === 'idx') full = all.length; }
-    geo.setIndex(all); geo.setDrawRange(0, full);
+    geo.setIndex(all); geo.setDrawRange(0, full); if (lvl.lean) snug(geo);
     const mesh = new THREE.Mesh(geo, this.mat); mesh.receiveShadow = true; mesh.castShadow = cast; mesh.layers.enable(1); mesh.matrixAutoUpdate = false;
-    this.group.add(mesh); this.t.disposables.push(geo); this.keep(mesh, full, all.length - full);
+    this.group.add(mesh); this.t.disposables.push(geo); this.keep(mesh, full, all.length - full); if (lvl.rank < 1) onCard(geo);
   }
 
   // every piece of ground, and the part of its index the coarse version lives in
@@ -403,10 +404,10 @@ export class Terrain {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('aMix', new THREE.BufferAttribute(aM, 4));
       g.setAttribute('color', new THREE.BufferAttribute(aC, 3));
-      g.setIndex(idx); g.computeVertexNormals();
+      g.setIndex(idx); g.computeVertexNormals(); if (lvl.lean) snug(g);
       const mesh = new THREE.Mesh(g, this.mat);
       mesh.receiveShadow = true; mesh.layers.enable(1); mesh.matrixAutoUpdate = false;
-      scene.add(mesh); T.disposables.push(g); this.keep(mesh, idx.length);
+      scene.add(mesh); T.disposables.push(g); this.keep(mesh, idx.length); if (lvl.rank < 1) onCard(g);
     }
   }
 
@@ -457,7 +458,7 @@ export class Terrain {
             vec2 tr=(texture2D(n_rock,rp).xy*2.0-1.0)*1.5; vec3 rN=normalize(N+(aN.x>aN.z?vec3(0.0,tr.y,tr.x):vec3(tr.x,tr.y,0.0)));
             gNrm=normalize(mix(flatN,rN,wR));` : 'gNrm=N;'} gRough=mix(0.96,0.88,wR);
             gPud=uWetK*smoothstep(0.52,0.36,ng*0.7+hh*0.45)*smoothstep(0.93,0.99,N.y); col*=1.0-uWetK*0.38; gRough=mix(gRough,0.6,uWetK*0.7); gRough=mix(gRough,0.05,gPud); gNrm=normalize(mix(gNrm,N,gPud)); col*=1.0-gPud*0.45;
-            diffuseColor.rgb*=col*vColor; }`)
+            diffuseColor.rgb*=col*vColor.rgb; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
         .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(gNrm,0.0)).xyz);');
     };

@@ -11,7 +11,7 @@ import { loadStyle } from '../game/style.js';
 import { lessonOn, setLesson } from '../game/lessons.js';
 import { loadSettings, saveSettings, LEVELS, SKILL_LEVELS, RES_STOPS, DETAIL_STOPS, BODY_STOPS, WOUND_STOPS } from '../game/settings.js';
 import { VIEWS, loadView, saveView } from '../game/cameras.js';
-import { autoLevel, forget, levelOf, useLevel } from '../game/detail.js';
+import { autoLevel, fellOn, forget, levelOf, useLevel } from '../game/detail.js';
 import { MenuScene, plateThumb } from './menuScene.js';
 import { grunge } from './grunge.js';
 import { play, toggleMute } from './uiSound.js';
@@ -232,8 +232,8 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <div className="mm-sheet">
               {DIALS.map(([label, key, note, stops], r) => (
                 <div key={key} className={`mm-dial ${stops.length === 2 ? 'half' : ''} ${row === r ? 'on' : ''}`} onPointerEnter={() => setRow(r)}>
-                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO found out: ${autoLevel().toUpperCase()}` : key === 'view' && touch ? 'Where you watch the race from' : note}</small></div>
-                  <div className={`mm-notches ${stops.length === 5 || key === 'wounds' || key === 'bodies' ? 'wide' : key === 'view' ? 'wide views' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{key === 'view' ? VIEWS.find((v) => v.id === lv).name : lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : lv === 'dry' ? 'NO BLOOD' : String(lv || 'off').toUpperCase()}</button>)}</div>
+                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO found out: ${autoLevel().toUpperCase()}` : key === 'detail' && fellOn() === dials.detail ? 'The last race did not load. Try AUTO or POTATO' : key === 'view' && touch ? 'Where you watch the race from' : note}</small></div>
+                  <div className={`mm-notches ${stops.length === 5 || key === 'detail' || key === 'wounds' || key === 'bodies' ? 'wide' : key === 'view' ? 'wide views' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{key === 'view' ? VIEWS.find((v) => v.id === lv).name : lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : lv === 'dry' ? 'NO BLOOD' : String(lv || 'off').toUpperCase()}</button>)}</div>
                 </div>
               ))}
               <p className="mm-note">For riders and hazards, 5 is normal and 10 is the hardest. OFF removes the hazard. Changes apply from the next race.</p>

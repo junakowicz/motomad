@@ -100,7 +100,7 @@ export class Bout {
     const menu = (e) => e.preventDefault(), wheel = (e) => { e.preventDefault(); this.zoom(e.deltaY > 0 ? 1.08 : 0.93); }, gone = (e) => { P.delete(e.pointerId); from = null; };
     const key = (e) => { if (this.world.paused || this.over || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[data-stops-keys]')) return; this.stage.gesture(); if (T.key(e.key, e.repeat)) { e.preventDefault(); e.stopPropagation(); } }, keyup = (e) => { if (e.key === ' ' || e.key === 'Enter') this.hurry(false); };
     el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', gone); el.addEventListener('contextmenu', menu); el.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', key); window.addEventListener('keyup', keyup); void mount;
-    this.off = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', gone); window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyup); };
+    this.off = () => { el.removeEventListener('pointerdown', down); el.removeEventListener('contextmenu', menu); el.removeEventListener('wheel', wheel); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', gone); window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyup); };
   }
   zoom(k) { this.world.zoomT = Math.min(1.5, Math.max(0.55, this.world.zoomT * k)); }
   turn(d) { this.world.yawT += (d * Math.PI) / 3; }

@@ -142,7 +142,8 @@ vec3 aces(vec3 c){ const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.
 void main(){
   vec2 uv=vUv; for(int i=0;i<${MAX_RIPPLES};i++){ vec4 r=uRipples[i]; if(r.w<=.001) continue; vec2 d=vUv-r.xy; d.x*=uAspect; float L=length(d); float ring=exp(-pow((L-r.z*.55)*22.,2.)); uv+=normalize(d+1e-5)*ring*(1.-r.z)*r.w*.022/uAspect; }
   vec3 col=texture2D(tC,uv).rgb*.96; if(uBloomK>.001) col+=texture2D(tBloom,uv).rgb*uBloomK*.93;
-  float eye=clamp(pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); col*=1.-dot(vd,vd)*.62*uFinish; col=aces(col*1.12);
+  float eye=clamp(pow(uKey.x/max(texture2D(tEye,vec2(.5)).r,.001),uKey.y),.62,3.4); col*=uExp*eye; vec2 vd=(vUv-.5)*vec2(1.05,1.); col*=1.-dot(vd,vd)*.62*uFinish; vec3 raw=col*1.12; col=aces(raw);
+  if(uBloomK<=.001){ float m=max(raw.r,max(raw.g,raw.b)); vec3 h=raw/max(m,1e-4); col=mix(col,h*min(m*.5,1.),smoothstep(1.,3.,m)*smoothstep(.70,.90,1.-min(h.r,min(h.g,h.b)))*.9); } // a lamp that bright comes out white, and with no bloom around it nobody would know its colour
   float l=dot(col,vec3(.2126,.7152,.0722)); col=mix(col*uShadow,col,smoothstep(0.,.42,l)); col=col*uGain+uLift*(1.-l); vec3 g=sqrt(max(col,0.)); g=(g-.45)*uCon+.45; col=max(g,0.); col*=col; l=dot(col,vec3(.2126,.7152,.0722)); col=mix(vec3(l),col,uSat);
   col+=(hash(gl_FragCoord.xy+fract(uTime*7.13)*431.)-.5)*(.030-.016*l)*sqrt(max(l,.004)+.03)*uFinish; gl_FragColor=vec4(max(col,0.),1.);
   #include <colorspace_fragment>
@@ -207,7 +208,7 @@ export class PostFX {
     this.shRT = mk(this.lens > 0 ? w / 4 : 1, this.lens > 0 ? h / 4 : 1); this.ssrRT = this.uniforms.uWetR.value > 0 ? mk(w / 2, h / 2) : null;
     this.eye = [mk(1, 1), mk(1, 1)]; this._eyeFresh = true;
     this.pyr = [];
-    const k = this.lens > 0 ? 2 : this.lens === 0 ? 4 : 8, deep = [2, 3, 5, 6][this.lens + 1]; /* without any bloom a lamp loses its colour */ let a = w / k, b = h / k;
+    const k = this.lens > 0 ? 2 : this.lens === 0 ? 4 : 8, deep = [0, 2, 3, 5, 6][this.lens + 2]; /* -2, no bloom at all */ let a = w / k, b = h / k;
     for (let i = 0; i < deep && Math.min(a, b) > 4; i++) { this.pyr.push([mk(a, b), mk(a, b)]); a /= 2; b /= 2; }
     this.w = w; this.h = h;
     this.uniforms.uAspect.value = width / Math.max(1, height);

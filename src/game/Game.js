@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { retire } from './retire.js';
 import { Track } from './track.js';
 import { BikePhysics } from './physics.js';
 import { AIRider } from './ai.js';
@@ -59,7 +60,7 @@ const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vec
 
 export class Game {
   constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null }) {
-    this.container = container;
+    Game.making = this; this.container = container; // see start.js
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
     this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
@@ -135,7 +136,7 @@ export class Game {
     const most = Math.min(lvl.lines || 1e9, (this.autoDetail && linesLearnt()) || 1e9) / (container.clientHeight || 1); this.gov = new Governor((k) => this.stepDown(k));
     dotScale.value = fitPixels(this.renderer, container.clientHeight || 1, this.res === 'auto' ? Math.min(this.autoPr, most) : this.autoPr, this.res) / this.autoPr;
     this.renderer.setSize(container.clientWidth, container.clientHeight);
-    container.appendChild(this.renderer.domElement);
+    container.appendChild(this.renderer.domElement); this.renderer.domElement.addEventListener('webglcontextlost', (this._dark = () => this.onDark?.()));
 
     this.scene = new THREE.Scene();
     // far plane hugs the fog: everything past full fog saturation is culled,
@@ -157,7 +158,7 @@ export class Game {
     // they meet the road/terrain (soft particles) instead of slicing it
     this.gdepth = new GroundDepth(this.renderer, container.clientWidth, container.clientHeight);
     // 16k GPU-simulated ember motes swirling on curl noise, layered on blasts
-    this.swarm = new EmberSwarmGPU(this.renderer, this.scene);
+    this.swarm = lvl.few < 1 ? null : new EmberSwarmGPU(this.renderer, this.scene);
     this.boomFx = new ExplosionFX(this.scene, this.gdepth, this.camera, {
       quality: this.quality, night: !!this.trackDef.night, sunDir: world.sky.sunDir, sunColor: world.look.sun, sunK: world.look.sunK * 0.34,
       sky: this.scene.fog.color, skyK: 1.1 });
@@ -183,7 +184,7 @@ export class Game {
     fitTownGear(pm, this.townGear);
     applyGearVisuals(pm, {
       ...this.gunLook(), armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun() });
-    this.livery = new Livery({ px: this.quality ? 1024 : 512 }).dress(pm, 'me', 2);
+    this.livery = new Livery({ px: this.quality ? 1024 : Math.min(512, lvl.paint) }).dress(pm, 'me', 2);
     this.playerRide = new RideBody(pm, { dirt: this.trackDef.surface === 'dirt' });
     this.casings = new Casings(this.scene);
     this.muzzleFx = new MuzzleFX(this.scene);
@@ -246,7 +247,7 @@ export class Game {
         if (m && m.emissive && !mats.includes(m)) mats.push(m);
       });
       this.aiMatLists.push(mats);
-      mesh.rig.tw = halfTyre(mesh.wheels[1]); mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); outline(mesh); // people change guns on the road
+      mesh.rig.tw = halfTyre(mesh.wheels[1]); mesh.double = new Double(mesh, { gun: !who.human, scene: this.scene }); outline(mesh); if (lvl.lean) { if (who.human) { mesh.group.updateMatrixWorld(true); mesh.rests = { 1: restOn(mesh.group, mesh.rider.group, -1.36), [-1]: restOn(mesh.group, mesh.rider.group, 1.36) }; } mesh.double.only(); } // rests: how high it lies on either side, while there is still something to measure // people change guns on the road
       this.sunSees.add(mesh.double);
       const p = ai.pose();
       mesh.group.position.set(p.x, p.y, p.z);
@@ -990,7 +991,7 @@ export class Game {
       }
       this.rainField.commit();
     }
-    this.swarm.update(simDt);
+    this.swarm?.update(simDt);
     this.updateCookoffs(simDt);
     this.wreckage.update(simDt, this.smoke, this.storm);
     this.air.update(simDt, this.player.y);
@@ -1018,7 +1019,7 @@ export class Game {
     this.boomFx.spawn(p, scale, false, groundY, secondary);
     this.fx.rippleAt(p, this.camera, Math.min(1.4, scale));
     this.storm.blast(p, scale * (secondary ? 0.6 : 1));
-    this.swarm.blast(p, scale);
+    this.swarm?.blast(p, scale);
     if (secondary) return;
     this.harm.boom(p); this.air.hit(p, scale);
     this.wreckage.blast(p, groundY, scale);
@@ -1873,7 +1874,7 @@ export class Game {
   airBurst(p) {
     this.boomFx.spawn(p, 0.75, true); // fireball only, no ground ring
     this.fx.rippleAt(p, this.camera, 0.7);
-    this.swarm.blast(p, 0.9);
+    this.swarm?.blast(p, 0.9);
     this.air.hit(p, 0.5);
     this.sparks.burst(p, 44, 13);
     // radial ember slivers in a full sphere — flak, not fountain
@@ -2621,7 +2622,7 @@ export class Game {
       // how much of them there is to see: the real thing up close, thinner and
       // thinner doubles further off, posed less often as they shrink (lod.js)
       const mesh = this.aiMeshes[i], D = mesh.double, _d = _tail.copy(g.position).sub(this.camera.position), cd = _d.length(), behind = _d.dot(this._look) < -6;
-      const l = doubleFor(cd, lvl.px, D.level); D.show(l); D.mesh.frustumCulled = !ai.fall; D.casts = cd < lvl.packSun; D.dark = lvl.rank > 2 ? 1 : 2; if (!l) setRiderLod(mesh.rider, cd > 26 ? 1 : 0);
+      const l = D.pick(cd, lvl.px); D.show(l); D.mesh.frustumCulled = !ai.fall; D.casts = cd < lvl.packSun; D.dark = lvl.rank > 2 ? 1 : 2; if (!l) setRiderLod(mesh.rider, cd > 26 ? 1 : 0);
       ride.skip = (ride.skip || 0) + dt; const every = behind ? 4 : l < 3 ? 1 : l < 4 ? 2 : 3;
       if (every === 1 || (this._tick + i) % every === 0 || ai.aiming) {
         ride.update(Math.min(ride.skip, 0.1), {
@@ -3109,7 +3110,7 @@ export class Game {
   }
 
   dispose() {
-    this.renderer.setAnimationLoop(null); this.net?.dispose();
+    if (Game.making === this) Game.making = null; this.renderer.setAnimationLoop(null); this.net?.dispose();
     this.input.detach();
     this.lost.dispose();
     this.audio.dispose();
@@ -3126,10 +3127,7 @@ export class Game {
         for (const m of ms) { if (m.map) m.map.dispose(); m.dispose(); }
       }
     });
-    this.renderer.dispose();
-    if (this.renderer.domElement.parentNode) {
-      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
-    }
+    this.renderer.domElement.removeEventListener('webglcontextlost', this._dark); retire(this.renderer);
   }
 }
 

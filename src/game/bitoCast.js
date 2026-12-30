@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { turn, place, loft as loft0, sheet as sheet0 } from './mold.js';
 import { CLS } from './finish.js';
+import { now as lvl } from './detail.js';
 
 // ---------------------------------------------------------------------------
 // The workshop below Mothercap: what its machines (bitoBikes.js) are put together
@@ -412,7 +413,7 @@ export function poly(mat, { hub = [0, 0, 0], crank = [0, 0, 0], eye = [0, 0, 0],
     prev.call(mat, sh, r); Object.assign(sh.uniforms, U); const F = (a, b) => { if (!sh.fragmentShader.includes(a)) console.warn('poly: no', a); sh.fragmentShader = sh.fragmentShader.replace(a, b); };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${TURNED}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${MOVE}`).replace('vGW=gw.xyz;', 'vGW=rest;');
     const grain = sh.fragmentShader.includes('fNear'); // finish.js stays at home on a small machine: then there is nothing hollow and nothing near
-    F('void main() {', `${grain ? '' : 'const float fA=1.0, fNear=0.0;\n'}${FRAG}\nvoid main() {`); F('float rk=vSurf.z;', `${LOOKS.replace(/\n/g, ' \n')}\n float rk=max(vSurf.z,0.0);`); F('roughnessFactor=vSurf.x;', 'roughnessFactor=vSurf.x+pR;'); F('gBump(normal,gG.a', 'gBump(normal,pH+gG.a*(vWear.z>0.5?1.0:0.12)'); F('roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12', 'roughnessFactor+((gG.a-0.6)*0.35+gG.r*0.12)*pG'); F('gRustM=max(gRustM,dm);', 'gRustM=max(gRustM,max(dm,pDirt*0.85));');
+    F('void main() {', `${grain ? '' : 'const float fA=1.0, fNear=0.0;\n'}${FRAG}\nvoid main() {`); F('float rk=vSurf.z;', `${LOOKS.replace(/\n/g, ' \n')}\n float rk=max(vSurf.z,0.0);`); F('roughnessFactor=vSurf.x;', 'roughnessFactor=vSurf.x+pR;'); if (!lvl.lean) F('gBump(normal,gG.a', 'gBump(normal,pH+gG.a*(vWear.z>0.5?1.0:0.12)'); // no relief there F('roughnessFactor+(gG.a-0.6)*0.35+gG.r*0.12', 'roughnessFactor+((gG.a-0.6)*0.35+gG.r*0.12)*pG'); F('gRustM=max(gRustM,dm);', 'gRustM=max(gRustM,max(dm,pDirt*0.85));');
     F('totalEmissiveRadiance+=vColor.rgb*vSurf.w;', `normal=normalize(normal+pN); totalEmissiveRadiance+=vColor.rgb*vSurf.w+pGlow;
         #if NUM_DIR_LIGHTS > 0
         if(pThin>0.0){ vec3 L=directionalLights[0].direction, VV=normalize(vViewPosition), nn=normalize(vNormal); float thr=pow(clamp(dot(VV,-normalize(L+nn*0.35))*0.5+0.5,0.0,1.0),3.0), wr=clamp((dot(nn,L)+0.55)/1.55,0.0,1.0);

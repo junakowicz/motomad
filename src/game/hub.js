@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { retire } from './retire.js';
 import { World } from './world.js'; // its flames, and its shader patches
 import { SurfaceBakery } from './surfaces.js';
 import { Sky } from './sky.js';
@@ -134,7 +135,7 @@ export class HubWorld {
 
     // ---- air and light, borrowed from the stage that ends here
     const look = (this.look = getLook(C.look)); look.sky.az = C.sun[0]; look.sky.el = C.sun[1];
-    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? lvl.bake : 512 })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
+    const bk = (this.bakery = new SurfaceBakery(R, { size: q ? lvl.bake : Math.min(512, lvl.bake) })), grime = bk.get('grime', { relief: 0.03, metres: 3 });
     shared.grime.value = grime.map; shared.keepAlpha.value = 0; shared.time.value = 0; shared.wet.value = C.wet || 0; shared.dust.value.set(look.ground.soil).multiplyScalar(0.62);
     const sky = (this.sky = new Sky(R, look, { seed: 3.1, night: !!C.night })); installFog(sky.sunDir, sky.sunGlow, 9);
     scene.fog = new THREE.Fog(sky.fogColor.clone(), 60, C.night ? 210 : 300); scene.environment = sky.env; scene.environmentIntensity = look.env * (C.night ? 1.5 : 0.85); scene.add(sky.dome);
@@ -182,7 +183,7 @@ export class HubWorld {
     this.keys = {}; this.goal = null; this.marker = null;
     this._down = (e) => { const k = e.key.toLowerCase(); this.keys[k] = true; if (k.startsWith('arrow') || 'wasd'.includes(k)) { this.goal = null; this.intro = Math.max(this.intro, 0.72); } }; this._up = (e) => { this.keys[e.key.toLowerCase()] = false; }; this._blur = () => { this.keys = {}; };
     window.addEventListener('keydown', this._down); window.addEventListener('keyup', this._up); window.addEventListener('blur', this._blur);
-    this._ptr = (e) => { if (!this.locked) this.point(e.clientX, e.clientY); }; R.domElement.style.touchAction = 'none'; R.domElement.addEventListener('pointerdown', this._ptr); R.domElement.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') R.domElement.style.cursor = !this.locked && this.aim(e.clientX, e.clientY).who ? 'pointer' : ''; });
+    this._ptr = (e) => { if (!this.locked) this.point(e.clientX, e.clientY); }; R.domElement.style.touchAction = 'none'; R.domElement.addEventListener('pointerdown', this._ptr); R.domElement.addEventListener('pointermove', (this._over = (e) => { if (e.pointerType !== 'touch') R.domElement.style.cursor = !this.locked && this.aim(e.clientX, e.clientY).who ? 'pointer' : ''; }));
     this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; if (this.res !== 'auto') this.pr = fitPixels(R, h, this.prCap, this.res); else R.setPixelRatio(this.pr); this.dust.material.uniforms.uK.value = this.pr * 2.6; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.hunt?.lens(); this.fx.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
 
     this.state = { near: null, walking: false }; this.locked = false; this.clock = 0; this.disposed = false; this.slow = 0; this._last = performance.now(); this._tick = this._tick.bind(this); this.ground = (x, z) => this.floor(x, z);
@@ -480,6 +481,6 @@ export class HubWorld {
   dispose() {
     if (this.up.auto && !this.gov.fell && this.clock > 45) learnTown(); this.stopFavour(); this.disposed = true; window.removeEventListener('keydown', this._down); window.removeEventListener('keyup', this._up); window.removeEventListener('blur', this._blur); window.removeEventListener('resize', this._resize);
     restoreFog(); this.scene.environment = null; this.player.r.vox?.mesh.material.dispose(); for (const f of this.folk) f.dispose(); this.fx.dispose(); this.flora.dispose(); this.sky.dispose(); this.bakery.dispose(); this.sun.shadow.map?.dispose(); for (const d of this.disp) d.dispose?.();
-    for (const o of [this.pm.group, ...this.sales.flatMap((s) => [s.pm.group, ...(s.bits || [])]), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    for (const o of [this.pm.group, ...this.sales.flatMap((s) => [s.pm.group, ...(s.bits || [])]), ...this.lots.map((l) => l.pm.group)]) o?.traverse((q) => { q.geometry?.dispose(); }); shared.grime.value = null; this.livery.dispose(); shared.wet.value = 0; const el = this.renderer.domElement; el.removeEventListener('pointerdown', this._ptr); el.removeEventListener('pointermove', this._over); retire(this.renderer);
   }
 }
