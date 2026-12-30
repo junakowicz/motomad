@@ -53,7 +53,8 @@ export class Gait {
   // at: { x, z, h, y } where they are now. leg: length of a leg, ankle to hip. k: how much bigger than their own space they are drawn.
   // feet: half the distance between the feet when they stand. ground(x, z): how high it is there, if it is not flat
   // stand: [left, right] = [x, z, turned out], for somebody who wants their feet somewhere else than people have them (brawl/stance.js)
-  move(dt, { x, z, h, y = 0, leg, k = 1, feet = 0.115, ground = null, stand = null }) {
+  // reel: pushed about, not going anywhere. The feet take quick steps to stay under them
+  move(dt, { x, z, h, y = 0, leg, k = 1, feet = 0.115, ground = null, stand = null, reel = false }) {
     const S = this.st, F = this.f, L = leg * k; if (this.first) { this.px = x; this.pz = z; this.ph = h; } dt = clamp(dt, 1e-4, 0.05); this.t += dt;
     const dx = x - this.px, dz = z - this.pz, went = Math.hypot(dx, dz), jump = went > 1.2; this.px = x; this.pz = z; const now = jump ? 0 : went / dt, v0 = this.v; this.v += (now - this.v) * (1 - Math.exp(-dt * 16)); const v = this.v, spin = near(h - this.ph) / dt; this.ph = h;
     if (went > 1e-5 && !jump) this.dir = near(Math.atan2(dx, dz) - h); const way0 = this.dir || 0, c = Math.cos(h), s = Math.sin(h);
@@ -61,7 +62,7 @@ export class Gait {
 
     // ---- how fast, how long a step
     const W = way(S.way), J = way('jog'), fr = v / Math.sqrt(9.81 * L), jog = (this.jog = ss(0.66, 0.9, fr)), sw = clamp(W.s * Math.sqrt(fr / W.v), 0.35, 2.1) * S.step, sj = J.s * (fr / J.v) ** 0.55, stride = mix(sw, sj, jog) * L, duty = mix(W.duty, J.duty, jog), amp = clamp(sw / S.step / W.s, 0.4, 1.12), was = this.on;
-    this.on = v > (was ? 0.1 : 0.16); this.go += ((this.on ? 1 : 0) - this.go) * (1 - Math.exp(-dt * (this.on ? 9 : 6))); if (this.go < 0.002 && !this.on) this.go = 0;
+    this.on = !reel && v > (was ? 0.1 : 0.16); this.go += ((this.on ? 1 : 0) - this.go) * (1 - Math.exp(-dt * (this.on ? 9 : 6))); if (this.go < 0.002 && !this.on) this.go = 0;
     const wl = (px, pz) => [((px - x) * c - (pz - z) * s) / k, ((px - x) * s + (pz - z) * c) / k], lw = (a, b) => [x + (a * c + b * s) * k, z + (-a * s + b * c) * k];
     const homeX = Math.min(feet, 0.125) + S.wide * 0.6, home = (sd) => stand?.[sd > 0 ? 0 : 1] || [sd * homeX, -0.02 + (sd * S.side > 0 ? 0.035 : -0.03)], out = (sd) => sd * S.out + (stand?.[sd > 0 ? 0 : 1][2] || 0);
     if (this.first || jump) { for (const [b, sd] of LEGS) { const f = F[b]; [f.x, f.z] = lw(...home(sd)); f.yaw = h + out(sd); f.down = true; f.step = -1; f.lift = f.pitch = f.ox = f.oz = f.oy = f.ol = f.op = f.gy = 0; } this.first = false; }
@@ -83,7 +84,7 @@ export class Gait {
         f.down = down; f.lift = Math.max(0, lift + f.ol); f.pitch = pitch + f.op; f.step = -1;
       } else {
         const [hx, hz] = lw(...home(sd)), yaw = h + out(sd), up = f.lift > 0.012 || Math.abs(f.pitch) > 0.12, off = Math.hypot(hx - f.x, hz - f.z) / k + Math.abs(near(yaw - f.yaw)) * 0.14;
-        if (f.step < 0 && (up || (!busy && !air && off > (this.go > 0.05 ? 0.06 : 0.1)))) { f.step = 0; f.sx = f.x; f.sz = f.z; f.sy = f.yaw; f.sl = f.lift; f.sp = f.pitch; f.long = clamp(0.3 + off * 0.35, 0.3, 0.5); busy = true; }
+        if (f.step < 0 && (up || (!busy && !air && off > (this.go > 0.05 ? 0.06 : 0.1)))) { f.step = 0; f.sx = f.x; f.sz = f.z; f.sy = f.yaw; f.sl = f.lift; f.sp = f.pitch; f.long = clamp(0.3 + off * 0.35, 0.3, 0.5) * (reel ? 0.62 : 1); busy = true; }
         if (f.step >= 0) { f.step = Math.min(1, f.step + dt / f.long); const e = ss(0, 0.94, f.step), hop = Math.sin(Math.PI * Math.min(1, f.step / 0.94)), far = Math.hypot(hx - f.sx, hz - f.sz); f.x = mix(f.sx, hx, e); f.z = mix(f.sz, hz, e); f.yaw = f.sy + near(yaw - f.sy) * e; f.lift = f.sl * (1 - e) + hop * (0.022 + Math.min(0.05, far * 0.12)); f.pitch = f.sp * (1 - e) - hop * 0.16 * (1 - f.step) ; if (f.step >= 1) { f.step = -1; f.lift = f.pitch = 0; } }
         f.down = f.step < 0; f.ox = f.oz = f.oy = f.ol = f.op = 0;
       }

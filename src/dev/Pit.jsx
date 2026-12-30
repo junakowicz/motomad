@@ -16,6 +16,7 @@ import { mate, matesOf } from '../game/brawl/mates.js';
 import { loadArsenal } from '../game/weapons.js';
 import { loadCareer } from '../game/career.js';
 import { FinishRow, Finishes } from './Finishes.jsx';
+import { HitRow, Hits } from './Hits.jsx';
 
 // The pit in the sandbox: all twelve fights, one press each, with whatever you want to have on you. And everything that can meet you on
 // the road, with nobody to three riders beside you, on any town's ground.
@@ -41,7 +42,7 @@ const townName = (t) => SETTLEMENTS[t].name, them = (R) => { const n = new Map()
 // pit: what is chosen, set: change it, go: start one, past: how the last ones ended
 export function PitList({ go, past, verdict, mood }) {
   useEffect(() => { import('../ui/BrawlScreen.jsx'); loadTowns().catch(() => {}); }, []); // so that the first one starts at once
-  return <><FinishRow go={go} /><p>Press FIGHT and you are in it, with what is chosen under “Who goes in”.</p>
+  return <><HitRow go={go} /><FinishRow go={go} /><p>Press FIGHT and you are in it, with what is chosen under “Who goes in”.</p>
     {Object.entries(PITS).map(([town, P]) => <React.Fragment key={town}><h2>{townName(town)}</h2><ul>{P.rungs.map((R, rung) => { const note = `look pit ${R.name}`, how = past[R.name]; return (
       <li key={R.name} className={`sb-row ${mood(note)}`} data-testid={`pit-${town}-${rung}`}>
         <span className="sb-name" style={{ '--tint': `#${P.hue.toString(16).padStart(6, '0')}` }}><b>{rung + 1}. {cap(inWords(R.name))}</b><small>{them(R)}. Pays {R.pay}{how && <em>. {how}</em>}</small></span>
@@ -77,7 +78,7 @@ export function PitStage({ pit, set, pick }) {
 // at: { town, rung, seed }. end(how it went or null, where to next: a fight, or null for the sandbox)
 const whoGoes = (pit) => (pit.mine ? { rpg: loadRpg() } : { rpg: { ...loadRpg(), xp: xpForLevel(pit.level), perks: [], pendingPerks: 0, gear: [], legsRidden: 0, bag: BAGS[pit.bag][0], life: { at: pit.life } }, gun: { id: pit.gun, mark: pit.mark }, plate: LIKE[pit.plate] || 0, style: { ...loadStyle(), suit: pit.suit === 'race' ? null : pit.suit, lid: undefined, wear: {} } });
 const quiet = (volume) => (B) => { const A = B.stage.audio, on = A.ensure; A.ensure = (...a) => { const r = on.apply(A, a); if (A.master) A.master.gain.value = 0.5 * volume; return r; }; A.ensure(); };
-export function PitFight(props) { return props.at.finish ? <Finishes {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.road ? <RoadTrial {...props} /> : <InPit {...props} />; }
+export function PitFight(props) { return props.at.hits ? <Hits {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.finish ? <Finishes {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.road ? <RoadTrial {...props} /> : <InPit {...props} />; }
 function InPit({ at, pit, bike, volume, end }) {
   const [who] = useState(() => whoGoes(pit));
   const here = FIGHTS.findIndex((f) => f.town === at.town && f.rung === at.rung), next = FIGHTS[here + 1];

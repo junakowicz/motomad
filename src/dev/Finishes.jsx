@@ -15,12 +15,13 @@ import './finishes.css';
 //   <FinishRow go={} />     one line for the list in Pit.jsx
 //   <Finishes who={} ... />  the thing itself. who: what you have on (Pit.jsx whoGoes)
 // ---------------------------------------------------------------------------
-const Brawl = lazy(() => Promise.all([import('../ui/BrawlScreen.jsx'), loadTowns()]).then(([m]) => m));
+export const Brawl = lazy(() => Promise.all([import('../ui/BrawlScreen.jsx'), loadTowns()]).then(([m]) => m));
 const PLAY = [ // [what it is called, which one, whose hand: the gun, or what they bite or hit with, more]
   ['Hole, pistol', 'hole', 'pistol'], ['Hole, rail gun', 'hole', 'rail'], ['Chest torn open', 'open', 'scatter'], ['Hit after hit', 'riddled', 'smg'], ['Cut in two', 'halves', 'rail'], ['Torn apart', 'apart', 'boom'], ['Melted', 'melted', 'smg', 'corrosive'], ['Burnt', 'burnt', 'smg', 'incendiary'], ['Frozen and broken', 'frozen', 'pistol', 'cryo'], ['Burnt through by current', 'current', 'pistol', 'shock'], ['Struck down', 'iron', 'iron'], ['Pulled down by teeth', 'mauled', 'teeth'],
 ], WHO = [['foe', 'A stranger'], ['mate', 'One of your riders'], ['you', 'You'], ['beast', 'An animal']];
-const GROUND = { gate: 1, open: { lows: ['rock', 'crate', 'wreck', 'tyres'], talls: ['boulder', 'stack'] }, tall: 1, low: 4, fuel: 0, close: 3 };
-const FOES = () => ['shooter', 'marksman', 'rusher', 'sprayer', 'shooter', 'coyote', 'coyote', 'scorpion', 'lizard', 'rat'].map((k) => foe(k, {}));
+export const GROUND = { gate: 1, open: { lows: ['rock', 'crate', 'wreck', 'tyres'], talls: ['boulder', 'stack'] }, tall: 1, low: 4, fuel: 0, close: 3 };
+export const FOES = () => ['shooter', 'marksman', 'rusher', 'sprayer', 'shooter', 'coyote', 'coyote', 'scorpion', 'lizard', 'rat'].map((k) => foe(k, {}));
+FOES.heavy = () => [foe('heavy', {})];
 
 export function FinishRow({ go }) {
   return <><h2>Finishing hits</h2><ul><li className="sb-row" data-testid="finishes"><span className="sb-name"><b>All of them, one press each</b><small>How somebody goes down when the last hit is a bad one. On a stranger, one of your riders, you or an animal, as often as you like</small></span><span className="sb-play"><button className="big" onClick={() => go({ finish: 1 })}>LOOK</button></span></li></ul></>;
@@ -36,12 +37,19 @@ export function Finishes({ who, bike, volume, open, end }) {
       <div>{PLAY.map(([name, k], i) => <button key={name} className={last === i ? 'on' : ''} title={ENDS[k].by} disabled={k === 'mauled' && on === 'beast'} onClick={() => play(i)} data-testid={`finish-play-${i}`}>{name}</button>)}</div></div>}</div>;
 }
 
+// t on open ground, by with a clear view of them (near: right beside them), the others out of the way
+export function stand({ world: W, f }, t, by, near, n) {
+  const all = f.all;
+  const free = (h) => f.g.all.has(h) && !f.g.tall.has(h) && !f.g.low.has(h), home = [...f.g.all].filter((h) => free(h) && disc(h, 2).every(free)).sort((p, q) => Math.hypot(...spot(p)) - Math.hypot(...spot(q)))[(n * 3) % 5] ?? [...f.g.all].find(free), round = disc(home, near ? 1 : 6).filter((h) => h !== home && free(h) && dist(h, home) >= (near ? 1 : 4)), sees = round.filter((h) => !line(home, h).some((x) => f.g.tall.has(x) || f.g.low.has(x))), way = sees.length ? sees : round, from = way[(n * 7) % way.length];
+  const put = (a, h) => { const c = W.cast[a.i], [x, z] = spot(h); a.at = h; c.x = x; c.z = z; }; for (const a of all) if (a !== t && a !== by && (dist(a.at, home) < 5 || dist(a.at, from) < 2)) { const h = [...f.g.all].filter((q) => free(q) && dist(q, home) > 4 && dist(q, from) > 1 && !all.some((x) => x.at === q)).sort((p, q) => dist(p, a.at) - dist(q, a.at))[0]; if (h != null) put(a, h); } put(t, home); put(by, from);
+  return { home, from, free };
+}
+
 // everybody whole again, two of them on open ground, and one of them does it
 async function shoot(b, [, k, with_, type = 'kinetic'], on, n) {
   const { world: W, stage: S, f } = b, all = f.all, E = S.E; for (const a of all) if (W.cast[a.i].show || W.cast[a.i].lying) W.cast.again(a.i); E.clear(); W.closeT = 0; W.lift = Math.min(0.2, ((document.querySelector('.sb-finbar')?.offsetHeight || 0) / W.container.clientHeight) * 0.5); all.forEach((a, i) => { Object.assign(S.shown[i], { hp: a.hpMax, armor: 0, out: false }); W.cast[i].g.visible = true; if (W.cast[i].r) W.cast[i].r.group.visible = true; });
   const list = { foe: all.filter((a) => a.foe && !a.beast), mate: all.filter((a) => a.i && !a.foe), you: [all[0]], beast: all.filter((a) => a.beast) }[on], t = list[n % list.length], teeth = with_ === 'teeth', has = (a) => a !== t && (teeth ? a.beast === 'coyote' : with_ === 'iron' || with_ === 'boom' ? a.i && a.foe && !a.beast : a.gun?.base === with_ && (a.foe || a.i)), by = all.find(has) || all.find((a) => a !== t && a.foe && !a.beast);
-  const free = (h) => f.g.all.has(h) && !f.g.tall.has(h) && !f.g.low.has(h), near = with_ === 'iron' || teeth, home = [...f.g.all].filter((h) => free(h) && disc(h, 2).every(free)).sort((p, q) => Math.hypot(...spot(p)) - Math.hypot(...spot(q)))[(n * 3) % 5] ?? [...f.g.all].find(free), round = disc(home, near ? 1 : 6).filter((h) => h !== home && free(h) && dist(h, home) >= (near ? 1 : 4)), sees = round.filter((h) => !line(home, h).some((x) => f.g.tall.has(x) || f.g.low.has(x))), way = sees.length ? sees : round, from = way[(n * 7) % way.length];
-  const put = (a, h) => { const c = W.cast[a.i], [x, z] = spot(h); a.at = h; c.x = x; c.z = z; }; const old = by.at, was = t.at; for (const a of all) if (a !== t && a !== by && (dist(a.at, home) < 5 || dist(a.at, from) < 2)) { const h = [...f.g.all].filter((q) => free(q) && dist(q, home) > 4 && dist(q, from) > 1 && !all.some((x) => x.at === q)).sort((p, q) => dist(p, a.at) - dist(q, a.at))[0]; if (h != null) put(a, h); } put(t, home); put(by, from); void old; void was;
+  const near = with_ === 'iron' || teeth, { home, from, free } = stand(b, t, by, near, n);
   const seed = Math.floor(Math.random() * 65536), gun = by.gun, one = { ok: true, hp: Math.round(t.hpMax * 0.8), armor: 0, out: true, crit: true, type, part: 'body', end: { k, last: true, seed, ...(near || with_ === 'boom' ? {} : { base: with_ }) } }; if (gun && type !== 'kinetic') by.gun = { ...gun, type }; W.cast[t.i].h = W.cast[t.i].hT = Math.atan2(W.cast[by.i].x - W.cast[t.i].x, W.cast[by.i].z - W.cast[t.i].z) + (n % 3 - 1) * 0.5;
   const e = with_ === 'boom' ? { t: 'boom', at: disc(home, 1).filter((h) => h !== home && free(h))[n % 4] ?? from, r: 1, type, hits: [{ i: t.i, ...one }] } : near ? { t: 'swing', i: by.i, to: t.i, part: 'body', shots: [one] } : { t: 'shot', i: by.i, to: t.i, part: 'body', gun: by.gun.id, shots: with_ === 'smg' ? [{ ...one, hp: 4, out: false, end: undefined }, one, { ...one, out: false, end: undefined }] : [one] };
   await new Promise((r) => setTimeout(r, 120)); if (W.disposed) return; // they have to be there before it goes off

@@ -19,16 +19,17 @@ import { now as lvl } from '../detail.js';
 import { stance, stand } from './stance.js';
 import { at } from './hex.js';
 import { bodyOf } from './roughs.js';
+import { Knocked, Struck } from './struck.js';
 
 // ---------------------------------------------------------------------------
 // The bodies in the pit. One class for whoever stands on two legs and one for
 // the animals, with the same handful of things to do: walk, turn, take a blow,
-// go down. stage.js tells them when. They know where they are drawn, not where
+// go down. How a blow moves them is worked out in struck.js. stage.js tells them when. They know where they are drawn, not where
 // the rules have them: the two meet again when a turn has been played out.
 // ---------------------------------------------------------------------------
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (k, dt) => 1 - Math.exp(-dt * k);
 const turnTo = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; }, gap = (a, b) => Math.abs(turnTo(0, b - a, 1));
-const _a = V(), _b = V();
+const _a = V(), _b = V(), FALLS = /^(pelvis|neck_01|head|(upperarm|lowerarm|hand|thigh|calf|foot)_[lr])$/;
 
 class Body {
   constructor(w, a) { this.w = w; this.a = a; this.i = a.i; const [x, z] = at(a.at); this.x = x; this.z = z; this.y = 0; this.h = this.hT = Math.atan2(-x, -z); this.t = a.i * 2.7; this.phase = a.i * 0.3; this.go = this.goT = 0; this.run = 0; this.flinch = 0; this.side = 1; this.lying = false; this.away = false; this.limp = 0; this.reachX = this.reachZ = 0; this.g = new THREE.Group(); this.g.rotation.order = 'YXZ'; w.scene.add(this.g); }
@@ -54,7 +55,7 @@ class Body {
 export class Person extends Body {
   constructor(w, a, r, gun, { muzzle = r.muzzle, iron = null, long = false, tall = 1.75 } = {}) {
     super(w, a); this.r = r; this.gun = gun; this.muzzle = muzzle; this.iron = iron; this.long = long; this.tall = tall; this.wide = 0.44; this.gait = 1.5; this.g.add(r.group); r.gunMount.visible = true; if (iron) { iron.visible = false; r.gunMount.add(iron); }
-    this.up = this.upT = this.low = this.lowT = this.kick = this.flat = this.flatT = 0; this.swing = -1; this.aimAt = V(0, 1.2, 0); this.aim = V(0, 0, 1); this.bare = !gun; this.fists = false; this.arm = 0; this.G = new Gait({ ...styleOf({ seed: a.i * 7 + 3, her: !!r.feet, heavy: a.mind === 'heavy' }), arms: 0.8, ...(a.mind === 'heavy' ? { way: 'firm' } : {}) }); this.leg = legOf(r); this.step(0);
+    this.up = this.upT = this.low = this.lowT = this.kick = this.flat = this.flatT = 0; this.swing = -1; this.aimAt = V(0, 1.2, 0); this.aim = V(0, 0, 1); this.bare = !gun; this.fists = false; this.arm = 0; this.G = new Gait({ ...styleOf({ seed: a.i * 7 + 3, her: !!r.feet, heavy: a.mind === 'heavy' }), arms: 0.8, ...(a.mind === 'heavy' ? { way: 'firm' } : {}) }); this.leg = legOf(r); const b = r.look?.build || {}; this.S = new Struck(this, { kg: (b.tall || 1) ** 2 * (b.shoulder || 1) * (r.feet ? 0.86 : 1) * (a.mind === 'heavy' ? 1.45 : 1) }); this.off = { x: 0, z: 0 }; this.step(0);
     r.fly?.afoot(r); r.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); cubes(r, infight());
   }
   get at() { return _a.set(this.x, 1.15, this.z); }
@@ -62,24 +63,28 @@ export class Person extends Body {
   barrel(o = V()) { this.g.updateMatrixWorld(true); return this.muzzle.getWorldPosition(o); }
   look(x, y, z) { this.aimAt.set(x, y, z); }
   strike(s = 0.62) { return this.w.every((t) => { this.swing = Math.min(1, t / s); if (t < s) return false; this.swing = -1; return true; }); }
+  // o: from, to, limb, push... (struck.js). Gives back where it was, for the wound
+  struck(o) { return this.S.hit(o); }
   drop() { this.arm = 1; this.fists = true; if (this.gun) this.gun.group.visible = false; }
   take() { this.arm = 0; this.fists = false; if (this.gun) this.gun.group.visible = true; }
   fired() { this.kick = 1; if (this.gun?.id) fireGun(this.gun); }
   // it is over for this one. dir: the way they were hit
   fall(dir, k = 1) {
     if (this.lying) return; this.lying = true; this.upT = 0; const r = this.r; this.g.updateMatrixWorld(true); this.w.scene.attach(r.group); r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); if (this.iron) this.iron.visible = false;
-    this.rag = new Ragdoll(r, V(dir.x * 1.5 * k, 0.5 * k, dir.z * 1.5 * k), V(dir.z * 1.7 * k, (this.i % 2 ? 1 : -1) * 0.9, -dir.x * 1.7 * k)); this.ragT = 0;
+    const g = this.S.g.on || this.S.f.l.t < 9 || this.S.f.r.t < 9 ? { leg: 0.2, head: 0.5, arm: 0.6, fore: 0.6 }[this.S.was] ?? 0.8 : 1, more = g < 1 ? this.S.speeds(Object.keys(r.bones).filter((n) => FALLS.test(n))) : null; // which way they go down follows from where it was: a leg goes from under them, a head goes first
+    this.rag = new Ragdoll(r, V(dir.x * 1.5 * k * g, 0.5 * k, dir.z * 1.5 * k * g), V(dir.z * 1.7 * k * g, (this.i % 2 ? 1 : -1) * 0.9 * g, -dir.x * 1.7 * k * g)); this.ragT = 0; if (more) for (const n in this.rag.o) if (more[n]) this.rag.o[n].addScaledVector(more[n], -1.35 / 120);
   }
   step(dt) {
     if (this.show) { this.show.step(dt); return; } if (this.rag) { this.ragT += dt; if (this.ragT < 5 && dt > 0) { this.rag.step(dt, () => 0); const p = this.r.bones.pelvis.position; this.x = p.x; this.z = p.z; if (this.rag.hit > 2.2 && !this.landed) { this.landed = true; this.w.puff(p.x, 0, p.z, 14, 2); this.w.sound?.('thud', 0.55, p); } } return; }
     this.pace(dt); this.up += (this.upT - this.up) * ease(13, dt); this.low += (this.lowT - this.low) * ease(8, dt); this.kick *= Math.exp(-dt * (this.long ? 9 : 13)); this.flat += (this.flatT - this.flat) * ease(this.flatT ? 9 : 5, dt); if (this.gun?.id) cycleGun(this.gun, dt);
-    const g = this.g, f = this.flat; g.position.set(this.x + this.reachX, f * 0.13, this.z + this.reachZ); g.rotation.set(-f * 1.42, this.h, 0); if (this.away) return;
+    let hit = this.S.step(dt); const off = hit ? this.S.gone(this.off) : ((this.off.x = this.off.z = 0), this.off);
+    const g = this.g, f = this.flat; g.position.set(this.x + this.reachX + off.x, f * (this.flatS < 0 ? 0.24 : 0.13), this.z + this.reachZ + off.z); g.rotation.set(-f * 1.42 * (this.flatS || 1), this.h, 0); if (this.away) return;
     // the line of the gun, in their own space, and how far it can be from where they stand
     const c = Math.cos(this.h), s = Math.sin(this.h), dx = this.aimAt.x - this.x, dz = this.aimAt.z - this.z; _b.set(dx * c - dz * s, this.aimAt.y - 1.36 + this.low * 0.3, dx * s + dz * c); if (_b.z < 0.3) _b.z = 0.3; _b.normalize(); this.aim.lerp(_b, ease(16, dt || 1)).normalize();
     const iron = this.fists; if (this.iron) this.iron.visible = iron && !this.arm; if (this.gun) this.gun.group.visible = !iron && !this.arm;
     const G = this.G, way = stand(this.r, this.lowT, this.upT || iron, iron), ax = G.px ?? this.x, az = G.pz ?? this.z, ah = G.ph ?? this.h, many = Math.max(1, Math.ceil(dt / 0.05)); // played at speed, a frame is a long time
-    for (let i = 1; i <= many; i++) { const q = i / many; G.move(dt / many, { x: ax + (this.x - ax) * q, z: az + (this.z - az) * q, h: turnTo(ah, this.h, q), leg: this.leg, feet: this.r.feet || 0.115, stand: way }); }
-    stance(this.r, { g: G, low: this.low, up: this.up * (iron ? 0 : 1) * (1 - f), aim: this.aim, long: this.long && !iron, kick: this.kick, swing: this.swing, flinch: Math.max(this.flinch, f * 0.25), side: this.side, limp: this.limp, arm: this.arm, iron, t: this.t, armed: !!this.gun || iron });
+    for (let i = 1; i <= many; i++) { const q = i / many; G.move(dt / many, { x: ax + (this.x + off.x - ax) * q, z: az + (this.z + off.z - az) * q, h: turnTo(ah, this.h, q), leg: this.leg, feet: this.r.feet || 0.115, stand: way, reel: !!hit && !this.goT }); } if (hit) hit = this.S.pose(G, way);
+    stance(this.r, { g: G, low: this.low, up: this.up * (iron ? 0 : 1) * (1 - f), aim: this.aim, long: this.long && !iron, kick: this.kick, swing: this.swing, flinch: Math.max(this.flinch, f * 0.25), side: this.side, limp: this.limp, arm: this.arm, iron, t: this.t, armed: !!this.gun || iron, give: hit });
     const hang = this.r.fly; if (hang && dt > 0) { hang.step(this.r, dt, G.v); hang.place(this.r); }
   }
   dispose() { this.show?.dispose(); this.r.vox?.dispose?.(); this.g.removeFromParent(); this.r.group.removeFromParent(); }
@@ -87,7 +92,7 @@ export class Person extends Body {
 
 // ---- on four, or eight
 export class Beast extends Body {
-  constructor(w, a, herd, kind, scale = 1) { super(w, a); const o = herd.make(); this.kind = kind; this.p = o.p; this.o = o.group; this.o.scale.multiplyScalar(scale); this.B = BODY[kind]; this.scale = scale; this.tall = Math.max(0.55, this.B.y * scale + 0.45); this.wide = 0.5 * Math.max(1, scale * 0.85); this.gait = this.B.gait * scale; this.g.add(this.o); this.nose = 0; this.roll = 0; this.dead = 0; this.o.traverse((q) => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); this.step(0); }
+  constructor(w, a, herd, kind, scale = 1) { super(w, a); this.parts = herd.spec.map((s) => s[0]); const o = herd.make(); this.kind = kind; this.p = o.p; this.o = o.group; this.o.scale.multiplyScalar(scale); this.B = BODY[kind]; this.scale = scale; this.tall = Math.max(0.55, this.B.y * scale + 0.45); this.wide = 0.5 * Math.max(1, scale * 0.85); this.gait = this.B.gait * scale; this.g.add(this.o); this.nose = 0; this.roll = 0; this.dead = 0; this.o.traverse((q) => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); this.step(0); }
   // in, and back to where it stood
   async spring(x, z, touch) {
     const dx = x - this.x, dz = z - this.z, l = Math.hypot(dx, dz) || 1, far = Math.max(0.2, l - 0.72 - this.scale * 0.18), ax = this.x, az = this.z; let hit = false;
@@ -97,13 +102,15 @@ export class Beast extends Body {
   }
   // the tail comes over the top
   async sting(x, z, touch) { let hit = false; this.lash = 0; await this.w.every((t) => { this.lash = t < 0.22 ? -0.5 * (t / 0.22) : t < 0.34 ? -0.5 + 1.5 * ((t - 0.22) / 0.12) : Math.max(0, 1 - (t - 0.42) / 0.3); if (!hit && t >= 0.33) { hit = true; touch(); } return t >= 0.72; }); this.lash = 0; }
-  fall(dir) { if (this.lying) return; this.lying = true; this.goT = 0; this.vx = dir.x * 1.3; this.vz = dir.z * 1.3; this.rollS = Math.sin(this.h) * dir.z - Math.cos(this.h) * dir.x > 0 ? 1 : -1; this.w.puff(this.x, 0, this.z, 10, 1.8); }
+  struck(o) { this.S ||= new Knocked(this, this.parts); this.S.clean(); this.step(0); return this.S.hit(o); }
+  fall(dir) { if (this.lying) return; this.lying = true; this.goT = 0; const v = clamp((this.S?.last || 0.9) * 1.4, 0.4, 3); this.S?.clean(); this.vx = dir.x * v; this.vz = dir.z * v; this.rollS = Math.sin(this.h) * dir.z - Math.cos(this.h) * dir.x > 0 ? 1 : -1; this.w.puff(this.x, 0, this.z, 10, 1.8); }
   step(dt) {
     if (this.show) { this.show.step(dt); return; } if (this.away) return; const g = this.g; if (this.lying) { // over on its side, and then it lies still
       this.dead += dt; if (this.dead > 3 && this.settled) return; this.settled = this.dead > 3; const k = 1 - Math.exp(-this.dead * 7); this.x += this.vx * dt; this.z += this.vz * dt; this.vx *= Math.exp(-dt * 5); this.vz *= Math.exp(-dt * 5); this.go *= Math.exp(-dt * 6); g.position.set(this.x, this.B.lift * k * this.scale, this.z); this.o.rotation.set(0, 0, this.rollS * this.B.roll * k); g.rotation.set(0, this.h, 0); poseBeast(this.kind, this.p, { phase: this.phase, run: this.go, t: 0 }); return;
     }
+    const K = this.S; K?.clean(); if (K?.on) K.step(dt);
     this.pace(dt); const lame = this.limp ? Math.max(0, Math.sin(this.phase * Math.PI * 2)) * 0.1 * this.go : 0; g.position.set(this.x + this.reachX, (this.up || 0) - this.flinch * 0.03, this.z + this.reachZ); g.rotation.set((this.nose || 0) + this.flinch * 0.12, this.h + this.flinch * 0.35 * this.side, lame - this.flinch * 0.16 * this.side);
-    poseBeast(this.kind, this.p, { phase: this.phase, run: this.go * (this.limp ? 0.62 : 1), t: this.t }); if (this.head) this.p.head.rotation.x += this.head; if (this.lash && this.p.a0) for (let i = 0; i < 5; i++) for (const b of ['a', 'b']) this.p[b + i].rotation.x += this.lash * (i ? 0.2 : 0.32);
+    poseBeast(this.kind, this.p, { phase: this.phase, run: this.go * (this.limp ? 0.62 : 1), t: this.t }); if (this.head) this.p.head.rotation.x += this.head; if (this.lash && this.p.a0) for (let i = 0; i < 5; i++) for (const b of ['a', 'b']) this.p[b + i].rotation.x += this.lash * (i ? 0.2 : 0.32); if (K?.on) K.apply();
   }
   dispose() { this.show?.dispose(); this.r?.vox?.dispose(); this.g.removeFromParent(); }
 }

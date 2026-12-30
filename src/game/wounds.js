@@ -274,7 +274,7 @@ export class Gore {
   // get somebody ready, while loading: the first hit costs no more than the next
   open(r) { if (wish().wounds === 'off') return; if (!r.vox) { ready(r, wish().wounds === 'dry'); return; } open(r.vox); for (let i = 0; !this.tried && i < 12; i++) hurt(r, { type: TYPES[i % 6], held: i > 5, seed: i * 21 }); this.tried = true; mend(r); open(r.vox); } // tried out once, unseen: the browser knows the way by then
   // hit: as for hurt(), and vel: how fast they are going, double: their far copy (lod.js), dead: it was the last one
-  hit(r, hit) { if (wish().wounds === 'off') return; let n = 0; for (const q of this.wait) if (q.r === r) n++; if (n > 2) return; const seed = (Math.random() * 256) | 0; this.wait.push({ r, hit: { ...hit, seed, aim: aim(r, { ...hit, seed }), vel: hit.vel ? V().copy(hit.vel) : V() } }); if (hit.double) this.far.set(r, hit.double); }
+  hit(r, hit) { if (wish().wounds === 'off') return; let n = 0; for (const q of this.wait) if (q.r === r) n++; if (n > 2) return; const seed = hit.seed ?? (Math.random() * 256) | 0; this.wait.push({ r, hit: { ...hit, seed, aim: hit.aim || aim(r, { ...hit, seed }), vel: hit.vel ? V().copy(hit.vel) : V() } }); if (hit.double) this.far.set(r, hit.double); }
   // off with something, if there is anything to take. joint: which; left out: whatever the hits were nearest to
   sever(r, joint, vel, double) {
     if (wish().wounds !== 'full' || !r.vox) return null; const W = open(r.vox); if (!joint) { const near = W.list.map((q) => r.skel.bones[q[1]].name).reverse().find((q) => HANGS[q.split('_')[0]]), any = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'calf_l', 'calf_r', 'head']; joint = near && Math.random() < 0.6 ? near : any[(Math.random() * any.length) | 0]; }

@@ -279,6 +279,11 @@ whole scene draws in a few hundred calls.
   You play the turns of every one of them as well as your own, in the order you like.
   LET THEM DO IT hands over one turn, ORDERS: ONLY ME lets them think for themselves, and
   if you go down, whoever is left can still win it.
+- **Ordinary hits** (`impact.js`, `struck.js`) — a body is a chain of weights and joints, and a
+  hit is a push at the place of the wound. A shoulder turns them, the belly folds them, a leg
+  goes from under them, armour takes the edge off, and a big push makes them step to stay up.
+  Animals work the same way. `/devsandbox` → Pit fights → **Ordinary hits** has who, where,
+  with what, from which side and how strong. `PUSH` in `impact.js` holds the strengths.
 - **Finishing hits** (`finish.js`, `endings.js`) — in fights on foot the last hit, and any
   other very bad one, takes somebody down in a way that fits the weapon: strangers, animals,
   your riders and you. WOUNDS in the settings turns it down or off, and nobody dies of it.
