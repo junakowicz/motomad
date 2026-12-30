@@ -155,7 +155,7 @@ const HANDS = [...Object.keys(WEAPONS), ...Object.keys(LOST)], CALLED = { maker:
 
 // Look, choose, compare, wear, paint. Nothing is sold in here: whoever does the next step stands in a town,
 // and every page says who. onTown(to) takes you there: to = { id, page, put }, or nobody in particular
-export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 'machine', bikeId = 'mx250' }) {
+export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 'machine', back = 'MENU', bikeId = 'mx250' }) {
   const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
   const [career] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle), [failed, setFailed] = useState(false);
   const [at, setAt] = useState(page), [seen, setSeen] = useState({ bike: 'machine', rider: 'skills', paint: 'colours' }), tab = tabOf(at); // seen: the page a tab was left on
@@ -275,7 +275,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
         onPointerMove={(e) => { if (drag.current != null) { shop.current?.drag(e.clientX - drag.current); drag.current = e.clientX; } }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
       <div className="mm-shade" /><div className="mm-grain" />
       <header className="gx-top">
-        <button className="mm-back" onClick={press(leave)} data-testid="garage-back"><i>‹</i> MENU</button>
+        <button className="mm-back" onClick={press(leave)} data-testid="garage-back"><i>‹</i> {back}</button>
         <h2 className="mm-title">GARAGE</h2>
       </header>
       <div className="mm-pts" data-testid="points"><b>{rpg.scrap.toLocaleString('en-US')}</b><span>SCRAP</span></div>{rpg.legsRidden > 0 && <LifeChip s={rpg} />}

@@ -338,7 +338,7 @@ function PartPlate({ id, rpg, mine, guns }) {
   );
 }
 
-export default function HubScreen({ hunting = false, met = null, onMet, rpg, setRpg, onExit, onBike, onRide, onHaul, onArena, onBrawl, townId = 'ember', bikeId, name = 'EMBER FLAT', subtitle = 'A crossroads town living off road tolls and burned coffee.' }) {
+export default function HubScreen({ hunting = false, met = null, onMet, rpg, setRpg, onExit, onBike, onRide, onHaul, onArena, onGarage, onBrawl, townId = 'ember', bikeId, name = 'EMBER FLAT', subtitle = 'A crossroads town living off road tolls and burned coffee.' }) {
   const mountRef = useRef(null);
   const hubRef = useRef(null);
   const [near, setNear] = useState(null), [bike, setBike] = useState(false), [loot, setLoot] = useState(null), [out, setOut] = useState(false);
@@ -409,6 +409,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
     if (!rpg.met[n.id]) save({ ...rpg, met: { ...rpg.met, [n.id]: 1 } });
   };
   const ride = () => { if (out || !hubRef.current || hubRef.current.locked) return; play('launch'); hubRef.current.locked = true; setOut(true); setTimeout(onExit, 420); }; // on the bike and back to the map
+  const garage = () => { if (out || !onGarage || !hubRef.current || hubRef.current.locked) return; play('pick'); hubRef.current.locked = true; setOut(true); setTimeout(onGarage, 240); }; // bike, guns and clothes, and back into this town
   openRef.current = open; leaveRef.current = ride;
   const close = (page = null) => {
     play('back'); const gone = (talk?.at === 'hired' || (talk?.at === 'done' && personPower(talk.id)?.lead)) && talk.id; setTalk(null);
@@ -509,6 +510,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
     if (!talk && ready4 && e.key.toLowerCase() === 'f') { plant(); return; }
     if (!talk && (e.key.toLowerCase() === 'l' || e.key.toLowerCase() === 'p')) { play('pick'); openBook('missions'); return; }
     if (e.key.toLowerCase() === 't' && (talk ? deals(talk) : near && deals(near))) { trade(talk || near); return; }
+    if (!talk && e.key.toLowerCase() === 'c') { garage(); return; }
     if (!talk && e.key.toLowerCase() === 'h') { begin(); return; }
     if (!talk && e.key.toLowerCase() === 'b') { gate(); return; }
     if (!talk && e.key.toLowerCase() === 'r') { if (medic) mend(); else patch(); return; }
@@ -587,13 +589,13 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
         </div>
       )}
 
-      {care && <Patch s={rpg} town={townId} save={save} onClose={() => { setCare(false); hubRef.current.locked = false; }} />}{!busy && !hunt && !ours && !out && <LifeChip s={rpg} onOpen={(e) => { e.currentTarget.blur(); patch(); }} />}
+      {care && <Patch s={rpg} town={townId} save={save} onClose={() => { setCare(false); hubRef.current.locked = false; }} />}
       {how && <HowOurs rpg={rpg} town={townId} onClose={() => { setHow(false); hubRef.current.locked = false; }} />}
       {pit && <Arena rpg={rpg} town={townId} onFight={fight} onClose={() => { setPit(false); hubRef.current.locked = false; }} />}
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="TOWN" onTab={setLedger} onClose={shutBook} />}
       <div className="mm-black" /><LoadTip at="town" hold={false} ready={ready} title={name} image={`town-${rpg.location}`} />
-      {!busy && !hunt && !ours && <button className="wl-book" onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; play('pick'); openBook('missions'); }} data-testid="ledger-open">LEDGER</button>}
-      {!busy && !hunt && !ours && <footer className="mm-keys wl-keys"><span className="mm-key"><b>WASD</b>or click to walk</span><span className="mm-key"><b>E</b>Talk, or get on your bike</span><span className="mm-key"><b>T</b>Barter</span><span className="mm-key"><b>R</b>Patch up</span>{ready4 && <span className="mm-key"><b>F</b>Plant the flag</span>}<span className="mm-key"><b>H</b>Hunt</span>{inside && <span className="mm-key"><b>B</b>Arena</span>}<span className="mm-key"><b>L</b>Ledger</span><span className="mm-key"><b>ESC</b>Map</span></footer>}
+      {!busy && !hunt && !ours && <div className="wl-books">{!out && <LifeChip s={rpg} onOpen={(e) => { e.currentTarget.blur(); patch(); }} />}{onGarage && <button className="wl-book" onClick={(e) => { e.currentTarget.blur(); garage(); }} data-testid="town-garage">GARAGE<span>bike, guns, clothes</span></button>}<button className="wl-book" onClick={(e) => { e.currentTarget.blur(); if (hubRef.current?.locked) return; play('pick'); openBook('missions'); }} data-testid="ledger-open">LEDGER<span>missions, bag, crew</span></button></div>}
+      {!busy && !hunt && !ours && <footer className="mm-keys wl-keys"><span className="mm-key"><b>WASD</b>or click to walk</span><span className="mm-key"><b>E</b>Talk, or get on your bike</span><span className="mm-key"><b>T</b>Barter</span><span className="mm-key"><b>R</b>Patch up</span>{ready4 && <span className="mm-key"><b>F</b>Plant the flag</span>}<span className="mm-key"><b>H</b>Hunt</span>{inside && <span className="mm-key"><b>B</b>Arena</span>}<span className="mm-key"><b>L</b>Ledger</span>{onGarage && <span className="mm-key"><b>C</b>Garage</span>}<span className="mm-key"><b>ESC</b>Map</span></footer>}
     </div>
   );
 }

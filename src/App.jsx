@@ -82,7 +82,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   useEffect(() => { onScreen(together ? 'together' : screen); }, [screen, together, onScreen]);
   const [bikeId, setBike] = useState(() => loadProfile().bike);
   const setBikeId = (id) => { saveProfile({ bike: id }); setBike(id); };
-  const [fromMap, setFromMap] = useState(false), [page, setPage] = useState('machine'); // the garage was opened on the wasteland map, and goes back there; the page it opens on
+  const [fromMap, setFromMap] = useState(false), [page, setPage] = useState('machine'); // the garage was opened on the wasteland map ('world') or in a town ('townvisit'), and goes back there; the page it opens on
   const [hunting, setHunting] = useState(false); // into town with the gun already out
   const [stopped, setStopped] = useState(false); // somebody is in the road between the results and the town
   const [met, setMet] = useState(null); // who you are back in front of, out of the pit: { town, id, how, top }
@@ -153,7 +153,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   if (['world', 'townvisit', 'garage', 'hub', 'arena', 'brawl'].includes(screen) && !TRIAL && !PIT && hauling(rpg)) return <Towns><Suspense fallback={<div className="race-screen" />}><Haul rpg={rpg} setRpg={setRpg} bikeId={bikeId} onOut={() => setScreen('menu')} onDone={() => { setRpgLeg(null); setLastLeg(null); setStopped(false); setHunting(false); setMet(null); setScreen('world'); }} /></Suspense></Towns>;
 
   if (screen === 'garage') {
-    return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap ? 'world' : room.link ? 'lan' : 'menu'); }}
+    return <Garage back={{ world: 'MAP', townvisit: 'TOWN' }[fromMap]} bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap || (room.link ? 'lan' : 'menu')); }}
       page={page} onTown={room.link ? null : (to) => { const s = loadRpg(); setRpg(s); setFromMap(false); setHunting(false); setMet(to ? { town: s.location, sent: true, ...to } : null); setScreen('townvisit'); }} />; // into the town you last stood in, without a ride; somebody with no save yet stands in the first one
   }
 
@@ -186,7 +186,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
         onRide={startLeg}
         onHaul={startHaul}
         onArena={() => setScreen('arena')}
-        onGarage={() => { setFromMap(true); setPage('machine'); setScreen('garage'); }}
+        onGarage={() => { setFromMap('world'); setPage('machine'); setScreen('garage'); }}
         onVisit={(_, hunt) => { setHunting(!!hunt); setScreen('townvisit'); }}
         onExit={() => { setRpgLeg(null); setScreen('menu'); }}
       />
@@ -203,7 +203,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <Towns><HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onHaul={startHaul} onArena={() => setScreen('arena')} onBrawl={(alone) => { setSolo(alone); setScreen('brawl'); }} met={met} onMet={() => setMet(null)} onExit={() => setScreen('world')} /></Towns>;
+    return <Towns><HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onHaul={startHaul} onArena={() => setScreen('arena')} onGarage={() => { setHunting(false); setMet(null); setFromMap('townvisit'); setPage('machine'); setScreen('garage'); }} onBrawl={(alone) => { setSolo(alone); setScreen('brawl'); }} met={met} onMet={() => setMet(null)} onExit={() => setScreen('world')} /></Towns>;
   }
 
   if (screen === 'champion') {
