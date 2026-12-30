@@ -127,7 +127,7 @@ const HEADS = {
 };
 
 // swivel point on the chassis, and where on the frame its bracket is bolted (rider's left)
-const SPOT = { // [where it swivels, where the outrigger is clamped]. Far enough out that the riding camera sees it past the rider's arm; clear of bars, hands and elbows at full lock and full lean
+const SPOT = { // [where it swivels, where the outrigger is clamped, what of the bike carries it if not the frame]. Far enough out that the riding camera sees it past the rider's arm; clear of bars, hands and elbows at full lock and full lean
   cross: [[0.44, 0.87, 0.6], [0.134, 0.787, 0.562]],
   stroke: [[0.44, 0.88, 0.5], [0.03, 0.6, 0.3]],
   rat: [[0.4, 0.9, 0.35], [0.16, 0.76, 0.257]],
@@ -144,7 +144,7 @@ const SPOT = { // [where it swivels, where the outrigger is clamped]. Far enough
   milk: [[0.44, 0.88, 0.55], [0.112, 0.660, 0.384]],
   tissue: [[0.44, 0.88, 0.52], [0.058, 0.488, 0.340]],
   nature: [[0.42, 0.95, 0.64], [0.089, 0.615, 0.514]],
-  ten: [[0.44, 0.92, 0.57], [0.150, 0.785, 0.325]],
+  ten: [[0.28, 0.87, 0.77], [0.141, 0.66, 0.595], 'steer'], // on the outer face of the fork blade, ahead of the wings, and it turns with the bars: beside them it would dig into the road at full lean, and the wings would sweep into it at full lock
 };
 const FALLBACK = [[0.45, 0.9, 0.6], [0.1, 0.8, 0.5]];
 export const spotFor = (style) => SPOT[style] || FALLBACK;
@@ -186,6 +186,6 @@ export function fitBikeGun(pm, want) {
   const old = pm.autoGun, tag = want ? `${want.id}${want.lvl}` : ''; if ((old ? `${old.id}${old.lvl}` : '') === tag) return;
   if (old) { old.root.removeFromParent(); old.root.traverse((o) => o.geometry?.dispose()); pm.autoGun = null; }
   if (!want) return;
-  const [p, f] = spotFor(pm.style), gun = buildBikeGun(want.id, want.lvl, pm.mat, [f[0] - p[0], f[1] - p[1], f[2] - p[2]], pm.light || now.rank < 2);
-  gun.root.position.set(...p); pm.chassis.add(gun.root); pm.autoGun = gun;
+  const [p, f, host] = spotFor(pm.style), gun = buildBikeGun(want.id, want.lvl, pm.mat, [f[0] - p[0], f[1] - p[1], f[2] - p[2]], pm.light || now.rank < 2);
+  gun.root.position.set(...p); if (host) { gun.root.position.sub(pm.rig.pivot); pm.rig[host].add(gun.root); } else pm.chassis.add(gun.root); pm.autoGun = gun;
 }

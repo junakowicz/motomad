@@ -1,4 +1,4 @@
-// The five electric drives: node tools/sound/motors.mjs [volt fever tissue nature ten far]   no name bakes all of them
+// The five drives without petrol: node tools/sound/motors.mjs [volt fever tissue nature ten far]   no name bakes all of them
 // Each machine is worked out as turning parts: a wheel with everything that is geared to it, counted in "orders" (times a turn of the wheel).
 // A line of an order never stands still: the wheel trembles, no tooth is like the next, every part wanders a little by itself.
 // One loop holds a whole number of turns of everything and all its noise is filtered twice round, so it has no seam at all.

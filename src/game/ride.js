@@ -36,7 +36,7 @@ export class RideBody {
     // each part of the body on its own clock: hips early and unhurried, the
     // chest with the bike, the knee once the hips are across, the head first
     this.shift = S(5.6, 1); this.lead = S(6.6, 0.95); this.knee = S(9, 0.9); this.rise = S(8, 0.9); this.tuck = S(3.2, 1); this.axB = 0; this.brace = S(6.5, 0.95); this.stand = S(6.5, 0.85); this.bob = S(11, 0.7);
-    this.pitch = S(7, 0.95); this.twist = S(9, 0.75); this.sway = S(9, 0.85); this.headP = S(9, 0.95); this.headY = S(7, 1); this.headR = S(9, 0.9); this.seatZ = S(5.5, 1);
+    this.pitch = S(7, 0.95); this.twist = S(9, 0.75); this.sway = S(9, 0.85); this.headP = S(9, 0.95); this.headY = S(7, 1); this.headR = S(9, 0.9); this.seatZ = S(5.5, 1); this.sit = 0;
     this.rock = S(12, 0.26); // the whole bike, rung like a bell by a collision
     this.outL = S(7, 0.85); this.outR = S(7, 0.85); this.down = S(7, 0.9, 1);
     this.kz = S(24, 0.5); this.kp = S(24, 0.5); this.kr = S(24, 0.5);
@@ -111,7 +111,8 @@ export class RideBody {
       this.tuck.go(i.stun ? 0 : sm(frac, 0.35, 0.95) * (1 - ac) * (1 - brk) * (i.oneHand ? 0.4 : 1), h); this.brace.go(brk, h); this.stand.go(up, h);
       this.bob.go(0, h, kick * (i.airborne ? 6 : 1.5));
       // mass: the chest keeps going when the bike does not
-      const intent = go * r.seat.crouch + (this.tuck.x * 0.2 - this.brace.x * 0.46 - (i.oneHand ? 0.33 * go : 0) + acc * 0.07) * free + (i.wheelie || 0) * 0.35; // over the bars when the front comes up
+      if (i.oneHand && r.seat.aside) this.sit = clamp(this.sit + (r.seat.aside.over - r.bones.upperarm_r.position.y) * 6 * h, 0, 0.7); // somebody small sits up until the arm with the gun is clear of the bars
+      const intent = go * r.seat.crouch + (this.tuck.x * 0.2 - this.brace.x * 0.46 - (i.oneHand ? (0.33 + 0.45 * (r.seat.aside?.arms || 0)) * go + this.sit : 0) + acc * 0.07) * free + (i.wheelie || 0) * 0.35; // over the bars when the front comes up
       this.pitch.go(intent, h, clamp(-this.axB, -12, 12) * 0.42 * (0.3 + 0.7 * free) + (i.airborne ? -2 : 0)); this.sway.go(0, h, clamp(this.lr, -2.5, 2.5) * (this.mx ? 1.5 : 4) + // the bike rolls under them, the chest is late
          noise(this.t * 1.1 + this.seed) * slow * 0.8);
       this.twist.go(0, h); this.seatZ.go((brk * 0.05 - acc * 0.02 - go * 0.06 - this.tuck.x * 0.04) * free, h);
@@ -142,11 +143,11 @@ export class RideBody {
       S.x = -0.05 * ho; S.pr = 0.2 * ho * max * 0.8; S.py = 0; S.cr = 0.56 * ho + this.sway.x; S.cy = 0.08 * ho; S.z = this.seatZ.x + 0.05 * st + 0.09 * Math.abs(ho) * (1 - st); S.y = 0.2 * st + this.bob.x - 0.012 * ac;
       S.kneeL = S.kneeR = 0; S.elbow = 0.1; S.pp = 0.18 * st;
     } else { // road: a cheek off the seat, chest beside the tank, knee looking for the road
-      S.x = 0.155 * c * (0.35 + 0.65 * free); S.y = 0.012 * ac + 0.1 * st + this.bob.x + 0.034 * this.rise.x; S.z = this.seatZ.x + 0.02 * ac; S.pr = -0.09 * c; S.py = 0.17 * c; S.pp = 0.1 * st + 0.05 * this.rise.x;
+      S.x = 0.155 * c * (0.35 + 0.65 * free) * (r.seat.aside?.slide ?? 1); S.y = 0.012 * ac + 0.1 * st + this.bob.x + 0.034 * this.rise.x; S.z = this.seatZ.x + 0.02 * ac; S.pr = -0.09 * c; S.py = 0.17 * c; S.pp = 0.1 * st + 0.05 * this.rise.x;
       S.cr = -0.06 * c - 0.15 * ch + this.sway.x; S.cy = 0.05 * c + 0.1 * ch; S.kneeL = c > 0 ? kn : 0; S.kneeR = c < 0 ? kn : 0; S.elbow = Math.min(1, Math.abs(ch));
     }
     S.y += soak; S.cp = this.pitch.x + 0.1 * Math.abs(ch) * (cross ? 0.4 : 1) + 0.24 * st * (cross ? 1 : 0.3); S.pp += this.pitch.x * HIPS; S.cy += this.twist.x + at; S.cr += i.stun ? Math.sin(this.t * 9) * 0.05 : 0;
-    const over = S.cp - Math.min(LEVEL - r.seat.chest, r.rest ? r.rest(S.z, S.y) : 9);
+    const over = S.cp - Math.min(LEVEL - r.seat.chest, (r.rest ? r.rest(S.z, S.y) : 9) - (r.seat.aside?.lie ?? 0) * ac);
     if (over > 0) { S.cp -= over; S.pp -= over * HIPS; this.pitch.x -= over; if (this.pitch.v > 0) this.pitch.v *= -0.12; } // the tank is in the way, or the ribs are level: that is as low as it goes
     if (r.seat.wall && S.cp < -0.03) { this.pitch.x -= S.cp + 0.03; if (this.pitch.v < 0) this.pitch.v *= -0.12; S.cp = -0.03; } // and here the wall is behind him
     // eyes stay on the horizon and lead the corner; with a gun up they are on the sights

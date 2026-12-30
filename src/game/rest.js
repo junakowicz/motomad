@@ -74,6 +74,13 @@ export function shelve(r, style, body) {
 const TORSO = /^(spine_0[123]|clavicle_[lr])$/, CHINS = [[0, -0.112, 0.13], [0.062, -0.1, 0.09], [-0.062, -0.1, 0.09], [0, -0.02, 0.17]];
 const ZS = [-0.12, -0.03, 0.06], YS = [-0.03, 0.1];
 
+// the underside of the helmet as it is, from the middle of the head: the lowest point of every 3 cm
+function lowest(r) {
+  const i0 = r.skel.bones.indexOf(r.bones.head), g = r.kitMesh.geometry, P = g.attributes.position, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, L = new Map();
+  for (let i = 0; i < P.count; i++) { let w = 0, sum = 0; for (let c = 0; c < 4; c++) { sum += SW[i * 4 + c]; if (SI[i * 4 + c] === i0) w += SW[i * 4 + c]; } if (w < 0.9 * sum) continue; a.fromBufferAttribute(P, i).applyMatrix4(r.skel.boneInverses[i0]); const k = Math.round(a.x / 0.03) * 100 + Math.round(a.z / 0.03), q = L.get(k); if (!q || a.y < q.y) L.set(k, a.clone()); }
+  return [...L.values()];
+}
+
 // -> (z, y) => the furthest chest pitch S.cp for hips moved that much
 export function lieOn(r, style, body) {
   const H = topOf(style, body), J = r.J; if ((r.look?.build?.waist?.[1] || 1) > 1.12) r.lods = flatten(r, H);
@@ -88,9 +95,10 @@ export function lieOn(r, style, body) {
     S.z = z; S.y = y; S.cp = cp; S.pp = cp * HIPS; poseRider(r, S); let m = -1;
     for (const b of used) M[b].compose(B[b].position, B[b].quaternion, one).multiply(inv[b]);
     for (const i of pick) { q.set(0, 0, 0); let w = 0; for (let c = 0; c < 4; c++) { const k = SW[i * 4 + c]; if (k) { q.addScaledVector(a.fromBufferAttribute(P, i).applyMatrix4(M[SI[i * 4 + c]]), k); w += k; } } m = Math.max(m, sunk(q.divideScalar(w), GIVE)); }
-    const h = r.bones.head; for (const c of CHINS) m = Math.max(m, sunk(a.set(...c).multiply(r.head.scale).add(r.head.position).applyQuaternion(h.quaternion).add(h.position), CHIN));
+    const h = r.bones.head; if (chins) for (const c of chins) m = Math.max(m, sunk(a.copy(c).applyQuaternion(h.quaternion).add(h.position), CHIN)); else for (const c of CHINS) m = Math.max(m, sunk(a.set(...c).multiply(r.head.scale).add(r.head.position).applyQuaternion(h.quaternion).add(h.position), CHIN));
     return m;
   };
+  const chins = r.seat.aside ? lowest(r) : null; // what this one wears on the head
   const T = YS.map((y) => ZS.map((z) => { let lo = -0.45, hi = 1.3; if (deep(z, y, hi) <= 0) return hi; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (deep(z, y, m) > 0) hi = m; else lo = m; } return lo; }));
   r.suit.geometry = r.lods[r.lod]; poseRider(r, {});
   const on = (L, z) => { const u = Math.max(0, Math.min(1.999, (z - ZS[0]) / (ZS[1] - ZS[0]))), i = Math.floor(u); return L[i] + (L[i + 1] - L[i]) * (u - i); };

@@ -47,8 +47,8 @@ export function rbox(w, h, d, b = 0.012, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz
 //   7        rocks to and fro in time with it: x radians, round y, z     8  is pulled to and fro in time with it: xyz metres
 //   9        swells when a slug of fluid goes by: x metres, y where along the pipe, in turns of the crank (radians)
 //   10 + p   a tile in the ripple that runs back along the body: xyz how far it lifts; p 0..1 where along
-//   20 + p   a flap: opens under the brakes    30 + p   a gill: opens with load. xyz: how far this corner goes; p: how late
-export const WHEEL = [0, 0, 0, 0], FORK = 1, SQUAT = 2, PULL = 3, SPIN = 4, LOOK = 5, TUG = 6, ROCK = 7, SWAY = 8, THROB = 9, RIPPLE = 10, FLAP = 20, GILL = 30;
+//   30 + p   a gill: opens with load. xyz: how far this corner goes; p: how late
+export const WHEEL = [0, 0, 0, 0], FORK = 1, SQUAT = 2, PULL = 3, SPIN = 4, LOOK = 5, TUG = 6, ROCK = 7, SWAY = 8, THROB = 9, RIPPLE = 10, GILL = 30;
 
 // ---- finishes ---------------------------------------------------------------------
 // base colours are those of the real thing, forty years on; metals are metal and nothing else is
@@ -326,10 +326,10 @@ export function seal(...Ks) { for (const K of Ks) if (K.parts.some((p) => p.attr
 
 // ---- the material -------------------------------------------------------------------
 const VERT = /* glsl */ `
-  attribute vec4 aMove; uniform vec4 uLive, uGoes; uniform vec3 uHub, uCrank, uEye, uWake; varying vec3 vToEye; varying float vWheel;
-  // how far a tile is out, 0..1: a ripple that runs back at speed (more on the side you lean to), flaps under the brakes, gills with load
+  attribute vec4 aMove; uniform vec4 uLive, uGoes; uniform vec3 uHub, uCrank, uEye; varying vec3 vToEye; varying float vWheel;
+  // how far a tile is out, 0..1: a ripple that runs back at speed (more on the side you lean to), gills with load
   float swell(float p){ float r=fract(p*1.6-uLive.w*0.62); return smoothstep(0.0,0.10,r)*(1.0-smoothstep(0.10,0.42,r))*smoothstep(0.04,0.30,uGoes.x); }
-  float lift(float w){ float k=floor(w*0.1+0.001), p=w-k*10.0; return k<1.5?swell(p)*(1.0+0.7*max(0.0,sign(aMove.x)*uGoes.y)):smoothstep(p*0.5,p*0.5+0.5,k<2.5?uWake.z:clamp((uGoes.z-0.24)*1.5,0.0,1.0)); }
+  float lift(float w){ float k=floor(w*0.1+0.001), p=w-k*10.0; return k<1.5?swell(p)*(1.0+0.7*max(0.0,sign(aMove.x)*uGoes.y)):smoothstep(p*0.5,p*0.5+0.5,clamp((uGoes.z-0.24)*1.5,0.0,1.0)); }
   float slug(float a){ float c=0.5+0.5*cos(a-uLive.z); return c*c*c; } // the fluid comes in slugs, one to a turn of the crank
   vec3 turnY(vec3 p, vec3 c, float a){ float s=sin(a), k=cos(a); p-=c; return c+vec3(k*p.x+s*p.z,p.y,k*p.z-s*p.x); }
 `;
@@ -419,8 +419,7 @@ const LOOKS = /* glsl */ `
 // bars point / the lean, how hard it works, turn of the front hub. grease: [y, z, r, 0 chain grease | 1 brake dust]; rub: [y, z, ry, rz]; heat: [y, z, r, how much]
 const four = (l, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(l[i] || [0, -9, 0.001, 0.001])));
 export function poly(mat, { hub = [0, 0, 0], crank = [0, 0, 0], eye = [0, 0, 0], glow = 0xd8b26a, core = 0x101416, look = false, grease = [], rub = [], seams = [], heat = [0, 0, 1, 0] } = {}) {
-  const U = { uLive: { value: new THREE.Vector4() }, uGoes: { value: new THREE.Vector4() }, uHub: { value: V3(hub) }, uCrank: { value: V3(crank) }, uEye: { value: V3(eye) }, uGlowA: { value: new THREE.Color(glow) }, uGlowB: { value: new THREE.Vector3(0, 1, 0) }, uWake: { value: null }, uCore: { value: new THREE.Color(core) }, uGrease: { value: four(grease, 3) }, uRub: { value: four(rub, 2) }, uSeam: { value: four(seams.map(([y, z, d, k]) => { const l = Math.hypot(y, z); return [y / l, z / l, d / l, k]; }), 5) }, uHeat: { value: new THREE.Vector4(...heat) } }, prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-  U.uWake.value = U.uGlowB.value; // the same three numbers for the corners: x awake, z on the brakes
+  const U = { uLive: { value: new THREE.Vector4() }, uGoes: { value: new THREE.Vector4() }, uHub: { value: V3(hub) }, uCrank: { value: V3(crank) }, uEye: { value: V3(eye) }, uGlowA: { value: new THREE.Color(glow) }, uGlowB: { value: new THREE.Vector3(0, 1, 0) }, uCore: { value: new THREE.Color(core) }, uGrease: { value: four(grease, 3) }, uRub: { value: four(rub, 2) }, uSeam: { value: four(seams.map(([y, z, d, k]) => { const l = Math.hypot(y, z); return [y / l, z / l, d / l, k]; }), 5) }, uHeat: { value: new THREE.Vector4(...heat) } }, prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r); Object.assign(sh.uniforms, U); const F = (a, b) => { if (!sh.fragmentShader.includes(a)) console.warn('poly: no', a); sh.fragmentShader = sh.fragmentShader.replace(a, b); };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${TURNED}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${MOVE}`).replace('vGW=gw.xyz;', 'vGW=rest;');

@@ -28,7 +28,7 @@ export const SIDE = {
   milk: { z: 0.175, y: 0.797, size: 0.128, x: 0.06 },
   tissue: { z: 0.322, y: 0.712, size: 0.096, x: 0.034 },
   nature: { z: 0.225, y: 0.806, size: 0.142, x: 0.05 },
-  ten: { z: -0.612, y: 0.695, size: 0.120, x: 0.09 },
+  ten: { z: -0.030, y: 0.645, size: 0.118, x: 0.08 },
 };
 const Q = 8192, lim = (v) => Math.max(-32767, Math.min(32767, Math.round(v * Q))), ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _m = new THREE.Matrix4(), _r = new THREE.Matrix3();

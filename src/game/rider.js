@@ -331,6 +331,9 @@ function section(o, n, bones, mid = null, g = D.lods[0]) { // mid: measure from 
 // rest: the point on top of the footrest the sole lies on. sole: how far the toes point up, radians (0: flat). at: which
 // part of the sole lies there, metres ahead of the ankle: 0.12 the ball, 0.03 the arch, -0.05 the heel. From these the
 // ankle follows, so a boot is always on its rest and never hovers over it. foot, toe: the same said by hand
+// aside: a tank too broad to lie the outside arm and thigh along. How far that knee and that elbow go out instead, and up; how much of the way across the hips go;
+// lie: how much higher the chest stays then; wide: thick and short legs spread that much more round it; arms (worked out): how much thicker than others', so high he holds a gun over the bars; over: how high the shoulder has to be for that;
+// boot: the pegs are low, so in a bend the inside boot goes that far in on its peg, its toes up, its outer edge up and its toes in, radians
 // wall: 0..1, how firmly a high back rest holds the body: it neither slides about nor folds over the bars
 const SEAT = {
   sport: { hip: V(0, 0.9, -0.33), pel: -0.08, chest: -0.08, rest: V(0.232, 0.369, -0.195), sole: -0.06, at: 0.1, grip: V(0.32, 0.962, 0.316), knee: V(0.36, 0.45, 1), elbow: V(0.62, -0.78, -0.2), crouch: 0.42, down: V(0.42, 0.09, -0.2), wrist: 0 },
@@ -351,15 +354,15 @@ const SEAT = {
   milk: { hip: V(0, 0.862, -0.365), pel: 0.03, chest: 0.05, rest: V(0.232, 0.373, -0.2), sole: -0.14, at: 0.11, grip: V(0.283, 0.888, 0.397), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.47, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
   tissue: { hip: V(0, 0.8, -0.39), pel: 0.05, chest: 0.11, rest: V(0.2, 0.351, -0.214), sole: -0.14, at: 0.11, grip: V(0.277, 0.79, 0.406), knee: V(0.28, 0.3, 1), elbow: V(0.48, -0.87, -0.12), crouch: 0.52, down: V(0.38, 0.09, -0.26), wrist: 0.05 },
   nature: { hip: V(0, 0.862, -0.375), pel: 0.02, chest: 0.05, rest: V(0.232, 0.375, -0.29), sole: -0.14, at: 0.11, grip: V(0.264, 0.884, 0.356), knee: V(0.3, 0.3, 1), elbow: V(0.5, -0.86, -0.12), crouch: 0.43, down: V(0.42, 0.09, -0.26), wrist: -0.22 },
-  ten: { hip: V(0, 0.775, -0.330), pel: -0.04, chest: -0.06, rest: V(0.236, 0.339, -0.122), sole: 0, at: 0.09, grip: V(0.276, 0.899, 0.367), knee: V(0.3, 0.3, 1), elbow: V(0.56, -0.80, -0.20), crouch: 0.18, down: V(0.4, 0.09, -0.24), wrist: 0.03 },
+  ten: { hip: V(0, 0.675, -0.410), pel: 0.05, chest: -0.06, rest: V(0.222, 0.285, -0.348), sole: -0.14, at: 0.10, grip: V(0.2695, 0.806, 0.3365), knee: V(0.38, 0.25, 1), elbow: V(0.56, -0.80, -0.20), crouch: 0.38, down: V(0.38, 0.09, -0.26), wrist: -0.20, aside: { knee: 0.26, elbow: 0.3, up: 0.35, slide: 0.7, lie: 0.1, wide: 1.2, over: 0.985, boot: [0.003, 0.15, 0.20, 0.15] } },
 };
 // the boot's outer edge from the ankle: x outward, y up, z to the toe
 const EDGE = [[0.034, -0.095, -0.075], [0.034, -0.095, 0.02], [0.049, -0.096, 0.13], [0.034, -0.087, 0.205], [0.056, -0.062, 0.15], [0.049, -0.05, 0.13], [0.044, -0.028, -0.045]];
 // where the ankle is, and how the boot is turned, when its sole lies on the footrest
 function stand(seat, J) {
   if (!seat.rest) return seat; const toe = V().subVectors(J.ball_l, J.foot_l).normalize(), rx = Math.asin(toe.y) - (seat.sole || 0), xx = V(1, 0, 0).addScaledVector(toe, -toe.x).normalize();
-  const c = V(0, -0.096, seat.at ?? 0.08).applyMatrix4(new THREE.Matrix4().makeBasis(xx, V().crossVectors(toe, xx), toe)).applyQuaternion(E3(rx, 0, 0, new THREE.Quaternion()));
-  return { ...seat, foot: seat.rest.clone().sub(c), toe: rx };
+  const under = V(0, -0.096, seat.at ?? 0.08).applyMatrix4(new THREE.Matrix4().makeBasis(xx, V().crossVectors(toe, xx), toe)), c = under.clone().applyQuaternion(E3(rx, 0, 0, new THREE.Quaternion()));
+  return { ...seat, foot: seat.rest.clone().sub(c), toe: rx, under };
 }
 const LIMB = { upperarm: 'lowerarm', lowerarm: 'hand', thigh: 'calf', calf: 'foot' };
 const tapes = new WeakMap(), measured = (D, J, g) => { if (!tapes.has(g)) tapes.set(g, fitted({ bones: D.bones, bi: D.bi, town: D.town, lods: [g], J, ref: null })); return tapes.get(g); }; // the measure of one body in one suit, taken once
@@ -370,7 +373,7 @@ const HOLD = V(0.255, 0.985, 0.41); // the bar inside the bind pose's fists
 export function buildRider(colors, M, style, look = null) {
   if (!D) throw new Error('loadRider() has not finished');
   const J = D.J, seat = stand(SEAT[style] || SEAT.sport, J), group = new THREE.Group(), bones = {};
-  const cut = suitOf(look), body = look?.build || PLAIN, sx = body.bust ? 'f' : 'm', fig = figure(D, body), Jf = fig.J, lods = cut ? cutBody(D, fig, look.suit, cut) : fig.lods, mine = measured(D, Jf, lods[0]); // a suit's parts are cut on this very body (mine), what else they carry is sculpted on the standard one, then worn
+  const cut = suitOf(look), body = look?.build || PLAIN, sx = body.bust ? 'f' : 'm', fig = figure(D, body), Jf = fig.J, lods = cut ? cutBody(D, fig, look.suit, cut) : fig.lods; if (seat.aside) seat.knee = seat.knee.clone().setX(seat.knee.x + Math.min(0.42, seat.aside.wide * (Math.max(0, body.legs - 1) + Math.max(0, 1 - body.tall)))), seat.aside = { ...seat.aside, arms: Math.min(0.7, Math.max(0, body.arms - 1)) }; const mine = measured(D, Jf, lods[0]); // a suit's parts are cut on this very body (mine), what else they carry is sculpted on the standard one, then worn
   for (const b of D.bones) { const o = new THREE.Bone(); o.position.copy(Jf[b]); o.name = b; bones[b] = o; group.add(o); }
   const loose = Array.from({ length: flyBones(look) }, () => { const o = new THREE.Bone(); group.add(o); return o; }); // hair, capes, coat tails (wear.js)
   const inv = D.bones.map((b) => new THREE.Matrix4().makeTranslation(-Jf[b].x, -Jf[b].y, -Jf[b].z)), skel = new THREE.Skeleton([...D.bones.map((b) => bones[b]), ...loose], [...inv, ...loose.map(() => new THREE.Matrix4())]);
@@ -549,12 +552,13 @@ export function poseRider(r, S) {
   for (const [sd, s] of side) {
     // ---- legs
     hip.subVectors(J[`thigh_${sd}`], J.pelvis).applyQuaternion(qP).add(B.pelvis.position);
-    const out = (s > 0 ? S.outL : S.outR) || 0, kn = (s > 0 ? S.kneeL : S.kneeR) || 0, dn = s > 0 ? S.down || 0 : 0, G = r.bind['g' + sd];
+    const away = st.aside && s * (S.x || 0) < 0 ? Math.min(1, -s * S.x / 0.12) : 0, out = (s > 0 ? S.outL : S.outR) || 0, kn = (s > 0 ? S.kneeL : S.kneeR) || 0, dn = s > 0 ? S.down || 0 : 0, G = r.bind['g' + sd];
     foot.set(st.foot.x * s, st.foot.y, st.foot.z); if (kn) foot.x += s * 0.012 * kn;
     if (out > 0.005) foot.lerp(tmp.set(0.44 * s, 0.4, 0.42), out);
     if (dn > 0.005) { tmp.set(st.down.x * s, st.down.y, st.down.z); foot.lerp(tmp, dn); foot.y += Math.sin(dn * Math.PI) * 0.06; }
     // boots sit on the pegs, toes tucked; level out when the leg comes off
     E3(st.toe * (1 - Math.max(out, dn)) + (S.toe || 0) - (out * 0.62 + dn * 0.6) + kn * 0.12, s * (kn * 0.08 + out * 0.25), -roll * dn, qs);
+    if (kn && st.aside) { const [inn, up, tip, turn] = st.aside.boot; E3(st.toe + (S.toe || 0) - kn * up, -s * kn * turn, s * kn * tip, qs); tmp.copy(st.under); tmp.x *= s; tmp.applyQuaternion(qs); foot.set(s * (st.rest.x - inn * kn), st.rest.y + 0.044 * Math.sin(kn * tip), st.rest.z).sub(tmp); }
     // the inside boot is drawn clear of the road the short way: up, and in against the bike
     let lift = 0; for (let pass = 0; pass < 2; pass++) {
       let low = 0; for (const e of r.edge[sd]) low = Math.min(low, high(tmp.copy(e).applyQuaternion(qs)) + base);
@@ -563,7 +567,7 @@ export function poseRider(r, S) {
     }
     if (lift > 0) { const inn = Math.min(0.035, lift * Math.max(0, sr * s)) * (1 - dn); foot.x -= s * inn; foot.y += (lift - inn * Math.max(0, sr * s)) / Math.max(0.35, cr); }
     let k = kn; for (let i = 0; i < 5; i++) {
-      pole.copy(st.knee); pole.x *= s; pole.lerp(tmp.set(1.25 * s, -0.12, 0.5), k); if (dn) pole.lerp(tmp.set(0.4 * s, 0.3, 1), dn);
+      pole.copy(st.knee); if (away) pole.x += st.aside.knee * away; pole.x *= s; pole.lerp(tmp.set(1.25 * s, -0.12, 0.5), k); if (dn) pole.lerp(tmp.set(0.4 * s, 0.3, 1), dn);
       limb(r, `thigh_${sd}`, `calf_${sd}`, G, hip, foot, pole, _k, _e); if (high(_k) > 0.078 * Math.max(1, r.look?.build?.legs || 1) || k < 0.05) break; k *= 0.62;
     }
     if (dn > 0.005) { const gap = _e.distanceTo(foot); if (gap > 0.004) qs.multiply(E3(Math.asin(Math.min(0.92, gap / 0.125)) * dn, 0, 0, _q)); } // short legs stop on tiptoe
@@ -577,7 +581,7 @@ export function poseRider(r, S) {
     wr.set(st.grip.x * s, st.grip.y, st.grip.z); if (S.steerQ) wr.sub(S.pivot).applyQuaternion(S.steerQ).add(S.pivot);
     wr.sub(tmp.set(HOLD.x * s, HOLD.y, HOLD.z).sub(D.J[`hand_${sd}`]).applyQuaternion(qh));
     pole.copy(st.elbow); pole.x *= s;
-    if (S.elbow) { const o = Math.abs(S.elbow); if (s === Math.sign(S.x || 0)) pole.x += s * 0.3 * o; else pole.x -= s * 0.55 * o; } // inside elbow toward the road, outside one lies along the tank
+    if (S.elbow) { const o = Math.abs(S.elbow); if (s === Math.sign(S.x || 0)) pole.x += s * 0.3 * o; else if (st.aside) pole.add(tmp.set(s * st.aside.elbow, st.aside.up, 0).multiplyScalar(o)); else pole.x -= s * 0.55 * o; } // inside elbow toward the road, outside one lies along the tank
     if (gun > 0.001) {
       const g = r.gun, kick = S.kick || ZERO, a = r.aim, hold = g?.hold || HOLD_PISTOL;
       // the pistol comes up out of the thigh holster in an arc, then settles on the line

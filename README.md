@@ -138,18 +138,25 @@ whole scene draws in a few hundred calls.
 - **Taillight streaks** — every bike drags an additive red light trail
   (long and bright at night, subtle by day, flaring under braking). In
   bullet time the streaks hang in the air.
-- **Clothes** — nine suits, thirteen helmets and 30 things to wear over
+- **Clothes** — sixteen suits, fourteen helmets and 32 things to wear over
   them, sold for scrap by one dealer in every town (`rack.js`, `suits.js`,
   `lids.js`, `wear.js`). Every piece does something: metal stops bullets and
   slows you into corners, a leather cap gives more bullet time than an iron
   bucket (`STATS` in `rack.js`). GARAGE, RIDER, CLOTHES is where you and your riders change.
   The twelve regulars always wear the same, and only for the look of it.
+  Six suits were rebuilt up close: cast polymer is a honeycomb of small plates,
+  mycelium felt is grown through with hundreds of threads, The Last Shift has
+  steel bands from plate to plate, Garrison plate is a coarse worn weave, Doors
+  and signs carries its road sign as a shield, and Riveted hide has rivets along
+  the plate edges. Everything worn over them is strapped, bolted or riveted on
+  (`tied.js`): spiked pads, the plank, the pots and both humps, painted or
+  aluminium. A plait grows out from under any helmet.
 - **Barter** — everybody in a town has an inventory and a purse (`barter.js`,
   `goods.js`). BARTER, or T, puts both on the table: goods, clothes, guns, gear
   and machines against each other, with scrap to even it out. Plain goods come
   in stacks, are cheap where they are made and dear where they are missing;
-  relics and machines are one of a kind, and stay with whoever you gave them to
-  until you want them back. Anybody buys a bike for scrap, the one you came on
+  relics and machines you sell stay with whoever you gave them to until you want
+  them back. Anybody buys a bike for scrap, the one you came on
   as well: you leave on your next best, and the sold one stands beside its
   buyer in that town. The first bike is the one nobody wants.
 - **Hunting and trust** — every town has vermin (`quarry.js`, `hunt.js`). The
@@ -201,7 +208,17 @@ whole scene draws in a few hundred calls.
   is the material they share). They sell the
   three dearest bikes, three guns for the hand and three for the bike. The first
   bike they ever made, MILK TEETH (`bikeMilk.js`), stands further east and is
-  sold in Tomorrow. Three riders never leave those roads and a fourth keeps to
+  sold in Tomorrow. SOFT TISSUE is not electric: two muscles pump a living fluid
+  through a loop on its right side, and it turns a turbine in the back axle
+  (`tissueFlow.js`), so its gear shows a 1 and not an E. VERSION TEN is one
+  smooth skin that is also the frame: its flanks are a web (`bitoFrame.js`) of a
+  few big cells round one clean hexagon, and behind them are its flywheel,
+  battery, cooling and the cables to the motor in each wheel (`bitoWorks.js`).
+  Its fork blades are its handlebar (`bitoFork.js`): one piece a side that folds
+  over at the top into two small wings with the grip between them. The cooling
+  breathes through a flared nostril on each side of the bow, the headlight is a
+  strip of honeycomb in the front mudguard (`bitoSkin.js`), and a bike can bring
+  its own tyre section: this one rides on a 255 mm back tyre. Three riders never leave those roads and a fourth keeps to
   the ones round Tomorrow (`LOCALS` in `wildcards.js`): there they take
   the place of regulars, on the bikes you cannot see anywhere else.
 - **Winning a road** — a road into a town only counts for its flag if you come
@@ -210,7 +227,8 @@ whole scene draws in a few hundred calls.
   under attack stay team jobs.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
   (`powers.js`) hold eight towns at the start, and nobody can plant a flag under
-  their banner: win the banner race on a road that touches the town first. Their
+  their banner: win the banner race on a road that touches the town first, then the
+  fight under the banner. Their
   riders (`POWER_RIDERS` in `wildcards.js`) turn up in ordinary races, more often
   near home, and challenge your crew for scrap. Each of them has a quest: five
   jobs on the road from somebody who knows them, with a decision halfway and
@@ -261,11 +279,15 @@ whole scene draws in a few hundred calls.
   of the game can be fired at riders on a real road, close up, in slow motion, by
   day or night (`src/dev/range.js`), and one with all twelve pit fights, with any gun,
   clothes, level and bag you like (`src/dev/Pit.jsx`). Neither touches your save.
-- **The numbers** — the last tab of `/devsandbox` lists every bike, gun, bike gun and
-  piece of clothing with its price and what its numbers mean in play, side by side if
+- **The numbers** — the last tab of `/devsandbox` lists every bike, gun, bike gun,
+  piece of clothing and piece of bike gear with its price and what its numbers mean in play, side by side if
   you like, and says what stands out (`src/dev/Numbers.jsx`). Type over a number to see
   what it would change: the game and your save stay as they are, and COPY MY NOTES
   takes it along.
+  **Spider** draws every number of one thing on its own spoke, further out is better
+  (`src/dev/Spider.jsx`, scales in `axesOf`): drag a point to try another value. The dots
+  in **Price and worth** can be dragged too: sideways is the price, up and down looks for
+  the number that gets it there (`seek`). Whatever you click is shown on the stage beside it.
 - **The four bars of a bike** — SPEED, ACCEL, GRIP and DIRT go from 1 to 24 and are worked
   out from the numbers in `src/game/bikes.js` (`bikeLevels`), so they never say anything
   the bike doesn’t do. Garage, shops and `/devsandbox` show the same ones
@@ -275,6 +297,8 @@ whole scene draws in a few hundred calls.
   action points, against animals, a gang or one heavy, for scrap and with the life and
   the clothes you really have. Nobody has to, and nothing else in the game needs it.
   Two wins there are enough for the town to trust you.
+  Up to three of your riders can come in with you (`pitSide.js`): there are more to fight
+  then, or stronger ones, and a win pays a tenth more scrap for each of them.
 - **Your riders in a fight** — meet somebody in the road and your crew fights beside you.
   You play the turns of every one of them as well as your own, in the order you like.
   LET THEM DO IT hands over one turn, ORDERS: ONLY ME lets them think for themselves, and
@@ -287,14 +311,44 @@ whole scene draws in a few hundred calls.
 - **Finishing hits** (`finish.js`, `endings.js`) — in fights on foot the last hit, and any
   other very bad one, takes somebody down in a way that fits the weapon: strangers, animals,
   your riders and you. WOUNDS in the settings turns it down or off, and nobody dies of it.
+- **Operations** (`ops.js`, `surgery.js`) — your riders don’t die, but one who gets torn open, cut
+  in two, burnt, melted or frozen in a fight on foot is out: no riding, no fighting, and nothing
+  you carry helps. Any healer can put them back together with one biopolymer mortar, theirs or
+  yours, and under your own flag the work is free. `BAD` in `ops.js` lists the hits that do it.
 - **Somebody in the road** — after a ride in the wasteland, somebody may be standing between
   you and the town (`src/game/brawl/road.js`). Fight them, pay them or go round. It happens
-  on about one ride in six where your flag flies, and on more than one in three where another
-  faction holds the town. Eight of the encounters happen only once. Your riders get off and
-  fight beside you, up to three of them, with their own gun and life; nobody dies. When you’ve
-  won, you go through what the others left: goods, clothes, scrap, and now and then a gun that
-  still works. In seven towns you earn trust by standing up for them in a fight like that.
-  Hunting still works everywhere.
+  after about four rides in ten: least where your flag flies, most where another faction holds
+  the town. Most of these fights are made up on the spot (`gen.js`): who, where they stand,
+  what they carry and what lies about, matched to your gun, armour, life and riders
+  (`match.js`). The page says EVEN or THEY’RE STRONGER before you choose. Some encounters are
+  written, and happen only once. Your riders get off and fight beside you, up to three of
+  them, with their own gun and life; nobody dies. When you’ve won, you go through what the
+  others left: goods, clothes, scrap, and now and then a gun that still works. In seven towns
+  you earn trust by standing up for them in a fight like that. Hunting still works everywhere.
+- **Under the banner** (`banner.js`) — winning a banner race opens the way to the banner. To
+  take it down you have to fight for it on foot. Lose, and it stays up, but you can come back
+  for the fight without racing again (TAKE IT DOWN on the map).
+- **Work that pays with a thing** (`work.js`, `jobs.js`, `jobMake.js`) — one to five people in every
+  town have a fight for you and pay with an item. They stand under two crossed irons: ask “Do you
+  need help with anything?” 31 of these jobs are written and happen once, and you can do several in
+  one visit. The rest are made up on the spot and never run out, one between two rides.
+- **Long hauls** (`hauls.js`, `haulRun.js`, `tales/`) — jobs over two to five roads in one go.
+  There is no map and no town in between, only a page with CONTINUE and QUIT, and quitting
+  fails the job. Most roads end with a fight on foot. You have three chances, and a wreck, a
+  road that went wrong or a lost fight costs one. Closing the game is not quitting: the job
+  goes on from the same page. Every town has one to four of them, on the brown waybill above
+  the contracts. Seven kinds come back with other people, places and goods (`haulKinds.js`):
+  parcel, supplies, medicine, bag, escort, hunt and a round against three others. Twelve are
+  stories that are told once (`tales/`). `/devsandbox` → **Long hauls** starts any of them.
+- **Relic guns** (`ownGuns.js`, `oldRelics.js`) — thirteen of them, each with a model of its own
+  in three stages, so you can tell every gun by its outline.
+- **Relics** (`iron.js`) — twenty things no shop sells: thirteen guns, three that hang on every
+  bike you ride, and four to wear. People pay with them for hard work: contracts on the board, long
+  hauls, ten of the fight jobs and the stories, each in several towns, and what they offer changes
+  every few rides. A star on the map marks a town that pays with one you don’t have, and the garage
+  page RELICS lists them, the closest first. You can win the same relic gun again for your riders.
+- **Better guns** — the gun dealer in every town improves any gun you own from MK1 to MK3: the one
+  in your hand, the one on the bike, lost ones and relics.
 - **Tournament** — a five-race championship across every circuit with
   15-12-10-… points, standings between races and a champion screen.
 - **Package Run** — capture the package: a glowing crate (with a sky

@@ -5,7 +5,7 @@ import { numberMat } from './bikeParts.js';
 import { CLS } from './finish.js';
 import { versionTen } from './bitoTen.js';
 import { milkBike } from './bikeMilk.js';
-import { Lump, grade, graded, loft, sheet, rbox, limb, outline, of, FIN, poly, seal, rgb, mul, mixc, mix, clamp, sst, vec, TAU, HP, WHEEL, FORK, SQUAT, PULL, SPIN, LOOK, RIPPLE, FLAP, GILL, surface, joints, boneOf } from './bitoCast.js';
+import { Lump, grade, graded, loft, sheet, rbox, limb, outline, of, FIN, poly, seal, rgb, mul, mixc, mix, clamp, sst, vec, TAU, HP, WHEEL, FORK, SQUAT, PULL, SPIN, LOOK, RIPPLE, GILL, surface, joints, boneOf } from './bitoCast.js';
 import { BONES, RUNS } from './tissueBone.js';
 import { tissueFlow } from './tissueFlow.js';
 
@@ -71,10 +71,10 @@ function saddle(T, top, wd, z0, z1, f = FIN.seat) {
 const guard = (T, [y, z], r, w, a0, a1, f, lip = 0.044) => T.put(thick(sheet((u, v) => { const a = mix(a0, a1, v), s = u * 2 - 1, q = r - Math.pow(Math.abs(s), 2.5) * lip, e = Math.min(1, Math.min(v, 1 - v) * 7 + 0.55); return [s * w * e, y + Math.cos(a) * q, z + Math.sin(a) * q]; }, 8, 14), 0.003), f);
 
 // a cast wheel: rim with its drop centre and safety humps, blades, hub with bearings. arms(T, rr): what holds the rim
-function cast(mat, M, { r, w, rim = 0.062, f = FIN.cast, lip = FIN.mill, hub = 0.034, wide = 0.062, spokes = 5, split = 0.16, sz = 40, sec = null }) {
+function cast(mat, M, { r, w, rim = 0.062, f = FIN.cast, lip = FIN.mill, hub = 0.034, wide = 0.062, spokes = 5, split = 0.16, sz = 40, sec = null, own = false }) { // own: the tyre only, what holds it is somebody else's work
   const g = new THREE.Group(), rr = r - rim, h = w / 2, ty = new Lump(), T = new Lump(); f = gilded(M, f); lip = gilded(M, lip); const group = g;
   ty.moving(WHEEL, () => ty.tyre(r, w, { rim, sec })); { const K = { parts: [] }; ty.into(K); const m = meshOf(K, mat); group.add(m); }
-  T.moving(WHEEL, () => {
+  if (!own) T.moving(WHEEL, () => {
     T.lathe([[rr + 0.009, -h * 0.76], [rr + 0.004, -h * 0.82], [rr - 0.004, -h * 0.80], [rr - 0.009, -h * 0.72], [rr - 0.012, -h * 0.5], [rr - 0.026, -h * 0.34], [rr - 0.026, h * 0.34], [rr - 0.012, h * 0.5], [rr - 0.009, h * 0.72], [rr - 0.004, h * 0.80], [rr + 0.004, h * 0.82], [rr + 0.009, h * 0.76]], [0, 0, 0], [1, 0, 0], f, sz); for (const s of [1, -1]) T.lathe([[rr + 0.0045, s * h * 0.822], [rr - 0.0035, s * h * 0.806]], [0, 0, 0], [1, 0, 0], lip, sz);
     if (spokes) for (let i = 0; i < spokes; i++) for (const d of split ? [-split, split] : [0]) { const a = (i / spokes) * TAU, g2 = loft([[hub - 0.004, 0, 0, wide * 0.42, 0.017, 0.62], [hub + 0.035, 0, 0, wide * 0.30, 0.0125, 0.62], [rr * 0.62, 0, 0, wide * 0.24, 0.0105, 0.62], [rr - 0.045, 0, 0, wide * 0.30, 0.0125, 0.62], [rr - 0.02, 0, 0, wide * 0.52, 0.021, 0.62]], { axis: 'y', seg: 7, sub: 1 }); place(g2, 0, 0, 0, d * 0.62); T.put(place(g2, 0, 0, d * 0.055, a), f); }
     if (hub) T.lathe([[0.013, -wide], [hub * 0.86, -wide], [hub, -wide + 0.006], [hub, -wide * 0.5], [hub * 1.12, -wide * 0.3], [hub * 1.12, wide * 0.3], [hub, wide * 0.5], [hub, wide - 0.006], [hub * 0.86, wide], [0.013, wide]], [0, 0, 0], [1, 0, 0], f, 28); if (hub) for (const s of [1, -1]) T.bearing([s * wide, 0, 0], [s, 0, 0], hub * 0.72);
@@ -420,7 +420,7 @@ export function bitoBikes({ raked, hubbed }) {
 
   return {
     ...milkBike({ raked, numbers, dzus, grip, peg, plateHolder, tailLamp, saddle, gilded, cast, done, CAN }), // bikeMilk.js, the first of them
-    ten: { ...versionTen({ raked, numbers, dzus, grip, peg, headlamp, plateHolder, gilded, cast, done, into }), grade }, // bitoTen.js
+    ten: { ...versionTen({ raked, numbers, peg, plateHolder, gilded, cast, done, into }), grade }, // bitoTen.js
     nature: { rig: RIG.nature, build: buildNature, wheels: natureWheels, tail: [0, 0.86, -0.83], whip: { x: 0.03, y: 0.812, z: -0.80 }, rack: [0.875, -0.76, [0.050, 0.797, -0.640]], discs: [0.070, 0.092, 1], electric: true, clean: true, coat: true, room: 1.08, lamps: [[0, 0.935, 0.575]], brakes: natureStops, engine: natureGear, grade },
     tissue: { rig: RIG.tissue, build: buildTissue, wheels: tissueWheels, tail: [0, 0.63, -1.135], rack: [0.860, -0.80, [0.050, 0.735, -0.760]], discs: [0.056, 0.058, 1], electric: true, clean: true, coat: true, room: 1.12, lamps: [[0, 0.812, 0.724]], brakes: (K, lvl, what) => into(K, (T) => brakes(T, lvl, what), true), engine: tissueGear, grade },
   };
