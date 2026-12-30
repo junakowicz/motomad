@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { arenaState, atStake, attempt, ATTEMPTS, bossPay, REMATCH } from '../game/bosses.js';
 import { loadArsenal } from '../game/weapons.js';
-import { flagState } from '../game/faction.js';
+import { FOUND_AT, canFound, flagState } from '../game/faction.js';
 import { SETTLEMENTS } from '../game/rpg.js';
 import { cap, flagMission, lostRoad } from '../game/missions.js';
 import { WEAK, lifeOf, percent } from '../game/life.js';
@@ -22,7 +22,7 @@ export function Ways({ f, words = false, onAsk = null }) { // with onAsk it's a 
 export function HowOurs({ rpg, town, onClose }) {
   const f = flagState(rpg, town), T = cap(town), m = useMemo(() => flagMission(town, rpg), [rpg, town]), born = useRef(performance.now()), shut = useRef(null); shut.current = () => { play('back'); onClose(); };
   useEffect(() => { const k = (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; e.stopImmediatePropagation(); if (e.repeat || performance.now() - born.current < 250) return; if (['Enter', 'Escape', 'Backspace', ' '].includes(e.key)) { e.preventDefault(); shut.current(); } }; window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true); }, []);
-  const roads = m.steps.filter((q) => f.legs.some((l) => l.trackId === q.key)), rest = m.steps.filter((q) => !roads.includes(q)), line = (q, note) => <li key={q.key} className={q.done ? 'done' : ''}><b>{q.text}</b>{note && !q.done && q.note && <span>{q.note}</span>}</li>;
+  const roads = m.steps.filter((q) => f.legs.some((l) => l.trackId === q.key)), rest = m.steps.filter((q) => !roads.includes(q)), own = !!rpg.founded, line = (q, note) => <li key={q.key} className={q.done ? 'done' : ''}><b>{q.text}</b>{note && !q.done && q.note && <span>{q.note}</span>}</li>;
   return (
     <div className="ar how" onClick={(e) => { if (e.target === e.currentTarget) shut.current(); }} role="dialog" aria-modal="true" aria-label={`How ${T} becomes yours`} data-testid="how-ours">
       <section>
@@ -30,11 +30,14 @@ export function HowOurs({ rpg, town, onClose }) {
         <h2>{SETTLEMENTS[town].name}</h2>
         <div className="cols"><div>
         <h3>1. WIN THE ROADS <em>{f.won} OF {f.need}</em></h3>
-        {!f.roads && <p>Go to the town at the other end, take the contract for the road there, and come first yourself. Your riders can’t win it for you.</p>}
+        {!f.roads && <p>Go to the town at the other end, take the contract for the road there, and come first yourself.{own && ' Your riders can’t win it for you.'}</p>}
         <ul>{roads.map((q) => line(q, false))}</ul>
         </div><div>
         <h3>2. {f.held ? 'THE BANNER, THE ARENA AND THE FLAG' : 'THE ARENA AND THE FLAG'}</h3>
-        <ul>{rest.map((q) => line(q, true))}</ul>
+        <ul>{rest.map((q) => line(!own && q.key === 'banner' ? { ...q, note: 'The job for it comes once you have your own faction.' } : q, true))}{!own && [
+          { key: 'letter', text: 'Start your own faction.', note: canFound(rpg) ? 'There is a letter for you on the map. Open it.' : `Reach level ${FOUND_AT}, and a letter comes for you on the map. Every ride counts.` },
+          { key: 'plant', text: `Plant the flag in ${T}.` },
+        ].map((q) => line(q, true))}</ul>
         <h3>WHAT YOU GET</h3>
         <p>In a town with your flag, fuel and the healer are free and the shops are cheaper. It also gives you 3 scrap for every ride you finish. Between towns that are yours, you can travel without racing.</p>
         </div></div>
@@ -46,7 +49,7 @@ export function HowOurs({ rpg, town, onClose }) {
 // one line while it is shut, for people who have started winning roads
 export const CHALLENGE = 'CHALLENGE THE BOSS';
 export const chances = (s, town) => { const left = ATTEMPTS - attempt(s, town) + 1; return left === 1 ? 'Last attempt. Lose, and one road is theirs again.' : left === ATTEMPTS ? `You have ${left} attempts.` : `${left} attempts left.`; };
-export const quiet = (s, town) => { const a = arenaState(s, town), lost = lostRoad(s, town); if (lost) return `${lost.name} is theirs again. Win it back, and the arena opens.`; return a.boss && a.state === 'shut' && (s.founded || flagState(s, town).won) ? `The arena opens when ${a.left === 1 ? 'one more road is' : `${a.left} more roads are`} ours.` : null; };
+export const quiet = (s, town) => { const a = arenaState(s, town), lost = lostRoad(s, town); if (lost) return `${lost.name} is theirs again. Win it back, and the arena opens.`; return a.boss && a.state === 'shut' && !s.flags?.[town] ? `The arena opens when ${a.left === 1 ? 'one more road is' : `${a.left} more roads are`} ours.` : null; };
 
 // Who is waiting inside, before you say yes. Tells the hint and never the trick.
 export function Arena({ rpg: s0, town, onFight, onClose }) {
