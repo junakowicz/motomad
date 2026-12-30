@@ -35,8 +35,8 @@ export const TUNE = {
   lent: { pistol: 0.99, smg: 1.05, scatter: 1.02, rail: 1.08, thumper: 1 },                                                                    // and in the hands of your riders, on top of that
   rushed: { pistol: 0.96, smg: 1.02, scatter: 1.08, rail: 0.82, thumper: 0.92 },                                                               // the same against those who come at you with their hands or teeth
   type: { incendiary: 0.54, corrosive: 0.82, cryo: 1, shock: 1 },                                                                              // the same for what kind of damage it does
-  how: { cover: 0.015, busy: 0.17, line: 0.07, split: 0.038, ring: 0.011, tail: 0.057, near: 0.071, far: 0.11 },                               // and about how they stand, and the ground: more is better for you
-  short: { cover: -0.13, busy: 0.1, line: 0.039, split: 0.015, ring: -0.07, tail: -0.24, near: -0.42, far: 0.18 }, long: { cover: -0.16, busy: -0.082, line: -0.27, split: -0.17, ring: 0.003, tail: 0.003, near: 0.081, far: -0.41 }, // on top of how, for those who have to come close (irons, scatterguns, teeth), and for those with a rail gun
+  how: { cover: 0.077, busy: 0.121, line: 0.109, split: 0.156, ring: 0.11, tail: 0.2, near: 0.011, far: 0.06 },                               // and about how they stand, and the ground: more is better for you
+  short: { cover: 0.004, busy: 0.117, line: 0.124, split: -0.015, ring: 0.081, tail: -0.161, near: -0.195, far: 0.143 }, long: { cover: -0.214, busy: -0.095, line: -0.376, split: -0.23, ring: 0.032, tail: -0.171, near: -0.211, far: -0.289 }, // on top of how, for those who have to come close (irons, scatterguns, teeth), and for those with a rail gun
   count: { 1: 0.4, 2: 0.18, 3: -0.006, 4: 0.021, 5: 0.058, 6: -0.001 }, with: { 0: -0.21, 1: -0.12, 2: -0.025, 3: 0.18 },                      // and about how many of them there are, and how many come with you
   ground: { narrow: 0.11, thick: 0.11, strewn: 0.092, drums: 0.045, wrecks: 0.13, open: 0.096, bar: 0.1 },
 };

@@ -94,18 +94,20 @@ export function groundOf(word, land, { with: own = [], beasts = false, fuel = 0,
   if (word === 'thick') return { ...o, tall: 8, low: 4, open: { ...o.open, talls: [side, side, ...S.talls] } }; return beasts ? { ...o, tall: 2, low: 6 } : o;
 }
 
-// ---- where they stand when it starts. fwd: 0 straight ahead of you, 1 straight behind you
-const NEED = { ring: 3, split: 2, tail: 2 }, MID = { ring: 1, tail: 1 }; // so many of them it takes, and the ways that begin with you in the middle
-export const middle = (how) => MID[how] || 0;
+// ---- where they stand when it starts: always on the other half of the ground, GAP rows or more from you, whatever `how` says. How is only
+// the shape they stand in over there. rules.js keeps your own riders APART from them as well
+const NEED = { ring: 3, split: 2, tail: 2 }, GAP = 8; // so many of them it takes
+export const middle = () => 0; // nobody begins in the middle of them any more
 export function place(foes, G, how, r) {
-  const me = G.you, [mx, mz] = spot(me), bad = new Set([me]), free = [...G.all].filter((h) => !G.tall.has(h) && !G.low.has(h) && h !== me).map((h) => { const [x, z] = spot(h), d = dist(h, me); return { h, x, z, d, a: Math.atan2(x - mx, -(z - mz)) }; }); // a: 0 is up the road, plus to the right
+  const me = G.you, [mx] = spot(me), bad = new Set([me]), free = [...G.all].filter((h) => !G.tall.has(h) && !G.low.has(h) && h !== me).map((h) => { const [x, z] = spot(h), d = dist(h, me); return { h, x, z, d }; });
   const sees = (h) => { const n = dist(h, me); for (const l of [...G.low]) if (dist(l, h) === 1 && dist(l, me) < n && dist(l, me) + 1 >= n - 0.5) return true; return false; }, turn = r() * 0.8 - 0.4, n = foes.length; // sees: something low between the two of you
-  const want = (i, q, p) => { const o = i - (n - 1) / 2, off = (a) => Math.abs(Math.atan2(Math.sin(q.a - a), Math.cos(q.a - a)));
-    if (how === 'ring') return Math.abs(q.d - 5) * 3 + off(turn + (i / n) * Math.PI * 2) * 9; if (how === 'near') return Math.abs(q.d - 3) * 4 + off(o * 0.62) * 5; if (how === 'far') return Math.abs(q.z + 9.4) * 1.4 + Math.abs(q.x - o * 4.6) * 1.2;
-    if (how === 'split') return Math.abs(q.z - (mz > 5 ? 0.5 : mz - 5)) * 1.3 + Math.abs(q.x - (i % 2 ? 1 : -1) * (6.4 + (i >> 1) * 1.7)) * 1.6; if (how === 'tail') return i % 2 ? Math.abs(q.d - 5) * 2.4 + off(Math.PI + (i > 2 ? 0.7 : -0.2)) * 9 : Math.abs(q.d - 5.5) * 2.4 + off((i >> 1) * 0.6 - 0.2) * 9;
-    if (how === 'busy') return Math.hypot(q.x - Math.cos(i * 2.1 + turn) * 1.9, q.z + 7.4 - Math.sin(i * 2.1 + turn) * 1.5) * 2; if (how === 'cover') return (sees(q.h) ? 0 : 14) + Math.abs(q.d - (p.ideal < 4 ? 6 : 8)) * 1.6 + Math.abs(q.x - mx - o * 3) * 0.9;
+  const across = free.filter((q) => (rOf(me) - rOf(q.h)) >= GAP), to = (q, x, z) => Math.abs(q.x - x) * 1.5 + Math.abs(q.z - z) * 1.7;
+  const want = (i, q, p) => { const o = i - (n - 1) / 2, u = n > 1 ? o / ((n - 1) / 2) : 0;
+    if (how === 'ring') return to(q, u * 8, -7 + Math.abs(u) * 5.5); if (how === 'near') return to(q, o * 2.8, -1.4); if (how === 'far') return Math.abs(q.z + 9.4) * 1.4 + Math.abs(q.x - o * 4.6) * 1.2;
+    if (how === 'split') return to(q, (i % 2 ? 1 : -1) * (6.2 + (i >> 1) * 1.3), -3 - (i >> 1) * 1.6); if (how === 'tail') return i % 2 ? to(q, ((i >> 1) - (n - 2) / 4) * 3.4, -8.6) : to(q, ((i >> 1) - (n - 1) / 4) * 3.4, -2);
+    if (how === 'busy') return Math.hypot(q.x - Math.cos(i * 2.1 + turn) * 1.9, q.z + 7.4 - Math.sin(i * 2.1 + turn) * 1.5) * 2; if (how === 'cover') return (sees(q.h) ? 0 : 14) + Math.abs(q.d - (p.ideal < 4 ? 8 : 10)) * 1.6 + Math.abs(q.x - mx - o * 3) * 0.9;
     return Math.abs(q.z + 5.6) * 2 + Math.abs(q.x - o * 2.6) * 1.6; };
-  foes.forEach((p, i) => { let best = null, m = 1e9; for (const q of free) { if (bad.has(q.h) || q.d < 2) continue; const v = want(i, q, p) + r() * 0.6 + ([...G.fuel].some((x) => dist(x, q.h) === 1) ? 4 : 0) + ([...bad].some((x) => x !== me && dist(x, q.h) < 2) ? 6 : 0); if (v < m) { m = v; best = q.h; } } if (best == null) return; p.at = best; bad.add(best); });
+  foes.forEach((p, i) => { let best = null, m = 1e9; for (const q of across) { if (bad.has(q.h)) continue; const v = want(i, q, p) + r() * 0.6 + ([...G.fuel].some((x) => dist(x, q.h) === 1) ? 4 : 0) + ([...bad].some((x) => x !== me && dist(x, q.h) < 2) ? 6 : 0); if (v < m) { m = v; best = q.h; } } if (best == null) return; p.at = best; bad.add(best); });
   return foes;
 }
 

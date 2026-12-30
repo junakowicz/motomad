@@ -20,20 +20,20 @@ const folk = (n) => (n === 1 ? 'somebody' : `${num(n)} people`);
 const PEOPLE = {
   line: (N, o) => (o ? `${N} is standing in the middle of the road.` : `${N} are standing across the road, side by side.`),
   cover: (N, o) => (o ? `${N} is waiting for you, low down behind something by the road.` : `${N} are waiting for you, low down behind whatever’s lying by the road.`),
-  ring: (N) => `${N} get up when you’re already between them. They’re on every side of you.`,
-  near: (N, o) => (o ? `${N} steps out right in front of you.` : `${N} step out right in front of you.`),
+  ring: (N) => `${N} have spread out in a half circle across the road, and you’re riding into the open end of it.`,
+  near: (N, o) => (o ? `${N} steps out onto the road and comes towards you.` : `${N} step out onto the road and come towards you.`),
   far: (N, o) => (o ? `${N} is standing a good way up the road, watching you come.` : `${N} are standing a good way up the road, well apart, watching you come.`),
   split: (N, o, n) => (n === 2 ? `${N} are waiting for you, one on each side of the road.` : `${N} are waiting for you on both sides of the road.`),
-  tail: (N, o, n) => `${N} have let you come close. ${Cap(num(Math.ceil(n / 2)))} of them ${n > 2 ? 'are' : 'is'} in front of you, and ${num(Math.floor(n / 2))} ${n > 3 ? 'are' : 'is'} behind you.`,
+  tail: (N, o, n) => `${N} are waiting for you up the road. ${Cap(num(Math.ceil(n / 2)))} of them ${n > 2 ? 'are' : 'is'} in front, and ${num(Math.floor(n / 2))} ${n > 3 ? 'are' : 'is'} further back.`,
   busy: (N, o) => (o ? `${N} is standing by the road, facing the other way. It takes them a moment to notice you.` : `${N} are standing together by the road, facing the other way. It takes them a moment to notice you.`),
 };
 const BEASTS = {
   line: (N, o) => (o ? `${N} is standing in the road, and it doesn’t move.` : `${N} are standing in the road, and they don’t move.`),
-  ring: (N) => `${N} come out from every side at once, and you’re in the middle.`,
-  near: (N, o) => (o ? `${N} comes out right in front of you.` : `${N} come out right in front of you.`),
+  ring: (N) => `${N} come out up the road and spread out in a half circle in front of you.`,
+  near: (N, o) => (o ? `${N} comes out onto the road and starts towards you.` : `${N} come out onto the road and start towards you.`),
   far: (N, o) => (o ? `${N} is sitting on the road, a good way up.` : `${N} are sitting on the road, a good way up.`),
   split: (N, o, n) => (n === 2 ? `${N} are coming at you, one from each side of the road.` : `${N} are coming at you from both sides of the road.`),
-  tail: (N, o, n) => `${N} have been following you. ${Cap(num(Math.ceil(n / 2)))} of them ${n > 2 ? 'are' : 'is'} in front of you now, and ${num(Math.floor(n / 2))} ${n > 3 ? 'are' : 'is'} behind you.`,
+  tail: (N, o, n) => `${N} have been waiting for you up the road. ${Cap(num(Math.ceil(n / 2)))} of them ${n > 2 ? 'are' : 'is'} in front, and ${num(Math.floor(n / 2))} ${n > 3 ? 'are' : 'is'} further back.`,
   busy: (N, o) => (o ? `${N} is busy with something on the road. It takes it a moment to notice you.` : `${N} are busy with something on the road. It takes them a moment to notice you.`),
 };
 // ---- what the ground is like, by what grows or lies there (WALLS in gen.js)

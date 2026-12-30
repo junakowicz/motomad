@@ -127,7 +127,7 @@ function Crew({ v, B, touch }) {
 const low = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
 
 // what it would mean for the ones on your side
-const own = (l) => <>{l.hit && <em className="bw-own hit">Hurts {l.hit} as well</em>}{l.way && <em className="bw-own">{Cap(l.way)} {l.one ? 'is' : 'are'} in the way. A miss won’t hit {l.one ? 'them' : l.way === 'you' ? 'you' : 'them'}</em>}</>;
+const own = (l) => <>{l.hit && <em className="bw-own hit">Hurts {l.hit} as well</em>}{l.way && <em className="bw-own">A miss can hit {l.way}</em>}</>;
 
 function Panel({ v, B, bag, setBag, some, touch }) {
   const box = useRef(null); useEffect(() => { const fit = () => { const w = box.current?.parentElement?.clientHeight; const row = window.innerWidth < window.innerHeight * 0.8 && v.crew.length ? 0.05 : 0; if (w) B.world.lift = Math.min(0.2, (box.current.offsetHeight / w) * 0.52) - row; }; fit(); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit); }, [B]); // the middle of the picture is the middle of what the strip leaves free

@@ -40,8 +40,9 @@ export class Brawl {
   constructor({ seed = 1, ground, you, mates = [], foes }) {
     this.rnd = dice(seed * 31 + 7); this.g = ground; this.tall = new Set(ground.tall); this.low = new Set(ground.low); this.fuel = new Set(ground.fuel); this.guns = new Map(); this.marks = []; this.over = null; this.turns = 0; this.log = [];
     this.all = [you, ...mates, ...foes].map((k, i) => ({ i, foe: i > mates.length, out: null, down: false, knock: 0, slow: 0, burn: 0, venom: 0, strain: {}, bad: {}, turned: 0, kept: 0, seen: 0, armed: !!k.gun, ...k }));
-    this.you = this.all[0]; if (this.you.flesh) this.you.flesh.g = this.you; this.you.at = ground.you; const taken = new Set();
-    for (const a of this.all) { if (a.at == null) { const pool = a.foe ? ground.pool : ground.beside; const want = a.start ?? 0, free = pool.filter((h) => !taken.has(h) && ![...taken].some((x) => dist(x, h) < 2)); a.at = free[Math.min(free.length - 1, Math.floor(want * 5 + this.rnd() * 6))] ?? pool.find((h) => !taken.has(h)); } taken.add(a.at); if (a.gun) a.gun.left ??= a.gun.pool; if (!a.foe) a.bag = this.you.bag; }
+    this.you = this.all[0]; if (this.you.flesh) this.you.flesh.g = this.you; this.you.at = ground.you; const taken = new Set([this.you.at]), set = this.all.filter((a) => a.at != null); for (const a of set) taken.add(a.at);
+    const apart = (h, a) => { for (const x of this.all) if (x.at != null && x.foe !== a.foe && dist(x.at, h) < (x === this.you ? 8 : 6)) return false; return true; }; // the two sides never begin close to each other
+    for (const a of this.all) { if (a.at == null) { const near = a.foe ? ground.pool : ground.beside, far = near.filter((h) => apart(h, a)), pool = far.some((h) => !taken.has(h)) ? far : near; const want = a.start ?? 0, free = pool.filter((h) => !taken.has(h) && ![...taken].some((x) => dist(x, h) < 2)); a.at = free[Math.min(free.length - 1, Math.floor(want * 5 + this.rnd() * 6))] ?? pool.find((h) => !taken.has(h)); } taken.add(a.at); if (a.gun) a.gun.left ??= a.gun.pool; if (!a.foe) a.bag = this.you.bag; }
     this.quickest = [...this.all].sort((a, b) => b.quick - a.quick || a.i - b.i).map((a) => a.i); this.order = [...this.quickest]; this.n = -1; this.next();
   }
 
@@ -129,11 +130,18 @@ export class Brawl {
   shootAt1(h) { const a = this.who, o = this.oddsAt(h); if (!o.ok || o.why || !this.can(a, o.ap)) return null; a.ap -= o.ap; const g = a.gun; g.left -= g.cost; const ok = this.rnd() * 100 < o.chance; this.say('shot', { i: a.i, to: null, thing: h, gun: g.id, shots: [ok ? { ok, at: h, thing: h } : { ok, ...this.stray(a, { at: h, i: -1 }, g, null) }] }); if (ok) this.blow(h, a); this.cold(a); this.settle(); return true; }
   oddsAt(h, a = this.who) { const g = a.gun; if (!a.armed || !g || !this.fuel.has(h)) return { ok: false, chance: 0, ap: 0, list: [] }; const d = dist(a.at, h), L = line(a.at, h), see = !L.some((x) => this.tall.has(x)); return { ok: see, why: !see ? 'NO CLEAR SHOT' : a.ap < g.ap ? 'NOT ENOUGH AP' : g.left < g.cost ? 'THE GUN IS EMPTY' : null, ap: g.ap, chance: clamp(r5(a.skill + 12 - Math.max(0, d - g.near) * g.drop), LOW_ODDS, TOP_ODDS), list: [], d, lo: 0, hi: 0 }; }
   roll([lo, hi]) { return lo + this.rnd() * (hi - lo); }
-  stray(a, t, g, cover) { // where a miss lands. Whoever stands behind may be unlucky, and so may whatever they hide behind
+  stray(a, t, g, cover) { // where a miss lands. Whoever stands in the way or behind may be unlucky, whichever side they are on, and so may whatever is hidden behind
+    const into = (b, h) => ({ at: h, into: 'body', other: b.i, ...this.hurt(b, this.roll(g.dmg), { by: a, type: g.type, stun: g.stun }) });
+    if (g.act !== 'seek') for (const h of this.between(a.at, t.at, a).line) { const b = this.on(h); if (b && b !== a && this.rnd() < 0.35) return into(b, h); }
     if (cover != null) { this.fuel.has(cover) && this.later(() => this.blow(cover, a)); return { at: cover, into: 'cover' }; }
     const d = dist(a.at, t.at), past = line(a.at, this.beyond(a.at, t.at, 4), this.rnd() < 0.5 ? 1 : -1).filter((h) => dist(a.at, h) > d && this.g.all.has(h)); let at = t.at;
-    for (const h of past) { if (this.tall.has(h)) return { at: h, into: 'wall' }; const b = this.on(h); if (b && b !== a && (a.foe || b.foe) && this.rnd() < 0.3) return { at: h, into: 'body', other: b.i, ...this.hurt(b, this.roll(g.dmg), { by: a, type: g.type, stun: g.stun }) }; if (this.fuel.has(h) && this.rnd() < 0.35) { this.later(() => this.blow(h, a)); return { at: h, into: 'cover' }; } at = h; if (this.rnd() < 0.45) break; }
+    for (const h of past) { if (this.tall.has(h)) return { at: h, into: 'wall' }; const b = this.on(h); if (b && b !== a && this.rnd() < 0.3) return into(b, h); if (this.fuel.has(h) && this.rnd() < 0.35) { this.later(() => this.blow(h, a)); return { at: h, into: 'cover' }; } at = h; if (this.rnd() < 0.45) break; }
     return { at, into: 'dirt', off: [this.rnd() - 0.5, this.rnd() - 0.5] };
+  }
+  // those on the side of a who a miss could hit: in the way, or up to four hexes behind the one it is meant for
+  risk(p, q, a) {
+    const d = dist(p, q), end = this.beyond(p, q, 4), o = new Set(), own = (h) => { const b = this.on(h); if (b && b !== a && b.foe === a.foe) o.add(b.i); };
+    if (a.gun?.act !== 'seek') this.between(p, q, a).line.forEach(own); for (const s of [1, -1]) for (const h of line(p, end, s)) { if (dist(p, h) <= d) continue; if (!this.g.all.has(h) || this.tall.has(h)) break; own(h); } return [...o];
   }
   beyond(p, q, n) { const L = Math.max(1, dist(p, q)), k = (L + n) / L, f = (h) => [(h % 64) - 32, Math.floor(h / 64) - 32], [a, b] = f(p), [c, d] = f(q); return (Math.round(b + (d - b) * k) + 32) * 64 + Math.round(a + (c - a) * k) + 32; }
   later(fn) { (this.queue ||= []).push(fn); }
