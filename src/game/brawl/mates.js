@@ -12,11 +12,10 @@ import { rider } from './kinds.js';
 // fight is the last one of minds.js; the pictures are cast.js's.
 //
 // They are not you: a little less armour and life, and they aim as well as the
-// stars next to their name say. When they go down they are hurt, and stay at
-// home for a ride (faction.js counts it), or need an operation if it was bad enough
-// (ops.js). Nobody dies and nobody leaves.
+// stars next to their name say. When they go down they need an
+// operation (ops.js). Nobody dies and nobody leaves.
 // ---------------------------------------------------------------------------
-export const MOST = 3, HURT = 1; // beside you, and rides a rider who was knocked out sits out
+export const MOST = 3; // beside you
 // -> [{ id, name, look, paint, plate, wounds, a }]: a is what rules.js wants, the rest is for the picture. ctx: faction.js
 export function matesOf(s, ctx) {
   if (!s?.founded) return []; const life = lifeOf(s), here = new Set(ready(s).map((m) => m.id));

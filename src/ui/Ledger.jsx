@@ -17,7 +17,7 @@ import { TRACKS } from '../game/tracks.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { askable, FACTION, FOUND_AT, SLOTS, RECRUITS, rankOf, crewOf, crewSlots, canFound, dropRider, restRider, stock, share, lend, plateCost, plateRider, kitOf, flagState, flagCount, TOWNS_ALL, allOurs, joinDeal } from '../game/faction.js';
 import { pitNews } from '../game/brawl/pitTalk.js';
-import { lifeOf, percent } from '../game/life.js';
+import { WEAK, lifeOf, percent } from '../game/life.js';
 import { missions, goalOf, pin, rumours, owns, wayTo, levelBrings, flagMission, lostRoad, joinText, both, cap } from '../game/missions.js';
 import { opMood, opOf } from '../game/ops.js';
 import { PartIcon, gunKind, gunPic } from './Parts.jsx';
@@ -52,6 +52,7 @@ const KIND = {
 };
 const Icon = ({ kind, power }) => (power ? <img src={bannerArt(power)} alt="" draggable={false} /> : kind === 'flag' ? <img src={flagArt()} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={KIND[kind]} /></svg>);
 const Caps = ({ n, of = 3, label }) => <span className="lg-caps" aria-label={label}>{Array.from({ length: of }, (_, i) => <img key={i} src={capArt()} alt="" className={i < n ? '' : 'off'} />)}</span>;
+const Health = ({ v, op, hurt }) => <p className={`lg-life ${op || hurt || v < WEAK ? 'low' : ''}`} data-testid="crew-life"><span>Life</span><i><s style={{ width: `${v * 100}%` }} /></i><b>{op ? 'NEEDS AN OPERATION' : hurt ? 'KNOCKED OUT' : `${percent(v)}%`}</b></p>; // how a rider of yours is, always there
 const roll = (i, d, n) => Math.min(n - 1, Math.max(0, i + d));
 
 // the cheapest step of a mission that can be done in this very town, now: no
@@ -184,7 +185,7 @@ function Crew({ rpg, save, nav, ctx }) {
               <div className="lg-face">{face(who.id) && <img src={face(who.id)} alt={who.name} draggable={false} />}</div>
               <div><h3>{who.name}</h3><p className="tag">{'★'.repeat(who.stars)}<s>{'★'.repeat(5 - who.stars)}</s> {who.tag}</p>
                 <p className="trust">Trust <Caps n={who.trust} label={`trust ${who.trust} of 3`} /></p>
-                <p className="record">{who.rides} {who.rides === 1 ? 'ride' : 'rides'}, {who.wins} won{lifeIn(who) < 0.995 ? `, ${percent(lifeIn(who))}% life left` : ''}</p></div>
+                <p className="record">{who.rides} {who.rides === 1 ? 'ride' : 'rides'}, {who.wins} won</p><Health v={opOf(who) || who.hurt ? 0 : lifeIn(who)} op={!!opOf(who)} hurt={who.hurt > 0} /></div>
             </header>
             <p className={`mood ${who.hurt || opOf(who) ? 'bad' : who.trust === 1 || who.rest ? '' : 'talk'}`}>{opOf(who) ? (sure === who.id ? `Then somebody else pays for the operation, and coming back costs ${joinDeal(who.id, dropRider(rpg, who.id)).cost} scrap.` : opMood(opOf(who))) : who.hurt ? `Hurt. Out for ${who.hurt} more ${who.hurt === 1 ? 'ride' : 'rides'}.` : who.trust === 1 ? 'One more bullet from you, and they are gone.' : who.rest ? 'Stays at home today.' : sorry}</p>
             {SLOT.map(([slot, label], k) => {

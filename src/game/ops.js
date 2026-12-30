@@ -4,12 +4,10 @@ import { lifeOf } from './life.js';
 // Who of your riders needs an operation, and what that means. Nobody of yours dies,
 // but some don't get up by themselves either.
 //
-//   THE RULE   whoever goes down in a fight on foot in a way that takes a piece of
-//              them off needs an operation. You have seen which ones those are: the
-//              chest torn open, cut in two, blown to pieces, melted, burnt, frozen
-//              and broken (brawl/finish.js has the names). A bullet hole, a blow, teeth or a
-//              shock leaves everything where it was, so they are hurt as always and
-//              stay at home for a ride.
+//   THE RULE   whoever goes down in a fight on foot needs an operation, whatever
+//              it was that did it and whoever won. What finished them (the names are in
+//              brawl/finish.js) only says what is written about it. Whoever is knocked off
+//              their bike in a race is hurt as always, and sits out a ride or two.
 //   THE SAVE   crew[].op = 'halves'   which of them it was. Nothing else, and
 //              whatever else stands there counts as nothing.
 //
@@ -20,16 +18,18 @@ import { lifeOf } from './life.js';
 //
 // Every fight on foot asks the same one function. bodies() in brawl/meet.js calls it
 // for the road, a banner, a job, a long haul and the pits:
-//   laidUp(s, matesAfter(f).ends) -> new state
+//   laidUp(s, { id: how they went down }) -> new state
 // ---------------------------------------------------------------------------
-export const BAD = { open: 'torn open', halves: 'cut in two', apart: 'blown to pieces', melted: 'half melted', burnt: 'burnt to the bone', frozen: 'frozen and broken' };
+export const DOWN = 'down'; // no finishing hit, but down all the same
+export const BAD = { open: 'torn open', halves: 'cut in two', apart: 'blown to pieces', melted: 'half melted', burnt: 'burnt to the bone', frozen: 'frozen and broken',
+  hole: 'shot through the chest', riddled: 'shot full of holes', current: 'burnt by a shock', iron: 'beaten down', mauled: 'mauled', [DOWN]: 'badly hurt' };
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 
 export const needsOp = (kind) => has(BAD, kind);
 export const opOf = (m) => (needsOp(m?.op) ? m.op : null); // of a crew entry
 export const patients = (s) => (Array.isArray(s?.crew) ? s.crew : []).filter(opOf);
 
-// ends: { id: how they went down }, for those of yours who did with a finishing hit
+// ends: { id: how they went down }, for those of yours who did
 export function laidUp(s, ends) {
   const bad = (Array.isArray(s.crew) ? s.crew : []).filter((m) => ends && has(ends, m?.id) && needsOp(ends[m.id])).map((m) => m.id); if (!bad.length) return s;
   const l = lifeOf(s), without = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => !bad.includes(id)));

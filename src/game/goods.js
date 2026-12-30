@@ -35,11 +35,11 @@ export const GOODS = {
   cream: { name: 'MYCELIUM CREAM', worth: 9, care: 1, text: 'It grows in slowly: 10% of your life after each of your next four rides.', glyph: 'M14 24h36v28c0 4-3 6-6 6H20c-3 0-6-2-6-6zM11 14h42v10H11zM23 42c1-10 17-10 18 0zM30 42c1 4 0 6-1 9h6c-1-3-2-5-1-9' },
   bandage: { name: 'SELF-HEALING BANDAGE', worth: 20, care: 1, text: '30% of your life at once. It stays on, and closes the next bad hit by itself.', glyph: 'M9 41 41 9a10 10 0 0 1 14 14L23 55A10 10 0 0 1 9 41zM22 28l14 14M28 22l14 14M29 32a1 1 0 1 0 .1 0M35 32a1 1 0 1 0 .1 0M32 29a1 1 0 1 0 .1 0M32 35a1 1 0 1 0 .1 0' },
   filler: { name: 'FILLER PASTE', worth: 35, care: 1, text: 'Fills up all of your life at once. It takes a ride to set, and until then your armour doesn’t mend.', glyph: 'M18 22h28v36H18zM22 22l4-8h12l4 8M29 14l1-10h4l1 10M18 30h28M18 50h28M12 58h40M26 36h12M26 43h8' },
-  mortar: { name: 'BIOPOLYMER MORTAR', worth: 75, care: 1, text: 'A healer needs one to put a rider back together who has lost a piece. It does nothing out on the road.', glyph: 'M7 33h50l-6 25H13zM13 33c1-11 12-15 20-10 7-4 15 1 17 10M41 23 46 16M43 14l8 5 7-11-7-4zM32 38.5l6.5 3.7v7.6L32 53.5l-6.5-3.7v-7.6z' },
+  mortar: { name: 'BIOPOLYMER MORTAR', worth: 75, care: 1, text: 'A healer needs one to put a rider back together who went down in a fight. It does nothing out on the road.', glyph: 'M7 33h50l-6 25H13zM13 33c1-11 12-15 20-10 7-4 15 1 17 10M41 23 46 16M43 14l8 5 7-11-7-4zM32 38.5l6.5 3.7v7.6L32 53.5l-6.5-3.7v-7.6z' },
 };
 export const PLAIN = Object.keys(GOODS).filter((g) => !GOODS[g].care); // what there is a market for
 // how many a healer or a dealer has: [at least, and up to that many more]
-const CARES = { healer: { cream: [4, 3], bandage: [3, 2], filler: [2, 2], mortar: [2, 1] }, dealer: { cream: [2, 2], bandage: [1, 2] } };
+const CARES = { healer: { cream: [4, 3], bandage: [3, 2], filler: [2, 2], mortar: [3, 1] }, dealer: { cream: [2, 2], bandage: [1, 2] } };
 export const careIn = (slot, r) => Object.fromEntries(Object.entries(CARES[slot] || {}).map(([g, [a, b]]) => [g, a + Math.floor(r() * (b + 1))])); // r: dice of its own, so that nobody else's delivery changes
 
 export const MARKET = {

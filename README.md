@@ -311,10 +311,11 @@ whole scene draws in a few hundred calls.
 - **Finishing hits** (`finish.js`, `endings.js`) — in fights on foot the last hit, and any
   other very bad one, takes somebody down in a way that fits the weapon: strangers, animals,
   your riders and you. WOUNDS in the settings turns it down or off, and nobody dies of it.
-- **Operations** (`ops.js`, `surgery.js`) — your riders don’t die, but one who gets torn open, cut
-  in two, burnt, melted or frozen in a fight on foot is out: no riding, no fighting, and nothing
-  you carry helps. Any healer can put them back together with one biopolymer mortar, theirs or
-  yours, and under your own flag the work is free. `BAD` in `ops.js` lists the hits that do it.
+- **Operations** (`ops.js`, `surgery.js`) — your riders don’t die, but whoever goes down in a
+  fight on foot is out: no riding, no fighting, and neither rides nor anything you carry helps.
+  Any healer can put them back together with one biopolymer mortar, theirs or yours, and under
+  your own flag the work is free. The ledger shows how much life each of them has. Being knocked
+  off the bike in a race only costs them a ride or two.
 - **Somebody in the road** — after a ride in the wasteland, somebody may be standing between
   you and the town (`src/game/brawl/road.js`). Fight them, pay them or go round. It happens
   after about four rides in ten: least where your flag flies, most where another faction holds
