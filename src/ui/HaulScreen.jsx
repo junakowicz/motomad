@@ -59,7 +59,7 @@ export function Opts({ items, onPick, onEsc = null }) {
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   useEffect(() => { box.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); }, [sel]);
   return <nav className="rr-list road-list" ref={box}>{items.map((o, i) => (
-    <button key={o.key || o.name} className={`mm-item ${sel === i ? 'on' : ''} ${o.locked ? 'locked' : ''} ${o.kind || ''}`} aria-disabled={o.locked || undefined} style={{ '--i': i }} data-testid={o.test || `haul-do-${o.key}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse' && sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={(e) => { e.currentTarget.blur(); onPick(o); }}>
+    <button key={o.key || o.name} className={`mm-item${o.under ? ' under' : ''} ${sel === i ? 'on' : ''} ${o.locked ? 'locked' : ''} ${o.kind || ''}`} aria-disabled={o.locked || undefined} style={{ '--i': i }} data-testid={o.test || `haul-do-${o.key}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse' && sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={(e) => { e.currentTarget.blur(); onPick(o); }}>
       <span className="mm-name">{o.label || o.name}</span>{o.line && <span className="mm-line">{o.line}</span>}
     </button>))}</nav>;
 }

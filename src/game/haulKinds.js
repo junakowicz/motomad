@@ -107,7 +107,7 @@ function BUILD({ kind, from, end, way, n, r, s, easy, seed }, W) {
   if (kind === 'hunt') {
     const F = { cloth: cloth[0] || 'rust', arms: 'pistols', how: 'line', most: 4, lead: [{ name: W.who.name, suit: W.who.suit, lid: W.who.lid, arm: pick(r, ['pistol', 'smg', 'scatter']), stars: Math.min(5, W.who.stars + 1), plate: 2, skin: W.who.skin, rough: she ? 1 : 0 }] };
     stages.cornered = { fight: F, title: say(KIND.hunt.corner, { who: X.WHO }), text: say(KIND.hunt.wall), say: `Give me ${W.who.what}.`, won: { to: 'got', text: say(KIND.hunt.sits) }, lost: { to: 'again', text: say(KIND.hunt.laughs) } };
-    stages.got = { title: `YOU’VE GOT ${X.WHO}`, text: fill(W.who.why), healer: false, opts: [{ label: `Take ${W.who.what} and let ${X.them} go.`, to: 'free' }, { label: `Bring ${X.them} back as well.`, to: 'both' }] };
+    stages.got = { title: `YOU’VE GOT ${X.WHO}`, text: fill(W.who.why), healer: false, opts: [{ label: `Take ${W.who.what} and let ${X.them} go.`, note: 'JOB DONE. MORE XP', to: 'free' }, { label: `Bring ${X.them} back as well.`, note: 'JOB DONE. MORE SCRAP, LESS XP', to: 'both' }] };
     stages.free = { end: 'free', title: 'BACK HOME', text: say(END.free), pay: { ...pay, xp: Math.round((pay.xp * 1.1) / 10) * 10 } }; stages.both = { end: 'both', title: 'BACK HOME', text: say(END.both), pay: { ...pay, xp: Math.round((pay.xp * 0.8) / 10) * 10, scrap: Math.round((pay.scrap * 1.08) / 5) * 5 } };
   } else if (kind === 'round') {
     const L = stages[`road${n - 1}`], ends = [{ if: 'table<2', to: 'first' }, { if: 'table<3', to: 'second' }, { to: 'rest' }]; L.won = ends.map((e) => ({ ...e, text: L.won.text })); L.lost = ends.map((e) => ({ ...e, text: L.lost.text }));

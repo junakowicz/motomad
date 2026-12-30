@@ -281,7 +281,7 @@ export function people(s) { // how everybody is: [{ name, v: 0..1, kind }]
 export function page(s, side = null) {
   const o = on(s), T = storyOf(o), st = stageOf(s), way = course({ ...s, haul: { ...s.haul, on: { ...o } } }), legs = o.n + way.filter((c) => c.k === 'ride').length, base = { name: T.name, tag: '', n: o.n, legs, left: o.left, said: o.said, people: people(s), load: o.load, clock: o.clock?.left ?? null, table: o.table ? tableOf(s) : null, here: o.here, way, got: o.got };
   if (o.over) return { ...base, kind: 'over', over: o.over, tag: `LONG HAUL, ${o.over.how === 'done' ? 'DONE' : 'OVER'}`, opts: [{ key: 'done', label: 'BACK TO THE MAP' }] };
-  const opts = [], own = (q, i) => { if (!holds(q.if, s)) return; const no = needs(q, s), c = costs(q); opts.push({ key: `opt:${i}`, kind: 'say', label: say(q.label, s), line: [c, no].filter(Boolean).join('. '), locked: !!no }); }; let F = null;
+  const opts = [], own = (q, i) => { if (!holds(q.if, s)) return; const no = needs(q, s), c = costs(q); opts.push({ key: `opt:${i}`, kind: 'say', under: !!q.note, label: say(q.label, s), line: [q.note, c, no].filter(Boolean).join('. '), locked: !!no }); }; let F = null;
   if (st.ride) { const r = roadTo(o.here, st.ride); opts.push({ key: 'ride', kind: 'go', label: say(st.yes, s) || 'CONTINUE', line: `${SETTLEMENTS[o.here].name} TO ${SETTLEMENTS[r.dest].name}, ${r.km.toFixed(1)} KM` }); }
   if (st.fight) { F = side ? fight(s, side) : null; opts.push({ key: 'fight', kind: 'fight', label: say(st.say, s) || 'FIGHT', line: F ? `${F.foes.length === 1 ? 'ONE OF THEM' : `${F.foes.length} OF THEM`}. ${F.stands}` : '' }); }
   (st.opts || []).forEach(own); opts.push(...helpers(s)); const ride = way.find((c) => c.k === 'ride');
