@@ -94,20 +94,21 @@ const HANG = {
   blastcaps(K) { for (let i = 0; i < 3; i++) K.add(turn([[0.001, 0.09], [0.017, 0.088], [0.017, -0.088], [0.001, -0.09]], 12, 'z').translate(0.09 + (i === 2 ? 0.018 : i * 0.036), 0.06 + (i === 2 ? 0.031 : 0), 0.2), M.red); K.add(rbox(0.082, 0.07, 0.016, 0.006, 0.108, 0.073, 0.2), M.dark); K.add(tube([[0.108, 0.09, 0.11], [0.12, 0.12, 0.07], [0.09, 0.13, 0.04]], 0.004, 8, 5), M.cream); },
 };
 
-// where the rack stands free behind the seat (rack[3]), nothing of the bike is there to fill the gaps: a stay for each piece that does not reach the rack by itself
+// nothing hangs in the air: a stay for each piece that does not reach the rack by itself. DROP: for the three that hang low, on every bike
+// but the one whose own tail holds them (rack[3])
 const both = (f) => [1, -1].map(f), STAY = {
   guildpapers: [[[0.05, 0, 0.08], [0.05, 0, 0.18]]], saltplate: both((s) => [[s * 0.15, 0, 0.18], [s * 0.153, -0.005, 0.33]]), birdcaller: [[[0.1, 0, 0.08], [0.1, 0.05, 0.07]]], winchbrakes: both((s) => [[s * 0.105, 0, 0.08], [s * 0.105, -0.13, -0.02]]),
   coldear: [[[-0.1, 0, 0.08], [-0.1, 0.06, 0.078]]], siphon: [[[0.2, 0, 0.18], [0.334, -0.05, 0.165]]], turbine: [[[-0.18, 0, 0.18], [-0.165, -0.062, 0.44]], [[-0.2, 0, 0.18], [-0.25, -0.05, 0.44]]],
   capbank: [[[-0.2, 0, 0.08], [-0.29, -0.03, 0.09]], [[-0.2, 0, 0.18], [-0.29, -0.03, 0.17]], [[-0.29, -0.03, 0.08], [-0.29, -0.03, 0.245]]], ghostrelay: [[[-0.11, 0, 0.08], [-0.11, 0.055, 0.15]], [[-0.11, 0, 0.18], [-0.11, 0.055, 0.2]]],
   blastcaps: [[[0.1, 0, 0.08], [0.1, 0.055, 0.13]], [[0.1, 0, 0.18], [0.1, 0.055, 0.22]]], longtail: [[[0, 0, 0.18], [0, -0.02, 0.01]]], tidetank: [-0.07, 0.03].map((x) => [[x, 0, 0.18], [x, 0.104, 0.27]]), prayerwheel: [[[0.2, 0, 0.18], [0.25, 0.006, 0.325]]],
   netweave: both((s) => [[s * 0.1, 0, 0.08], [s * 0.1, 0, 0.32]]), beads: [[[0.05, 0, 0.18], [0.06, 0.003, -0.05]]],
-};
+}, DROP = { sawsprocket: [[[0.2, 0, 0.18], [0.197, -0.27, 0.3]]], stormtyres: [[[-0.2, 0, 0.18], [-0.196, -0.21, 0.32]]], keelfairing: [[[0, 0, 0.18], [0, -0.1, 0.16]], [[0, 0, 0.08], [0, -0.12, 0.04]]] };
 export function fitTownGear(pm, ids = []) {
   const old = pm.chassis.userData.townGear; if (old) { pm.chassis.remove(old); old.geometry.dispose(); pm.chassis.userData.townGear = null; }
   const list = ids.filter((id) => HANG[id]); if (!list.length) return;
   const K = new Mold({ worn: true }); for (const id of list) HANG[id](K);
   K.add(rod([-0.2, -0.0, 0.18], [0.2, -0.0, 0.18], 0.011), M.iron); K.add(rod([-0.2, -0.0, 0.08], [0.2, -0.0, 0.08], 0.011), M.iron); // the rack it all hangs from
-  if (pm.rack) for (const s of [1, -1]) { const [x, y, z] = pm.rack[2], b = [s * x, y - pm.rack[0], z - pm.rack[1]]; for (const f of [0.18, 0.08]) K.add(rod([s * 0.11, 0, f], b, 0.009), M.iron); } // legs down to the frame
-  if (pm.rack?.[3]) for (const id of list) for (const [p, q] of STAY[id] || []) K.add(rod(p, q, 0.007), M.iron);
+  if (pm.rack) for (const s of [1, -1]) { const [x, y, z] = pm.rack[2], b = [(s * x) / (pm.wide ? 1.25 : 1), y - pm.rack[0], z - pm.rack[1]]; for (const f of [0.18, 0.08]) K.add(rod([s * 0.11, 0, f], b, 0.009), M.iron); } // legs down to the frame
+  for (const id of list) for (const [p, q] of [...(STAY[id] || []), ...(!pm.rack?.[3] && DROP[id] || [])]) K.add(rod(p, q, 0.007), M.iron);
   const m = K.mesh(pm.mat); const wide = pm.wide; m.position.set(0, pm.rack ? pm.rack[0] : pm.tailOffset.y + (wide ? 0.27 : 0), pm.rack ? pm.rack[1] : pm.tailOffset.z + 0.02); if (wide) m.scale.x = 1.25; pm.chassis.userData.townGear = m; pm.chassis.add(m); maskMotion(pm.group);
 }
