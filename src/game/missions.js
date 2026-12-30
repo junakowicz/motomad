@@ -5,7 +5,7 @@
 //
 //   mission  { id, kind, item, name, what, does, who, town, price, left, steps, next }
 //     id     'bike:rat', 'gun:laser', 'arm:second', 'talk', 'letter', 'crew', 'flag:noon', 'boss:noon'
-//     kind   bike | gun (bolted on) | arm (in the hand) | talk | letter | crew | flag | boss | siege
+//     kind   bike | gun (bolted on) | arm (in the hand) | talk | letter | crew | flag | boss | siege | work (on foot) | haul (several roads in one go)
 //     state  flags only: flagState of the town; lost: a road there has to be won back; pays: what an open arena pays
 //     left   steps still open; any: one of the steps is enough
 //   step     { text, note, state, town, effort, job, ride, key }
@@ -26,11 +26,17 @@ import { TRACKS } from './tracks.js';
 import { askable, RECRUITS, FOUND_AT, SLOTS, canFound, crewSlots, nextSlotAt, joinDeal, flagState, fastTowns } from './faction.js';
 import { arenaState, bossPay } from './bosses.js';
 import { GANGS, gangOf, ridesLeft } from './siege.js';
-import { POWERS, IDS, waiting, atFork, canEnd, endsOf, heldBy, isGone, jobNow, stateOf } from './powers.js';
+import { POWERS, IDS, waiting, atFork, atMast, canEnd, endsOf, heldBy, isGone, jobNow, owedAt, owedTowns, stateOf } from './powers.js';
+import { known, prizeNames } from './brawl/jobs.js';
+import { roadOf } from './brawl/road.js';
+import { personAt } from './brawl/work.js';
 import { howTrust } from './quarry.js';
 import { COPIER } from './copy.js';
 import { HEALERS } from './healTalk.js';
 import { canLearn, freePoints, inPoints } from './skills.js';
+import { haulOf, haulsHere } from './haul.js';
+import { BAD } from './ops.js';
+import { opDeal, waitingFor } from './surgery.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
 export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
@@ -111,6 +117,13 @@ function learnMission(s, own) {
     [step(s, { key: 'learn', town: s.location, effort: 5, text: `Walk into ${T} and talk to ${cap(HEALERS[s.location].name)}, under the green cross.`, note: `You have ${inPoints(freePoints(c, s.xp))}.` })]);
 }
 
+// somebody of yours needs an operation (ops.js). Any healer can do it, so it is always the one right here
+function opMission(s) {
+  const l = s.founded ? waitingFor(s) : []; if (!l.length) return null; const T = cap(s.location), W = cap(HEALERS[s.location].name), d = opDeal(s, l[0].id), names = both(l.map((m) => m.name));
+  return mission({ id: 'op', kind: 'crew', name: `PUT ${l.length > 1 ? `${l.length} OF YOURS` : l[0].name.toUpperCase()} BACK TOGETHER`, what: 'Crew', does: `${l.length > 1 ? `${names} can’t` : `${names} was ${BAD[l[0].kind]}, and can’t`} ride or fight. A healer in any town can operate, with one biopolymer mortar for each rider.` },
+    [step(s, { key: 'op', town: s.location, effort: 10 + pays(s, d.cost), text: d.why === 'none' ? `${W} in ${T} has no mortar left. Try another town.` : `Talk to ${W} in ${T}, under the green cross.`, note: d.why === 'none' ? '' : `${d.own ? 'You have a mortar. ' : ''}${d.cost ? `The ${l.length > 1 ? 'first ' : ''}operation costs ${d.cost} scrap.` : 'It costs you nothing.'} ${short(s.scrap, d.cost)}`.trim() })]);
+}
+
 function letterMission(s) {
   if (s.founded) return null; const open = canFound(s), need = xpForLevel(FOUND_AT) - s.xp;
   return mission({ id: 'letter', kind: 'letter', name: open ? 'THERE IS A LETTER' : 'GET NOTICED', what: 'Free', does: open ? 'It is addressed to you, and it came a long way.' : 'Somebody a long way south is waiting for a rider who gets there.' },
@@ -120,7 +133,7 @@ function letterMission(s) {
 
 export function joinText(id, s) { // what it takes for one of them to come along
   const r = RECRUITS[id], d = joinDeal(id, s), W = cap(r.name), T = cap(r.town), o = { key: id, town: r.town };
-  if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${d.cost} scrap.`, note: 'You owe an apology.' });
+  if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${d.cost} scrap.`, note: d.owes ? 'Somebody else paid for the operation, and wants the money back.' : 'You owe an apology.' });
   if (d.trust) return step(s, { ...o, effort: 5, text: `Ask ${W} in ${T}.`, note: d.open ? '' : `Earn the town’s trust first: ${howTrust(r.town)}.` });
   if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[d.deed[0]] || 30), pays(s, d.cost)), text: `Ask ${W} in ${T}.`, note: `First ${DO[d.deed[0]](d.deed[1])}${d.left < d.deed[1] ? `, ${d.left} to go` : ''}. Or pay ${d.cost} scrap.` });
   return step(s, { ...o, effort: pays(s, d.cost), text: d.cost ? `Ask ${W} in ${T}. It takes ${d.cost} scrap.` : `Ask ${W} in ${T}.`, note: d.cost ? short(s.scrap, d.cost) : 'You did what it takes.' });
@@ -153,10 +166,10 @@ export function flagMission(town, s) {
   const legs = f.legs.map((l) => { const name = trackName(l.trackId), F = cap(l.from), back = lost?.trackId === l.trackId; return step(s, { key: l.trackId, done: l.won, town: l.from, ride: { trackId: l.trackId, dest: town }, effort: 40, text: l.won ? `${name}, from ${F}: won.` : `Win ${name}${back ? ' back' : ''}, riding from ${F} to ${T}.`, note: l.won ? '' : `Take the contract for it in ${F}, and come first yourself.` }); });
   return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `It is theirs again since you lost in the arena of ${T}. Win it, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat what is in there, and you can put the kindcap in the ground.', state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, ...bannerStep(town, s), pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk in. Everybody is waiting.' : '' }) : null);
 }
-// somebody else's banner is in the way: beat four of them on any road that touches the town
+// somebody else's banner is in the way: beat four of them on any road that touches the town, and then whoever stands under it
 function bannerStep(town, s) {
-  const id = heldBy(s, town); if (!id) return []; const near = [town, ...roadsFrom(town).map((r) => r.dest)].sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km)[0], T = cap(town), roads = roadsFrom(near), road = near === town ? roads[(s.legsRidden || 0) % roads.length] : roads.find((r) => r.dest === town); // the one the job is on
-  return [step(s, { key: 'banner', town: near, ride: { trackId: road.trackId, dest: road.dest, raid: town }, effort: 45, text: `Win the banner race for ${T}.`, note: `${spoken(id).replace('the', 'The')} hold it. The job is on the board in ${near === town ? T : `${cap(near)} and in ${T}`}.` })];
+  const id = heldBy(s, town); if (!id) return []; if (owedAt(s, town)) return [step(s, { key: 'banner', town, effort: 30, text: `Take their banner down in ${cap(town)}, on foot.`, note: s.location === town && !atMast(s, town) ? 'They beat you off. Ride somewhere or get patched up, and try again.' : `You’ve won the race for it. ${spoken(id).replace('the', 'The')} are still standing under it.` })]; const near = [town, ...roadsFrom(town).map((r) => r.dest)].sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km)[0], T = cap(town), roads = roadsFrom(near), road = near === town ? roads[(s.legsRidden || 0) % roads.length] : roads.find((r) => r.dest === town); // the one the job is on
+  return [step(s, { key: 'banner', town: near, ride: { trackId: road.trackId, dest: road.dest, raid: town }, effort: 45, text: `Win the banner race for ${T}, then fight for the banner.`, note: `${spoken(id).replace('the', 'The')} hold it. The job is on the board in ${near === town ? T : `${cap(near)} and in ${T}`}.` })];
 }
 // one of the three who are against us, from the first talk to the last decision
 export const spoken = (id) => POWERS[id].name.split(' ').map((w, i) => (i ? cap(w) : 'the')).join(' ');
@@ -179,6 +192,24 @@ export function bossMission(town, s) {
   const { boss } = arenaState(s, town);
   return mission({ id: `boss:${town}`, kind: 'boss', item: town, name: boss.name, what: 'Arena', does: `${boss.what}. ${boss.size} metres of it.`, pays: bossPay(s, town).scrap }, [pit(town, s)]);
 }
+// something that has to be done on foot, for somebody who has told you about it. You get a thing for it and not money (brawl/jobs.js). The ones that are always there come after everything that is only there once
+function workMission(j, s) {
+  const { town, who } = j, T = cap(town);
+  return mission({ id: `work:${j.id}`, kind: 'work', name: j.title, what: 'Job', does: `${cap(who.name)} in ${T} needs somebody who’ll get off the bike for it. You get: ${prizeNames(j.prize)}.` }, [step(s, { key: 'work', town, effort: j.made ? 95 : 75, text: `Ask ${cap(who.name)} in ${T} if they need help.`, note: j.ready ? 'It’s a fight on foot, with your crew beside you.' : 'Not now. Ride somewhere first.' })]);
+}
+// what you have earned with one of them and had no room for
+function keptMission(town, by, l, s) {
+  const who = cap(personAt(town, by).name), T = cap(town);
+  return mission({ id: `kept:${town}:${by}`, kind: 'work', name: 'KEPT FOR YOU', what: 'Yours', does: `${who} in ${T} is keeping something for you, because your bag was full: ${prizeNames(l.map((k) => ({ kind: 'good', ...k })))}.` }, [step(s, { key: 'kept', town, effort: 60, text: `Pick it up from ${who} in ${T}.`, note: 'Make some room in your bag first.' })]);
+}
+// jobs over several roads (haul.js). The first of all, and then whatever is told only once and somebody you know is asking for. Their rules may not be here yet
+function haulMissions(s) {
+  const h = haulOf(s), H = haulsHere(), l = !H ? [] : H.open(s).map((q) => H.told(q, s)).map((t) => { const T = cap(t.town); return mission({ id: t.id, kind: 'haul', haul: t.id.slice(5), name: t.name, what: 'Long haul', does: `${t.does} ${many(t.legs, 'road')} in one go, and ${t.fights ? many(t.fights, 'fight') : 'nobody in the way'}.${t.brings ? ` You get: ${t.brings}.` : ''}` },
+    [step(s, { key: 'haul', town: t.town, effort: 70 + t.legs * 25, text: `Talk to ${t.who} in ${T}.`, note: t.ready ? 'It’s on the board there as well.' : t.why })]); });
+  if (!h.n && !h.past.length && (s.legsRidden || 0) >= 2) l.unshift(mission({ id: 'haul:first', kind: 'haul', haul: 'first', name: 'A LONG HAUL', what: 'Long haul', does: 'Several roads in one go, with a page in between, and most of the time somebody who’s waiting for you. It pays more than riding them one by one.' },
+    [step(s, { key: 'haul', town: 'ember', effort: 70, text: s.location === 'ember' ? 'Take the spark plugs to Gullport.' : 'Ride to Ember Flat, and take the spark plugs to Gullport.', note: 'It’s on the board, under LONG HAULS. Two roads, one easy fight.' })]));
+  return l;
+}
 // a gang is on its way to a town of ours: get next door, and ride in ahead of them
 function siegeMission(s) {
   const g = gangOf(s); if (!g) return null; const { town, left } = s.siege, T = cap(town);
@@ -195,15 +226,17 @@ export function nextFlag(s) { // the town that is closest to being ours
 // everything open, most useful first
 export function missions(s, own = owns()) {
   const shop = wares(s, own.bikes, own.mounts, own.owned), items = shop.filter((w) => w.known && !w.own && !w.sold).map((w) => itemMission(w, s)).sort((a, b) => a.left - b.left || a.price - b.price);
-  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), learnMission(s, own), letterMission(s), crewMission(s), copyMission(s, own)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
-  if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
+  const lost = Object.keys(SETTLEMENTS).filter((t) => lostRoad(s, t)), us = [siegeMission(s), ...lost.map((t) => flagMission(t, s)), opMission(s), learnMission(s, own), letterMission(s), crewMission(s), copyMission(s, own)], pinned = /^flag:/.test(s.goal || '') ? s.goal.slice(5) : null; // what was taken comes first
+  if (s.founded) { const best = nextFlag(s); for (const t of new Set([pinned && SETTLEMENTS[pinned] && !s.flags?.[pinned] ? pinned : null, ...owedTowns(s), best])) if (t && !lost.includes(t)) us.push(flagMission(t, s)); }
   for (const t of Object.keys(SETTLEMENTS)) if (arenaState(s, t).state === 'open' && (s.goal === `boss:${t}` || !us.some((m) => m?.id === `flag:${t}`))) us.push(bossMission(t, s)); // not twice: a flag that is being worked on has the arena among its steps
   for (const id of [...IDS].sort((a, b) => stateOf(s, b).on - stateOf(s, a).on)) { const m = powerMission(id, s); if (m) us.push(m); }
+  us.push(...known(s).map((j) => workMission(j, s))); for (const k of new Set(roadOf(s).work.kept.map((q) => `${q.town}:${q.by}`))) { const [t, by] = k.split(':'); us.push(keptMission(t, by, roadOf(s).work.kept.filter((q) => q.town === t && q.by === by), s)); }
+  us.push(...haulMissions(s));
   const talk = items.length ? null : talkMission(s, shop);
   return [...us, talk, ...items].filter(Boolean);
 }
 const hot = (m) => (m.kind === 'letter' && m.left === 1) || (m.kind === 'flag' && m.left === 1); // it only has to be opened, or planted
-const worth = (m) => (hot(m) ? -1e4 : m.lost ? -200 : 0) + (m.next?.effort || 0) + (m.any ? 0 : (m.left - 1) * 10) + (m.kind === 'talk' ? -60 : m.kind === 'learn' ? -80 : 0);
+const worth = (m) => (hot(m) ? -1e4 : m.lost ? -200 : 0) + (m.next?.effort || 0) + (m.any ? 0 : (m.left - 1) * 10) + (m.kind === 'talk' ? -60 : m.kind === 'learn' ? -80 : m.id === 'op' ? -130 : 0);
 export const suggest = (list) => (list.length ? list.reduce((a, b) => (worth(b) < worth(a) ? b : a)) : null);
 export const pin = (s, id) => ({ ...s, goal: s.goal === id ? null : id });
 

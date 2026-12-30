@@ -38,10 +38,10 @@ export function bevel(w, h, d, b = 0.004, x = 0, y = 0, z = 0, rx = 0, ry = 0, r
 }
 // which way a sheet of W by H corners looks, down its middle: one corner alone may lie in a fold
 const faces = (g, W, H, d) => { const M = g.attributes.normal, n = V(); let k = 0; for (let j = 0; j < H; j++) k += n.fromBufferAttribute(M, j * W + (W >> 1)).dot(d); return k; };
-export function shell(at, t, { cols = 8, rows = 4, cut = 0.22, long = 0.22, crown = 0, ridge = 0, hem = null, edge = 0.0028, lie = 0, bump = null, pin = 0.5, fine = false, rise = null } = {}) {
+export function shell(at, t, { cols = 8, rows = 4, cut = 0.22, long = 0.22, crown = 0, ridge = 0, hem = null, edge = 0.0028, lie = 0, bump = null, pin = 0.5, fine = false, rise = null, wide = null } = {}) { // wide(v): how much of its width there is so far up, for an outline that is no trapeze
   if (cols * rows >= 40 && !bump && !fine) { cols = ridge ? 2 * Math.round(cols * 0.4) : Math.round(cols * 0.8); rows = Math.max(3, Math.round(rows * 0.8)); } // flat sheet: it needs corners where the body bends, not everywhere
   const lay = typeof lie === 'function' ? lie : () => lie;
-  const [c0, c1] = Array.isArray(cut) ? cut : [cut, cut], [l0, l1] = Array.isArray(long) ? long : [long, long], put = (u, v, h) => at(pin + (u - pin) * (1 - c0 * Math.max(0, 1 - v / l0) - c1 * Math.max(0, 1 - (1 - v) / l1)), v + (hem ? hem(Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))) : 0), h);
+  const [c0, c1] = Array.isArray(cut) ? cut : [cut, cut], [l0, l1] = Array.isArray(long) ? long : [long, long], put = (u, v, h) => at(pin + (u - pin) * (wide ? wide(Math.min(1, Math.max(0, v))) : 1 - c0 * Math.max(0, 1 - v / l0) - c1 * Math.max(0, 1 - (1 - v) / l1)), v + (hem ? hem(Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))) : 0), h);
   const len = (f) => { let d = 0, a = f(0).p.clone(); for (let i = 1; i <= 4; i++) { const b = f(i / 4).p.clone(); d += a.distanceTo(b); a = b; } return d; }, bit = (l) => Math.min(0.25, edge / Math.max(l, 1e-4)), du = bit(len((x) => put(x, 0.5, t))), dv = bit(len((x) => put(0.5, x, t))), us = [], vs = [], high = (u, v) => t + crown * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2) + ridge * (1 - Math.abs(2 * u - 1)) * (1 - 0.5 * Math.abs(2 * v - 1)) + (bump ? bump(u, v) : 0) + (rise ? rise(v) : 0);
   for (let i = 0; i <= cols; i++) us.push(i / cols); const e0 = Math.max(1, Math.round(l0 * rows)), e1 = Math.max(1, Math.round(l1 * rows)), mid = l0 + l1 > 0.999 ? 0 : Math.max(1, rows - e0 - e1); // a long end is bent as often as the middle, or what is round comes through it
   for (let j = 0; j <= e0; j++) vs.push((l0 * j) / e0); for (let j = 1; j <= mid; j++) vs.push(l0 + ((1 - l0 - l1) * j) / mid); for (let j = 1; j <= e1; j++) vs.push(1 - l1 + (l1 * j) / e1);
@@ -220,7 +220,7 @@ export function tucked(g, kit, leave = null) {
 
 // ---- the cloth itself ----------------------------------------------------------------------
 // The body mesh let out where a suit is loose and creased, and marked where it shows
-// something else than the suit's own stuff: aTint = how much skin, trousers, shirt.
+// something else than the suit's own stuff: aTint = how much skin, trousers, shirt, and how new it is (rub(bone name, t, normal, place) => how worn, 0 to 1).
 //   loose { bone: metres }, long: trousers over the boots, folds metres, tint(bone name, t along it, side, front, where) => [skin, trousers, shirt] or null
 const bodies = new WeakMap(), LEN = { upperarm: 0.27, lowerarm: 0.25, thigh: 0.42, calf: 0.4 };
 export function cutBody(D, fig, id, suit) {
@@ -231,10 +231,10 @@ export function cutBody(D, fig, id, suit) {
   return (have[id] = D.lods.map((g0) => { // normals are made anew below: the body's own are shared, never write into them
     const g = new THREE.BufferGeometry(); for (const k in g0.attributes) if (k !== 'normal') g.setAttribute(k, k === 'position' ? g0.attributes[k].clone() : g0.attributes[k]); g.setIndex(g0.index); const P = g.attributes.position, Q = g0.attributes.normal, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, tint = new Uint8Array(P.count * 4);
     for (let i = 0; i < P.count; i++) {
-      p.fromBufferAttribute(P, i); n.fromBufferAttribute(Q, i).normalize(); let out = 0, c0 = 0, c1 = 0, c2 = 0;
-      for (let c = 0; c < 4; c++) { const w = SW[i * 4 + c] / 255; if (!w) continue; const b = T[SI[i * 4 + c]], t = b.u ? q.subVectors(p, b.a).dot(b.u) / b.u.lengthSq() : 0; out += w * b.k * (b.n === 'lowerarm' ? 1 - ss(0.6, 0.86, t) : b.n === 'calf' && !suit.long ? 1 - ss(0.22, 0.4, t) : 1); const m = suit.tint?.(b.n, t, b.s, n, p); if (m) { c0 += m[0] * w; c1 += m[1] * w; c2 += m[2] * w; } }
+      p.fromBufferAttribute(P, i); n.fromBufferAttribute(Q, i).normalize(); let out = 0, c0 = 0, c1 = 0, c2 = 0, rub = 0;
+      for (let c = 0; c < 4; c++) { const w = SW[i * 4 + c] / 255; if (!w) continue; const b = T[SI[i * 4 + c]], t = b.u ? q.subVectors(p, b.a).dot(b.u) / b.u.lengthSq() : 0; out += w * b.k * (b.n === 'lowerarm' ? 1 - ss(0.6, 0.86, t) : b.n === 'calf' && !suit.long ? 1 - ss(0.22, 0.4, t) : 1); const m = suit.tint?.(b.n, t, b.s, n, p); if (m) { c0 += m[0] * w; c1 += m[1] * w; c2 += m[2] * w; } if (suit.rub) rub += w * suit.rub(b.n, t, n, p); }
       if (out > 0.0005) { const y = p.y * 46, f = Math.sin(y + Math.sin(p.x * 31 + p.z * 23) * 2.1 + p.z * 19) * 0.6 + Math.sin(y * 0.47 + p.x * 27 - p.z * 33) * 0.4; p.addScaledVector(n, out * (1 + (suit.folds ?? 0.35) * f)); P.setXYZ(i, p.x, p.y, p.z); }
-      tint[i * 4] = Math.min(255, c0 * 255); tint[i * 4 + 1] = Math.min(255, c1 * 255); tint[i * 4 + 2] = Math.min(255, c2 * 255); tint[i * 4 + 3] = 255;
+      tint[i * 4] = Math.min(255, c0 * 255); tint[i * 4 + 1] = Math.min(255, c1 * 255); tint[i * 4 + 2] = Math.min(255, c2 * 255); tint[i * 4 + 3] = 255 * (1 - Math.min(1, rub));
     }
     g.setAttribute('aTint', new THREE.BufferAttribute(tint, 4, true)); // shading follows the creases
     const before = g0.clone().deleteAttribute('normal'); before.computeVertexNormals(); g.computeVertexNormals(); const A = before.attributes.normal, B = g.attributes.normal, nn = new Int8Array(P.count * 3); for (let i = 0; i < P.count; i++) { n.fromBufferAttribute(Q, i).add(p.fromBufferAttribute(B, i)).sub(q.fromBufferAttribute(A, i)).normalize(); nn[i * 3] = Math.round(n.x * 127); nn[i * 3 + 1] = Math.round(n.y * 127); nn[i * 3 + 2] = Math.round(n.z * 127); }

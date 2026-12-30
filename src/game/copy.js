@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 import { bikeCount, loadCareer, saveCareer } from './career.js';
 import { BIKES, getBike } from './bikes.js';
-import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, gunCount, handGun, loadArsenal, saveArsenal, upgradeCost } from './weapons.js';
+import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, gunCount, handGun, loadArsenal, lvlOf, saveArsenal, upgradeCost } from './weapons.js';
 import { listPrice } from './barter.js';
 import { SLOTS, share } from './faction.js';
 
@@ -30,7 +30,7 @@ export function copyPrice(key, lvl = 1) { const [kind, id] = split(key); return 
 // why it hands a thing back, or null
 function refuses(key, n) {
   const [kind, id] = split(key);
-  if (kind === 'gun' && UNIQUES[id]) return { lock: 'ONE OF A KIND', why: 'Somebody made this by hand, once, and never wrote down how. The machine cannot read it and gives it back.' };
+  if (kind === 'gun' && UNIQUES[id]) return { lock: 'MADE BY HAND', why: 'Whoever built these never wrote down how. The machine can’t read it and gives it back. If you want another one, somebody has to pay you with it.' };
   if (kind === 'bike' && !getBike(id).price) return { lock: 'HAS NO PRICE', why: 'Everybody starts on one of these, so nobody ever put a price on it. No price, no copy.' };
   if (kind === 'gun' && !WEAPONS[id]?.price && !LOST[id]) return { lock: 'HAS NO PRICE', why: 'Everybody carries one of these already, your riders too.' };
   if (n >= MOST) return { lock: `YOU HAVE ${inWords(n).toUpperCase()}`, why: `That is one for you and one for each of the ${inWords(SLOTS.length)} riders you can have. Nobody is left to use another.` };
@@ -46,8 +46,8 @@ export function copies(rpg, ctx) {
     rows.push({ key, kind, id, name, lvl, ...use, cost: no && !(use.n >= MOST) ? 0 : copyPrice(key, top), ...no });
   };
   for (const b of BIKES) if (career.bikes.includes(b.id)) add('bike', b.id, b.name, 0);
-  for (const id of Object.keys(a.owned)) if (a.owned[id] && handGun(id)) add('gun', id, handGun(id).name, UNIQUES[id] ? 0 : Math.min(3, a.owned[id]));
-  for (const id of Object.keys(a.mounts)) if (a.mounts[id] && BIKE_GUNS[id]) add('auto', id, BIKE_GUNS[id].name, Math.min(3, a.mounts[id]));
+  for (const id of Object.keys(a.owned)) if (a.owned[id] && handGun(id)) add('gun', id, handGun(id).name, lvlOf(a.owned[id]));
+  for (const id of Object.keys(a.mounts)) if (a.mounts[id] && BIKE_GUNS[id]) add('auto', id, BIKE_GUNS[id].name, lvlOf(a.mounts[id]));
   const kinds = ['bike', 'gun', 'auto']; return rows.sort((x, y) => kinds.indexOf(x.kind) - kinds.indexOf(y.kind) || !!x.lock - !!y.lock || y.you - x.you || y.cost - x.cost);
 }
 
@@ -55,7 +55,7 @@ export function copies(rpg, ctx) {
 export function makeCopy(key, rpg) {
   const career = loadCareer(), arsenal = loadArsenal(), [kind, id] = split(key), n = kind === 'bike' ? bikeCount(id, career) : gunCount(key, arsenal);
   if (!n || (kind === 'gun' && !handGun(id)) || (kind === 'auto' && !BIKE_GUNS[id]) || refuses(key, n)) return null;
-  const cost = copyPrice(key, kind === 'bike' ? 1 : Math.min(3, (kind === 'auto' ? arsenal.mounts : arsenal.owned)[id])); if (!(cost > 0) || rpg.scrap < cost) return null;
+  const cost = copyPrice(key, kind === 'bike' ? 1 : lvlOf((kind === 'auto' ? arsenal.mounts : arsenal.owned)[id])); if (!(cost > 0) || rpg.scrap < cost) return null;
   if (kind === 'bike') career.extra = { ...career.extra, [id]: n }; else arsenal.extra = { ...arsenal.extra, [key]: n }; // n there were, so n on top of the first
   saveCareer(career); saveArsenal(arsenal);
   return { rpg: { ...rpg, scrap: rpg.scrap - cost }, career, arsenal, key, n: n + 1, cost };

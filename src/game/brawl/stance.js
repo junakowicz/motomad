@@ -60,7 +60,7 @@ export function stance(r, { g, low = 0, up = 0, aim = A0, long = false, kick = 0
       }
       pole.set(-0.6, -0.8, -0.35);
     } else if (s > 0 && long && armed && !arm && !iron) { // left: under the barrel
-      hand.copy(grip).addScaledVector(dir, 0.27).sub(sh).multiplyScalar(1 / ka); hand.y -= 0.02; pole.set(0.5, -0.9, 0);
+      hand.copy(grip).addScaledVector(dir, r.gun?.fore ?? 0.27).sub(sh).multiplyScalar(1 / ka); hand.y -= 0.02; pole.set(0.5, -0.9, 0);
     } else if (s > 0 && (up > 0 || hit > 0) && !long) hand.lerp(off.set(0.1, -0.3, 0.26), Math.max(up * 0.8, hit * 0.6)); else if (arm && s < 0) { hand.set(-0.02 + Math.sin(t * 1.3) * 0.01, -0.47, 0.06 + a * 0.05); loose = false; }
     if (flinch && !held) hand.lerp(off.set(-s * 0.02, -0.16, 0.24), flinch * 0.7);
     const mine = give?.[sd]; if (mine) { const on = s > 0 && long && armed && !arm && !iron; qT.copy(give.C).multiply(mine.a); if (on) hand.applyQuaternion(mine.a); else { hand.applyQuaternion(qT); pole.applyQuaternion(qT); if (held) { qF_.copy(qT).multiply(mine.f); dir.applyQuaternion(qF_); up_.applyQuaternion(qF_); } } } // the arm goes with the shoulder it hangs on

@@ -1,0 +1,48 @@
+import React from 'react';
+import { CHANCES } from '../game/haul.js';
+import { SETTLEMENTS } from '../game/rpg.js';
+import './haul.css';
+
+// How a long haul looks wherever it turns up: a waybill, on brown paper, with the way printed on it and a stamp for every road that is done.
+
+// three chances, as strokes somebody has painted, and crossed out
+export const Marks = ({ left }) => <span className="hl-marks" role="img" aria-label={`${left} of ${CHANCES} chances left`} data-testid="haul-marks">{Array.from({ length: CHANCES }, (_, i) => <svg key={i} viewBox="0 0 24 30" className={i < left ? '' : 'gone'}><path className="m" d="M9 3l7 1-2 23-7-1z" />{i >= left && <path className="x" d="M1 23L22 7" />}</svg>)}</span>;
+// what stands between two towns
+const Swords = () => <svg viewBox="0 0 24 24" className="fi" role="img" aria-label="a fight"><path d="M4 3l12 12M20 3L8 15M5 14l5 5M19 14l-5 5M6 18l-3 3M18 18l3 3" /></svg>;
+// the way from town to town: done, now, still to come. v: page() in haulRun.js
+export function Strip({ v }) {
+  const steps = []; let fights = 0; for (const c of v.way) { if (c.k === 'ride') { steps.push({ ...c, fights }); fights = 0; } else if (c.k === 'fight') fights++; }
+  return (
+    <ol className="hl-strip" data-testid="haul-strip">
+      {v.n > 0 && <li className="done"><b>{v.n} {v.n === 1 ? 'ROAD' : 'ROADS'}</b><em>DONE</em></li>}
+      <li className="here"><b>{SETTLEMENTS[v.here].name}</b></li>
+      {steps.map((c, i) => <React.Fragment key={c.id}><li className={`road ${i ? '' : 'now'}`}>{c.fights > 0 && <Swords />}<small>{c.km.toFixed(1)} km</small></li><li className="town"><b>{SETTLEMENTS[c.to].name}</b></li></React.Fragment>)}
+      {fights > 0 && <li className="road last"><Swords /></li>}
+    </ol>
+  );
+}
+
+// ---- a haul nobody has started yet: on the board, on the map and in the hand of whoever asks you. H: hauls.js, q: one of its offers
+export const SIGNED = 'M4 3h13l3 3v15H4zM8 8h8M8 12h8M8 16h4M15 17.5l2 2 3.5-5'; // 24 x 24: a waybill, and somebody has signed it
+export const Tag = ({ n = null }) => <span className="hl-tag">LONG HAUL{n ? `, ${n} ROADS` : ''}</span>;
+const many = (n, one, more = `${one}S`) => <span><b>{n}</b> {n === 1 ? one : more}</span>;
+// what it brings, in words: [what counts most, the rest]
+export function brings(H, T, f) {
+  const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU HAVE: ${f.swap} SCRAP MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
+  return [f.each ? `${f.each % 1 ? f.each.toFixed(1) : f.each} SCRAP FOR EACH OF ${f.load.n}${f.scrap ? `, AND ${f.scrap}` : ''}` : `${f.scrap} SCRAP`, `${f.xp} XP`, ...more];
+}
+export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false }) {
+  const T = q.story, bag = H.own(s, T), fights = f.way.filter((w) => w.k === 'fight').length, by = H.asker(T), get = brings(H, T, f);
+  return (
+    <div className={`hl-bill hl-offer ${slim ? 'slim' : ''}`} data-testid="haul-bill" data-haul={q.key}>
+      <header><b>{T.name}</b><span>{q.kind ? H.KIND[q.kind].label : 'ONLY ONCE'}</span></header>
+      <p className="hl-size">{many(f.legs[1], 'ROAD')}{many(fights, 'FIGHT')}<span>ABOUT <b>{f.minutes}</b> MIN</span></p>
+      <Strip v={{ n: 0, here: T.town, way: f.way }} />
+      <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR THE WINNER. THE SECOND GETS TWO THIRDS OF THE SCRAP, THE OTHERS NOTHING' : 'FOR THE WINNER. THE SECOND GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'BRINGS YOU, WHEN IT’S DONE'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
+      {bag && <p className={`hl-own ${bag.have < bag.need ? 'short' : ''}`} data-testid="haul-own"><i><s style={{ width: `${(100 * bag.have) / bag.need}%` }} /></i>You have {bag.have} of {bag.need} {H.things(bag.good, bag.need)}</p>}
+      {!slim && <p className="hl-ask"><b>{by?.name}<small>{T.by.where || by?.role}</small></b>{H.say(T.ask, s)}</p>}
+      <p className="hl-rule">All in one go. No town, no map and no garage until it’s over. The fuel is paid for, and you have {f.chances === 2 ? 'two' : 'three'} chances.</p>
+      {q.why && !bag && <p className="hl-why">{q.why}</p>}
+    </div>
+  );
+}

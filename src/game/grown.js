@@ -93,25 +93,30 @@ const polymer = {
   loose: {}, folds: 0, tint: () => null, fits: { shoulders: ['ruff', 'pelt'] }, stands: (a) => 0.014 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x3d3325, C.rider, 0.08), dark: 0x231c13, acc: 0x3d3325, stuff: [0.45, 0, 0.6], mask: [0, 0.35, 0], patch: 0 }), boot: 0x2c251b, trim: 0x3f3626,
   build: (c, C) => {
-    const tea = mix(0x6a5d44, C.rider, 0.06), old = 0x33261a, own = dull(mix(C.body, tea, 0.25)), P = fin(tea, 0.32, 0, 0), B = fin(mix(0x33291c, C.rider, 0.05), 0.55, 0, 0.1), RESIN = fin(0x15130f, 0.28, 0.1, 0.05), t = 0.005;
+    const tea = mix(0x6a5d44, C.rider, 0.06), old = 0x33261a, own = dull(mix(C.body, tea, 0.25)), P = fin(tea, 0.4, 0, 0), B = fin(mix(0x33291c, C.rider, 0.05), 0.55, 0, 0.1), RESIN = fin(0x15130f, 0.28, 0.1, 0.05), t = 0.005;
     // the colour of old resin: brown at the rims, where it was thin, and in the channels
     const cast = (k = () => 0, base = tea) => ({ ...P, on: (u, v) => { const e = Math.max(Math.abs(u * 2 - 1), Math.abs(v * 2 - 1)); return mix(mix(base, old, Math.min(1, 0.55 * ss(0.78, 1, e) + k(u, v))), 0x2a1f13, 0.25 * lump(u * 3, v * 3, 3) ** 2); } });
     const folds = (n, k, h) => (u, v) => k + h * Math.abs(Math.sin(n * PI * v)) ** 0.6, dark = (n) => (u, v) => mix(B.c, 0x17110b, 0.55 * (1 - Math.abs(Math.sin(n * PI * v))));
     const pleat = (part, s0, s1, a0, a1, n, cols, o = {}) => ply(c, part, s0, s1, a0, a1, folds(n, 0.0012, 0.0028), B, { cols, rows: n * 2, rim: 0.002, ...o }, dark(n));
     const groove = (u, w = 0.055) => Math.exp(-(((u - 0.5) / w) ** 2)), channel = { bump: (u) => -0.0036 * groove(u), crown: 0.0025 };
-    // the back: two halves of one casting with a channel between them, and what it knows in the channel
-    c.hard('taut', 0.5, 1.14, c.her ? 28 : 37, c.her ? 152 : 143, t, cast((u) => 0.6 * groove(u)), { cols: 20, rows: 12, cut: [0.16, 0.36], long: [0.3, 0.26], ...channel }); c.hard('taut', 0.29, 0.485, 36, 144, t, cast((u) => 0.6 * groove(u), own), { cols: 16, rows: 4, cut: [0.06, 0.02], long: 0.4, ...channel });
-    for (let i = 0; i < 9; i++) c.at('taut', 0.58 + i * 0.055, 90, 0.002, chip(0.0125, 0.006, 0.0125), RESIN);
-    c.hard('snug', c.her ? 0.58 : 0.68, 1.12, 212, 328, t, cast((u) => 0.45 * groove(u, 0.04)), { cols: 18, rows: 13, cut: [0.32, 0.36], long: [0.3, 0.28], bump: (u) => (c.her ? -0.0018 : -0.0036) * groove(u, 0.04), crown: 0.002 });
-    for (let i = 0; i < (c.her ? 2 : 3); i++) c.hard('taut', (c.her ? 0.455 : 0.555) - i * 0.118, (c.her ? 0.56 : 0.662) - i * 0.118, 222 + i * 4, 318 - i * 4, t, cast((u) => 0.45 * groove(u, 0.05) + 0.08 * i), { cols: 14, rows: 3, cut: 0.1, long: 0.4, ...channel }); // the front, and the bands under it
-    for (const a of [0, 180]) pleat('torso', 0.3, c.her ? 0.57 : 0.84, a - 36, a + 36, c.her ? 5 : 10, 7); pleat('torso', 0.2, 0.285, 0, 360, 2, 28, { round: true }); const L = c.belt(0.034, 0.004, B); c.hang(L, 'front', bevel(0.05, 0.04, 0.009, 0.004), P, 0.008);
+    // The plates: hexagons side by side, each cast by itself and none quite like the next, with the dark of the lining between them. They
+    // are as large as a palm is deep on the chest, the back and the thighs, and get smaller where a limb does
+    const tone = (id) => mix(mix(tea, 0x7d6f52, 0.6 * h1(id, 4)), old, h1(id, 10) > 0.93 ? 0.7 : 0.5 * h1(id, 9) ** 2), hex = (own2 = () => 0, dark2 = () => 0) => ({ ...P, on: (e, id, a, s) => { const q = mix(mix(tone(id), own, own2(a, s, id)), RESIN.c, dark2(a, s, id)); return e === 2 ? 0x0c0a07 : e === 1 ? mix(q, 0x8a7a5a, 0.2) : mix(q, old, 0.25 * h1(id, 6 + a)); } });
+    const cell = c.her ? 0.031 : 0.036, side = (a, m = 270) => Math.abs(((a - m + 540) % 360) - 180), lost = (i, j) => h1(j * 97 + i, 12) > 0.982; // one or two have come off
+    // the back: broad over the shoulder blades, narrow at the waist. Black ones down the middle are what it thinks with
+    c.comb('taut', [0.3, 1.15, 90], t, hex((a, s) => (s < 0.44 ? 0.85 : 0), (a, s) => (s > 0.44 && side(a, 90) < 4 ? 0.9 : 0)), { size: cell, grow: (s) => 0.8 + 0.2 * ss(0.4, 0.7, s), on: (a, s, x, i, j) => (side(a, 90) < 34 + 24 * ss(0.36, 0.72, s) - 22 * ss(0.92, 1.12, s) && !lost(i, j) ? 1 : 0) });
+    if (c.her) c.hard('snug', 0.58, 1.12, 212, 328, t, cast((u) => 0.45 * groove(u, 0.04)), { cols: 18, rows: 13, cut: [0.32, 0.36], long: [0.3, 0.28], bump: (u) => -0.0018 * groove(u, 0.04), crown: 0.002 }); // hers is one smooth casting, and the honeycomb goes round it
+    c.comb('taut', [0.31, c.her ? 0.575 : 1.12, 270], t, hex(), { size: cell, grow: (s) => 0.78 + 0.22 * ss(0.5, 0.75, s), on: (a, s) => (side(a) < (c.her ? 46 : 33 + 28 * ss(0.5, 0.72, s) - 20 * ss(1.0, 1.14, s)) ? 1 : 0) });
+    for (const a of [0, 180]) if (c.her) c.comb('torso', [0.31, 0.82, a], t, hex(), { size: 0.026, on: (b, s) => (side(b, a) < 27 - 12 * ss(0.55, 0.8, s) ? 1 : 0) }); else pleat('torso', 0.3, 0.84, a - 30, a + 30, 9, 4);
+    pleat('torso', 0.2, 0.285, 0, 360, 2, 24, { round: true }); const L = c.belt(0.034, 0.004, B); c.hang(L, 'front', bevel(0.05, 0.04, 0.009, 0.004), P, 0.008);
     for (const [s, m] of SIDES) {
-      const u_ = `upperarm_${s}`, l_ = `lowerarm_${s}`, t_ = `thigh_${s}`, c_ = `calf_${s}`;
-      c.pad(m, -1.0, 1.0, 0.86, 1.46, 0.0016, { ...B, on: dark(4) }, { cols: 9, rows: 12, cut: 0.05, bump: (u, v) => 0.0026 * Math.abs(Math.sin(4 * PI * v)) ** 0.6 }); c.pad(m, -1.2, 1.2, -0.1, 1.0, t, cast(undefined, own), { cols: 13, rows: 8, cut: [0.34, 0.2], long: 0.34, crown: c.her ? 0.001 : 0.003, lie: c.her ? 0.001 : 0.003 });
-      c.hard(u_, 0.54, 0.86, -130, 130, t, cast(), { cols: 14, rows: 4, cut: 0.08, long: 0.3, crown: 0.002 }); pleat(l_, -0.1, 0.13, -180, 180, 4, 16, { round: true });
-      c.hard(l_, -0.12, 0.13, -46, 46, t, cast(), { cols: 7, rows: 5, cut: [0.4, 0.35], long: 0.35, crown: 0.005 }); c.hard(l_, 0.15, 0.71, -146, 146, t, cast(), { cols: 16, rows: 6, cut: [0.06, 0.02], long: 0.2, crown: 0.002 }); if (m > 0) for (let i = 0; i < 5; i++) c.at(l_, 0.3 + i * 0.075, 20, 0.0055, chip(0.011, 0.005, 0.011), RESIN);
-      c.hard(t_, 0.05, 0.4, m > 0 ? -46 : 18, 116, t, cast(), { cols: 11, rows: 6, cut: [0.24, 0.05], long: 0.35, crown: 0.003, stay: true }); c.hard(t_, 0.415, 0.7, m > 0 ? -40 : 22, 116, t, cast(), { cols: 11, rows: 5, cut: [0.05, 0.2], long: 0.35, crown: 0.002, stay: true }); pleat(t_, 0.71, 0.83, 10, 128, 2, 10);
-      c.hard(c_, -0.13, 0.15, 34, 146, t, cast(), { cols: 10, rows: 6, cut: [0.4, 0.35], long: 0.35, crown: 0.006 }); c.hard(c_, 0.17, 0.44, 20, 160, t, cast(), { cols: 12, rows: 4, cut: [0.1, 0.03], long: 0.3, crown: 0.002 });
+      const u_ = `upperarm_${s}`, l_ = `lowerarm_${s}`, t_ = `thigh_${s}`, c_ = `calf_${s}`, taper = (q, g) => Math.min(1.12, Math.max(0.68, g));
+      c.comb(m, [-1.35, 1.35, -0.08, 1.72], t, hex((a, b) => 0.85 * ss(1.0, 0.8, b)), { size: c.her ? 0.027 : 0.031, on: (a, b) => (Math.abs(a) < 1.3 - 0.55 * ss(0.4, -0.1, b) - 0.35 * ss(1.1, 1.7, b) ? 1 : 0), lie: c.her ? 0.001 : 0.002 });
+      c.comb(u_, [0.5, 0.88, 0], t, hex(), { size: c.her ? 0.024 : 0.029, grow: taper, on: (a) => (side(a, 0) < 118 ? 1 : 0), stay: true });
+      pleat(l_, -0.1, 0.13, -180, 180, 3, 14, { round: true }); c.hard(l_, -0.12, 0.13, -46, 46, t, cast(), { cols: 7, rows: 5, cut: [0.4, 0.35], long: 0.35, crown: 0.005 });
+      c.comb(l_, [0.15, 0.71, 0], t, hex(() => 0, (a, q) => (m > 0 && q > 0.28 && q < 0.62 && side(a, 20) < 12 ? 0.9 : 0)), { size: c.her ? 0.022 : 0.027, grow: taper, on: (a) => (side(a, 0) < 135 ? 1 : 0) });
+      c.comb(t_, [0.05, 0.72, 68], t, hex(), { size: cell, grow: taper, on: (a, q, x, i, j) => (side(a, m > 0 ? 35 : 68) < (m > 0 ? 82 : 50) - 14 * ss(0.5, 0.72, q) - 12 * ss(0.16, 0.05, q) && !lost(i, j + 7) ? 1 : 0), stay: true }); pleat(t_, 0.73, 0.83, 10, 128, 2, 8);
+      c.hard(c_, -0.13, 0.15, 34, 146, t, cast(), { cols: 10, rows: 6, cut: [0.4, 0.35], long: 0.35, crown: 0.006 }); c.comb(c_, [0.165, 0.45, 90], t, hex(), { size: c.her ? 0.024 : 0.028, grow: taper, on: (a) => (side(a, 90) < 74 ? 1 : 0) });
     }
   },
   plate: { f: fin(0x564a35, 0.4, 0, 0.42), g: fin(0x2a241b, 0.5, 0.1, 0.1), way: 'slab' },
@@ -120,29 +125,37 @@ const polymer = {
 // ---- mycelium --------------------------------------------------------------
 const mycelium = {
   pad: 0.007, name: 'MYCELIUM FELT', sleeve: 1.05, price: 460, towns: ['mothercap', 'pinehollow', 'lowwater'], text: 'An old jacket that something has grown through. More of your life comes back after every ride.', deep: 0.007,
-  loose: { upperarm: 0.0015, thigh: 0.001 }, folds: 0, tint: (b) => (['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : null), fits: {}, stands: (a) => 0.012 * ss(0.4, 1.4, a),
-  look: (C) => ({ base: mix(0x3a2b1d, C.rider, 0.08), dark: 0x1d150e, acc: 0x3a2b1d, legs: mix(0x332a1d, C.rider, 0.08), stuff: [0.7, 0, 0.9], mask: [0, 0.4, 0.05], patch: 0.1 }), boot: 0x2b2016, trim: 0x3b2f21,
+  loose: { upperarm: 0.0015, thigh: 0.001 }, folds: 0, fits: {}, stands: (a) => 0.012 * ss(0.4, 1.4, a),
+  // how much has grown where: most on the chest, the back, the forearms, the thighs and the shins, least where it bends
+  tint: (b, t, side, n, p) => { const k = side === '_l' ? 0 : 4, l = lump(p.x * 9, p.y * 9 + p.z * 7, 2 + k), at = (lo, hi) => bow((t - lo) / (hi - lo), 0.6) * (t > lo && t < hi ? 1 : 0); const m = b === 'lowerarm' ? at(0.02, 0.86) * (0.4 + 0.65 * l) : b === 'upperarm' ? at(0.42, 1.0) * (0.3 + 0.65 * l) + 0.55 * ss(0.3, 0, t) : b === 'thigh' ? at(-0.05, 0.86) * (0.14 + 0.6 * l + 0.5 * n.z) : b === 'calf' ? at(-0.02, 0.6) * (0.12 + 0.55 * l + 0.5 * n.z) : b === 'pelvis' ? 0.12 : b === 'neck_01' || b === 'head' || b === 'hand' || b === 'foot' || b === 'ball' ? 0 : b === 'clavicle' ? 0.14 + 0.4 * l + 0.6 * Math.max(0, n.z) : clamp(0.06 + 0.8 * l + (b === 'spine_03' ? 0.4 : 0.1) * n.z); return [0, 0, clamp(m)]; },
+  look: (C) => ({ base: mix(0x3a2b1d, C.rider, 0.08), dark: 0x1d150e, acc: 0x3a2b1d, shirt: mix(0x6e6550, C.rider, 0.05), stuff: [0.78, 0, 0.9], mask: [0, 0.4, 0.05], patch: 0, grown: 1 }), boot: 0x2b2016, trim: 0x3b2f21,
   build: (c, C) => {
-    const pale = mix(0x625a47, C.rider, 0.05), stain = 0x33261a, FELT = fin(pale, 0.98), CORD = fin(mix(0x7d7258, C.rider, 0.05), 0.95), own = dull(C.body, 0.24), DYED = fin(own, 0.9);
-    // a growth: thick in places, gone in others. Where it is thinner than nothing it is under the leather. even: one closed skin of it
-    const grow = (part, s0, s1, a0, a1, h, cols, rows, sd, o = {}) => { const at = (u, v) => { const e = o.oval ? ss(1, 0.6, ((Math.abs(2 * u - 1) ** o.oval + Math.abs(2 * v - 1) ** o.oval)) ** (1 / o.oval)) : (o.round ? 1 : ss(0, 0.2, u) * ss(1, 0.8, u)) * ss(0, 0.16, v) * ss(1, 0.84, v); return (o.oval ? 1.5 * (0.6 + 0.8 * lump(u * 3.4, v * 2.6, sd)) : o.even ? 1.7 : 1.9 * (0.5 + 0.8 * lump(u * (a1 - a0) / 34, v * (s1 - s0) * 9, sd))) * e - 0.45 + 0.1 * (h1(Math.round(u * 60), Math.round(v * 40) + sd) - 0.5); };
-      ply(c, part, s0, s1, a0, a1, (u, v) => { const k = at(u, v); return (o.under || 0) + (k < 0 ? k * (o.oval ? 0.035 : 0.012) : 0.001 + h * Math.min(1, k) ** 0.6); }, FELT, { cols, rows, rim: 0, grown: true, ...o }, (u, v) => { const k = clamp(at(u, v)); return mix(mix(stain, pale, ss(0, 0.95, k)), 0x3f3527, (o.even ? 0.16 : 0.45) * h1(Math.round(u * 70), Math.round(v * 50) + sd)); }); };
-    const thread = (part, pts, r) => c.line(part, pts, (t) => r * (1 - 0.6 * t), CORD, 10, 0.7, part !== 'taut');
+    const own = dull(C.body, 0.24), DYED = fin(own, 0.9), her = c.her;
+    // what it is made of: threads, cream where they are young and thick, brown towards the ends and where they are old
+    const FIBRE = { ...fin(0x8f8466, 1.2), // rougher than 1: too fine to be made of cubes (voxel.js)
+      on: (k, e, id) => mix(mix(k ? 0x857a5c : 0x9c9174, 0x584a36, 0.75 * h1(id, 3) ** 1.6), 0x453726, k ? 0.3 * Math.abs(e * 2 - 1) ** 3 : 0.55 * e ** 2) };
+    const run = (part, s0, s1, n, cords, o = {}) => c.threads(part, s0, s1, FIBRE, { n, cords, stay: /^(thigh|upperarm)/.test(part), ...o });
     // brackets, the size of a coin to half a palm: what the bark had on it when they cut it. Whoever wears it has dipped their rims
     const shelf = (R) => sheet((u, v) => { const a = (u - 0.5) * PI * 1.12, t = v * 2, k = t <= 1 ? t : 2 - t, r = R * k * (1 + 0.07 * Math.sin(u * 17)); return [Math.sin(a) * r, Math.cos(a) * r * 0.86 - 0.004, (t <= 1 ? 1 : -1) * R * 0.1 * (1 - k * k) - 0.16 * R * k * k + 0.05 * R * Math.sin(u * 13) * k]; }, 9, 8).rotateX(-1.3), zones = grid(9, 8, (u, v) => { const k = v <= 0.5 ? v * 2 : 2 - v * 2; return v > 0.5 ? 0x4a3f2e : k > 0.74 ? own : [0x2a1f15, 0x463423, 0x33261a, 0x54422d, 0x3a2b1d][Math.min(4, Math.floor(k * 5.2))]; }, 0, 0);
-    const BRACKET = { ...fin(0x5b4530, 0.85), c: zones };
-    grow('taut', 0.32, 1.16, 16, 164, 0.0048, 24, 16, 2); grow(c.her ? 'snug' : 'torso', c.her ? 0.5 : 0.62, 1.1, 208, 332, 0.0034, 18, 14, 5, c.her ? { even: true, under: 0.0015 } : { even: true, under: 0.0015, oval: 3 }); for (const [a, k] of [[0, 7], [180, 9]]) grow('torso', 0.34, c.her ? 0.6 : 0.8, a - 34, a + 34, 0.0034, 9, c.her ? 7 : 10, k); if (!c.her) grow('torso', 0.33, 0.61, 226, 314, 0.0028, 14, 8, 12, { oval: 3 });
+    const BRACKET = { ...fin(0x5b4530, 0.85), c: zones }, front = her ? 'snug' : 'torso';
+    // her chest: one smooth skin of felt from the ribs to the collar, thin at its edges, where it goes over into what has grown round it
+    if (her) { const at = (u, v) => { const x = u + 0.05 * Math.sin(v * 17 + 1) * Math.sin(v * 7), y = v + 0.05 * Math.sin(u * 19) * Math.sin(u * 8 + 1); return 1.8 * ss(0, 0.22, x) * ss(1, 0.78, x) * ss(0, 0.2, y) * ss(1, 0.76, y) - 0.4; }, lie = (u, v) => { const k = at(u, v); return 0.0015 + (k < 0 ? k * 0.012 : 0.001 + 0.003 * Math.min(1, k) ** 0.6); }, tone = mix(0x605845, C.rider, 0.05); // r 1.6: felt, with the threads of the suit running on over it (kitMat, rider.js)
+      ply(c, 'snug', 0.5, 1.1, 208, 332, lie, fin(0x5a503c, 1.6), { cols: 18, rows: 14, rim: 0, grown: true }, (u, v) => mix(mix(0x443824, tone, ss(-0.1, 0.8, at(u, v))), 0x453a28, 0.2 * h1(Math.round(u * 70), Math.round(v * 9)))); }
     for (const [s, a, r] of [[0.74, 127, 0.024], [0.84, 115, 0.031], [0.86, 136, 0.028], [0.97, 124, 0.038], [0.56, 66, 0.022], [0.64, 57, 0.027]]) c.at('taut', s, a, 0.004, shelf(r), BRACKET);
     const B = c.belt(0.04, 0.0045, STRAP); c.hang(B, 'front', bevel(0.046, 0.044, 0.008, 0.004), IRON, 0.008);
-    for (const [a, d, w] of [[72, -44, 0.0032], [84, -20, 0.0028], [98, 26, 0.0034], [112, 48, 0.0029]]) thread('taut', [[1.02, a, 0.0062], [0.84, a + d * 0.3 + 5, 0.0062], [0.64, a + d * 0.55 - 5, 0.0058], [0.46, a + d * 0.8 + 4, 0.005], [0.33, a + d, 0.003]], w);
+    // the back: two old cords up from the belt either side of the spine, one round each side, and everything that has come out of them since
+    run('taut', 0.27, 1.2, 96, [[[0.27, 78], [0.46, 70], [0.68, 76], [0.88, 62], [1.12, 54]], [[0.27, 104], [0.5, 112], [0.72, 101], [0.92, 110], [1.16, 122]], [[0.3, 40], [0.52, 46], [0.76, 36], [0.96, 44]], [[0.3, 142], [0.5, 134], [0.74, 146], [0.94, 134]], [[0.68, 76], [0.78, 90], [0.92, 110]]], { seed: 3, long: [0.07, 0.2] });
+    // the front: up from the belt over the belly and round the chest to the collar. On her it goes round and leaves the chest itself alone
+    const belly = [[[0.27, 246], [0.4, 238], [0.52, 247], [0.62, her ? 226 : 236]], [[0.27, 292], [0.38, 301], [0.5, 291], [0.6, her ? 314 : 304]], [[0.4, 238], [0.46, 262], [0.5, 291]]];
+    if (her) { run('torso', 0.27, 0.6, 60, belly, { seed: 5, long: [0.05, 0.13] }); run('snug', 0.55, 1.22, 36, [[[0.6, 206], [0.8, 200], [0.98, 214], [1.14, 236]], [[0.6, 334], [0.8, 340], [0.98, 326], [1.14, 304]]], { seed: 7, long: [0.04, 0.09], loose: 0, on: (s, a) => Math.abs(a - 270) > 58 - 30 * ss(0.94, 1.12, s) }); }
+    else run('torso', 0.27, 1.2, 112, [...belly, [[0.62, 236], [0.74, 214], [0.92, 218], [1.1, 240]], [[0.6, 304], [0.76, 327], [0.92, 320], [1.12, 298]], [[0.92, 218], [0.86, 246], [0.74, 262]], [[0.76, 327], [0.7, 300], [0.78, 282]]], { seed: 5, long: [0.06, 0.17] });
     for (const [s, m] of SIDES) {
-      const u_ = `upperarm_${s}`, l_ = `lowerarm_${s}`, t_ = `thigh_${s}`, c_ = `calf_${s}`, k = m > 0 ? 0 : 6, h = c.her ? 0.003 : 0.0045;
-      const at = (u, v) => clamp(1.9 * (0.55 + 0.7 * lump(u * 4 + k, v * 3.2, k + 1)) * ss(0, 0.12, u) * ss(1, 0.88, u) * ss(0, 0.1, v) * ss(1, 0.8, v) - 0.3); c.pad(m, -1.18, 1.18, -0.05, 1.4, 0.0012, { ...FELT, on: (u, v) => mix(mix(stain, pale, ss(0, 0.95, at(u, v))), 0x3f3527, 0.45 * h1(Math.round(u * 40), Math.round(v * 30) + k)) }, { cols: 15, rows: 10, cut: 0.3, long: 0.25, bump: (u, v) => h * at(u, v) ** 0.6 });
-      if (m < 0) for (const [a, b, r] of [[270, 0.24, 0.03], [330, 0.36, 0.027], [300, 0.46, 0.022]]) c.at(u_, b, a, 0.004, shelf(r), BRACKET);
-      for (const [a, d, w] of [[-40, 60, 0.0028], [30, -50, 0.003], [95, 40, 0.0026], [200, -40, 0.0025]]) thread(l_, [[0.06, a + d, 0.005], [0.26, a + d * 0.5, 0.005], [0.45, a + d * 0.7, 0.0045], [0.66, a + d * 0.2, 0.003]], w * 0.9);
-      grow(l_, 0.1, 0.72, -180, 180, 0.0036, 20, 9, 11 + k, { round: true, under: 0.001 }); grow(u_, 0.48, 0.84, -160, 160, 0.0034, 18, 6, 21 + k); c.tie(u_, 0.5, 0.026, 0.0028, DYED, 0.004);
-      grow(t_, 0.05, 0.72, m > 0 ? -52 : 10, 122, 0.0044, 16, 12, 14 + k); for (const [a, d, w] of [[20, -36, 0.003], [64, 30, 0.0034], [104, -26, 0.0029]]) { thread(t_, [[0.3, a, 0.005], [0.46, a + d * 0.4, 0.005], [0.62, a + d * 0.6, 0.004], [0.76, a + d, 0.002]], w); thread(c_, [[0.08, a + d * 0.4 + 10, 0.006], [0.18, a + d * 0.7 + 6, 0.005], [0.29, a + d * 0.4 + 12, 0.004], [0.4, a + d * 0.6 + 12, 0.003]], w * 0.9); }
-      grow(c_, -0.06, 0.42, 14, 166, 0.0046, 13, 10, 17 + k); for (let i = 0; i < 2; i++) c.tie(c_, 0.27 + i * 0.09, 0.022, 0.003, STRAP, 0.003);
+      const u_ = `upperarm_${s}`, l_ = `lowerarm_${s}`, t_ = `thigh_${s}`, c_ = `calf_${s}`, k = m > 0 ? 0 : 6; if (m < 0) for (const [a, b, r] of [[270, 0.24, 0.03], [330, 0.36, 0.027], [300, 0.46, 0.022]]) c.at(u_, b, a, 0.004, shelf(r), BRACKET);
+      c.tie(u_, 0.5, 0.026, 0.0028, DYED, 0.002);
+      run(u_, 0.16, 0.98, 34, [[[0.2, 30], [0.42, 50], [0.7, 24], [0.96, 40]], [[0.24, 250], [0.5, 232], [0.74, 262], [0.95, 246]]], { seed: 11 + k, long: [0.04, 0.12] });
+      run(l_, 0.02, 0.78, 34, [[[0.02, 40], [0.24, 12], [0.48, 34], [0.76, 4]], [[0.04, 210], [0.3, 236], [0.52, 204], [0.76, 228]]], { seed: 23 + k, long: [0.04, 0.12] });
+      run(t_, 0.04, 0.94, 50, [[[0.08, 26], [0.3, 44], [0.55, 22], [0.78, 58], [0.94, 82]], [[0.14, 96], [0.36, 82], [0.6, 104], [0.92, 92]], [[0.3, 44], [0.42, 66], [0.6, 104]], ...(m > 0 ? [[[0.12, 320], [0.4, 300], [0.66, 316], [0.88, 286]]] : [[[0.4, 254], [0.6, 268], [0.9, 250]]])], { seed: 31 + k, long: [0.06, 0.17] });
+      run(c_, -0.02, 0.44, 28, [[[-0.02, 76], [0.14, 60], [0.3, 78], [0.44, 64]], [[0, 112], [0.2, 128], [0.42, 108]]], { seed: 43 + k, long: [0.04, 0.11] }); for (let i = 0; i < 2; i++) c.tie(c_, 0.27 + i * 0.09, 0.022, 0.003, STRAP, 0.003);
     }
   },
   plate: { f: { ...fin(0x5f5646, 0.97), c: (x, y, z) => mix(0x665d4c, 0x35281b, 0.7 * h1(Math.round(x * 60), Math.round(y * 60 + z * 40))) }, g: fin(0x5d5039, 0.9), way: 'tied', calm: 0x5b5242 },

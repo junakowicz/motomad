@@ -16,7 +16,7 @@ import { Input } from './input.js';
 import { GameAudio } from './audio.js';
 import { getBike, noBetter, packSpec, dial, sharpen } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
-import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
+import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, gunModel, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
@@ -61,7 +61,7 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null, haul = null }) {
     Game.making = this; this.container = container; // see start.js
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
@@ -461,8 +461,7 @@ export class Game {
       message: '', messageT: 0, finished: false, results: null,
       lapTimes: [], airborne: false, wheelie: 0,
       gunOut: false, hitT: 0, mouseX: 0, mouseY: 0,
-      weaponName: this.weapon.unique
-        ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`,
+      weaponName: `${this.weapon.name} MK${this.weapon.lvl}`,
       mini: { player: [0, 0], ais: this.ais.map(() => [0, 0]) },
       aiColors: this.aiColors,
       field: this.cast.map(({ side, name, tag, stars, human }) => ({ side, name, tag, stars, human: human || null })), // by slot, for whoever has to name them
@@ -477,6 +476,7 @@ export class Game {
     if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
     this.timed = timed; this.pace = timed || best !== undefined ? new Pace(this.track.finishS, best) : null; // you against your own time (best.js): a leg of the map brings it along, a race has it under the name of its track
     this.harm = new Harm(this, life?.wounds, life?.crew); // where the hits show (wounds.js)
+    this.haul = haul ? new haul.Ride(this, haul) : null; // one road of several: what you carry, and the clock (haulRide.js, which comes with it)
     this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
     this._acc = 0;
@@ -559,6 +559,7 @@ export class Game {
         // relic deliveries want the crate first AND blood on the road
         this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
       }
+      if (this.hud.objective && c.top) this.hud.objective.top = c.top; // and a place as well
     }
     this.playerDowned = false; this.harm.clear();
     this.homeT = null; // package run: the clock when you came over the line
@@ -652,7 +653,7 @@ export class Game {
       ai.lateral = slot.lat;
       ai.finishTime = null;
     }
-    this.crew?.reset();
+    this.crew?.reset(); this.haul?.start();
     this.snapCamera();
   }
 
@@ -911,7 +912,7 @@ export class Game {
         if (o.done && o.kind === 'drones') this.drones.relief = false;
         if (o.done && !wasDone && o.kind !== 'milkrun') {
           // 'hits' is only half a relic delivery: the package still has to get there
-          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW BRING THE PACKAGE IN' : 'CONTRACT FILLED');
+          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW BRING THE PACKAGE IN' : o.top ? `DONE, NOW FINISH IN THE TOP ${o.top}` : 'CONTRACT FILLED');
           this.audio.beep(980, 0.3);
         }
       }
@@ -960,8 +961,8 @@ export class Game {
       }
     }
     this.updateTankers(simDt, racing);
-    this.mine(() => this.autoGun?.update(simDt, racing && !this.isHome)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
-    this.crew?.update(simDt, racing);
+    this.mine(() => this.autoGun?.update(simDt, racing && !this.isHome && !this.haul?.o.quiet)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
+    this.crew?.update(simDt, racing); this.haul?.tick(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
     this.updateVisuals(simDt);
@@ -1296,7 +1297,7 @@ export class Game {
       vertibirds: this.statBirds,
       hunters: this.statHunters,
       friendly: this.crew?.friendly || {}, // what you did to your own: id -> { hits, wrecked }
-      life: this.flesh.out(), // what is left of you, for whoever keeps it
+      life: this.flesh.out(), haul: this.haul?.out(), // what is left of you, for whoever keeps it. haul: and of what you carry
       xp, // { xp, gain, was, level }, or null on a leg
       tally: loadTally(), perks: this.perksWon,
     };
@@ -1452,8 +1453,7 @@ export class Game {
     equipWeapon(id);
     this.weapon = getEquippedWeapon(); this.audio.arm([this.weapon.id]);
     this.gunCd = this.weapon.cd * this.gunCdMul;
-    this.hud.weaponName = this.weapon.unique
-      ? this.weapon.name : `${this.weapon.name} MK${this.weapon.lvl}`;
+    this.hud.weaponName = `${this.weapon.name} MK${this.weapon.lvl}`;
     applyGearVisuals(this.playerPM, {
       ...this.gunLook(),
       armourLvl: this.fitted.armour,
@@ -1562,6 +1562,7 @@ export class Game {
     if (this.net && !this.net.own) return this.mine(() => this.tryShoot());
     if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
         this.over || this.raceT < 0 || this.player.crashed) return;
+    if (this.haul?.o.quiet) { this.haul.say('NO GUNS ON THIS ONE'); return; }
     const w = this.weapon;
     if (this.ammo < w.cost) {
       // dry click: the generator hasn't caught up yet
@@ -1572,7 +1573,7 @@ export class Game {
       return;
     }
     this.ammo -= w.cost;
-    this.shootCd = this.gunCd;
+    this.shootCd = w.special ? this.lost.own.wait(w) : this.gunCd;
     if (w.act) { this.net?.shot(w, []); return this.lost.shoot(w); } // not a gun in any way the rest of this knows about
     this.audio.gunshot((w.base || w.id) === 'smg' ? 0.55 : 1, null, w.id, w.lvl || 1);
     const { origin, dir } = this.aimRay();
@@ -1728,6 +1729,7 @@ export class Game {
     const { best, bestT, bestZone } = this.pickTarget(origin, dir, RANGE);
     const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
     if (!w.act) this.spawnTracer(muzzle, end); this._ends?.push(end.clone());
+    if (w.special && this.lost.own.lie(best, bestZone, end, w)) return; // it says bang, and means it later
 
     const stun = this.gunStun * w.stun; if (bestZone === 'rider') this.harm.mark(origin, end);
     if (best?.friend) this.crew.shot(best, bestZone, end, w, stun);
@@ -1739,11 +1741,12 @@ export class Game {
       if (bestZone === 'rider') {
         // 25 armour damage per point of weapon dmg: pistol MK1 strips a
         // full plate in 4 rounds, the 5th puts them down
-        const verdict = this.aiHit(best, w.dmg * 25, stun, w.damageType);
+        const verdict = w.special ? this.lost.own.hit(best, w, stun, end) : this.aiHit(best, w.dmg * 25, stun, w.damageType);
         if (verdict === 'dead' && w.special === 'killRefund') {
-          this.ammo = Math.min(this.ammoMax, this.ammo + 8); // the Taxman collects
+          this.ammo = Math.min(this.ammoMax, this.ammo + w.refund); // the Taxman collects
         }
         if (verdict !== 'armor') {
+          if (w.burn || w.slow) this.lost.own.stay(best, w);
           best.speed *= 0.7; // the hit itself costs them pace
           best.hitReactT = 0.9; // body flinch instead of a red flash
           this.sparks.burst(end, 24, 7);
@@ -1782,39 +1785,41 @@ export class Game {
       } else if (bestZone === 'rocket') {
         this.interceptRocket(best);
         this.hud.hitT = 0.35;
-      } else if (this.hitMachine(bestZone, best, w.dmg, end)) {
+      } else if (this.hitMachine(bestZone, best, w.special ? this.lost.own.dmg(best, w) : w.dmg, end)) {
         // trucks, aircraft, towers and drones look after themselves
       } else {
         // machine hit: metal sparks and a clank, rider keeps control
         this.sparks.burst(end, 14, 6);
         this.hud.hitT = 0.2;
         this.audio.hitBike(end);
-        this.statBikeHits++;
+        this.statBikeHits++; if (w.special) this.lost.own.metal(best, w, end);
       }
     } else {
       this.sparks.burst(end, 6, 4); // dirt kick where the shot lands
     }
 
-    // the Thumper's slug detonates wherever it lands
-    if (w.boom) {
-      this.boom({ x: end.x, y: end.y, z: end.z }, w.boom);
-      this.audio.explosion(end, this.boomScale);
-      for (const ai of this.ais) {
-        if (ai.eliminated) continue;
-        const p = ai.pose();
-        if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
-          if (this.aiHit(ai, w.dmg * 20, stun * 0.8, w.damageType) !== 'armor' && !ai.friend) this.statHits++;
-          ai.hitReactT = 0.9;
-        }
+    if (w.boom) this.detonate(end, w, stun);
+  }
+
+  // the Thumper's slug detonates wherever it lands
+  detonate(end, w, stun) {
+    this.boom({ x: end.x, y: end.y, z: end.z }, w.boom);
+    this.audio.explosion(end, this.boomScale);
+    for (const ai of this.ais) {
+      if (ai.eliminated) continue;
+      const p = ai.pose();
+      if (Math.hypot(p.x - end.x, p.z - end.z) < w.blast) {
+        if (this.aiHit(ai, w.dmg * 20, stun * 0.8, w.damageType) !== 'armor') { if (!ai.friend) this.statHits++; if (w.burn || w.slow) this.lost.own.stay(ai, w); }
+        ai.hitReactT = 0.9;
       }
-      for (const b of this.barrels) {
-        if (b.alive && Math.hypot(b.x - end.x, b.z - end.z) < w.blast + 2) {
-          this.barrelChain.push({ b, t: 0.1 + Math.random() * 0.1 });
-        }
-      }
-      const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
-      if (pd < w.blast * 0.8) this.damagePlayer(12, 0.9 * this.selfStunMul); // own shrapnel
     }
+    for (const b of this.barrels) {
+      if (b.alive && Math.hypot(b.x - end.x, b.z - end.z) < w.blast + 2) {
+        this.barrelChain.push({ b, t: 0.1 + Math.random() * 0.1 });
+      }
+    }
+    const pd = Math.hypot(this.player.x - end.x, this.player.z - end.z);
+    if (pd < w.blast * 0.8) this.damagePlayer(12, 0.9 * this.selfStunMul); // own shrapnel
   }
 
   // mine: false when somebody else, on another computer, has brought it down
@@ -2665,8 +2670,8 @@ export class Game {
   // whoops and jumps.
   // what the player's hand holds: the frame, its mark and a relic's colour
   gunLook() {
-    const w = this.weapon, id = w.lost ? w.id : weaponBase(w.id), relic = UNIQUES[w.id];
-    return { weaponId: id, weaponLvl: relic ? 3 : w.lvl || 1, tint: relic ? { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff }[relic.damageType] : null };
+    const w = this.weapon, id = gunModel(w.id), relic = UNIQUES[w.id];
+    return { weaponId: id, weaponLvl: w.lvl || 1, tint: relic ? { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff }[relic.damageType] : null };
   }
 
   // flame, brass and the kick itself; shared by the player and the pack

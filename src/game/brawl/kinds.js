@@ -26,11 +26,15 @@ const FRAME = {
   thumper: { ap: 6, near: 8, drop: 4, min: 3, long: 20, blast: 1, cd: 1.5 },
 };
 const HIT = 25; // a point of damage on a gun is 25 on armour and life, here as on the road
+// what the last relics do (ownWay.js), on foot. bore: goes past the armour, nth and final: that hit on the same one does so much more,
+// both: the second barrel on whoever the first one hit, floor: off their feet, scare: how far everybody ducks and loses a point. A drill is worst at arm’s length
+const WAYS = { drill: (w, g) => ({ bore: w.through, dmg: g.dmg.map((v) => v * 1.25) }), pair: (w) => ({ both: w.both }), notice: (w) => ({ nth: Math.round((w.nth * 6) / 14), final: w.final * 0.55 }), lift: () => ({ floor: true }), twice: () => ({ scare: 3 }) };
 export function footGun(w, m = {}) { // w: weapons.js getEquippedWeapon(), or the same for somebody else
-  const F = FRAME[w.base] || FRAME.pistol, k = (w.cd / F.cd) * (m.gunCd || 1), mid = w.dmg * HIT * (m.might || 1), wide = w.base === 'rail' ? 0.12 : 0.2;
-  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6)), near: F.near, drop: F.drop, min: F.min || 0, long: F.long || 0, shots: F.shots || 1, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? 1 : 0 };
+  const F = FRAME[w.base] || FRAME.pistol, both = w.special === 'pair' ? 2 : 1, k = (w.cd / F.cd) * (m.gunCd || 1), mid = w.dmg * HIT * (m.might || 1), wide = w.base === 'rail' ? 0.12 : 0.2;
+  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6)), near: F.near, drop: F.drop, min: F.min || 0, long: F.long || 0, shots: (F.shots || 1) * both, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1) * (both > 1 ? 1.6 : 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? w.refund : 0 };
   if (w.pellets > 1) { g.pellets = w.pellets; g.fall = F.fall; g.stun *= 1.6; } if (F.blast) g.blast = F.blast + (w.boom >= 0.85 || w.act === 'well' ? 1 : 0);
-  if (w.act === 'learn') { g.learn = w.learn; g.most = w.most; } if (w.act === 'link') g.share = w.share; if (w.act === 'echo') g.dmg = g.dmg.map((v) => v * 0.8); return g;
+  if (w.act === 'learn') { g.learn = w.learn; g.most = w.most; } if (w.act === 'link') g.share = w.share; if (w.act === 'echo') g.dmg = g.dmg.map((v) => v * 0.8);
+  if (WAYS[w.special]) Object.assign(g, WAYS[w.special](w, g), { way: w.special }); return g;
 }
 export const IRON = { id: 'iron', name: 'TYRE IRON', ap: 3, aim: 14, dmg: [17, 25], stun: 0.9, reach: 1, type: 'kinetic' }; // everybody who rides has one
 
@@ -58,5 +62,5 @@ export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind:
 // ---- you. m: the same mods the road uses (perks, town gear and clothes), level: rpg.js, plate: levels of the armour upgrade
 export function rider(w, m = {}, { level = 1, plate = 0, bag = {} } = {}) {
   const armor = Math.max(0, 90 + 30 * plate + (m.plate || 0)), hp = 100 + (m.life || 0), lean = Math.round(((m.lean || 1) - 1) * 100);
-  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8, apMax: 8, quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: { ...IRON, dmg: IRON.dmg.map((v) => v + Math.min(8, level - 1)) }, bag: { ...bag } };
+  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8, apMax: 8, quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: { ...IRON, dmg: IRON.dmg.map((v) => v + Math.min(8, level - 1)) }, bag: { ...bag } };
 }

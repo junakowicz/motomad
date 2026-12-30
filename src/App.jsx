@@ -9,7 +9,7 @@ import ArenaScreen from './ui/ArenaScreen.jsx';
 import Fps from './ui/Fps.jsx';
 import { SeasonEnd } from './ui/Season.jsx';
 import Lan, { Arrival, SharedTable, useRoom } from './ui/Lan.jsx';
-import { loadRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
+import { loadRpg, saveRpg, applyLegResult, perkMods, SETTLEMENTS } from './game/rpg.js';
 import { goIn } from './game/life.js';
 import { loadTowns, townsHere } from './game/rider.js';
 import { loadProfile, saveProfile } from './game/profile.js';
@@ -24,6 +24,8 @@ import { lineup, notYours } from './game/faction.js';
 import { bestOn } from './game/best.js';
 import { pending } from './game/brawl/road.js';
 import { RoadScreen } from './ui/RoadDoor.jsx'; // whoever stands in the road
+import { hauling, haulsHere } from './game/haul.js';
+import { Haul } from './ui/HaulDoor.jsx'; // a job over several roads
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
 
@@ -72,6 +74,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   const open = !!host && !host.shut; // people come to this address to ride together
   const again = (to === 'arena' || to === 'townvisit') && !!loadProfile().name; // this page had to be loaded anew, and you stood there
   const first = () => (again ? (to === 'arena' && arenaState(loadRpg(), loadRpg().location).state !== 'shut' ? 'arena' : 'townvisit') : to === 'lan' || (open && !cabinet && to !== 'home') ? 'lan' : loadProfile().name ? 'menu' : cabinet ? 'start' : 'setup'); // no name yet: first run
+  const [solo, setSolo] = useState(false); // into the pit without your riders
   const [screen, setScreen] = useState(() => (service ? 'menu' : TRIAL ? 'arena' : PIT ? 'brawl' : first()));
   // the line to the others lives here, so that it survives the lobby, the race and the garage in between
   const room = useRoom(() => setScreen('lanrace'), call), [calling, setCalling] = useState(!!call), // calling: came with the number of a room
@@ -99,6 +102,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   };
 
   // wasteland travel: the leg IS the stage; delivery contracts ride package mode
+  const startHaul = (T) => { const s = haulsHere().begin(rpg, T, { bike: bikeId, here: rpg.location }); setRpgLeg(null); setLastLeg(null); setHunting(false); setMet(null); saveRpg(s); setRpg(s); }; // and from here on Haul.jsx has the screen
   const startLeg = (road, contract) => {
     setSeason(null);
     // capture the origin now — rpg.location moves as soon as the leg is
@@ -145,6 +149,9 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
     return <RiderSetup first={!loadProfile().name} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen(room.link || open || calling ? 'lan' : 'menu')} />;
   }
 
+  // in the middle of a long haul there is no map, no town and no garage, only the haul. The menu and the races from it are always open
+  if (['world', 'townvisit', 'garage', 'hub', 'arena', 'brawl'].includes(screen) && !TRIAL && !PIT && hauling(rpg)) return <Towns><Suspense fallback={<div className="race-screen" />}><Haul rpg={rpg} setRpg={setRpg} bikeId={bikeId} onOut={() => setScreen('menu')} onDone={() => { setRpgLeg(null); setLastLeg(null); setStopped(false); setHunting(false); setMet(null); setScreen('world'); }} /></Suspense></Towns>;
+
   if (screen === 'garage') {
     return <Garage bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap ? 'world' : room.link ? 'lan' : 'menu'); }}
       page={page} onTown={room.link ? null : (to) => { const s = loadRpg(); setRpg(s); setFromMap(false); setHunting(false); setMet(to ? { town: s.location, sent: true, ...to } : null); setScreen('townvisit'); }} />; // into the town you last stood in, without a ride; somebody with no save yet stands in the first one
@@ -168,7 +175,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
     return <Towns><HubScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onBike={setBikeId} onExit={() => setScreen('menu')} /></Towns>;
   }
 
-  if ((screen === 'world' || screen === 'townvisit') && (stopped || pending(rpg))) return <Towns><Suspense fallback={<div className="race-screen" />}><RoadScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onStart={() => setStopped(true)} onDone={(m) => { setStopped(false); if (m?.stand) { setHunting(false); setMet({ town: m.stand, how: m.how, stand: 1 }); setScreen('townvisit'); } }} /></Suspense></Towns>;
+  if ((screen === 'world' || screen === 'townvisit') && (stopped || pending(rpg))) return <Towns><Suspense fallback={<div className="race-screen" />}><RoadScreen rpg={rpg} setRpg={setRpg} bikeId={bikeId} onStart={() => setStopped(true)} onDone={(m) => { setStopped(false); if (m?.stand) { setHunting(false); setMet({ town: m.stand, how: m.how, stand: 1, after: m.after }); setScreen('townvisit'); } else if (m?.banner) { setHunting(false); setScreen('townvisit'); } }} /></Suspense></Towns>;
 
   if (screen === 'world') {
     return (
@@ -177,6 +184,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
         setRpg={setRpg}
         lastLeg={lastLeg}
         onRide={startLeg}
+        onHaul={startHaul}
         onArena={() => setScreen('arena')}
         onGarage={() => { setFromMap(true); setPage('machine'); setScreen('garage'); }}
         onVisit={(_, hunt) => { setHunting(!!hunt); setScreen('townvisit'); }}
@@ -186,7 +194,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   }
 
   if (screen === 'brawl') { // the pit: won, lost or left, back in front of whoever sent you
-    return <Towns><Suspense fallback={<div className="race-screen" />}><BrawlScreen town={PIT ? PIT[1] : rpg.location} trial={PIT && { rung: +(PIT[2] || 0), seed: PIT[3] ? +PIT[3] : undefined }} bikeId={bikeId} rpg={rpg} setRpg={setRpg} onDone={(m) => { setHunting(false); setMet(m); setScreen('townvisit'); }} /></Suspense></Towns>;
+    return <Towns><Suspense fallback={<div className="race-screen" />}><BrawlScreen town={PIT ? PIT[1] : rpg.location} alone={solo} trial={PIT && { rung: +(PIT[2] || 0), seed: PIT[3] ? +PIT[3] : undefined }} bikeId={bikeId} rpg={rpg} setRpg={setRpg} onDone={(m) => { setHunting(false); setMet(m); setScreen('townvisit'); }} /></Suspense></Towns>;
   }
 
   if (screen === 'arena') { // won, lost or left: back to the town it belongs to
@@ -195,7 +203,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
 
   if (screen === 'townvisit') {
     const s0 = SETTLEMENTS[rpg.location];
-    return <Towns><HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onArena={() => setScreen('arena')} onBrawl={() => setScreen('brawl')} met={met} onMet={() => setMet(null)} onExit={() => setScreen('world')} /></Towns>;
+    return <Towns><HubScreen hunting={hunting} rpg={rpg} setRpg={setRpg} townId={rpg.location} bikeId={bikeId} onBike={setBikeId} name={s0.name} subtitle={s0.blurb} onRide={startLeg} onHaul={startHaul} onArena={() => setScreen('arena')} onBrawl={(alone) => { setSolo(alone); setScreen('brawl'); }} met={met} onMet={() => setMet(null)} onExit={() => setScreen('world')} /></Towns>;
   }
 
   if (screen === 'champion') {
@@ -239,13 +247,13 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       hunt={rpgLeg?.contract?.type === 'assassin'
         ? {
           idx: rpgLeg.contract.targetIdx, name: rpgLeg.contract.targetName,
-          needPos: rpgLeg.contract.relicId ? 3 : rpgLeg.contract.top || null,
+          needPos: rpgLeg.contract.top || null,
         }
         : null}
       contract={rpgLeg?.contract
         ? {
           type: rpgLeg.contract.type, n: rpgLeg.contract.n,
-          pos: rpgLeg.contract.pos, defend: !!(rpgLeg.contract.defend || rpgLeg.contract.team), claim: !!rpgLeg.contract.claim, needHits: rpgLeg.contract.needHits, things: rpgLeg.contract.things,
+          pos: rpgLeg.contract.pos, defend: !!(rpgLeg.contract.defend || rpgLeg.contract.team), claim: !!rpgLeg.contract.claim, needHits: rpgLeg.contract.needHits, top: rpgLeg.contract.top || 0, things: rpgLeg.contract.things,
         }
         : null}
       grid={rpgLeg?.grid || season?.grid || null}

@@ -1,0 +1,5 @@
+/* who is on the healer's table, and what it costs (OpPlate.jsx) */
+.wl-op div { flex: 1 1 auto; } .wl-op ul { margin: 0; padding: 0; list-style: none; max-width: calc(var(--u) * 52); }
+.wl-op li { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 2); padding: calc(var(--u) * .3) 0; border-top: 1px solid rgba(239, 224, 189, .16); } .wl-op li b { flex: none; font-size: calc(var(--u) * 2.9); color: var(--amber); } .wl-op li small { font-family: var(--body, inherit); font-size: calc(var(--u) * 2.3); color: #cdbb97; }
+.wl-op.own .says { font-size: calc(var(--u) * 2.9); line-height: 1.25; color: var(--bone); } .wl-op.own em { font-size: calc(var(--u) * 2.9); line-height: 1.1; color: #a5d27a; }
+@media (max-aspect-ratio: 9/10) { .wl-op:not(.own) em { display: none; } .wl-op li b { font-size: calc(var(--u) * 3.8); } .wl-op li small { font-size: calc(var(--u) * 3.2); } }

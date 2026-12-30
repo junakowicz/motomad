@@ -7,7 +7,6 @@
 
 import { AI_NAMES } from './Game.js';
 import { GEAR } from './gear.js';
-import { UNIQUES, DAMAGE_TYPES, loadArsenal, saveArsenal } from './weapons.js';
 import { PARTS, partJobs } from './parts.js';
 import { hotRoad } from './threat.js';
 import { roadJob } from './keepers.js';
@@ -20,7 +19,7 @@ import { SWEEP, afterSiege, defence, defended, swept } from './siege.js';
 import { WISER, afterPower, echo, endPower, powerJobs, questJob, raid, settled } from './powers.js';
 import { wildName } from './wildcards.js';
 import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
-import { heldBy } from './barter.js';
+import { payFor, relic, spent, won } from './iron.js';
 import { comeOut } from './life.js';
 import { rollRoad } from './brawl/road.js';
 import { levelFromXp, sound, xpForLevel } from './skills.js';
@@ -233,56 +232,29 @@ export function perkOffer(level, owned) {
 }
 
 // ------------------------------------------------------------------ contracts
-// PAYMENT IN IRON: each unique weapon has a home settlement. Once the rider
-// is level 3+, a contract heading there has a chance to harden into a relic
-// job — tougher goal, half the scrap, and the gun itself as payment.
-const RELIC_HOME = {};
-for (const [uid, u] of Object.entries(UNIQUES)) RELIC_HOME[u.home] = uid;
-
-function relicify(c, relicId, rnd) {
-  const u = UNIQUES[relicId];
-  // milkrun is too easy to gate a unique behind — promote it to a delivery
-  if (c.type === 'milkrun') {
-    c.type = 'delivery';
-    c.title = c.title.replace('ESCORT SEAT TO', 'RUN A CRATE TO');
-    c.goal = PACK;
-    delete c.pos;
-  }
-  if (c.type === 'delivery') {
-    c.needHits = 5;
-    c.goal = 'Get the package there, but not in last place, and land 5 hits on riders';
-  } else if (c.type === 'gunships') {
-    c.n = 2;
-    c.goal = 'Down 2 gunships on the leg';
-    c.title = c.title.replace('THE BIRD', 'BOTH BIRDS');
-  } else if (c.type === 'vertibirds') {
-    c.n = 2;
-    c.goal = 'Shoot down 2 vertibirds on the leg';
-    c.title = c.title.replace('VERTIBIRD', 'TWO VERTIBIRDS');
-  } else if (c.type === 'hunters') {
-    c.n = 2;
-    c.goal = 'Shoot down 2 hunter drones on the leg';
-    c.title = c.title.replace('HUNTER', 'TWO HUNTERS');
-  } else if (c.type === 'kills') {
-    c.n = 3;
-    c.title = c.title.replace(/^\S+ RIDERS?/, 'THREE RIDERS');
-    c.goal = 'Take out any 3 riders on the leg';
-  } else if (c.type === 'drones') {
-    c.n = 6;
-    c.goal = 'Shoot down 6 bomb drones on the leg';
-  } else if (c.type === 'launchers') {
-    c.n = 3;
-    c.goal = 'Destroy 3 launchers on the leg';
-  } else if (c.type === 'assassin') {
-    c.goal = `Eliminate ${c.targetName} AND finish top 3`;
-    c.title += ' — AND PLACE';
-  }
-  c.relicId = relicId;
-  c.relicName = u.name;
-  c.relicColor = DAMAGE_TYPES[u.damageType].color;
-  c.xp = Math.round(c.xp * 1.4);
-  c.desc += ` They are not paying scrap this time. They are paying iron: ${u.name}. ${u.blurb}`;
+// PAYMENT IN IRON: somebody in this town has a relic and a job that is hard enough for
+// it (iron.js says when, and which one). It hangs on the board for a few rides, so
+// whoever fails can come back. A tougher goal, half the scrap, and the thing itself.
+const HARD = ['delivery', 'assassin', 'kills', 'purge', 'drones', 'gunships', 'vertibirds', 'hunters', 'launchers'], PLACE = 5; // what they ask for, and where you have to finish when it is about shooting something down
+function relicify(c, q) {
+  const r = relic(q.key), top = `, and finish in the top ${PLACE}`;
+  if (c.type === 'delivery') { c.needHits = 5; c.goal = 'Get the package there, but not in last place, and land 5 hits on riders'; }
+  else if (c.type === 'gunships') { c.n = 2; c.top = PLACE; c.goal = `Down 2 gunships on the leg${top}`; c.title = c.title.replace('THE BIRD', 'BOTH BIRDS'); }
+  else if (c.type === 'vertibirds') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 vertibirds on the leg${top}`; c.title = c.title.replace('VERTIBIRD', 'TWO VERTIBIRDS'); }
+  else if (c.type === 'hunters') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 hunter drones on the leg${top}`; c.title = c.title.replace('HUNTER', 'TWO HUNTERS'); }
+  else if (c.type === 'kills') { c.n = 3; c.title = c.title.replace(/^\S+ RIDERS?/, 'THREE RIDERS'); c.goal = 'Take out any 3 riders on the leg'; }
+  else if (c.type === 'drones') { c.n = 6; c.goal = 'Shoot down 6 bomb drones on the leg'; }
+  else if (c.type === 'launchers') { c.n = 3; c.top = PLACE; c.goal = `Destroy 3 launchers on the leg${top}`; }
+  else if (c.type === 'assassin') { c.top = 3; c.goal = `Eliminate ${c.targetName} AND finish top 3`; c.title += ', AND PLACE'; }
+  Object.assign(c, { relicId: q.key, relicName: r.name, relicColor: r.color, again: q.again, turn: q.turn, left: q.left, xp: Math.round(c.xp * 1.4) });
+  c.desc += q.again ? ` They aren’t paying scrap this time. They’re paying with another ${r.name}, just like yours. One of your riders could use it.` : ` They aren’t paying scrap this time. They’re paying with ${r.name}. ${r.text}`;
   return c;
+}
+function ironJob(loc, state) {
+  const q = payFor(state, loc, 'iron'); if (!q) return null;
+  let seed = [...`${loc}${q.turn}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 11); const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; rnd(); rnd();
+  const roads = roadsFrom(loc), hot = hotRoad(roads, roads[Math.floor(rnd() * roads.length)], HARD[Math.floor(rnd() * HARD.length)], seed >>> 8), type = hot.type === 'milkrun' ? 'delivery' : hot.type;
+  return relicify(type === 'purge' ? fieldJob('purge', hot.road, rnd, 5) : plainJob(type, hot.road, rnd, state), q);
 }
 
 // ---- small fields: a handful of riders instead of twelve, and what you have to
@@ -334,6 +306,84 @@ export function roadClaim(road, s) {
     desc: `Everybody races for this one. If you cross the line first, the road into ${name} is yours. Your crew rides with you, but they can’t win it for you.` };
 }
 
+// one road, one thing to do on it
+function plainJob(type, road, rnd, state) {
+  const destName = SETTLEMENTS[road.dest].name;
+  if (type === 'delivery') {
+    return {
+      type, road, reward: 90, xp: 120,
+      title: `RUN A CRATE TO ${destName}`,
+      desc: 'Medicine, if anyone asks. Grab the package on the road and bring it through the gate. If you’re the last one through, it doesn’t count.',
+      goal: PACK,
+    };
+  }
+  if (type === 'gunships') {
+    return {
+      type, road, n: 1, reward: 120, xp: 150,
+      title: `BRING DOWN THE BIRD OVER ${destName} ROAD`,
+      desc: 'A gunship has been taxing the convoys with rockets. The Guild pays for wreckage.',
+      goal: 'Down 1 gunship on the leg',
+    };
+  }
+  if (type === 'vertibirds') {
+    return {
+      type, road, n: 1, reward: 130, xp: 160,
+      title: `VERTIBIRD OVER ${destName} ROAD`,
+      desc: 'It comes up low from behind with a gunner in the open door. Drop the gunner and it stops shooting. Drop the bird and you get paid.',
+      goal: 'Shoot down 1 vertibird on the leg',
+    };
+  }
+  if (type === 'hunters') {
+    return {
+      type, road, n: 1, reward: 125, xp: 155,
+      title: `HUNTER OVER ${destName} ROAD`,
+      desc: 'Four fans, one red beam and nobody inside to feel sorry for. When the beam stops moving, leave the line. Then shoot back.',
+      goal: 'Shoot down 1 hunter drone on the leg',
+    };
+  }
+  if (type === 'drones') {
+    return {
+      type, road, n: 4, reward: 110, xp: 140,
+      title: `DRONES OVER ${destName} ROAD`,
+      desc: 'Somebody is flying bombs over the pack, and sends up a new one for every one that falls. Bring down enough and they run out of patience.',
+      goal: 'Shoot down 4 bomb drones on the leg',
+    };
+  }
+  if (type === 'kills') {
+    const n = 1 + Math.floor(rnd() * 3); // anybody will do, unlike the assassin's mark
+    return {
+      type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
+      title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} FEWER TO ${destName}`,
+      desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.' + (state.founded ? ' Whoever your crew takes out counts as well.' : ''),
+      goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the leg`,
+    };
+  }
+  if (type === 'launchers') {
+    return {
+      type, road, n: 2, reward: 100, xp: 130,
+      title: `CLEAR THE BATTERIES ON ${destName} ROAD`,
+      desc: 'Rocket towers went up overnight. Two pistol hits each and they stay down.',
+      goal: 'Destroy 2 launchers on the leg',
+    };
+  }
+  if (type === 'assassin') {
+    const targetIdx = 1 + Math.floor(rnd() * 4); // one of the front-runners
+    const targetName = AI_NAMES[targetIdx];
+    return {
+      type, road, targetIdx, targetName, reward: 150, xp: 180,
+      title: `PUT ${targetName} IN THE DIRT`,
+      desc: 'The Guild wants this rider gone before the next toll audit. How is your business — just make sure they never see the finish arch.',
+      goal: `Eliminate ${targetName} before they cross the line`,
+    };
+  }
+  return {
+    type, road, pos: 5, reward: 55, xp: 80,
+    title: `ESCORT SEAT TO ${destName}`,
+    desc: 'A trader wants a fast wheel beside the convoy. Keep pace, get paid.',
+    goal: 'Finish the leg top 5',
+  };
+}
+
 // quests are parameterized race modes on a specific road out of town
 const WAGE = 0.5; // what a job pays of the sums above it: the one number to turn if everybody gets rich or nobody does
 export function contractsAt(loc, state) {
@@ -348,96 +398,18 @@ export function contractsAt(loc, state) {
   for (let i = 0; i < Math.min(2, roads.length); i++) {
     const road0 = roads[Math.floor(rnd() * roads.length)];
     const { road, type } = hotRoad(roads, road0, types[Math.floor(rnd() * types.length)], seed >>> 8); // nothing to shoot down on a quiet road
-    const destName = SETTLEMENTS[road.dest].name;
-    if (type === 'delivery') {
-      out.push({
-        type, road, reward: 90, xp: 120,
-        title: `RUN A CRATE TO ${destName}`,
-        desc: 'Medicine, if anyone asks. Grab the package on the road and bring it through the gate. If you’re the last one through, it doesn’t count.',
-        goal: PACK,
-      });
-    } else if (type === 'gunships') {
-      out.push({
-        type, road, n: 1, reward: 120, xp: 150,
-        title: `BRING DOWN THE BIRD OVER ${destName} ROAD`,
-        desc: 'A gunship has been taxing the convoys with rockets. The Guild pays for wreckage.',
-        goal: 'Down 1 gunship on the leg',
-      });
-    } else if (type === 'vertibirds') {
-      out.push({
-        type, road, n: 1, reward: 130, xp: 160,
-        title: `VERTIBIRD OVER ${destName} ROAD`,
-        desc: 'It comes up low from behind with a gunner in the open door. Drop the gunner and it stops shooting. Drop the bird and you get paid.',
-        goal: 'Shoot down 1 vertibird on the leg',
-      });
-    } else if (type === 'hunters') {
-      out.push({
-        type, road, n: 1, reward: 125, xp: 155,
-        title: `HUNTER OVER ${destName} ROAD`,
-        desc: 'Four fans, one red beam and nobody inside to feel sorry for. When the beam stops moving, leave the line. Then shoot back.',
-        goal: 'Shoot down 1 hunter drone on the leg',
-      });
-    } else if (type === 'drones') {
-      out.push({
-        type, road, n: 4, reward: 110, xp: 140,
-        title: `DRONES OVER ${destName} ROAD`,
-        desc: 'Somebody is flying bombs over the pack, and sends up a new one for every one that falls. Bring down enough and they run out of patience.',
-        goal: 'Shoot down 4 bomb drones on the leg',
-      });
-    } else if (type === 'kills') {
-      const n = 1 + Math.floor(rnd() * 3); // anybody will do, unlike the assassin's mark
-      out.push({
-        type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
-        title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} FEWER TO ${destName}`,
-        desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.' + (state.founded ? ' Whoever your crew takes out counts as well.' : ''),
-        goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the leg`,
-      });
-    } else if (type === 'launchers') {
-      out.push({
-        type, road, n: 2, reward: 100, xp: 130,
-        title: `CLEAR THE BATTERIES ON ${destName} ROAD`,
-        desc: 'Rocket towers went up overnight. Two pistol hits each and they stay down.',
-        goal: 'Destroy 2 launchers on the leg',
-      });
-    } else if (type === 'assassin') {
-      const targetIdx = 1 + Math.floor(rnd() * 4); // one of the front-runners
-      const targetName = AI_NAMES[targetIdx];
-      out.push({
-        type, road, targetIdx, targetName, reward: 150, xp: 180,
-        title: `PUT ${targetName} IN THE DIRT`,
-        desc: 'The Guild wants this rider gone before the next toll audit. How is your business — just make sure they never see the finish arch.',
-        goal: `Eliminate ${targetName} before they cross the line`,
-      });
-    } else {
-      out.push({
-        type, road, pos: 5, reward: 55, xp: 80,
-        title: `ESCORT SEAT TO ${destName}`,
-        desc: 'A trader wants a fast wheel beside the convoy. Keep pace, get paid.',
-        goal: 'Finish the leg top 5',
-      });
-    }
+    out.push(plainJob(type, road, rnd, state));
     if (state.gear?.includes('guildpapers')) out[out.length - 1].reward = Math.round(out[out.length - 1].reward * 1.25);
-    // relic roll: seasoned riders heading to a unique's home settlement
-    // may find the job pays in iron instead of scrap
-    const relicId = RELIC_HOME[road.dest];
-    if (relicId && !loadArsenal().owned[relicId] && !heldBy(state, `gun:${relicId}`) // one of each: traded in is not lost
-        && levelFromXp(state.xp) >= 3 && state.legsRidden > 0 && rnd() < 0.15) { // seasoned out here: a level can come from anywhere
-      relicify(out[out.length - 1], relicId, rnd);
-    }
   }
-  // dedupe same road+type rolls — but a successful relic roll always wins
-  // the slot, so PAYMENT IN IRON is never silently swallowed by a plain twin
-  const slots = new Map();
-  for (const c of out) {
-    const k = `${c.type}:${c.road.trackId}`;
-    const prev = slots.get(k);
-    if (!prev || (c.relicId && !prev.relicId)) slots.set(k, c);
-  }
+  // the same thing on the same road only once, and never next to the same job for a relic
+  const iron = ironJob(loc, state), slots = new Map();
+  for (const c of out) { const k = `${c.type}:${c.road.trackId}`; if (!slots.has(k) && !(iron && k === `${iron.type}:${iron.road.trackId}`)) slots.set(k, c); }
   // one job with a small field, always; what it is and where it goes changes with every ride
   let s2 = (seed ^ (loc.charCodeAt(loc.length - 1) * 7919 + state.legsRidden * 104729)) >>> 0;
   const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; }; r2();
   const kinds = ['purge', 'duel', 'purge', 'escort'], jobs = [...slots.values(), fieldJob(kinds[(state.legsRidden + loc.length) % 4], roads[Math.floor(r2() * roads.length)], r2)];
   if (state.gear?.includes('guildpapers')) jobs[jobs.length - 1].reward = Math.round(jobs[jobs.length - 1].reward * 1.25);
+  if (iron) jobs.unshift(iron);
   jobs.unshift(...roads.map((r) => roadClaim(r, state)).filter(Boolean)); // the roads still to win from here
   // and the jobs that pay with a part somebody has asked you for: they stay up until you have it
   const list = wares(state), known = (item) => list.some((w) => w.id === item && w.known && !w.own);
@@ -492,9 +464,10 @@ export function contractDone(contract, results, earned) {
   }
   if (contract.type === 'assassin') {
     const t = results.find((r) => r.name === contract.targetName);
-    const top = contract.relicId ? 3 : contract.top; if (top && (me.pos > top || me.out)) return false; // relic jobs want style, and so do some people
+    if (contract.top && (me.pos > contract.top || me.out)) return false; // relic jobs want style, and so do some people
     return !!(t && t.out); // gone before the line — however it happened
   }
+  if (contract.relicId && contract.top && me.pos > contract.top) return false;
   if (contract.type === 'kills') return (earned?.kills || 0) + (earned?.crewKills || 0) >= contract.n; // your crew's count as well
   if (['gunships', 'launchers', 'vertibirds', 'hunters', 'drones'].includes(contract.type)) return (earned?.[contract.type] || 0) >= contract.n;
   if (contract.type === 'milkrun') return me.pos <= contract.pos;
@@ -519,6 +492,8 @@ const DEFAULTS = {
   bosses: {}, tries: {}, fails: {}, // beaten in their arenas, lost in a row, and lost since a road last went: bosses.js
   pit: { rung: {}, last: {} }, // fights on foot: how many you have won in each town, and when the last one was: brawl/purse.js
   road: { on: null, last: null, seen: {} }, // who is waiting for you on the way in, and who has been: brawl/road.js
+  iron: {}, // where you have been paid with a relic, and when: iron.js
+  haul: { on: null, done: {}, again: {}, past: [], n: 0 }, // a job over several roads, while you are at it, and the ones you have done: haul.js
 };
 
 export function loadRpg() {
@@ -537,13 +512,14 @@ export function saveRpg(state) {
 
 // apply a finished leg: travel, fuel, scrap/xp rewards, level-ups.
 // Returns { state, summary } — summary feeds the map's "last ride" readout.
-export function applyLegResult(state, { road, contract }, results, earned) {
+// haul: it was one road of several (haulRun.js). Then fuel is on whoever sends you, the world waits, and the save is written down over there
+export function applyLegResult(state, { road, contract }, results, earned, { haul = 0 } = {}) {
   const me = results.find((r) => r.isPlayer);
   const pos = me ? me.pos : 13, wrecked = !!me?.out, body = comeOut(state, earned?.life, { wrecked }); // what the ride left of you
   const s = { ...body.state, perks: [...state.perks] };
   if (!wrecked) s.location = road.dest; // killed on the way: you wake up where you set out
   s.legsRidden += 1;
-  s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
+  if (!haul) s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
   for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 
   const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
@@ -559,14 +535,9 @@ export function applyLegResult(state, { road, contract }, results, earned) {
     contractOk = contractDone(contract, results, earned);
     if (contractOk) {
       if (contract.relicId) {
-        // payment in iron: the gun changes hands, scrap is a courtesy
-        const a = loadArsenal();
-        if (!a.owned[contract.relicId]) {
-          a.owned[contract.relicId] = 1;
-          a.equipped = contract.relicId;
-          saveArsenal(a);
-        }
-        relicWon = contract.relicName;
+        // payment in iron: the thing changes hands, scrap is a courtesy
+        const w = won(spent(s, state.location, 'iron', contract.turn), contract.relicId, { hand: true }); Object.assign(s, w.state);
+        relicWon = w.n > 1 ? `Another ${w.name}` : w.name;
         scrap += Math.round(contract.reward * 0.5 * scrapMul);
       } else {
         scrap += Math.round(contract.reward * scrapMul);
@@ -588,13 +559,15 @@ export function applyLegResult(state, { road, contract }, results, earned) {
   if (after > before) s.pendingPerks += after - before;
   const told = contract?.key ? { who: contract.by, text: roadJob(contract.key)[contractOk ? 'won' : 'lost'] } : null; // whoever wanted it done has heard
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
-  news.power = afterPower(s, contract, !!contractOk);
-  news.echo = echo(s);
-  news.siege = afterSiege(s, road, !!news.first, !!sweep && !!contract.defend);
+  if (!haul) {
+    news.power = afterPower(s, contract, !!contractOk, { wrecked, from: state.location });
+    news.echo = echo(s);
+    news.siege = afterSiege(s, road, !!news.first, !!sweep && !!contract.defend);
+  }
   const time = keepBest(s, road, wrecked ? null : earned?.ride); s.best = time.best;
-  rollRoad(s, { from: state.location, to: road.dest, track: road.trackId, contract, wrecked, news: { ...news, won: !!news.won } }); // and who is standing in the road before you get there
+  if (!haul) rollRoad(s, { from: state.location, to: road.dest, track: road.trackId, contract, wrecked, news: { ...news, won: !!news.won } }); // and who is standing in the road before you get there
 
-  saveRpg(s);
+  if (!haul) saveRpg(s);
   return {
     state: s,
     summary: {

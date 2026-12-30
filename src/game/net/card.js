@@ -30,7 +30,7 @@ export function myCard() {
 
 const real = (g) => (WEAPONS[g?.id] || UNIQUES[g?.id] || LOST[g?.id] ? { id: g.id, lvl: Math.round(num(g.lvl, 1, 3, 1)) } : { id: 'pistol', lvl: 1 });
 // the gun as it is drawn in somebody's hand, and what they own as far as anybody can see
-export const gunOfCard = (g) => { const { id, lvl } = real(g); return { weaponId: gunModel(id), weaponLvl: UNIQUES[id] ? 3 : lvl, tint: TINT[UNIQUES[id]?.damageType] ?? null }; };
+export const gunOfCard = (g) => { const { id, lvl } = real(g); return { weaponId: gunModel(id), weaponLvl: lvl, tint: TINT[UNIQUES[id]?.damageType] ?? null }; };
 export const armsOf = (c) => ({ owned: { [c.arm.id]: c.arm.lvl }, mounts: c.auto ? { [c.auto.id]: c.auto.lvl } : {} });
 
 // a card as it may be used

@@ -11,6 +11,7 @@ import { GUESTS, RECRUITS } from '../game/faction.js';
 import { LOCALS, POWER_RIDERS, WILDCARDS } from '../game/wildcards.js';
 import { POWERS } from '../game/powers.js';
 import { cap } from '../game/missions.js';
+import { RELICS } from '../game/iron.js';
 
 const css = (n) => `#${n.toString(16).padStart(6, '0')}`, say = (...parts) => parts.filter(Boolean).join('. ').replace(/([.!?])\./g, '$1');
 export { BODY, css };
@@ -19,7 +20,7 @@ export { BODY, css };
 const OWN = { 'own:hair': ['BRAID', 'Your own hair, down your back'], 'own:scarf': ['SCARF', 'An old rag round your neck'] }; // nobody sells these; the garage has them under BODY
 export const WEARS = [
   ...SECTIONS.map(([slot, name]) => [name, inSlot(slot).map((q) => ({ id: q.id, name: q.name, slot, tint: q.colours?.[0] ?? SUITS[slot === 'suit' && q.key]?.look?.(getBike().colors).base,
-    what: say(q.text, q.towns.length ? `${q.price} scrap in ${q.towns.map(cap).join(', ')}` : 'Free, you start with it', statLines(STATS[q.id]).map((l) => l.text).join(', ')) }))]),
+    what: say(q.text, q.from ? `A relic, never sold. People pay with it in ${RELICS[`wear:${q.id}`].in.map(cap).join(', ')}` : q.towns.length ? `${q.price} scrap in ${q.towns.map(cap).join(', ')}` : 'Free, you start with it', statLines(STATS[q.id]).map((l) => l.text).join(', ')) }))]),
   ['YOUR OWN', Object.entries(OWN).map(([id, [name, what]]) => ({ id, name, slot: id.slice(4), tint: BODY[id.slice(4)][1][0], what: say(what, 'Free') }))],
 ];
 const wearOf = (id) => WEARS.flatMap((s) => s[1]).find((q) => q.id === id);

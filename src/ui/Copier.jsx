@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { COPIER, copies, inWords, makeCopy } from '../game/copy.js';
 import { RECRUITS } from '../game/faction.js';
-import { UNIQUES } from '../game/weapons.js';
 import { both } from '../game/missions.js';
 import { cap, gunKind, gunPic } from './Parts.jsx';
 import { play } from './uiSound.js';
@@ -13,8 +12,8 @@ import './copier.css';
 // list of what you own, what another one costs, and one button.
 //   hub: the town. onMade({ rpg, career, arsenal, … }): paid and saved. onLend: the crew page
 const BIKE = 'M25 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M61 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M14 44l10-18h18l8 18M24 26l10 18h16M42 26l-4-10h8M18 22h12';
-const Pic = ({ r }) => (r.kind === 'bike' ? <svg viewBox="0 0 64 64" aria-hidden="true"><path d={BIKE} /></svg> : <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), UNIQUES[r.id] ? 3 : r.lvl, 0.9)} alt="" draggable={false} />);
-const SECS = { bike: 'MACHINES', gun: 'GUNS FOR THE HAND', auto: 'GUNS FOR THE BIKE' }, nameOf = (r) => `${r.name}${r.kind !== 'bike' && !UNIQUES[r.id] ? ` MK${r.lvl}` : ''}`;
+const Pic = ({ r }) => (r.kind === 'bike' ? <svg viewBox="0 0 64 64" aria-hidden="true"><path d={BIKE} /></svg> : <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), r.lvl, 0.9)} alt="" draggable={false} />);
+const SECS = { bike: 'MACHINES', gun: 'GUNS FOR THE HAND', auto: 'GUNS FOR THE BIKE' }, nameOf = (r) => `${r.name}${r.kind !== 'bike' ? ` MK${r.lvl}` : ''}`;
 // who has them now, in a sentence
 function whose(r) {
   const riders = r.crew.map((id) => cap(RECRUITS[id].name)), spare = r.free ? (r.n === 1 ? 'Nobody is using it.' : r.free === r.n ? 'Nobody is using them.' : `${cap(inWords(r.free))} ${r.free > 1 ? 'are' : 'is'} spare.`) : '';

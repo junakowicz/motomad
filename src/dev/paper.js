@@ -53,7 +53,7 @@ function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, re
   G.ais = Array.from({ length: riders }, (_, i) => { const a = new AIRider(road, BIKES[0], { startS: 100 + dist + i * 4, startLat: i ? 2.4 : 0 }); Object.assign(a, { side: 'foe', id: i, d: i * 4, lat: i ? 2.4 : 0, speed: PACE, armorMax: armour, armor: armour, hpMax: life, hp: life, hurt: armour + life, cast: {} }); a.lateral = a.lat; return a; });
   G.foes = G.ais;
   const to = new THREE.Vector3();
-  G.aimRay = () => { const a = G.ais.find((x) => !x.eliminated) || G.ais[0], p = a.pose(), origin = new THREE.Vector3(G.player.x, HAND, G.player.z); return { origin, dir: to.set(p.x, CHEST + 0.15, p.z).sub(origin).normalize().clone() }; };
+  G.aimRay = () => { const a = G.ais.find((x) => !x.eliminated) || G.ais[0], p = a.pose(), origin = new THREE.Vector3(G.player.x, HAND, G.player.z); return { origin, dir: to.set(p.x, p.y + CHEST + 0.15, p.z).sub(origin).normalize().clone() }; };
   // the ball the game itself puts round a rider's body before it looks closer (Game.pickTarget)
   G.pickTarget = (o, dir, range) => { let best = null, bestT = 1e9; for (const a of G.ais) { if (a.eliminated) continue; const p = a.pose(); to.set(p.x - o.x, p.y + 1.15 - o.y, p.z - o.z); const t = to.dot(dir); if (t < 3 || t > range || t > bestT) continue; if (Math.sqrt(Math.max(0, to.lengthSq() - t * t)) < 0.65) { best = a; bestT = t; } } return { best, bestT, bestZone: best ? 'rider' : null }; };
   G.put = () => { for (const a of G.ais) if (!a.eliminated) { a.s = a.progress = G.player.info.s + at.d + a.d; a.lateral = a.lat; a.speed = PACE; a.latVel = a.hitV = 0; } };

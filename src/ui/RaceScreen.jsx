@@ -27,8 +27,8 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, life = n
       <img src={plateFull(t.id)} alt="" /><div className="mm-shade" />{brief && <Tip tip={tip} />}
       {brief ? (
         <div className="mm-load-text job" data-testid="briefing">
-          <small>YOUR CONTRACT, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
-          <p className="pay">Pays {brief.relicId ? brief.relicName : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with their trust' : `${brief.reward} scrap`}</p>
+          <small>{brief.tag || 'YOUR CONTRACT'}, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
+          {!brief.haul && <p className="pay">Pays {brief.relicId ? `with ${brief.again ? 'another ' : ''}${brief.relicName}` : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with their trust' : `${brief.reward} scrap`}</p>}
           {crew.length > 0 && <Riding crew={crew} />}{best && <ToBeat t={best.t} />}{life && <LifeNote life={life} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>
@@ -58,10 +58,11 @@ function useTrouble(net, gameRef) {
 const TROUBLE = { boss: ['THE BOSS IS GONE', 'Their computer ran this race, so it cannot go on. It does not count, and the season stands as it was.'], off: ['CALLED OFF', 'The boss left the race. It does not count, and the season stands as it was.'], me: ['YOU DROPPED OUT', 'The line to the host was gone for a moment, and by now this race is over.'], line: ['NO LINE TO THE HOST', 'Is the host\'s window still open, and is your own network all right?'] };
 
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
+// haul: a road out of a long one, { ride: for Game, rain, stop: how to give up } (Haul.jsx). There is no riding it again from the pause then
 // again: when there was no picture, everything from the start, the card included
 export default function RaceScreen(props) { const [n, setN] = useState(0); return <Ride key={n} {...props} again={() => setN(n + 1)} />; }
 
-function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, onExit, again }) {
+function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, haul = null, onExit, again }) {
   const [dark, setDark] = useState(null);
   const mountRef = useRef(null), timed = !onFinished && !net && mode !== 'knockout' ? trackId : null, [mine] = useState(() => (timed ? timeOn(timed) : best)); // your own time to beat; where the last one is taken out there is none, it ends before the line
   const gameRef = useRef(null);
@@ -90,7 +91,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
       const lost = (what) => { drop(); clearInterval(asked); if (gameRef.current) { if (gameRef.current.hud.finished) return; if (!net) gameRef.current.paused = true; } setDark(what); };
-      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
+      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, ...(haul && { haul: haul.ride, rain: haul.rain }), ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);
@@ -151,8 +152,8 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
       {ready && !held && going && !dark && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}
       {card && !dark && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={mine} life={life} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
-      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This run does not count.' : ''} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
-        : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} />}
+      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This run does not count.' : ''} onExit={onExit} exitName={haul ? 'BACK' : leg ? 'BACK TO THE MAP' : 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
+        : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} stop={haul?.stop} />}
     </div>
   );
 }

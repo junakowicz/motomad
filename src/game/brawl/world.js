@@ -19,7 +19,7 @@ import { Gore } from '../wounds.js';
 import { onFoot } from '../voxel.js';
 import { STEP, W, at, under } from './hex.js';
 import { CORNER, PLACES, buildPit } from './pit.js';
-import { buildOpen, openPlace } from './open.js';
+import { buildOpen, hang, openPlace } from './open.js';
 import { castOf, crowdOf, park } from './cast.js';
 
 // ---------------------------------------------------------------------------
@@ -28,7 +28,7 @@ import { castOf, crowdOf, park } from './cast.js';
 // chalk on the ground for where you can go. It knows the ground plan and who is
 // in it, but no rules: stage.js tells it what happened and bout.js what to draw.
 // ---------------------------------------------------------------------------
-const FOV = 27, PITCH = 0.62, ROW = STEP * Math.sqrt(3) / 2, HOLES = 8, BACK = 1.03;
+const FOV = 27, PITCH = 0.62, ROW = STEP * Math.sqrt(3) / 2, HOLES = 12, BACK = 1.03;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sm = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, ease = (k, dt) => 1 - Math.exp(-dt * k);
 
 // what stands between the lens and the fight: walls on the near side end at chest height, and there
@@ -115,7 +115,7 @@ export class BrawlWorld {
     this.shell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb060 })); this.shell.visible = false; scene.add(this.shell); this.disp.push(this.shell.geometry, this.shell.material); this.flying = [];
 
     // ---- everybody
-    this.cast = castOf(this, fight, { you, mates }); if (T.bikes) park(this, T.bikes); this.crowd = crowdOf(this, seats, { host, n: Math.min(watchers, 8 - fight.all.length) });
+    this.cast = castOf(this, fight, { you, mates }); if (T.bikes) park(this, T.bikes); if (T.cloth) hang(this, { ...T.cloth, fight }, (map) => { const m = lam({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 }, { amt: 0.3, dust: 0.1 }); opened(m, this.U); return m; }); this.crowd = crowdOf(this, seats, { host, n: Math.min(watchers, Math.max(1, 8 - fight.all.length)) }); // whoever asked you in always comes to look
 
     this._resize = () => { const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return; if (this.res !== 'auto') this.pr = fitPixels(R, h, this.prCap, this.res); else R.setPixelRatio(this.pr); this.dust.material.uniforms.uK.value = this.pr * 2.6; R.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.resize(w, h); this.gdepth.resize(w, h); }; window.addEventListener('resize', this._resize); this._resize();
     this.clock = 0; this.time = 0; this.frames = 0; this.disposed = false; this.paused = true; this.waits = []; this._last = performance.now(); this._tick = this._tick.bind(this); requestAnimationFrame(this._tick);

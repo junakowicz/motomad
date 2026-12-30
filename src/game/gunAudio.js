@@ -3,6 +3,7 @@
 // parts (tools/sound/guns.mjs) into one file; here they are only put together:
 //   n  your own shot, k the kick, a the action, r what rattles on a worn one,
 //   t  the tail, one for each side      m  somebody 15 m away      f  60 m away
+//   l, b  on a few of them: what it does where it lands, or in between
 // A few takes of each, never the same one twice running. While you hold the
 // trigger every shot cuts the tail of the last one short, and the last tail of
 // all is longer and carries what the whole burst has stirred up.
@@ -52,6 +53,11 @@ export class GunAudio {
     out.gain.value = LOUD * vol * R(0.93, 1.07); const p = (this.pans[this.turn = (this.turn + 1) % 8] ||= this.panner()); this.A.setPannerPos(p, pos.x, pos.y, pos.z, true); out.connect(p);
     for (const [k, w] of [['n', near], ['m', (1 - near) * (1 - far)], ['f', far]]) if (w > 0.03 && S[k]) all.push(this.source(this.take(S, k, id), out, at, rate, Math.sqrt(w)));
     this.A.shots.add(all, out, [out]);
+  }
+  // what a gun has besides its shot, somewhere on the road: l, something landed; b, something in between
+  part(id, k, pos) {
+    const S = this.have[id], c = this.ctx; if (!S?.[k]) return; const E = this.A.blasts.pos, d = Math.hypot(pos.x - E.x, pos.y - E.y, pos.z - E.z), out = c.createGain(), p = (this.pans[this.turn = (this.turn + 1) % 8] ||= this.panner());
+    out.gain.value = LOUD * 1.1; this.A.setPannerPos(p, pos.x, pos.y, pos.z, true); out.connect(p); this.A.shots.add([this.source(this.take(S, k, id), out, c.currentTime + Math.min(0.3, (d / 340) * 0.7), R(0.97, 1.03))], out, [out]);
   }
   panner() { const p = this.A.makePanner(0, 0, 0); p.connect(this.A.gunBus); return coarse(p); }
 }

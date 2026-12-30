@@ -86,10 +86,11 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
       : p.carrier === 'YOU' ? [['YOU HAVE THE PACKAGE', 'DELIVER IT'], ['YOU HAVE THE PACKAGE', 'LAST PLACE WON’T COUNT'], ['YOU ARE LAST', 'PASS SOMEBODY OR IT WON’T COUNT', 1]][p.last]
         : [`${p.carrier} HAS THE PACKAGE`, p.last === 2 ? 'LAST, SO IT WON’T COUNT' : `STUN THEM, ${Math.abs(p.distM)} m ${p.distM >= 0 ? 'AHEAD' : 'BEHIND'}`, p.last !== 2]);
     if (o) {
-      const won = o.done && !(o.kind === 'hits' && p?.carrier !== 'YOU');
+      const won = o.done && !(o.kind === 'hits' && p?.carrier !== 'YOU') && !(o.top && hud.position > o.top);
       jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]
         : o.kind === 'hits' && o.done ? ['BLOOD PAID', 'NOW BRING THE PACKAGE IN', !won]
-          : [o.done ? 'CONTRACT FILLED' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
+          : o.done && o.top ? ['ALL OF THEM ARE DOWN', won ? `HOLD TOP ${o.top}` : `FINISH TOP ${o.top}, NOW P${hud.position}`, !won]
+            : [o.done ? 'CONTRACT FILLED' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
     }
     if (h) {
       const held = !h.needPos || hud.position <= h.needPos;
@@ -103,9 +104,17 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
     if (f) {
       const where = (m) => `${Math.abs(m)} m ${m >= 0 ? 'AHEAD' : 'BEHIND'}`;
       jobs.push(f.failed ? ['CONTRACT FAILED', f.why, 1]
+        : f.kind === 'chased' ? ['THEY ARE AFTER YOU', 'JUST GET THERE']
         : f.kind === 'purge' ? (f.done ? [f.things ? `ALL THE ${f.things[1].toUpperCase()}` : 'THE ROAD IS CLEAR', 'CONTRACT FILLED'] : [f.things ? `GET BACK THE ${f.things[1].toUpperCase()}` : 'TAKE THEM ALL OUT', `${f.things ? `${f.n - f.left} / ${f.n}` : `${f.left} LEFT`}${Math.abs(f.gap) > 80 ? `, ${where(f.gap)}` : ''}`, 1])
           : f.kind === 'duel' ? (f.done ? [`${f.name} IS OUT`, 'NOW GET THERE'] : [`BEAT ${f.name}`, where(f.gap), f.gap > 0])
             : f.done ? [`${f.name} IS THROUGH`, 'NOW GET THERE'] : [`KEEP ${f.name} ALIVE`, where(f.gap), f.life < 0.4, f.life]);
+    }
+    if (hud.haul && !hud.finished) { // a road out of a long haul: who you must not lose, what is strapped to the bike, and the clock
+      const H = hud.haul, c = H.chase, L = H.load;
+      if (c) jobs.push(c.out ? [`${c.name} IS DOWN`, 'NOW GET THERE'] : c.home ? [`${c.name} IS THROUGH`, c.done > 0 ? `${c.done} s LEFT TO CATCH UP` : 'YOU HAVE LOST THEM', 1] : [`DON’T LOSE ${c.name}`, `${Math.abs(c.gap)} m ${c.gap >= 0 ? 'AHEAD' : 'BEHIND'}`, c.gap > 250]);
+      if (H.among) jobs.push([`AGAINST THE OTHER ${['', 'ONE', 'TWO', 'THREE', 'FOUR'][H.among.of - 1] || H.among.of - 1}`, H.among.at === H.among.of ? 'LAST' : ['FIRST', 'SECOND', 'THIRD', 'FOURTH'][H.among.at - 1], H.among.at === H.among.of]);
+      if (H.clock != null) jobs.push([H.late ? 'TOO LATE ONCE ALREADY' : 'TIME LEFT', left(Math.ceil(H.clock)), H.clock < 30]);
+      if (L) jobs.push([L.name.toUpperCase(), `${L.n} OF ${L.of}`, hud.time - L.at < 2.5 || L.n < L.of * 0.6]);
     }
     if (k) jobs.push([`${k.remaining} RIDERS LEFT`, `LAST PLACE OUT IN ${k.nextIn} s`, k.nextIn <= 5]);
   }
@@ -114,6 +123,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
   const pkgAt = hud.package && hud.mini.pkg && gameRef.current ? gameRef.current.miniTransform(hud.mini.pkg) : null;
   const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
 
+  if (hud.finished && hud.results && leg?.haul) return leg.page; // a long haul has its own page, and it comes when the ride has been counted (Haul.jsx)
   if (hud.finished && hud.results) return <Results hud={hud} place={place} season={season} leg={leg} net={net} onRestart={onRestart} onExit={onExit} />;
 
   return (
@@ -123,7 +133,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
 
       <div className="h-pos">
         <div className="h-place"><b>{hud.position}</b><span>/{hud.racers}</span></div>
-        <div className="h-road"><i><b style={{ width: `${done * 100}%` }} /></i><span><Num>{`${(hud.remainKm ?? 0).toFixed(1)} km to go`}</Num></span></div>
+        <div className="h-road"><i><b style={{ width: `${done * 100}%` }} /></i><span><Num>{`${hud.haul ? `${hud.haul.tag}, ` : ''}${(hud.remainKm ?? 0).toFixed(1)} km to go`}</Num></span></div>
         {hud.mode === 'race' && !run && (
           <div className="hud-rivals">
             <Rival at={hud.rivalUp} mark="▲" color={hud.aiColors?.[hud.rivalUp?.i]} who={hud.field?.[hud.rivalUp?.i]} />

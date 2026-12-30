@@ -11,6 +11,7 @@
 //   won       { 'track>town': 1 }  a leg into that town that one of us won
 //   flags     { town: 1 }
 //   sorry     { id: 1 }  walked out on you; coming back costs SORRY scrap
+//             { id: 2 }  you let them go while they needed an operation (ops.js). Somebody else paid for it, and that is OWED
 //   goal      what the player pinned in the ledger (missions.js)
 // ---------------------------------------------------------------------------
 import { dressed, wearMods } from './rack.js';
@@ -23,6 +24,7 @@ import { LOCALS, POWER_RIDERS } from './wildcards.js';
 import { person } from './physique.js';
 import { TOP_RANK } from './siege.js';
 import { heldBy, mayJoin, strays } from './powers.js';
+import { opOf } from './ops.js';
 
 export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
 
@@ -66,22 +68,22 @@ export const RECRUITS = {
 for (const [id, power, town] of [['quick', 'red', 'kampong'], ['ash', 'cut', 'ember'], ['tally', 'toll', 'brine']]) { const { name, tag, stars, style, look, bike, paint } = POWER_RIDERS.find((r) => r.id === id); RECRUITS[id] = { name, tag, stars, style, look, bike, paint, town, power, joins: { asked: 1 } }; }
 export const askable = (s, id) => !RECRUITS[id].power || mayJoin(s, RECRUITS[id].power); // whoever you have heard nothing of is not on any list
 export const recruitIn = (town) => Object.keys(RECRUITS).find((id) => RECRUITS[id].town === town && !RECRUITS[id].power) || null;
-export const SORRY = 80, PLATE = [70, 130, 220]; // coming back after a falling-out; armour, a level at a time
+export const SORRY = 80, OWED = 160, PLATE = [70, 130, 220]; // coming back after a falling-out; armour, a level at a time
 export const TRUST = 3;
 
 // a crew entry with everything there is to know about the rider in it
 export const crewOf = (s) => (s.crew || []).map((m) => ({ ...RECRUITS[m.id], ...m, own: RECRUITS[m.id].bike, bike: m.bike })).filter((m) => m.name);
 export function joinDeal(id, s) { // may you ask, and what for
-  const r = RECRUITS[id], j = s.sorry?.[id] ? { scrap: SORRY } : r.joins, off = s.vouch?.[r.town] ? 0.75 : 1;
+  const r = RECRUITS[id], owes = s.sorry?.[id] === 2, j = owes ? { scrap: Math.max(OWED, r.joins.scrap || 0) } : s.sorry?.[id] ? { scrap: SORRY } : r.joins, off = s.vouch?.[r.town] ? 0.75 : 1;
   const left = j.deed ? Math.max(0, j.deed[1] - (s.deeds?.[j.deed[0]] || 0)) : 0, full = j.scrap || (left ? j.or : 0) || 0;
-  return { inCrew: !!s.crew?.some((m) => m.id === id), founded: !!s.founded, room: (s.crew?.length || 0) < crewSlots(s), needsLevel: nextSlotAt(s), deed: j.deed || null, left, trust: !!j.trust, open: r.power ? mayJoin(s, r.power) : j.trust ? !!s.vouch?.[r.town] : !left, cost: Math.round(full * off), full, sorry: !!s.sorry?.[id] };
+  return { inCrew: !!s.crew?.some((m) => m.id === id), founded: !!s.founded, room: (s.crew?.length || 0) < crewSlots(s), needsLevel: nextSlotAt(s), deed: j.deed || null, left, trust: !!j.trust, open: r.power ? mayJoin(s, r.power) : j.trust ? !!s.vouch?.[r.town] : !left, cost: Math.round(full * off), full, sorry: !!s.sorry?.[id], owes };
 }
 export function hireRider(s, id) { // -> new state, or null
   const d = joinDeal(id, s); if (d.inCrew || !d.founded || !d.room || (!d.open && !d.cost) || s.scrap < d.cost) return null;
   const sorry = { ...s.sorry }; delete sorry[id];
   return { ...s, scrap: s.scrap - d.cost, sorry, crew: [...(s.crew || []), { id, bike: null, gun: null, mount: null, plate: 0, trust: TRUST, hurt: 0, rest: false, rides: 0, wins: 0 }] };
 }
-export const dropRider = (s, id) => ({ ...s, crew: s.crew.filter((m) => m.id !== id) }); // goes home; what you lent comes back
+export const dropRider = (s, id) => ({ ...s, crew: s.crew.filter((m) => m.id !== id), ...(s.crew.some((m) => m.id === id && opOf(m)) && { sorry: { ...s.sorry, [id]: 2 } }) }); // goes home; what you lent comes back
 const edit = (s, id, patch) => ({ ...s, crew: s.crew.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
 export const restRider = (s, id, rest) => edit(s, id, { rest });
 
@@ -130,7 +132,7 @@ export function kitOf(s, m, ctx) {
 //   { side: 'crew', id, name, tag, stars, style, look, paint, robot, kit }
 //   { side: 'guest', id, name, tag, stars, style, look, paint, kit }
 // Crew take the places of regulars, so the road never gets busier than it was.
-export const ready = (s) => (s.crew || []).filter((m) => !m.rest && !m.hurt);
+export const ready = (s) => (s.crew || []).filter((m) => !m.rest && !m.hurt && !opOf(m));
 export function lineup(s, contract, ctx) {
   const crew = !s.founded || contract?.type === 'duel' ? [] : ready(s).map((m) => { const { name, tag, stars, style, look, paint, robot } = RECRUITS[m.id]; return { side: 'crew', id: m.id, name, tag, stars, style, look: dressed(look, m.dress), paint, robot, kit: kitOf(s, m, ctx) }; });
   const foes = contract?.foes ? [...contract.foes] : RIVALS.map((_, i) => i);
@@ -141,7 +143,7 @@ export function lineup(s, contract, ctx) {
   const here = contract?.foes ? [] : [...new Set([...(contract?.wild || []), ...LOCALS.filter((l) => l.roads.includes(ctx.trackId)).map((l) => l.id), ...strays(s, ctx.trackId)])].slice(0, 4), wild = new Map(); // people from round here take a regular's place
   here.forEach((id, k) => { const can = foes.map((_, n) => n).filter((n) => foes[n] !== contract?.targetIdx && !wild.has(n)); if (can.length > 4) wild.set(can[Math.min(can.length - 1, 2 + k * 3 + (s.legsRidden % 2))], id); });
   const friends = [...crew, ...(contract?.guest ? [{ side: 'guest', ...contract.guest }] : [])];
-  return [...foes.map((i, n) => (wild.has(n) ? { side: 'foe', wild: wild.get(n) } : typeof i === 'string' ? { side: 'foe', wild: i } : { side: 'foe', i })), ...friends]; // friends start at the back, beside you
+  return [...foes.map((i, n) => (wild.has(n) ? { side: 'foe', wild: wild.get(n) } : typeof i === 'number' ? { side: 'foe', i } : { side: 'foe', wild: i })), ...friends]; // friends start at the back, beside you
 }
 
 // ---- flags -------------------------------------------------------------------------

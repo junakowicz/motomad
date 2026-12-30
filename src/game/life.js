@@ -104,15 +104,17 @@ export function use(s, id) { // -> new state, or null
 // Filler that is still hard stops the armour from coming back, by itself or not.
 // ---------------------------------------------------------------------------
 const CALM = 6, SHUTS = 1.2; // seconds without a hit before life comes back; seconds a suit needs to close
+const LAST = 15; // life the beads leave you
 export class Flesh {
-  constructor(g, life = null, mods = {}) { this.g = g; this.life = life; this.regen = (mods.regen || 0) / 60; this.shut = life?.set ? 0 : mods.shut || 0; this.grow = life ? (mods.grow || 0) / 100 : 0; this.pace = 1; this.reset(); }
-  reset() { const { g, life } = this; g.hp = g.hpMax * (life ? num(life.share, LOW, 1, 1) : 1); this.hold = life?.hold ? 1 : 0; this.held = false; this.left = this.shut ? 1 : 0; this.open = 0; this.calm = CALM; this.say = null; }
+  constructor(g, life = null, mods = {}) { this.g = g; this.life = life; this.regen = (mods.regen || 0) / 60; this.shut = life?.set ? 0 : mods.shut || 0; this.grow = life ? (mods.grow || 0) / 100 : 0; this.beads = !!mods.gear?.includes?.('beads'); this.pace = 1; this.reset(); }
+  reset() { const { g, life } = this; g.hp = g.hpMax * (life ? num(life.share, LOW, 1, 1) : 1); this.hold = life?.hold ? 1 : 0; this.held = this.spared = false; this.last = this.beads ? 1 : 0; this.left = this.shut ? 1 : 0; this.open = 0; this.calm = CALM; this.say = null; }
   tick(dt) {
     const g = this.g; if (g.playerDowned || g.hp <= 0) return; if (this.say) { g.flash?.(this.say); this.say = null; } this.calm += dt; if (this.regen && this.calm > CALM) g.hp = Math.min(g.hpMax, g.hp + this.regen * this.pace * dt);
     if (this.left && g.armor < 1) { this.open += dt; if (this.open >= SHUTS) { this.left = 0; g.armor = Math.min(g.armorMax, g.armor + this.shut); g.flash?.('YOUR SUIT HAS CLOSED'); } } // once a race
   }
   hit(dmg) { // whatever got through the armour -> what it does to you
-    this.calm = 0; const g = this.g; if (!this.hold || !(dmg >= g.hpMax * BANDAGE.bad || dmg >= g.hp)) return dmg;
+    this.calm = 0; const g = this.g; this.spared = false; if (!this.hold && this.last && dmg >= g.hp) { this.last = 0; this.spared = true; if (g.btMeter != null) g.btMeter = 1; this.say = 'NOT YET. SLOW TIME IS READY'; return Math.max(0, g.hp - LAST); } // the string of beads: once a ride, and once in a fight on foot
+    if (!this.hold || !(dmg >= g.hpMax * BANDAGE.bad || dmg >= g.hp)) return dmg;
     this.hold = 0; this.held = true; this.say = 'THE BANDAGE HELD'; return 0; // said a moment later: whatever hit you has its own word first
   }
   out() { const g = this.g; return this.life ? { left: g.hp / g.hpMax, held: this.held, on: this.hold, grow: this.grow, wounds: g.harm?.list(), crew: g.harm?.crew?.() } : null; }

@@ -3,7 +3,7 @@ import { WEAPONS, UNIQUES, LOST, BIKE_GUNS } from '../game/weapons.js';
 
 // The shooting range in the sandbox: the picture and what goes with it (range.js), and the list of guns.
 const ROADS = [['riviera', 'Sun'], ['valley', 'Overcast'], ['neo', 'Night'], ['saltpan', 'Dirt road']];
-const SETS = [['Guns in your hand', WEAPONS, () => 'from the shop'], ['Relics', UNIQUES, (w) => `one of a kind, ${w.damageType}`], ['Lost and found', LOST, (w) => w.does], ['Guns on the bike', BIKE_GUNS, (w) => `${w.what}. ${w.does}`]];
+const SETS = [['Guns in your hand', WEAPONS, () => 'from the shop'], ['Relics', UNIQUES, (w) => w.does || w.damageType], ['Lost and found', LOST, (w) => w.does], ['Guns on the bike', BIKE_GUNS, (w) => `${w.what}. ${w.does}`]];
 export const RANGE = { gun: 'pistol', mount: false, lvl: 1, dist: 15, ride: false, close: true, plate: true, tough: false, slow: 1, road: 'riviera' };
 
 // ask: what is chosen, set: change it, game: a ref to the open range

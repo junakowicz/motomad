@@ -21,9 +21,13 @@
 .mm .gx-tiers button { position: relative; height: calc(var(--u) * 15.5); overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #4a4038, #17110c 78%); box-shadow: inset 0 0 0 1px rgba(234,223,200,.16); } .mm .gx-tiers button.on { box-shadow: inset 0 0 0 calc(var(--u) * .35) var(--amber); }
 .mm .gx-tiers.low button { height: calc(var(--u) * 11.5); }
 .gx-tiers img { width: 100%; height: 100%; object-fit: contain; } .gx-tiers .locked img { filter: grayscale(.6) brightness(.7); } .gx-tiers b, .gx-tiers span { position: absolute; top: calc(var(--u) * .9); font-size: calc(var(--u) * 2.1); text-shadow: 0 1px 4px #000; } .gx-tiers b { left: calc(var(--u) * 1.1); font-family: var(--heavy); font-weight: 400; } .gx-tiers span { right: calc(var(--u) * 1.1); color: var(--amber); } .gx-tiers .locked span { color: #cdbb97; }
-.gx-one { display: block; height: calc(var(--u) * 17); margin: calc(var(--u) * 1) auto 0; }
+/* where a relic can be had right now, the closest first */
+.gx-where { margin: calc(var(--u) * 1) calc(var(--u) * .6) 0; padding: 0; list-style: none; font-size: calc(var(--u) * 2.3); line-height: 1.2; color: #cdbb97; } .gx-where li { padding: calc(var(--u) * .5) 0 calc(var(--u) * .4); box-shadow: inset 0 1px rgba(234,223,200,.12); } .gx-where b { font-family: var(--heavy); font-weight: 400; color: var(--amber); }
 .gx .mm-sheet dl { display: flex; grid-template-columns: none; gap: calc(var(--u) * 5); margin: calc(var(--u) * 1.4) calc(var(--u) * .6) 0; }
 .gx-acts { display: flex; gap: calc(var(--u) * 1.4); margin: calc(var(--u) * 1.4) 0 0 calc(var(--u) * -.8); } .mm .gx-act { padding: calc(var(--u) * 1.7) calc(var(--u) * 5.5) calc(var(--u) * 1.4) calc(var(--u) * 3.4); background: var(--plate-dark) 0 0 / 100% 100% no-repeat; font-family: var(--heavy); font-size: calc(var(--u) * 3); } .mm .gx-act.hot { background-image: var(--plate-hot); color: var(--ink); } .gx-act:hover:not(.no) { filter: brightness(1.2); } .mm .gx-act.no { background-image: var(--plate-dark); color: #a08e70; cursor: default; } .gx-act small { margin-left: .7em; font-family: var(--cond); font-size: .8em; color: #e08a5c; }
+.gx-row.none span { color: #8d7f68; }
+/* two of them side by side, beside what the gun does */
+.mm .gx-acts .gx-act:nth-last-child(2), .mm .gx-acts .gx-act:nth-child(2) { padding: calc(var(--u) * 1.4) calc(var(--u) * 3.4) calc(var(--u) * 1.2) calc(var(--u) * 2.4); font-size: calc(var(--u) * 2.6); white-space: nowrap; }
 .gx-foot { display: contents; }
 .gx-paint { margin-top: calc(var(--u) * 2); } .gx-paint > div { padding: calc(var(--u) * 1.3) calc(var(--u) * 1.2); border-left: calc(var(--u) * .5) solid transparent; } .gx-paint > div.on { border-color: var(--amber); background: rgba(240,163,42,.07); } .gx-paint > div > b { display: block; font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 2.6); margin-bottom: calc(var(--u) * .9); } .gx-paint > div > div { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1); }
 .mm .gx-paint button { width: calc(var(--u) * 6); height: calc(var(--u) * 5); background: linear-gradient(160deg, rgba(255,255,255,.22), transparent 45%, rgba(0,0,0,.35)), var(--c, #2a221b); box-shadow: 0 0 0 1px rgba(0,0,0,.8), 0 0 0 2px rgba(234,223,200,.18); transform: skewX(-8deg); } .mm .gx-paint button.on { box-shadow: 0 0 0 2px #140b05, 0 0 0 calc(2px + var(--u) * .4) var(--amber); } .mm .gx-paint .stock { width: auto; padding: 0 calc(var(--u) * 1.6); font-size: calc(var(--u) * 2.2); color: #cdbb97; }
@@ -31,14 +35,19 @@
 /* every machine there is, and its numbers two by two */
 /* what a relic is and how to come by one */
 .gx-how { margin: calc(var(--u) * 1.8) 0 0; padding: calc(var(--u) * .2) calc(var(--u) * 1.8); border-left: calc(var(--u) * .5) solid var(--amber); font-size: calc(var(--u) * 2.4); line-height: 1.2; color: #e4d6b9; }
-.gx-how ol { margin: calc(var(--u) * .6) 0 0; padding: 0 0 0 1.3em; list-style: decimal; } .gx-how li { margin-top: calc(var(--u) * .25); } .gx-how li::marker { color: var(--amber); } .gx-how b { font-family: var(--heavy); font-weight: 400; color: var(--amber); }
-.at-relics .gx-item:has(.gx-one) { display: grid; grid-template-columns: 1fr auto; column-gap: calc(var(--u) * 2); } .at-relics .gx-item > * { grid-column: 1; } .at-relics .gx-one { grid-column: 2; grid-row: 1 / 4; align-self: center; height: calc(var(--u) * 14); margin: 0; } .mm .at-relics .gx-row { height: calc(var(--u) * 4.9); } .at-relics .gx-list { margin: calc(var(--u) * 1.2) 0; }
+ .gx-how b { font-family: var(--heavy); font-weight: 400; color: var(--amber); }
+.mm .at-relics .gx-row { height: calc(var(--u) * 4.9); } .at-relics .gx-list { margin: calc(var(--u) * 1.2) 0; }
 
 /* the bike guns are ten by now: tighter rows, so that the button stays on the board */
 .mm .long .gx-row { height: calc(var(--u) * 4.7); } .long .gx-list { margin: calc(var(--u) * 1.2) 0; } .mm .long .gx-tiers button { height: calc(var(--u) * 10.5); } .long .gx-item p { line-height: 1.12; } .gx .long .mm-sheet dl { margin-top: calc(var(--u) * 1); } .long .gx-acts { margin-top: calc(var(--u) * .9); }
 
-.at-relics .gx-foot > * { grid-column: 1; }
-
+/* twenty by now: the list turns inside its own window, always the same height, and what the picked one does stays on the board */
+@media (min-height: 521px) and (min-aspect-ratio: 9/10) {
+  .at-relics > * { flex: none; } .at-relics .gx-list { flex: 1 1 0; min-height: 0; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #7a5a32 transparent; margin: calc(var(--u) * 1) 0; padding-right: calc(var(--u) * 3); } .mm .at-relics .gx-row { height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.5); }
+  .at-relics .gx-how { margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.2); line-height: 1.15; }
+  .at-relics .gx-item { min-height: calc(var(--u) * 23.5); } .at-relics .gx-item p { font-size: calc(var(--u) * 2.4); line-height: 1.15; } .mm .at-relics .gx-tiers button { height: calc(var(--u) * 9.5); }
+  .at-relics .gx-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * .4) calc(var(--u) * 1.6); margin-top: calc(var(--u) * .9); } .gx .at-relics .mm-sheet dl { margin-top: 0; gap: calc(var(--u) * 2.4); } .at-relics .gx-acts { margin: 0 calc(var(--u) * -.6) 0 auto; } .at-relics .gx-foot :is(dt, dd, button) { white-space: nowrap; }
+}
 /* the lost guns and the bike guns have the longest texts: what they do stands beside the button, and the pictures give way, so that the button never leaves the screen */
 @media (min-height: 521px) and (min-aspect-ratio: 9/10) {
   .lean > * { flex: none; } .lean .gx-item { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .lean .gx-item > * { flex: none; }

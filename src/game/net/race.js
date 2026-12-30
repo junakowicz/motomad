@@ -199,7 +199,7 @@ export class NetRace {
   credit(a) { return this.G.raceT - (a.mineT ?? -99) < 4 ? a.by ?? this.me : -1; }
   down(m) {
     const G = this.G, a = this.ai(m.k); if (!a?.remote || a.eliminated) return; a.by = m.by; a.mineT = m.by >= 0 ? G.raceT : -99; if (m.fell) G.rivalFell(a); else G.riderDown(a);
-    if (m.by === this.me && G.weapon.special === 'killRefund') G.ammo = Math.min(G.ammoMax, G.ammo + 8);
+    if (m.by === this.me && G.weapon.special === 'killRefund') G.ammo = Math.min(G.ammoMax, G.ammo + G.weapon.refund);
   }
   // they closed the page, or the line to them has been dead for too long
   left(nid) {

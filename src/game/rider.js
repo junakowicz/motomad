@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Mold, fin, loft, tube, turn, sheet, rbox } from './mold.js';
 import { grunge } from './materials.js';
+import { now as lvl } from './detail.js';
 import { PLAIN, figure, shade, upright } from './physique.js';
 import { bench, dress, Fly, flyBones, worn } from './wear.js';
 import { band, bevel, cutBody, fitted, shell, ss, tailor, tucked } from './fit.js';
 import { openFolk } from './folkKit.js';
 import { leathers, suitOf, workbench } from './suits.js';
+import { webbing, webBlocks } from './fixings.js';
 import { LIDS, lidOf, putLid } from './lids.js';
 import { complexion, faceOf, openHeads, people } from './heads.js';
 
@@ -91,30 +93,59 @@ function rim(g, at) {
 // ---- materials ---------------------------------------------------------------
 // L (suits.js, `look`): what a suit is made of. stuff: roughness, metal, how deep its
 // seams are; mask: how much of the racing cut's stripes, panels and grey is left; patch: mended with what
-// there was; skin, legs, shirt: the colours aTint asks for
+// there was; skin, legs, shirt: the colours aTint asks for; weave: [threads a metre, how much of them is seen], for a suit of coarse cloth;
+// grown: something has grown through the leather, and where the shirt would be (aTint) its threads have met and are felt
+// Coarse cloth: threads over and under each other, no two of quite the same yarn, laid on the body from its nearest side, so that they are as
+// wide everywhere. Where a thread gets narrower than the picture can hold, only the unevenness of the yarn is left of it, and then nothing.
+// Worn (aTint.w: 1 new, less where somebody has rubbed against things) and along every seam and fold the tops of the threads are pale
+const LOOM = (lean) => /* glsl */ `
+  uniform vec2 uWeave; vec2 wG=vec2(0.0); float wNear=0.0,wH=0.0;
+  float yarn(float a,float b){ return fract(sin(a*127.1+b*311.7)*43758.5453); }
+  float slub(float id,float y){ float i=floor(y),f=y-i; f=f*f*(3.0-2.0*f); return mix(yarn(id,i),yarn(id,i+1.0),f); }
+  float over(vec2 q,float fine,out float tone){ vec2 c=floor(q),f=q-c-0.5; float s=mod(c.x+c.y,2.0)*2.0-1.0; vec2 r=sqrt(max(vec2(0.0),1.0-4.7*f*f)); float a=(0.66+0.34*s*cos(3.1416*f.y))*r.x,b=(0.56-0.42*s*cos(3.1416*f.x))*r.y; bool up=a>b;
+    tone=(up?0.62*yarn(c.x,3.0)+0.38*slub(c.x+7.0,q.y*0.16):0.62*yarn(c.y,9.0)+0.38*slub(c.y+91.0,q.x*0.16))-0.3; float ply=0.5+0.5*sin(6.2832*(up?q.y*2.0+f.x*1.7:q.x*2.0+f.y*1.7)); return max(a,b)*(1.0-fine*(1.0-ply)); } // fine: how much of the twist of the yarn is seen
+  vec3 cloth(vec3 col,float bare,float rub){
+    vec3 n=abs(vGN),p=vGW*uWeave.x,u=dFdx(p),v=dFdy(p); int k=n.x>n.y&&n.x>n.z?0:n.y>n.z?1:2; vec2 q=k==0?p.zy:k==1?p.xz:p.xy,qx=k==0?u.zy:k==1?u.xz:u.xy,qy=k==0?v.zy:k==1?v.xz:v.xy; vec2 w=abs(qx)+abs(qy); float wide=max(w.x,w.y); float amt=uWeave.y*(1.0-bare);
+    wNear=amt*(1.0-smoothstep(0.42,0.95,wide)); float mid=amt*(1.0-smoothstep(1.6,3.4,wide)),t,t1; vec2 c=floor(q/3.0); float grain=yarn(c.x,21.0)*0.5+yarn(c.y,33.0)*0.5+0.35*(slub(c.x+5.0,q.y*0.11)+slub(c.y+55.0,q.x*0.11)-1.0);
+    col*=1.0+mid*(grain-0.5)*0.75; wH=0.5; wG=vec2(0.0);
+    if(wNear>0.01){ float fine=0.3*(1.0-smoothstep(0.08,0.24,wide)); wH=over(q,fine,t); ${lean ? '' : 'wG=vec2(over(q+vec2(0.06,0.0),fine,t1)-wH,over(q+vec2(0.0,0.06),fine,t1)-wH)/0.06; wG=vec2(dot(wG,qx),dot(wG,qy));'} col*=mix(1.0,(0.46+0.74*wH)*(0.72+0.86*t),wNear); }
+    float k2=clamp(rub,0.0,1.0)*amt*(0.15+1.05*mix(0.5,wH,wNear))*(0.5+grain); return mix(col,vec3(0.29,0.275,0.2),clamp(k2,0.0,0.8)); }
+  vec3 threads(vec3 n){ ${lean ? 'return n;' : ''} if(wNear<0.01) return n; vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),r1=cross(b,n),r2=cross(n,a); float d=dot(a,r1); vec2 h=wG*0.00065*wNear; return normalize(abs(d)*n-sign(d)*(h.x*r1+h.y*r2)); }`;
+// What has grown through: the picture of threads (webbing, fixings.js) laid on from three sides, at two sizes. How many of them there are goes with how much
+// has grown (much: aTint.z): first single long ones over the leather, then more, then so many that they are felt. There is no other felt than that
+const HYPHAE = (lean) => /* glsl */ `
+  uniform float uGrown; uniform sampler2D tWeb; float felt=0.0;
+  vec4 laid(vec3 p,vec3 w){ return ${lean ? 'w.x>w.y&&w.x>w.z?texture2D(tWeb,p.zy):w.y>w.z?texture2D(tWeb,p.xz+0.37):texture2D(tWeb,p.xy+0.61)' : 'texture2D(tWeb,p.zy)*w.x+texture2D(tWeb,p.xz+0.37)*w.y+texture2D(tWeb,p.xy+0.61)*w.z'}; }
+  vec3 grown(vec3 col,float bare,float much){
+    vec3 w=pow(abs(vGN),vec3(5.0)); w/=w.x+w.y+w.z; vec4 A=laid(vGW*3.7,w),B=laid(vGW.zxy*6.1+0.2,w.zxy); float k=uGrown*(1.0-bare)*smoothstep(0.03,0.12,much),here=much+0.3*(B.w-0.45)+0.3*(A.w-0.4);
+    float a=max(A.x*smoothstep(0.0,0.14,here),B.x*smoothstep(0.1,0.3,here)),b=max(A.y*smoothstep(0.16,0.4,here),B.y*smoothstep(0.26,0.5,here)),c=max(A.z,B.z)*smoothstep(0.34,0.7,here),web=max(a,max(b*0.92,c*0.8));
+    felt=smoothstep(0.32,0.85,here)*k; wNear=k; wH=web; wG=vec2(dFdx(web),dFdy(web))*1.6;
+    vec3 mat=mix(col,uShirt*vec3(0.4,0.37,0.33)*(0.75+0.75*c),smoothstep(0.16,0.8,here)); return mix(col,mix(mat,uShirt*(0.8+0.75*max(a,b*0.85))+vec3(0.012,0.01,0.004),max(a,max(b*0.92,c*(0.72-0.3*felt)))),k); }`;
 const LEATHERS = { stuff: [0.46, 0, 1], mask: [1, 1, 1], patch: 0 };
 function suitMat(base, acc, dark, L = LEATHERS, who = null) { // who: a rider's, 'm' or 'f'
   const m = grunge(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, normalMap: who ? D.nrm[who] : T.nrm }), { amt: 0.7, rust: 0, dust: 0.3, scale: 1.3, bump: 0.0008, local: 'bind', art: true, calm: who ? CHEST : null });
-  const prev = m.onBeforeCompile, U = { tMask: { value: who ? D.mask[who] : T.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 }, uUp: { value: 0 } };
+  const prev = m.onBeforeCompile, U = { tMask: { value: who ? D.mask[who] : T.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 }, uUp: { value: 0 }, uWeave: { value: new THREE.Vector2(...(L.weave || [0, 0])) }, uGrown: { value: L.grown || 0 }, tWeb: { value: L.grown ? webbing() : T.mask } };
   m.onBeforeCompile = (sh) => {
     prev(sh); Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec3 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint.xyz;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec4 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch,uUp; varying vec3 vTint;
+        uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch,uUp; varying vec4 vTint;
         vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
         vec3 mended(vec2 p){ vec2 c=floor(p),f=p-c; float a=9.0,b=9.0,id=0.0; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=h2(c+g),r=g+o-f; float d=max(abs(r.x),abs(r.y))*0.6+0.4*length(r); if(d<a){ b=a; a=d; id=o.x*0.7+o.y*0.3; } else if(d<b) b=d; } return vec3(id,b-a,a); }`)
-      .replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv); nt.b=mix(max(nt.b,0.3),1.0,uUp*0.45); // folds are deepest in the crouch: standing, they are open
+      .replace('void main() {', `${LOOM(lvl.lean)}\n${HYPHAE(lvl.lean)}\nvoid main() {`).replace('triGrime();\n', `vec3 mk=texture2D(tMask,vNormalMapUv).rgb; vec4 nt=texture2D(normalMap,vNormalMapUv); nt.b=mix(max(nt.b,0.3),1.0,uUp*0.45); // folds are deepest in the crouch: standing, they are open
         mk*=uMk; diffuseColor.rgb=mix(mix(mix(uBase,uDark,mk.g),uAcc,mk.r),vec3(0.42,0.39,0.33),mk.b*0.75);
         float seam=0.0; diffuseColor.rgb=mix(diffuseColor.rgb,uShirt,vTint.z); diffuseColor.rgb=mix(diffuseColor.rgb,uLegs*(1.0-0.35*mk.g),vTint.y);
         if(uPatch>0.01){ vec3 q=mended(vNormalMapUv*vec2(17.0,15.0)); float k=uPatch*(1.0-vTint.x); seam=(1.0-smoothstep(0.03,0.09,q.y))*k; diffuseColor.rgb*=1.0+k*(q.x-0.5)*0.85; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.18,0.98,0.78),k*step(0.62,q.x)); diffuseColor.rgb*=1.0-0.55*seam; }
-        diffuseColor.rgb=mix(diffuseColor.rgb,uSkin,smoothstep(0.35,0.65,vTint.x)); float bare=smoothstep(0.35,0.65,vTint.x); diffuseColor.rgb*=0.55+0.45*nt.b; triGrime();\n`)
+        diffuseColor.rgb=mix(diffuseColor.rgb,uSkin,smoothstep(0.35,0.65,vTint.x)); float bare=smoothstep(0.35,0.65,vTint.x); diffuseColor.rgb*=0.55+0.45*nt.b;
+        if(uWeave.y>0.0) diffuseColor.rgb=cloth(diffuseColor.rgb,bare,(1.0-vTint.w)+0.42*smoothstep(0.25,0.75,length(nt.xy*2.0-1.0))+0.4*mk.b);
+        if(uGrown>0.0) diffuseColor.rgb=grown(mix(mix(uBase,uDark,mk.g),uLegs,vTint.y)*(0.55+0.45*nt.b),bare,vTint.z); triGrime();\n`)
       .replace('roughnessFactor=clamp(', 'roughnessFactor=mix(mix(uStuff.x,max(uStuff.x,0.8),max(mk.g,max(vTint.y,vTint.z))),0.62,bare); roughnessFactor=mix(roughnessFactor,0.72,gDec); roughnessFactor=clamp(')
-      .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15*uStuff.z*(1.0-0.75*bare); mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 mn; mn.xy=(nt.xy*2.0-1.0)*1.15*uStuff.z*(1.0-0.75*bare)*(1.0-0.8*felt); mn.z=sqrt(max(0.05,1.0-dot(mn.xy,mn.xy))); normal=normalize(tbn*mn); if(uWeave.y+uGrown>0.0) normal=threads(normal); }`)
       .replace('#include <aomap_fragment>', '{ float ao=nt.b; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=ao*ao; reflectedLight.directDiffuse*=0.45+0.55*ao; }');
   };
   m.shadowSide = THREE.FrontSide; // the skin nearest the sun casts the shadow: from the far side a low sun would leak into the fold of the hip
-  m.customProgramCacheKey = () => 'suit'; m.userData.paint = U; m.userData.who = who || 't';
+  const key = lvl.lean ? 'suit-lean' : 'suit'; m.customProgramCacheKey = () => key; m.userData.paint = U; m.userData.who = who || 't';
   return m;
 }
 // the same leathers as plain colours, corner by corner: fn(vertex of lods[0], colour out)
@@ -128,17 +159,22 @@ export function suitPaint(r) {
 const halve = (a, n) => { const m = n / 2, b = new Uint8Array(m * m * 4); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) for (let k = 0; k < 4; k++) { const o = (y * 2 * n + x * 2) * 4 + k; b[(y * m + x) * 4 + k] = (a[o] + a[o + 4] + a[o + n * 4] + a[o + n * 4 + 4] + 2) >> 2; } return b; };
 // the same leathers at any point of them, with the mending: fn(u, v, bare, legs, shirt, [r, g, b] out) and how rough it is there
 export function suitInk(r, cell = 0) { // cell: metres one look at it stands for, so that a stripe narrower than that is a tint and not a flicker
-  const paper = sheetOf(r); paper.half ||= { m: halve(paper.m, 256), n: halve(paper.n, 256) }; paper.low ||= { m: halve(paper.half.m, 128), n: halve(paper.half.n, 128) }; const { m, n } = cell > 0.022 ? paper.low : cell > 0.011 ? paper.half : paper, N = Math.sqrt(m.length / 4), P = r.suit.material.userData.paint, c3 = (k) => [P[k].value.r, P[k].value.g, P[k].value.b], base = c3('uBase'), acc = c3('uAcc'), dark = c3('uDark'), skin = c3('uSkin'), legs = c3('uLegs'), shirt = c3('uShirt'), K = P.uMk.value, S = P.uStuff.value, patch = P.uPatch.value, up = P.uUp.value * 0.45, grey = [0.42, 0.39, 0.33], half = Math.max(S.x, 0.8), h2 = (x, y) => { const a = Math.sin(x * 127.1 + y * 311.7) * 43758.5453, b = Math.sin(x * 269.5 + y * 183.3) * 43758.5453; q[0] = a - Math.floor(a); q[1] = b - Math.floor(b); }, q = [0, 0], st = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const paper = sheetOf(r); paper.half ||= { m: halve(paper.m, 256), n: halve(paper.n, 256) }; paper.low ||= { m: halve(paper.half.m, 128), n: halve(paper.half.n, 128) }; const { m, n } = cell > 0.022 ? paper.low : cell > 0.011 ? paper.half : paper, N = Math.sqrt(m.length / 4), P = r.suit.material.userData.paint, c3 = (k) => [P[k].value.r, P[k].value.g, P[k].value.b], base = c3('uBase'), acc = c3('uAcc'), dark = c3('uDark'), skin = c3('uSkin'), legs = c3('uLegs'), shirt = c3('uShirt'), K = P.uMk.value, S = P.uStuff.value, patch = P.uPatch.value, weave = P.uWeave.value.y, web = P.uGrown.value ? webBlocks() : null, up = P.uUp.value * 0.45, grey = [0.42, 0.39, 0.33], half = Math.max(S.x, 0.8), h2 = (x, y) => { const a = Math.sin(x * 127.1 + y * 311.7) * 43758.5453, b = Math.sin(x * 269.5 + y * 183.3) * 43758.5453; q[0] = a - Math.floor(a); q[1] = b - Math.floor(b); }, q = [0, 0], st = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const f = (u, v, bare, leg, top, out) => {
     const x = Math.min(N - 1, Math.max(0, Math.floor(u * N))), y = Math.min(N - 1, Math.max(0, Math.floor((1 - v) * N))), o = (y * N + x) * 4, a = (K.x * m[o]) / 255, g = (K.y * m[o + 1]) / 255, b = ((K.z * m[o + 2]) / 255) * 0.75, d = Math.max(n[o + 2] / 255, 0.3), ao = d + (1 - d) * up, nude = st(0.35, 0.65, bare); let k = 0, seam = 0, id = 0;
     if (patch > 0.01) { const X = u * 17, Y = v * 15, cx = Math.floor(X), cy = Math.floor(Y); let e0 = 9, e1 = 9; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { h2(cx + i, cy + j); const rx = Math.abs(i + q[0] - X + cx), ry = Math.abs(j + q[1] - Y + cy), e = Math.max(rx, ry) * 0.6 + 0.4 * Math.sqrt(rx * rx + ry * ry); if (e < e0) { e1 = e0; e0 = e; id = q[0] * 0.7 + q[1] * 0.3; } else if (e < e1) e1 = e; } k = patch * (1 - bare); seam = (1 - st(0.03, 0.09, e1 - e0)) * k; }
     const shade = (0.55 + 0.45 * ao) * (0.65 + 0.35 * ao); for (let i = 0; i < 3; i++) { let c = base[i] + (dark[i] - base[i]) * g; c += (acc[i] - c) * a; c += (grey[i] - c) * b; c += (shirt[i] - c) * top; c += (legs[i] * (1 - 0.35 * g) - c) * leg; if (k) { c *= 1 + k * (id - 0.5) * 0.85; if (id > 0.62) c *= 1 + k * (i === 0 ? 0.18 : i === 1 ? -0.02 : -0.22); c *= 1 - 0.55 * seam; } c += (skin[i] - c) * nude; out[i] = c * shade; }
+    if (weave) { h2(Math.floor(u * 170), Math.floor(v * 170)); const k = 1 + weave * (1 - nude) * (q[0] - 0.5) * 0.34; out[0] *= k; out[1] *= k; out[2] *= k; } // coarse cloth: no two bits of it alike
+    if (web) { const s = (web[(Math.floor(v * 210) & 127) * 128 + (Math.floor(u * 210) & 127)] / 255) * st(0.06, 0.3, top) * (1 - nude); for (let i = 0; i < 3; i++) { const c = out[i] * (1 - 0.32 * top); out[i] = c + (shirt[i] * 1.15 * shade - c) * s * 0.8; } } // threads, a cube wide
     const w = Math.max(g, leg, top); return (S.x + (half - S.x) * w) * (1 - nude) + 0.62 * nude;
   };
   f.metal = 0; return f;
 }
 const CHEST = [0, 1.065, 0.035, 0.14, 0.21]; // the front of it, as it lies in the crouch: plain leather or plate, whatever they wear
-export const kitMat = (calm = null) => grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, art: true, calm });
+// web: the colour of what has grown through the suit (its shirt). A piece whose finish says it is rougher than there is (r 1.6) is of the same felt, and the threads run on over it
+export const kitMat = (calm = null, web = null) => { const m = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: 'bind', amt: 0.95, dust: 0.3, scale: 1.1, bump: 0.0012, art: true, calm }); if (web == null) return m;
+  const prev = m.onBeforeCompile, key = `kit-web|${lvl.lean}|${calm}`; m.onBeforeCompile = (sh) => { prev(sh); Object.assign(sh.uniforms, { uShirt: { value: new THREE.Color(web) }, uGrown: { value: 1 }, tWeb: { value: webbing() }, uWeave: { value: new THREE.Vector2() } });
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `uniform vec3 uShirt; ${LOOM(lvl.lean)}\n${HYPHAE(lvl.lean)}\nvoid main() {`).replace('triGrime();\n', 'if(vSurf.x>1.5) diffuseColor.rgb=grown(diffuseColor.rgb,0.42,0.85); triGrime();\n').replace('#include <lights_physical_fragment>', 'normal=threads(normal);\n#include <lights_physical_fragment>'); }; m.customProgramCacheKey = () => key; return m; };
 
 // ---- kit building --------------------------------------------------------------
 // a limb's own frame: origin at the joint, -y down the bone, +z to the front
@@ -342,7 +378,7 @@ export function buildRider(colors, M, style, look = null) {
 
   const edge = {}, limbs = {};
   const strapF = fin(0x4a3420, 0.72), buckle = fin(0x8c8574, 0.4, 0.8, 0.3), plate = fin(0x24262a, 0.42, 0.1, 0.05), dark = fin(dk, 0.62), boot = cut ? fin(cut.boot, cut.heavy ? 0.5 : 0.72, cut.heavy ? 0.6 : 0, 0.2) : fin(0x17171a, 0.5, 0.05, 0.05), stripe = cut ? fin(cut.trim, 0.7, 0, 0.15) : fin(mix(colors.body, 0x2a2420, 0.25), 0.45, 0, 0.15), scuff = fin(0x6e6a62, 0.5, 0.3, 0.25);
-  const K = new Kit(fig, lods[0], D), kit = kitMat(CHEST), stout = fig.flesh.fat + fig.flesh.mus * 0.3;
+  const K = new Kit(fig, lods[0], D), kit = kitMat(CHEST, Lk.grown ? Lk.shirt : null), stout = fig.flesh.fat + fig.flesh.mus * 0.3;
   // their own head, and a lid that is made for it. seen: where in the kit that head is
   const face = faceOf(body), HF = new THREE.Matrix4().makeTranslation(J.head.x, J.head.y, J.head.z).multiply(face.frame), lid = lidOf(look, style), own = people(D, fig, look, !LIDS[lid].ears), seen = K.list.length; K.push(own.g, own.si, own.sw);
   K.on('head', HF, (H) => putLid(H, lid, face, colors, M, look?.scarf ?? undefined));

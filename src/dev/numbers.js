@@ -18,6 +18,7 @@ import { GEAR, DEEDS, tuneBike } from '../game/gear.js';
 import * as GARAGE from '../game/career.js';
 import { PARTS, partsOf } from '../game/parts.js';
 import { listPrice } from '../game/barter.js';
+import { RELICS } from '../game/iron.js';
 import { ROADS, SETTLEMENTS } from '../game/rpg.js';
 import { Track } from '../game/track.js';
 import { DIRT, TAR, bend, flatOut, stopping } from '../game/measure.js';
@@ -41,19 +42,22 @@ const nearest = (towns) => towns.map(roads).filter((n) => n != null).sort((a, b)
 const partWords = (p) => `${low(p.name)} in ${low(place(p.town))}: ${p.scrap ? `${p.scrap} scrap` : p.fuel ? `${p.fuel} fuel` : p.deed ? `${p.deed[1]} ${DEEDS[p.deed[0]]}${p.or ? `, or ${p.or} scrap` : ''}` : p.trust ? 'for a friend of the town' : p.job ? 'pay for a job' : 'lying there, ask about it'}`;
 const built = (id) => { const l = partsOf(id).map((k) => PARTS[k]); return { parts: l.map(partWords), partScrap: l.reduce((n, p) => n + (p.scrap || 0), 0), partFar: Math.max(0, ...l.map((p) => roads(p.town) ?? 0)) }; };
 
+// relics: who pays with one, and what a trader counts it as
+const never = (key) => { const r = RELICS[key], l = r.in.map((t) => low(place(t))); return `Never sold: people in ${l.slice(0, -1).join(', ')} and ${l.at(-1)} pay with it, from about level ${r.fits}${r.tale ? ', and one long haul ends with it' : ''}. A trader counts it as ${listPrice(key)} scrap`; };
+
 // ---- who is in the tables ----------------------------------------------------------------------
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const BIKE_ROWS = BIKES.map((b) => ({ kind: 'bike', id: b.id, name: b.name, tint: hex(b.colors.body), marks: 1, coin: 'scrap', price: b.price, towns: b.town ? [b.town] : [], what: b.tagline, ...built(b.id) }));
 const GUN_ROWS = [
   ...Object.entries(WEAPONS).map(([id, w]) => ({ id, name: w.name, group: 'Shop', marks: w.levels.length, coin: MONEY, price: w.price, towns: [], what: `From a dealer in any town, for ${MONEY}` })),
-  ...Object.entries(UNIQUES).map(([id, w]) => ({ id, name: w.name, group: 'Relic', marks: 1, coin: 'scrap', price: null, worth: listPrice(`gun:${id}`), towns: [w.home], what: `Never sold: a contract into ${low(place(w.home))} pays with it. A trader counts it as ${listPrice(`gun:${id}`)} scrap` })),
+  ...Object.entries(UNIQUES).map(([id, w]) => ({ id, name: w.name, group: 'Relic', marks: w.levels.length, coin: 'scrap', price: null, more: w.more, worth: listPrice(`gun:${id}`), towns: RELICS[`gun:${id}`].in, does: w.does, what: `${w.does ? `${w.does}. ` : ''}${never(`gun:${id}`)}` })),
   ...Object.entries(LOST).map(([id, w]) => ({ id, name: w.name, group: 'Lost', marks: w.levels.length, coin: 'scrap', price: w.price, more: w.more, towns: [w.town], act: w.act, does: w.does, what: w.does, ...built(id) })),
 ].map((r) => ({ kind: 'gun', tint: DAMAGE_TYPES[(WEAPONS[r.id] ? null : UNIQUES[r.id] || LOST[r.id])?.damageType || 'kinetic'].color, parts: [], partScrap: 0, partFar: 0, ...r }));
 const MOUNT_ROWS = Object.entries(BIKE_GUNS).map(([id, w]) => ({ kind: 'mount', id, name: w.name, group: w.what, tint: w.color, marks: w.cd.length, coin: 'scrap', price: w.price, more: w.more, towns: [w.town], does: w.does, what: w.does, ...built(id) }));
 const SLOT = { ...Object.fromEntries(SECTIONS.map(([s, n]) => [s, n[0] + n.slice(1).toLowerCase()])), hair: 'Hair', scarf: 'Scarf' };
 const WEAR_ROWS = [
-  ...WEARS.flatMap(([, l]) => l).map((q) => { const it = ITEMS.find((i) => i.id === q.id); return { id: q.id, name: q.name, group: SLOT[q.slot] || q.slot, slot: q.slot, price: it?.price || 0, towns: it?.towns || [], looks: !STATS[q.id], what: it?.text || q.what, tint: typeof q.tint === 'number' ? hex(q.tint) : q.tint || '#6b5a41' }; }),
-  ...Object.entries(GEAR).map(([id, g]) => ({ id: `gear:${id}`, name: g.name, group: 'Bike part', slot: 'gear', price: g.price, towns: [g.town], looks: false, unseen: true, what: `${g.does}${g.deed ? `. Not sold before ${g.deed[1]} ${DEEDS[g.deed[0]]}` : ''}`, tint: '#8a8d90', plain: g.mods ? null : g.does })),
+  ...WEARS.flatMap(([, l]) => l).map((q) => { const it = ITEMS.find((i) => i.id === q.id); return { id: q.id, name: q.name, group: SLOT[q.slot] || q.slot, slot: q.slot, price: it?.from ? null : it?.price || 0, towns: it?.from ? RELICS[`wear:${q.id}`].in : it?.towns || [], looks: !STATS[q.id], what: it?.from ? `${it.text} ${never(`wear:${q.id}`)}` : it?.text || q.what, tint: typeof q.tint === 'number' ? hex(q.tint) : q.tint || '#6b5a41' }; }),
+  ...Object.entries(GEAR).map(([id, g]) => ({ id: `gear:${id}`, name: g.name, group: 'Bike part', slot: 'gear', price: g.price, towns: g.relic ? RELICS[`gear:${id}`].in : [g.town], looks: false, unseen: true, what: `${g.does}${g.relic ? `. ${never(`gear:${id}`)}` : g.deed ? `. Not sold before ${g.deed[1]} ${DEEDS[g.deed[0]]}` : ''}`, tint: '#8a8d90', plain: g.mods ? null : g.does })),
 ].map((r) => ({ kind: 'wear', marks: 1, coin: 'scrap', parts: [], partScrap: 0, partFar: 0, ...r }));
 const ROWS = { bike: BIKE_ROWS, gun: GUN_ROWS, mount: MOUNT_ROWS, wear: WEAR_ROWS };
 for (const k in ROWS) ROWS[k].forEach((r, i) => { r.key = `${k} ${r.id}`; r.at = i; r.far = r.towns.length ? Math.max(nearest(r.towns), r.partFar || 0) : 0; r.where = r.towns.map((t) => low(place(t))).join(', '); });
@@ -83,7 +87,7 @@ export function costOf(r, m = 1, tries = {}) {
 // { field, label, value, was } for everything about it that can be typed over
 const WORDS = {
   bike: { topSpeed: 'Top speed, metres a second', accel: 'Pull', brake: 'Brakes', grip: 'Grip', maxLean: 'Furthest lean', leanSpeed: 'Quickness into a bend', soil: 'Dirt bike, 0 to 1' },
-  gun: { dmg: 'Damage (the first pistol is 1)', cd: 'Seconds between two shots', cost: `Charge for one shot, of ${HOUSE.charge}`, pellets: 'Pellets', spread: 'How far they fly apart', stun: 'Stun', range: 'Reach, metres', boom: 'Size of the bang you see', blast: 'Who else it reaches, metres', push: 'Push', turn: 'Seconds they are turned', echo: 'Second hit, times the first', late: 'Seconds until the second hit', hold: 'Seconds it holds', grow: 'Seconds until it bursts', drag: 'How heavy it is', link: 'Seconds they are tied', share: 'Share the other one feels', reach: 'Length of the nerve, metres', learn: 'More with every hit', most: 'Most it can learn, times', keep: 'Seconds it remembers' },
+  gun: { dmg: 'Damage (the first pistol is 1)', cd: 'Seconds between two shots', cost: `Charge for one shot, of ${HOUSE.charge}`, pellets: 'Pellets', spread: 'How far they fly apart', stun: 'Stun', range: 'Reach, metres', boom: 'Size of the bang you see', blast: 'Who else it reaches, metres', push: 'Push', turn: 'Seconds they are turned', echo: 'Second hit, times the first', late: 'Seconds until the second hit', hold: 'Seconds it holds', grow: 'Seconds until it bursts', drag: 'How heavy it is', link: 'Seconds they are tied', share: 'Share the other one feels', reach: 'Length of the nerve, metres', learn: 'More with every hit', most: 'Most it can learn, times', keep: 'Seconds it remembers', refund: 'Charge it gets back for a rider', burn: 'Seconds they burn, 3 without it', slow: 'Seconds they are slow, 2.5 without it', through: 'Share that goes past the armour', brake: 'Seconds they brake', second: 'Seconds to the other barrel', both: 'The second barrel, times', nth: 'Hits until the big one', final: 'What the big one does', out: 'Seconds they are slow after it', lift: 'How hard it throws them up' },
   mount: { cd: 'Seconds between two shots', dmg: 'Damage, a pistol round is 25', machine: 'Damage to trucks and aircraft', stun: 'Seconds of stun', range: 'Reach, metres', hold: 'Seconds it holds', blast: 'Who else it reaches, metres', bring: 'Share of the armour it brings you', sick: 'Seconds they are ill', spread: 'How far it jumps, metres', jumps: 'Riders it goes on to' },
   wear: { plate: 'Armour', life: 'Life', top: 'Top speed, times', lean: 'Into corners, times', accel: 'Pull, times', brake: 'Brakes, times', focus: 'Bullet time, times', regen: 'Life a minute', shut: 'Armour back, once', grow: 'Life after a ride, per cent', wait: 'Wait before armour mends, times', mend: 'Armour mends, times', recharge: 'Guns recharge, times', charge: 'Charge, times', gunCd: 'Seconds between shots, times', rain: 'Grip in rain, times', dirt: 'Grip on dirt, times', draft: 'Slipstream, times', skyfire: 'Rockets at you, times', breach: 'Damage to machines, times', selfStun: 'Your own stuns, times', gunStun: 'Stuns you give, times' },
 };

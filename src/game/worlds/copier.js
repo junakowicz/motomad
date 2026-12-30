@@ -4,7 +4,7 @@ import { createBikeMesh, applyGearVisuals, makeVariantModel } from '../bikeMesh.
 import { styledColors } from '../style.js';
 import { getBike } from '../bikes.js';
 import { upgradesOn } from '../career.js';
-import { UNIQUES, gunModel } from '../weapons.js';
+import { gunModel } from '../weapons.js';
 import { COPIER } from '../copy.js';
 import * as P from './pulseKit.js';
 
@@ -95,7 +95,7 @@ export class Copier {
   thing(row, copy) { // yours as you ride it, or as it left the factory
     const g = new THREE.Group();
     if (row.kind === 'bike') { const b = getBike(row.id), pm = createBikeMesh(copy ? b.colors : styledColors(b.colors), b.style, 7, null, copy); if (!copy) { const up = upgradesOn(b.id); applyGearVisuals(pm, { weaponId: 'pistol', armourLvl: up.armour, engineLvl: up.engine, upgrades: up }); } pm.rider.group.removeFromParent(); this.hub.stand(pm, [0, 0, Q]); pm.group.position.set(0, 0, 0); g.add(pm.group); }
-    else { const m = makeVariantModel(row.kind === 'auto' ? `a:${row.id}` : `w:${gunModel(row.id)}`, UNIQUES[row.id] ? 3 : row.lvl); m.position.y = 1.12; m.rotation.y = 0.2; g.add(m); for (const s of [-0.2, 0.2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 1.02, 7), this.mats.kit); p.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.geometry.attributes.position.count * 3).fill(0.16), 3)); p.geometry.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(p.geometry.attributes.position.count * 4), 4)); p.position.set(s, 0.5, 0); g.add(p); } }
+    else { const m = makeVariantModel(row.kind === 'auto' ? `a:${row.id}` : `w:${gunModel(row.id)}`, row.lvl); m.position.y = 1.12; m.rotation.y = 0.2; g.add(m); for (const s of [-0.2, 0.2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.03, 1.02, 7), this.mats.kit); p.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.geometry.attributes.position.count * 3).fill(0.16), 3)); p.geometry.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(p.geometry.attributes.position.count * 4), 4)); p.position.set(s, 0.5, 0); g.add(p); } }
     g.position.set(copy ? BAY : -BAY, FLOOR, 0.02); g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); this.root.add(g); return g;
   }
   // what is in the left bay: a row of copies(), or nothing. The one you came on is not in two places

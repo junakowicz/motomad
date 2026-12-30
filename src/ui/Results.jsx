@@ -49,14 +49,16 @@ export function Choices({ items, onEsc }) {
 }
 
 // net: the others ride on, so nothing stops and nothing starts again
-export function Paused({ place, onResume, onRestart, onExit, exitName, season, net = null }) {
+// stop: the one thing to do besides going on, in a long haul: { name, line, sure, go }. It can't be taken back, so it asks
+export const Stop = ({ stop, onResume, extra = [] }) => { const [sure, ask] = useState(false); return <>{sure && <p className="hl-sure">If you give up now, the job has failed. You keep what the roads have brought you so far.</p>}<Choices key={sure ? 1 : 0} onEsc={sure ? () => ask(false) : undefined} items={sure ? [{ name: 'NO, GO ON', go: () => ask(false), test: 'stop-no' }, { name: stop.sure, line: stop.line, go: stop.go, test: 'stop-yes' }] : [{ name: 'RESUME', go: onResume, test: 'resume' }, ...extra, { name: stop.name, line: stop.line, go: () => ask(true), test: 'stop' }]} /></>; };
+export function Paused({ place, onResume, onRestart, onExit, exitName, season, net = null, stop = null }) {
   return (
     <div className="mm rr rr-pause" style={grunge().vars} data-testid="paused">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
         <h2 className="mm-title">{!net ? 'PAUSED' : net.early ? 'NOT YET' : 'STILL RACING'}</h2>
         {net && <p className="mm-sub">{net.early ? `The race starts as soon as everybody is there.${net.wait?.length ? ` Still loading: ${net.wait.join(', ')}.` : ''}` : net.home ? 'You are home. The others are still riding.' : 'With others there is no pause. Your bike is still on the road.'}</p>}
-        <Choices onEsc={net ? onResume : undefined} items={net ? [
+        {stop ? <Stop stop={stop} onResume={onResume} /> : <Choices onEsc={net ? onResume : undefined} items={net ? [
           { name: net.early ? 'WAIT' : 'RESUME', go: onResume, test: 'resume' },
           ...(net.early && net.boss && net.wait?.length ? [{ name: 'START WITHOUT THEM', line: `${net.wait.join(', ')} can still join while you ride`, go: net.onGo, test: 'start-now' }] : []),
           { name: 'LEAVE THE RACE', line: net.boss ? 'You are the boss: this ends it for everybody' : net.early ? 'They ride without you' : net.home ? 'Your place counts, but the pay comes with the results' : 'You count as wrecked', go: onExit, test: 'quit' },
@@ -64,7 +66,7 @@ export function Paused({ place, onResume, onRestart, onExit, exitName, season, n
           { name: 'RESUME', go: onResume, test: 'resume' },
           { name: 'RESTART', line: 'Back to the start line', go: onRestart, test: 'restart' },
           { name: exitName, line: season ? 'The season is saved. This race starts again' : 'This run will not count', go: onExit, test: 'quit' },
-        ]} />
+        ]} />}
       </div>
     </div>
   );
@@ -126,7 +128,7 @@ function News({ sum, dest }) {
   const crew = n?.crew || [], lines = [], gone = new Set(n?.quit), founded = useMemo(() => !!loadRpg().founded, []);
   const sg = n?.siege, gang = sg && GANGS[sg.gang].name, held = sg?.what === 'held';
   const pw = n?.power, them = pw && POWERS[pw.id].name;
-  if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `THE BANNER IS DOWN IN ${SETTLEMENTS[pw.town].name}`, `${them} have left the town.`] : ['bad', `The banner still flies over ${cap(pw.town)}.`, 'You can race them for it again. The job is on the board.']);
+  if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `THE WAY TO THE BANNER IN ${SETTLEMENTS[pw.town].name} IS OPEN`, pw.now ? 'They’re standing under it, and they won’t take it down by themselves. You’ll have to fight them for it on foot, right now.' : 'They won’t take it down by themselves. You couldn’t ride any further, so go there when you’re ready, and fight for it on foot.'] : ['bad', `The banner still flies over ${cap(pw.town)}.`, 'You can race them for it again. The job is on the board.']);
   if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They paid, and they were quiet about it.'] : ['bad', `${them} beat your team.`, pw.stake ? `It cost you ${pw.stake} scrap.` : '']);
   if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'THERE IS SOMETHING TO DECIDE', `${cap(pw.who)} wants to talk to you in ${cap(POWERS[pw.id].from.town)} before you ride again.`] : ['big', pw.next ? 'THERE IS ONE MORE THING TO DO' : `${them} ARE FINISHED`, pw.next ? `Next: ${cap(pw.next)}. It is in the ledger.` : `${cap(pw.who)} is waiting for you in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens now.`]);
   if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap} scrap.` : ''}`]);
@@ -186,7 +188,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
   const items = net ? [{ name: !v ? 'TO THE LOBBY' : v.over ? 'FINAL STANDINGS' : 'THE TABLE', line: v && !v.over ? `Next: ${v.next}` : null, go: net.onNext, test: 'net-next' }] : season ? [
     v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
     { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
-  ].filter(Boolean) : leg ? [sum && leg.onTown && { name: `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
+  ].filter(Boolean) : leg ? [sum && leg.onTown && { name: sum.news?.power?.now ? 'TO THE BANNER' : `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
     : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: 'MAIN MENU', go: onExit, test: 'results-exit' }];
   return (
     <div className={`mm rr ${v ? `sn-res ${v.kind}` : ''}`} style={grunge().vars} data-testid="results">

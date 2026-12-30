@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BAG, SECS, askFor, bagCount, even, likes, line, market, nextDelivery, payFor, rideHome, strike, theirs, weigh, yours } from '../game/barter.js';
+import { SECS, askFor, bagCount, bagSize, even, likes, line, market, nextDelivery, payFor, rideHome, strike, theirs, weigh, yours } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
 import { GEAR } from '../game/gear.js';
 import { PARTS, missing } from '../game/parts.js';
-import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, WEAPONS } from '../game/weapons.js';
+import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, handGun } from '../game/weapons.js';
+import { gains } from '../game/gunWords.js';
 import { getBike } from '../game/bikes.js';
 import BikeBars from './BikeBars.jsx';
 import { SECTIONS, compare, item, worn } from '../game/rack.js';
@@ -25,7 +26,7 @@ const ICON = {
 const Glyph = ({ d }) => <svg viewBox="0 0 64 64" aria-hidden="true"><path d={d} /></svg>;
 function Pic({ r }) {
   if (r.kind === 'good') return <Glyph d={GOODS[r.id].glyph} />; if (r.kind === 'part') return <PartIcon id={r.id} />; if (r.kind === 'gear') return <Glyph d={GEAR[r.id].glyph} />; if (r.kind === 'wear') return <WearGlyph slot={item(r.id).slot} />;
-  if (r.kind === 'gun' || r.kind === 'auto') return <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), UNIQUES[r.id] ? 3 : Math.max(1, r.lvl), 0.9)} alt="" draggable={false} />;
+  if (r.kind === 'gun' || r.kind === 'auto') return <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), Math.max(1, r.lvl), 0.9)} alt="" draggable={false} />;
   return <Glyph d={ICON[r.kind]} />;
 }
 const first = (t) => t.replace(/^./, (c) => c.toUpperCase());
@@ -60,6 +61,9 @@ function Versus({ q, st, on, trying, why }) {
   );
 }
 
+// what the next level of a gun changes
+const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{gains(k, lvl).slice(0, 5).map((q) => <li key={q.name} className="good"><small>{q.name}</small><span>{q.was}</span><i>▸</i><b>{q.is}</b></li>)}</ul>;
+
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is.</p></div>;
   let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
@@ -69,11 +73,11 @@ function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
     small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) && !GOODS[r.id].care ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
   } else if (r.kind === 'wear') { const q = item(r.id); extra = <><h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5><Versus q={q} st={ctx.style} on={!other && worn(ctx.style).includes(r.id)} trying={other && !r.lock} why={r.lock ? '' : r.why} /></>; }
-  else if (r.kind === 'gear') { text = `${GEAR[r.id].does}.`; small = 'It counts on wasteland roads and in the arenas.'; }
+  else if (r.kind === 'gear') { text = `${GEAR[r.id].text ? `${GEAR[r.id].text} ` : ''}${GEAR[r.id].does}.`; if (GEAR[r.id].relic) tags.push({ text: 'a relic, nobody sells it' }); small = 'It counts on wasteland roads and in the arenas.'; }
   else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
   else if (r.kind === 'bike') { const need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays right here${r.under && home ? `, and you ride home on the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <BikeBars bike={getBike(r.id)} />; }
-  else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else { tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${g.cd[r.lvl - 2]} s` }); } }
-  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = u ? u.blurb : g ? `${g.does}.` : WEAPONS[r.id].blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u) tags.push({ text: 'a relic, there is only one' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else { const l = (g || WEAPONS[r.id]).levels; tags.push({ text: `fires every ${l[r.lvl - 1].cd} s` }); if (r.key.startsWith('up:')) tags.push({ text: `now every ${l[r.lvl - 2].cd} s` }); } }
+  else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (r.sec === 'up') { text = ''; extra = <Better k={`auto:${r.id}`} lvl={r.lvl - 1} />; } else tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); }
+  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; if (r.sec === 'up') extra = <Better k={`gun:${r.id}`} lvl={r.lvl - 1} />; else text = u ? `${u.blurb}${u.does ? ` ${u.does}.` : ''}` : g ? `${g.does}.` : handGun(r.id).blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u && r.sec !== 'up') tags.push({ text: 'a relic, nobody sells it' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (r.sec !== 'up') tags.push({ text: `fires every ${handGun(r.id).levels[r.lvl - 1].cd} s` }); }
   return (
     <div className={`bt-what ${r.lock ? 'lock' : ''} ${r.kind === 'wear' ? 'vs' : ''}`} data-testid="bt-what">
       <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}{text && <p>{text}</p>}{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}
@@ -150,7 +154,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
       <div className="bt-who"><b>{person.name}</b><span>{person.role}</span></div>
       <p className={`bt-said ${said.kind || ''}`} key={said.n} data-testid="bt-said">{said.text}</p>
       <div className="bt-halves"><button className={half === 'mine' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('mine'); setAt({ col: 'mine', i: 0 }); })} data-testid="bt-half-mine">YOURS</button><button className={half === 'their' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('their'); setAt({ col: 'their', i: 0 }); })} data-testid="bt-half-their">THEIRS</button></div>
-      <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOURS</b><span className={full >= BAG ? 'full' : ''}>{full} of {BAG} in the bags</span></header><div>{shelfOf('mine')}</div></section>
+      <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOURS</b><span className={full >= bagSize(rpg) ? 'full' : ''}>{full} of {bagSize(rpg)} in the bags</span></header><div>{shelfOf('mine')}</div></section>
       <section className="bt-mid">
         {seen && <Preview className={`bt-show taps ${big ? 'big' : ''} ${row?.kind === 'wear' ? 'vs' : ''}`} thing={seen.key} you={you} name={nameOf(seen.row)} turn={turn} onNone={setBlind} onTap={() => { if (!matchMedia(PHONE).matches) return; play('move'); setBig((b) => !b); }}><Pic r={seen.row} /></Preview>}
         <div className="bt-table" key={done}>

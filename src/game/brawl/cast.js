@@ -6,6 +6,7 @@ import { buildFolk, legOf, poseFolk } from '../townsfolk.js';
 import { Gait, styleOf } from '../gait.js';
 import { machineMat, palette } from '../bikeParts.js';
 import { buildGun, cycleGun, fireGun } from '../guns.js';
+import { weaponBase } from '../weapons.js';
 import { fitTownGear } from '../gear.js';
 import { grunge } from '../materials.js';
 import { person } from '../physique.js';
@@ -150,7 +151,7 @@ function saddle(b, w) {
 }
 function body(w, a, look, paint, base, mark, mat, steel) {
   const colors = { body: paint[0], accent: paint[1], helmet: paint[2] ?? paint[0], rider: look.rider }, r = buildRider(colors, palette(colors), 'sport', look), gun = buildGun(base, mat, mark); r.gunMount.add(gun.group); r.muzzle.position.set(...gun.muzzle); r.gun = gun; r.afoot(); poseFolk(r);
-  return new Person(w, a, r, gun, { iron: bar(steel), long: LONG.has(base), tall: 1.76 * (look.build?.tall || 1) });
+  const p = new Person(w, a, r, gun, { iron: bar(steel), long: LONG.has(weaponBase(base)), tall: 1.76 * (look.build?.tall || 1) }); if (a.foe && a.armed === false) p.fists = true; return p; // somebody who only came with a tyre iron
 }
 function mine(w, a, you = {}, steel) {
   const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
@@ -164,7 +165,7 @@ function mine(w, a, you = {}, steel) {
 export function park(w, list) {
   for (const b of list.slice(0, lvl.rank > 1 ? 9 : 1)) {
     const pm = createBikeMesh({ body: b.body, accent: 0x2a2624, helmet: b.body, rider: 0x2a2624 }, b.style, 3, null, true); pm.rider.group.removeFromParent(); w.disp.push(pm.mat); poseBike(pm, b.down ? 0.1 : 0.35, 0, 0);
-    pm.group.position.set(b.x, b.down ? 0.2 : 0, b.z); pm.group.rotation.set(0, b.ry, b.down ? 1.36 : -0.13); pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); w.scene.add(pm.group);
+    pm.group.position.set(b.x, b.down ? 0.2 : 0, b.z); pm.group.rotation.set(0, b.ry, b.down ? 1.36 : -0.13); if (b.size) pm.group.scale.setScalar(b.size); pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); w.scene.add(pm.group);
   }
 }
 

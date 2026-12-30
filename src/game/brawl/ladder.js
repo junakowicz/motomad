@@ -14,26 +14,27 @@ import { foe } from './kinds.js';
 //   top    what the last one gives you, once: things from the bag
 //   who    a rider of theirs you may know from the road (wildcards.js), and their name
 //   up     life, armour and limbs; hits: what they do to you
+//   more   what else is in there when you bring your riders: pitSide.js. Alone it is always what stands here
 // ---------------------------------------------------------------------------
 const some = (n, k, o) => Array.from({ length: n }, () => [k, o]);
 export const PITS = {
   ember: { host: 'moth', hue: 0x9c2f22, top: { bandage: 2 }, rungs: [
-    { name: 'THREE COYOTES', pay: 18, xp: 20, ground: { low: 5, tall: 2 }, them: some(3, 'coyote') },
-    { name: 'THE OLD ONE', pay: 26, xp: 25, ground: { low: 5, tall: 2 }, them: [['old'], ...some(2, 'coyote')] },
-    { name: 'TWO OF THE REDLINE', pay: 36, xp: 35, power: 'red', ground: { low: 8, tall: 2 }, them: [['shooter', { up: 1.1, hits: 1.15, who: 'fuse', name: 'FUSE' }], ['rusher', { up: 1.1, hits: 1.15, who: 'double', name: 'DOUBLE SHIFT' }]] },
-    { name: 'THE DOORMAN', pay: 50, xp: 50, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.15, hits: 1.25, name: 'THE DOORMAN' }]] },
+    { name: 'THREE COYOTES', pay: 18, xp: 20, ground: { low: 5, tall: 2 }, them: some(3, 'coyote'), more: { many: 'COYOTES', kin: 'coyote', most: 7, miss: [0.64, 0.76, 0.61] } },
+    { name: 'THE OLD ONE', pay: 26, xp: 25, ground: { low: 5, tall: 2 }, them: [['old'], ...some(2, 'coyote')], more: { kin: 'coyote', most: 7, miss: [0.01, 0.32, 0.36] } },
+    { name: 'TWO OF THE REDLINE', pay: 36, xp: 35, power: 'red', ground: { low: 8, tall: 2 }, them: [['shooter', { up: 1.1, hits: 1.15, who: 'fuse', name: 'FUSE' }], ['rusher', { up: 1.1, hits: 1.15, who: 'double', name: 'DOUBLE SHIFT' }]], more: { many: 'OF THE REDLINE', cloth: 'red', arms: ['smg', 'pistol', 'scatter'], most: 7, miss: [0.27, 0.21, 0.3] } },
+    { name: 'THE DOORMAN', pay: 50, xp: 50, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.15, hits: 1.25, name: 'THE DOORMAN' }]], more: { cloth: 'rust', arms: ['pistol', 'scatter', 'pistol'], most: 6, miss: [-0.03, 0.15, 0.15] } },
   ] },
   neon: { host: 'zero', hue: 0x7a2aa0, top: { filler: 1 }, rungs: [
-    { name: 'SIX PIT RATS', pay: 30, xp: 30, ground: { low: 5, tall: 2 }, them: some(6, 'rat', { up: 1.35, hits: 1.35 }) },
-    { name: 'THE NIGHT SHIFT', pay: 42, xp: 40, power: 'red', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.1, who: 'double', name: 'DOUBLE SHIFT' }], ['sprayer', { up: 1.1, who: 'blink', name: 'BLINK' }], ['shooter', { up: 1.1, who: 'twitch', name: 'TWITCH' }]] },
-    { name: 'TWO SCORPIONS', pay: 55, xp: 50, ground: { low: 5, tall: 2 }, them: some(2, 'scorpion', { up: 1.6, hits: 1.6 }) },
-    { name: 'THE LANDLORD', pay: 70, xp: 65, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.3, hits: 1.25, name: 'THE LANDLORD' }], ...some(2, 'rat', { up: 1.5, hits: 1.4 })] },
+    { name: 'SIX PIT RATS', pay: 30, xp: 30, ground: { low: 5, tall: 2 }, them: some(6, 'rat', { up: 1.35, hits: 1.35 }), more: { many: 'PIT RATS', kin: 'rat', o: { up: 1.35, hits: 1.35 }, most: 8, miss: [0.3, 0.03, -0.11] } },
+    { name: 'THE NIGHT SHIFT', pay: 42, xp: 40, power: 'red', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.1, who: 'double', name: 'DOUBLE SHIFT' }], ['sprayer', { up: 1.1, who: 'blink', name: 'BLINK' }], ['shooter', { up: 1.1, who: 'twitch', name: 'TWITCH' }]], more: { cloth: 'red', arms: ['pistol', 'smg', 'scatter'], most: 7, miss: [-0.02, -0.15, 0.03] } },
+    { name: 'TWO SCORPIONS', pay: 55, xp: 50, ground: { low: 5, tall: 2 }, them: some(2, 'scorpion', { up: 1.6, hits: 1.6 }), more: { many: 'SCORPIONS', kin: 'scorpion', o: { up: 1.6, hits: 1.6 }, most: 6, miss: [-0.06, -0, -0.02] } },
+    { name: 'THE LANDLORD', pay: 70, xp: 65, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.3, hits: 1.25, name: 'THE LANDLORD' }], ...some(2, 'rat', { up: 1.5, hits: 1.4 })], more: { kin: 'rat', o: { up: 1.5, hits: 1.4 }, most: 7, miss: [0.33, 0.51, 0.45] } },
   ] },
   lowwater: { host: 'ballast', hue: 0x3a6a70, top: { filler: 1, bandage: 2 }, rungs: [
-    { name: 'THREE LIZARDS', pay: 45, xp: 45, ground: { low: 5, tall: 2 }, them: some(3, 'lizard', { up: 1.6, hits: 1.5 }) },
-    { name: 'THE CLEARCUT', pay: 60, xp: 55, power: 'cut', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.4, hits: 1.1, who: 'kindling', name: 'KINDLING' }], ['sprayer', { up: 1.4, hits: 1.1, who: 'clean', name: 'MR. CLEAN' }], ['shooter', { up: 1.4, hits: 1.1, aims: 1, who: 'stump', name: 'STUMP' }], ['marksman', { up: 1.4, hits: 1, aims: 1, who: 'ash', name: 'FOREMAN ASH' }]] },
-    { name: 'THREE SCORPIONS', pay: 75, xp: 70, ground: { low: 6, tall: 2 }, them: some(3, 'scorpion', { up: 1.4, hits: 1.1 }) },
-    { name: 'THE FLOODGATE', pay: 95, xp: 90, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.8, hits: 1.4, name: 'THE FLOODGATE' }], ['marksman', { up: 1.3, who: 'salt', name: 'SALT' }]] },
+    { name: 'THREE LIZARDS', pay: 45, xp: 45, ground: { low: 5, tall: 2 }, them: some(3, 'lizard', { up: 1.6, hits: 1.5 }), more: { many: 'LIZARDS', kin: 'lizard', o: { up: 1.6, hits: 1.5 }, most: 7, miss: [-0.01, -0.05, 0.33] } },
+    { name: 'THE CLEARCUT', pay: 60, xp: 55, power: 'cut', ground: { low: 8, tall: 2 }, them: [['rusher', { up: 1.4, hits: 1.1, who: 'kindling', name: 'KINDLING' }], ['sprayer', { up: 1.4, hits: 1.1, who: 'clean', name: 'MR. CLEAN' }], ['shooter', { up: 1.4, hits: 1.1, aims: 1, who: 'stump', name: 'STUMP' }], ['marksman', { up: 1.4, hits: 1, aims: 1, who: 'ash', name: 'FOREMAN ASH' }]], more: { cloth: 'cut', arms: ['pistol', 'scatter', 'smg'], most: 7, miss: [0.19, 0.4, 0.75] } },
+    { name: 'THREE SCORPIONS', pay: 75, xp: 70, ground: { low: 6, tall: 2 }, them: some(3, 'scorpion', { up: 1.4, hits: 1.1 }), more: { many: 'SCORPIONS', kin: 'scorpion', o: { up: 1.4, hits: 1.1 }, most: 7, miss: [0.14, 0.53, 0.67] } },
+    { name: 'THE FLOODGATE', pay: 95, xp: 90, ground: { low: 7, tall: 3 }, them: [['heavy', { up: 1.8, hits: 1.4, name: 'THE FLOODGATE' }], ['marksman', { up: 1.3, who: 'salt', name: 'SALT' }]], more: { cloth: 'moss', arms: ['pistol', 'rail', 'scatter'], most: 7, miss: [0.16, 0.1, 0.26] } },
   ] },
 };
 export const foesOf = (R) => R.them.map(([k, o]) => foe(k, o));

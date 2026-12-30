@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CARE, CREAM, WEAK, cannot, lifeOf, percent, use } from '../game/life.js';
 import { GOODS } from '../game/goods.js';
 import { ails, buyOne, freeHere, heal, healPrice, healerOf, onShelf } from '../game/healers.js';
+import { waitingFor } from '../game/surgery.js';
 import { loadArsenal } from '../game/weapons.js';
 import { loadCareer } from '../game/career.js';
 import { loadStyle } from '../game/style.js';
@@ -50,7 +51,7 @@ export const healLabel = (s, town) => (freeHere(s, town) ? 'free, our flag is up
 export function Patch({ s, save, onClose, town = s.location }) {
   const { at, cream, hold, set } = lifeOf(s), h = healerOf(town), cost = healPrice(s, town), full = !ails(s), short = s.scrap < cost, born = useRef(performance.now());
   const rows = [
-    h && { id: 'healer', glyph: CROSS, name: h.name, text: full ? 'There’s nothing to heal.' : at >= 1 ? 'You’re fine. Your crew isn’t, and patching them up is free.' : freeHere(s, town) ? `Heals all of it, and it’s free. Our flag is up in ${cap(town)}.` : `Heals all of it at once, here in ${cap(town)}.`, act: full ? 'WHOLE' : cost ? `${cost} SCRAP` : 'FREE', no: full || short, why: !full && short ? `You have ${s.scrap} scrap.` : null, go: () => heal(s, town) },
+    h && { id: 'healer', glyph: CROSS, name: h.name, text: full ? (waitingFor(s).length ? `${waitingFor(s)[0].name} needs an operation. Walk into ${cap(town)} and talk about it.` : 'There’s nothing to heal.') : at >= 1 ? 'You’re fine. Your crew isn’t, and patching them up is free.' : freeHere(s, town) ? `Heals all of it, and it’s free. Our flag is up in ${cap(town)}.` : `Heals all of it at once, here in ${cap(town)}.`, act: full ? 'WHOLE' : cost ? `${cost} SCRAP` : 'FREE', no: full || short, why: !full && short ? `You have ${s.scrap} scrap.` : null, go: () => heal(s, town) },
     ...CARE.map((id) => { const g = GOODS[id], n = s.bag?.[id] || 0, row = { id, glyph: g.glyph, name: g.name, n, text: g.text }; if (n) { const no = cannot(s, id); return { ...row, act: 'USE', no: !!no, why: no, go: () => use(s, id) }; }
       const q = onShelf(s, id, town); return { ...row, act: q.n ? `BUY, ${q.cost} SCRAP` : 'NONE', no: !!q.why, why: q.why, buy: 1, go: () => buyOne(s, id, { arsenal: loadArsenal(), career: loadCareer(), style: loadStyle() }, town) }; }), // none in the bag: from the healer here, one press
   ].filter(Boolean);

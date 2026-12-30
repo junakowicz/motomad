@@ -65,9 +65,21 @@ export const WEAPONS = {
 
 // ---------------------------------------------------------------------------
 // The Tyrian layer, part 2: elemental damage types and named unique weapons.
-// Uniques are never sold — the wasteland pays them out as "PAYMENT IN IRON"
-// relic contracts, one homed to each settlement. They live in the same
-// arsenal.owned map as the factory guns, at a single fixed power level.
+// Uniques are never sold: people pay you with them, and iron.js says who does and
+// where. They live in the same arsenal.owned map as the factory guns, there can be
+// several of one, and any dealer makes them better (`more`, two small steps).
+// home: where the gun is from. The last five are each the end of one long story
+// (tales/), which begins in `from`. `own`: it is built from its own model (ownGuns.js) on the frame of
+// `base`. `special` is what it does that no other gun does, ownWay.js does it, and
+// its numbers stand with the rest:
+//   drill   through: this share of every hit goes past the armour and into them
+//   twice   late: the slug only bangs when it lands. Everybody near brakes (brake: how long),
+//           it sticks to the closest, and this much later it goes off
+//   pair    second: seconds to the other barrel; then comes the long wait. both: how much harder it hits whoever the first one hit
+//   notice  nth: the one that ends it, final: what that one does on top, and out: how long they are slow after it
+//   lift    lift: metres a second straight up. Nobody steers or shoots in the air
+//   killRefund   refund: what comes back into the charge for everybody it takes out
+// burn, slow: seconds, where one of them does it for longer than the others of its kind
 // ---------------------------------------------------------------------------
 
 export const DAMAGE_TYPES = {
@@ -78,47 +90,93 @@ export const DAMAGE_TYPES = {
   cryo: { name: 'CRYO', color: '#b9c8ff' },
 };
 
+// one of them, and what is different about it at MK2 and at MK3
+const steps = (one, two, three) => [one, { ...one, ...two }, { ...one, ...two, ...three }];
 export const UNIQUES = {
   matchstick: {
-    base: 'pistol', name: 'MATCHSTICK', damageType: 'incendiary', home: 'gorge',
+    base: 'pistol', own: true, name: 'MATCHSTICK', damageType: 'incendiary', home: 'gorge',
     blurb: 'Standard rounds dipped in something the miners will not name. Warranty void.',
-    stats: { cd: 0.26, pellets: 1, spread: 0, dmg: 1.6, stun: 1.17, cost: 6.9 },
+    more: [420, 640], levels: steps({ cd: 0.26, pellets: 1, spread: 0, dmg: 1.6, stun: 1.17, cost: 6.9 },
+      { cd: 0.25, dmg: 1.66, stun: 1.22, cost: 6.5, burn: 3.5 }, { cd: 0.24, dmg: 1.72, stun: 1.28, cost: 5.95, burn: 4 }),
   },
   whitenoise: {
-    base: 'smg', name: 'WHITE NOISE', damageType: 'shock', home: 'neon',
+    base: 'smg', own: true, name: 'WHITE NOISE', damageType: 'shock', home: 'neon',
     blurb: 'Tuned to the old city’s hum. Targets stop arguing mid-sentence.',
-    stats: { cd: 0.085, pellets: 1, spread: 0.016, dmg: 0.6, stun: 0.45, cost: 2.64 },
+    more: [460, 700], levels: steps({ cd: 0.085, pellets: 1, spread: 0.016, dmg: 0.6, stun: 0.45, cost: 2.64 },
+      { dmg: 0.615, stun: 0.48, cost: 2.58 }, { dmg: 0.64, stun: 0.52, cost: 2.52 }),
   },
   brinedog: {
-    base: 'scatter', name: 'BRINE DOG', damageType: 'corrosive', home: 'brine',
+    base: 'scatter', own: true, name: 'BRINE DOG', damageType: 'corrosive', home: 'brine',
     blurb: 'Loaded with evaporator salt. Plate rusts faster than reputations.',
-    stats: { cd: 0.75, pellets: 8, spread: 0.062, dmg: 0.6, stun: 0.65, range: 110, cost: 11 },
+    more: [480, 720], levels: steps({ cd: 0.75, pellets: 8, spread: 0.062, dmg: 0.6, stun: 0.65, range: 110, cost: 11 },
+      { dmg: 0.62, cost: 10.1 }, { dmg: 0.65, cost: 9.6 }),
   },
   thelull: {
-    base: 'rail', name: 'THE LULL', damageType: 'cryo', home: 'highcliff',
+    base: 'rail', own: true, name: 'THE LULL', damageType: 'cryo', home: 'highcliff',
     blurb: 'Cliff wind in a barrel. Whatever it touches slows down to reconsider.',
-    stats: { cd: 0.81, pellets: 1, spread: 0, dmg: 5, stun: 2.04, cost: 17.5 },
+    more: [700, 1040], levels: steps({ cd: 0.81, pellets: 1, spread: 0, dmg: 5, stun: 2.04, cost: 17.5 },
+      { dmg: 5.15, cost: 16.7, slow: 3 }, { dmg: 5.35, cost: 15.6, slow: 3.5 }),
   },
   hearthbreaker: {
-    base: 'thumper', name: 'HEARTHBREAKER', damageType: 'incendiary', home: 'pinehollow',
+    base: 'thumper', own: true, name: 'HEARTHBREAKER', damageType: 'incendiary', home: 'pinehollow',
     blurb: 'Pine Hollow banned it after one demonstration. The stump is still warm.',
-    stats: { cd: 1.27, pellets: 1, spread: 0.008, dmg: 2.7, stun: 1.4, boom: 0.95, blast: 9, cost: 21 },
+    more: [860, 1280], levels: steps({ cd: 1.27, pellets: 1, spread: 0.008, dmg: 2.7, stun: 1.4, boom: 0.95, blast: 9, cost: 21 },
+      { dmg: 2.78, cost: 20.2, burn: 3.5 }, { dmg: 2.88, cost: 19, burn: 4 }),
   },
   thetaxman: {
-    base: 'pistol', name: 'THE TAXMAN', damageType: 'kinetic', home: 'kampong',
-    special: 'killRefund', // eliminations feed 8 charge back to the generator
+    base: 'pistol', own: true, name: 'THE TAXMAN', damageType: 'kinetic', home: 'kampong',
+    special: 'killRefund',
+    does: 'Everybody it takes out pays part of its charge back',
     blurb: 'Collects on every hit. Remits nothing.',
-    stats: { cd: 0.29, pellets: 1, spread: 0, dmg: 2, stun: 1.43, cost: 6.9 },
+    more: [420, 640], levels: steps({ cd: 0.29, pellets: 1, spread: 0, dmg: 2, stun: 1.43, cost: 6.9, refund: 8 },
+      { refund: 8.6 }, { refund: 9.2 }),
   },
   peckingorder: {
-    base: 'smg', name: 'PECKING ORDER', damageType: 'corrosive', home: 'gullport',
+    base: 'smg', own: true, name: 'PECKING ORDER', damageType: 'corrosive', home: 'gullport',
     blurb: 'Spits like a gull defending the one working pier. Paint first, plate second.',
-    stats: { cd: 0.085, pellets: 1, spread: 0.02, dmg: 0.54, stun: 0.45, cost: 2.76 },
+    more: [460, 700], levels: steps({ cd: 0.085, pellets: 1, spread: 0.02, dmg: 0.54, stun: 0.45, cost: 2.76 },
+      { dmg: 0.56, cost: 2.54 }, { dmg: 0.583, cost: 2.43 }),
   },
   thunderhead: {
-    base: 'rail', name: 'THUNDERHEAD', damageType: 'shock', home: 'verde',
+    base: 'rail', own: true, name: 'THUNDERHEAD', damageType: 'shock', home: 'verde',
     blurb: 'Jungle storm, bottled. The parrots learned to duck.',
-    stats: { cd: 0.98, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 17.5 },
+    more: [700, 1040], levels: steps({ cd: 0.98, pellets: 1, spread: 0, dmg: 5, stun: 2.4, cost: 17.5 },
+      { cd: 0.95, dmg: 5.05, stun: 2.5, cost: 16.8 }, { cd: 0.92, dmg: 5.2, stun: 2.6, cost: 16 }),
+  },
+  openwide: {
+    base: 'pistol', own: true, name: 'OPEN WIDE', damageType: 'kinetic', from: 'brine', special: 'drill',
+    does: 'More than half of every hit goes through the armour and into the rider',
+    blurb: 'The drill from the only dentist’s chair on the coast, on a pistol grip. It was built to go through the hardest thing a person has.',
+    more: [420, 640], levels: steps({ cd: 0.27, pellets: 1, spread: 0, dmg: 1.55, stun: 1.3, cost: 6.8, through: 0.65 },
+      { dmg: 1.6, cost: 6.4, through: 0.68 }, { dmg: 1.65, cost: 6, through: 0.71 }),
+  },
+  falsealarm: {
+    base: 'thumper', own: true, name: 'FALSE ALARM', damageType: 'kinetic', from: 'gorge', special: 'twice',
+    does: 'The first bang is a lie and everybody near it brakes. The slug sticks to the closest one, and the second bang is not a lie',
+    blurb: 'A hand siren from the mine with a barrel put through it. It went off every Friday for a year. Nobody ran on the last Friday.',
+    more: [860, 1280], levels: steps({ cd: 1.25, pellets: 1, spread: 0.006, dmg: 3.3, stun: 1.5, boom: 0.95, blast: 8, cost: 19, late: 0.9, brake: 1.4 },
+      { cost: 18.1, late: 0.75, brake: 1.6 }, { cost: 16.6, late: 0.6, brake: 1.8 }),
+  },
+  jointcustody: {
+    base: 'scatter', own: true, name: 'JOINT CUSTODY', damageType: 'kinetic', from: 'tomorrow', special: 'pair',
+    does: 'One barrel and then the other, and then a long wait. The second hits harder on whoever the first one hit',
+    blurb: 'Two people had one gun, and then they sawed it in half. Somebody has strapped the halves together again. They do not touch.',
+    more: [480, 720], levels: steps({ cd: 1.3, pellets: 8, spread: 0.048, dmg: 0.56, stun: 0.65, range: 100, cost: 10, second: 0.18, both: 1.35 },
+      { cost: 9.6, both: 1.45 }, { cost: 9.2, both: 1.55 }),
+  },
+  twoweeks: {
+    base: 'smg', own: true, name: 'TWO WEEKS’ NOTICE', damageType: 'kinetic', from: 'bitomer', special: 'notice',
+    does: 'It counts your hits on each rider. The last one it counts hits like a truck and leaves them slow',
+    blurb: 'A time clock that prints. Thirteen of its cards are a polite reminder, and one of them is your last day.',
+    more: [460, 700], levels: steps({ cd: 0.085, pellets: 1, spread: 0.012, dmg: 0.44, stun: 0.4, cost: 1.75, nth: 14, final: 60, out: 2.5 },
+      { cost: 1.72, nth: 13 }, { dmg: 0.46, cost: 1.68, nth: 12 }),
+  },
+  pullup: {
+    base: 'rail', own: true, name: 'PULL UP', damageType: 'kinetic', from: 'verde', special: 'lift',
+    does: 'Lifts the bike it hits off the road, and nobody steers in the air',
+    blurb: 'The last thing the airliner said, over and over, until somebody found the switch. This is what the switch was connected to.',
+    more: [700, 1040], levels: steps({ cd: 0.92, pellets: 1, spread: 0, dmg: 4.7, stun: 1.9, cost: 15.5, lift: 5.4 },
+      { dmg: 4.8, cost: 14.8, lift: 5.8 }, { dmg: 4.9, cost: 13.8, lift: 6.2 }),
   },
 };
 
@@ -126,7 +184,7 @@ export const UNIQUES = {
 // Lost machines: five hand guns out of the south and the east. Either so old
 // that nobody knows what they were for, or so new that they never had time to
 // break. Built once by one person each, from parts (parts.js), paid in scrap,
-// and made faster by the same person.
+// and made faster by the same person, or by any dealer.
 //   base   the factory frame it is drawn from until it has its own model
 //   act    what it does that no other gun does; Game asks lostGuns.js
 //     seek   the round turns after whoever you last had in the sight
@@ -182,8 +240,8 @@ export const handGun = (id) => WEAPONS[id] || UNIQUES[id] || LOST[id] || null;
 // The second slot: a gun bolted to the bike that looks after itself. It turns
 // to whatever is closest ahead and fires when its own cells are full, so it
 // never drinks from the gun in your hand. Only ever sold in one settlement
-// each; the levels, bought from the same person, shorten the wait and change
-// nothing else. dmg is in rider hit points (a pistol round is 25), machine in
+// each; the levels, bought from the same person or from any dealer, shorten the
+// wait and change nothing else. dmg is in rider hit points (a pistol round is 25), machine in
 // the hit points of trucks, aircraft and towers.
 // ---------------------------------------------------------------------------
 export const BIKE_GUNS = {
@@ -230,7 +288,7 @@ export function fitBikeGun(id) { const a = loadArsenal(); if (id && !a.mounts[id
 export const fittedBikeGun = (a = loadArsenal()) => (a.mounts?.[a.mount] && BIKE_GUNS[a.mount] ? { id: a.mount, lvl: Math.min(3, a.mounts[a.mount]) } : null);
 
 // gear visuals and slot keys care about the frame, not the name on it
-export const gunModel = (id) => (LOST[id] ? id : weaponBase(id)); // what it looks like: relics borrow a frame, the lost guns have their own
+export const gunModel = (id) => (LOST[id] || UNIQUES[id]?.own ? id : weaponBase(id)); // what it looks like: every relic and every lost gun has a model of its own
 export function weaponBase(id) {
   return UNIQUES[id]?.base || LOST[id]?.base || id;
 }
@@ -247,7 +305,7 @@ const KEY = 'motomad-arsenal';
 // 'auto:laser' -> how many more than one (career.js)
 const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {} };
 export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
-const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || WEAPONS[id]?.price) && a.owned[id]); };
+const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || UNIQUES[id] || WEAPONS[id]?.price) && a.owned[id]); };
 
 export function loadArsenal() {
   try {
@@ -270,6 +328,12 @@ export function saveArsenal(a) {
 // what the next level of a factory gun costs in scrap (level 1 is the gun), null when there
 // is none. The same in every town and for everybody: friends pay the factory's price too
 export const factoryPrice = (id, lvl, n = lvl ? gunCount(`gun:${id}`) || 1 : 1) => (!WEAPONS[id] || lvl >= WEAPONS[id].levels.length ? null : lvl ? upgradeCost(id, lvl) * n : WEAPONS[id].price || null);
+// The next level of anything that shoots, in your hand or on the bike: 'gun:rail', 'auto:laser'. Every dealer does all of them, for
+// the full price; with rpg it is what whoever built it asks, who does it for less for friends. null when there is none
+export function betterPrice(key, lvl, n = 1, rpg = null) {
+  const [kind, id] = key.split(':'); if (!(lvl >= 1) || lvl >= 3) return null;
+  return kind === 'auto' ? (BIKE_GUNS[id] ? bikeGunPrice(id, lvl, rpg, n) : null) : WEAPONS[id] ? factoryPrice(id, lvl, n) : LOST[id] ? lostGunPrice(id, lvl, rpg, n) : UNIQUES[id] ? UNIQUES[id].more[lvl - 1] * n : null;
+}
 // paid in scrap -> { arsenal, rpg }, or null
 export function buyGun(id, rpg) {
   const a = loadArsenal(), lvl = a.owned[id] || 0, cost = factoryPrice(id, lvl); if (cost == null || !(rpg.scrap >= cost)) return null;
@@ -292,18 +356,19 @@ export function getEquippedWeapon() {
   return gunAt(id, a.owned[id] || 1);
 }
 
+// a level as it stands in a save, whatever has happened to it
+export const lvlOf = (l) => Math.min(3, Math.max(1, Math.round(+l) || 1));
 // any of them, at any mark
 export function gunAt(id, mark = 1) {
-  const u = UNIQUES[id];
+  const u = UNIQUES[id], lvl = lvlOf(mark);
   if (u) {
     return {
-      id, lvl: 1, unique: true, base: u.base, name: u.name,
-      damageType: u.damageType, special: u.special || null, ...u.stats,
+      id, lvl, unique: true, base: u.base, name: u.name,
+      damageType: u.damageType, special: u.special || null, ...u.levels[lvl - 1],
     };
   }
   const g = LOST[id];
-  if (g) { const lvl = Math.min(mark, g.levels.length); return { id, lvl, lost: true, base: g.base, act: g.act, name: g.name, damageType: g.damageType, special: null, color: g.color, ...g.levels[lvl - 1] }; }
-  const lvl = Math.min(mark, WEAPONS[id].levels.length);
+  if (g) { return { id, lvl, lost: true, base: g.base, act: g.act, name: g.name, damageType: g.damageType, special: null, color: g.color, ...g.levels[lvl - 1] }; }
   return {
     id, lvl, base: id, name: WEAPONS[id].name, damageType: 'kinetic',
     special: null, ...WEAPONS[id].levels[lvl - 1],

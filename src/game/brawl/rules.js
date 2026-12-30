@@ -102,28 +102,31 @@ export class Brawl {
   charge1() { const a = this.who, g = a.gun; if (!a.armed || !g || g.left >= g.pool || !this.can(a, COST.charge)) return null; a.ap -= COST.charge; g.left = Math.min(g.pool, g.left + CHARGE * (a.recharge || 1)); this.say('charge', { i: a.i }); return true; }
   grab1() { const a = this.who, h = [a.at, ...round(a.at)].find((x) => this.guns.get(x) === a.i); if (h == null || !this.can(a, COST.grab)) return null; a.ap -= COST.grab; this.guns.delete(h); a.armed = true; this.say('grab', { i: a.i, at: h }); return true; }
   end1() { if (this.over) return null; const a = this.who; a.open = false; a.kept = Math.max(0, a.ap); a.slow = 0; if (a.turned) a.turned--; this.say('end', { i: a.i, kept: a.kept }); this.next(); return true; }
+  // the ice box: the first time the gun is empty, it is not
+  cold(a) { const g = a.gun; if (!a.refill || g.left >= g.cost) return; a.refill = false; g.left = g.pool; this.say('cold', { i: a.i }); }
   pick1(i) { if (this.over || !this.waiting.some((a) => a.i === i)) return null; this.order.splice(this.order.indexOf(i), 1); this.order.splice(this.n, 0, i); if (!this.start(this.who)) { this.n--; this.next(); } return true; }
 
   // a blow or a shot at somebody. t: the one it is meant for
   hit1(t, { part = 'body', fist = !this.who.armed } = {}) {
     if (!this.who.foe && !t.foe) return null; const a = this.who, o = this.odds(a, t, { part, fist }); if (t.out || !o.ok || o.why || !this.can(a, o.ap)) return null; const g = fist ? a.fist : a.gun, P = this.parts(t)[part] || this.parts(t).body; a.ap -= o.ap;
-    if (!fist) g.left -= g.cost; if (g.blast && !fist) { const d = dist(a.at, t.at), ok = this.rnd() * 100 < o.chance; let h = t.at; if (!ok) { const near = disc(t.at, d > 5 ? 2 : 1).filter((x) => x !== t.at && x !== a.at && this.g.all.has(x) && !this.tall.has(x)); h = near[Math.floor(this.rnd() * near.length)] ?? t.at; } this.say('lob', { i: a.i, at: h, to: t.i, ok, type: g.type }); if (ok && part !== 'body') this.strain(t, part, g.dmg[1] * P.dmg); this.boom(h, this.roll(g.dmg), g.blast, { by: a, type: g.type, stun: g.stun, g }); this.settle(); return true; }
-    if (!fist && g.act === 'shove') { this.shove(a, t, g, o); this.settle(); return true; }
+    if (!fist) g.left -= g.cost; if (g.blast && !fist) { const d = dist(a.at, t.at), ok = this.rnd() * 100 < o.chance; let h = t.at; if (!ok) { const near = disc(t.at, d > 5 ? 2 : 1).filter((x) => x !== t.at && x !== a.at && this.g.all.has(x) && !this.tall.has(x)); h = near[Math.floor(this.rnd() * near.length)] ?? t.at; } this.say('lob', { i: a.i, at: h, to: t.i, ok, type: g.type }); if (ok && part !== 'body') this.strain(t, part, g.dmg[1] * P.dmg); this.boom(h, this.roll(g.dmg), g.blast, { by: a, type: g.type, stun: g.stun, g }); this.cold(a); this.settle(); return true; }
+    if (!fist && g.act === 'shove') { this.shove(a, t, g, o); this.cold(a); this.settle(); return true; }
     const shots = [], n = g.shots || 1, w = { t: fist ? 'swing' : 'shot', i: a.i, to: t.i, part, gun: g.id, shots }; this.log.push(w);
     for (let i = 0; i < n; i++) {
       if (t.out && fist) break; const roll = this.rnd() * 100, luck = 6 + (P.crit || 0) + (fist ? 4 : 0) + (a.luck || 0), s = { ok: roll < o.chance, crit: false };
       if (s.ok) {
         s.crit = this.rnd() * 100 < luck; let d = 0, k = 1; if (g.pellets) { k = 0; for (let j = 0; j < g.pellets; j++) if (this.rnd() < clamp(1.12 - Math.max(0, o.d - 1) * g.fall, 0.12, 1)) k++; k = Math.max(1, k); s.pellets = k; }
         for (let j = 0; j < k; j++) d += this.roll(g.dmg); if (g.act === 'learn') { a.studied = a.studied?.i === t.i ? { i: t.i, n: a.studied.n + 1 } : { i: t.i, n: 0 }; d *= Math.min(g.most, 1 + g.learn * a.studied.n); }
-        d *= P.dmg * (s.crit ? 1.6 : 1); s.at = t.at; Object.assign(s, this.hurt(t, d, { by: a, type: g.type, stun: g.stun * (s.crit ? 1.5 : 1), part, crit: s.crit, venom: g.venom, floor: g.floor, push: g.push }));
+        if (g.both && i && shots[0].ok) d *= g.both; if (g.nth) { a.told = a.told?.i === t.i ? { i: t.i, n: a.told.n + 1 } : { i: t.i, n: 1 }; if (a.told.n >= g.nth) { a.told.n = 0; d += g.final; s.crit = true; s.last = true; } }
+        d *= P.dmg * (s.crit ? 1.6 : 1); s.at = t.at; Object.assign(s, this.hurt(t, d, { by: a, type: g.type, stun: g.stun * (s.crit ? 1.5 : 1), part, crit: s.crit, venom: g.venom, floor: g.floor, push: g.push, bore: g.bore }));
         if (g.act === 'echo' && !t.out) t.echo = { dmg: d, by: a.i, type: g.type }; if (g.act === 'link') { const o2 = this.against(a).filter((x) => x !== t && !x.out && dist(x.at, t.at) <= 6).sort((x, y) => dist(x.at, t.at) - dist(y.at, t.at))[0]; if (o2) this.say('link', { from: t.i, to: o2.i, ...this.hurt(o2, d * g.share, { by: a, type: g.type, stun: g.stun }) }); }
       } else if (!fist) Object.assign(s, this.stray(a, t, g, roll < o.chance + (o.cover != null ? COVER : 0) ? o.cover : null)); // it went somewhere
       shots.push(s);
     }
-    if (g.kill && t.out && !fist) g.left = Math.min(g.pool, g.left + 8); this.settle(); return true;
+    if (g.kill && t.out && !fist) g.left = Math.min(g.pool, g.left + g.kill); if (!fist) this.cold(a); this.settle(); return true;
   }
   // at a thing rather than at somebody: a drum of fuel
-  shootAt1(h) { const a = this.who, o = this.oddsAt(h); if (!o.ok || o.why || !this.can(a, o.ap)) return null; a.ap -= o.ap; const g = a.gun; g.left -= g.cost; const ok = this.rnd() * 100 < o.chance; this.say('shot', { i: a.i, to: null, thing: h, gun: g.id, shots: [ok ? { ok, at: h, thing: h } : { ok, ...this.stray(a, { at: h, i: -1 }, g, null) }] }); if (ok) this.blow(h, a); this.settle(); return true; }
+  shootAt1(h) { const a = this.who, o = this.oddsAt(h); if (!o.ok || o.why || !this.can(a, o.ap)) return null; a.ap -= o.ap; const g = a.gun; g.left -= g.cost; const ok = this.rnd() * 100 < o.chance; this.say('shot', { i: a.i, to: null, thing: h, gun: g.id, shots: [ok ? { ok, at: h, thing: h } : { ok, ...this.stray(a, { at: h, i: -1 }, g, null) }] }); if (ok) this.blow(h, a); this.cold(a); this.settle(); return true; }
   oddsAt(h, a = this.who) { const g = a.gun; if (!a.armed || !g || !this.fuel.has(h)) return { ok: false, chance: 0, ap: 0, list: [] }; const d = dist(a.at, h), L = line(a.at, h), see = !L.some((x) => this.tall.has(x)); return { ok: see, why: !see ? 'NO CLEAR SHOT' : a.ap < g.ap ? 'NOT ENOUGH AP' : g.left < g.cost ? 'THE GUN IS EMPTY' : null, ap: g.ap, chance: clamp(r5(a.skill + 12 - Math.max(0, d - g.near) * g.drop), LOW_ODDS, TOP_ODDS), list: [], d, lo: 0, hi: 0 }; }
   roll([lo, hi]) { return lo + this.rnd() * (hi - lo); }
   stray(a, t, g, cover) { // where a miss lands. Whoever stands behind may be unlucky, and so may whatever they hide behind
@@ -135,11 +138,11 @@ export class Brawl {
   beyond(p, q, n) { const L = Math.max(1, dist(p, q)), k = (L + n) / L, f = (h) => [(h % 64) - 32, Math.floor(h / 64) - 32], [a, b] = f(p), [c, d] = f(q); return (Math.round(b + (d - b) * k) + 32) * 64 + Math.round(a + (c - a) * k) + 32; }
   later(fn) { (this.queue ||= []).push(fn); }
   // what comes out of dmg: armour, then life -> { armor, hp, through, out, ... } for whoever draws it
-  hurt(t, dmg, { by = null, type = 'kinetic', stun = 1, part = 'body', crit = false, venom = 0, floor = false, push = 0, soft = false } = {}) {
+  hurt(t, dmg, { by = null, type = 'kinetic', stun = 1, part = 'body', crit = false, venom = 0, floor = false, push = 0, soft = false, bore = 0 } = {}) {
     if (t.out) return { armor: 0, hp: 0 }; const was = [t.armor, t.hp], shock = type === 'shock'; let d = dmg * (shock ? 0.7 : type === 'cryo' ? 0.85 : 1) * (t.thick || 1), flesh = 0; t.touched = this.turns;
-    if (t.armor >= 1) { const x = type === 'corrosive' ? d * 2 : d, spill = x - t.armor; t.armor = Math.max(0, t.armor - x); if (spill > 0) flesh = type === 'corrosive' ? spill * 0.25 : spill; } else flesh = type === 'corrosive' ? d * 0.5 : d;
+    const past = bore && t.armor >= 1 ? d * bore : 0; d -= past; /* this much never meets the plate */ if (t.armor >= 1) { const x = type === 'corrosive' ? d * 2 : d, spill = x - t.armor; t.armor = Math.max(0, t.armor - x); if (spill > 0) flesh = type === 'corrosive' ? spill * 0.25 : spill; } else flesh = type === 'corrosive' ? d * 0.5 : d; flesh += past;
     const through = flesh > 0; if (through && t.flesh) flesh = t.flesh.hit(flesh); else if (through && t.hold && (flesh >= t.hpMax * BANDAGE.bad || flesh >= t.hp)) flesh = t.hold = 0; const held = through && !flesh; t.hp = Math.max(0, t.hp - flesh); const o = { armor: r5(was[0] - t.armor), hp: r5(was[1] - t.hp), through: through && !held, held, type, part, hurt: t.i };
-    if (was[0] >= 1 && t.armor < 1) o.bare = true; if (t.hp < 0.5) { t.hp = 0; t.out = 'down'; o.out = true; o.end = ending(this, t, { by, type, part, crit, flesh, left: was[1] }); this.say('out', { i: t.i, by: by?.i ?? null }); return o; }
+    if (t.flesh?.spared) { t.flesh.spared = false; o.spared = true; } if (was[0] >= 1 && t.armor < 1) o.bare = true; if (t.hp < 0.5) { t.hp = 0; t.out = 'down'; o.out = true; o.end = ending(this, t, { by, type, part, crit, flesh, left: was[1] }); this.say('out', { i: t.i, by: by?.i ?? null }); return o; }
     if (soft) return o; const mul = (by?.shake || 1) * (t.steady || 1); t.knock = Math.min(t.foe ? 5 : 3, t.knock + stun * mul * (shock ? 1.5 : 1) * (o.through || shock ? 1 : 0.35));
     if (type === 'incendiary' && o.through) t.burn = BURN.turns; if (type === 'cryo') t.slow = 1; if (venom && (o.through || t.armor < t.armorMax * 0.5)) t.venom = Math.max(t.venom, venom);
     if (part !== 'body') { const b = this.strain(t, part, dmg * (o.through ? 1 : 0.6)); if (b) o.bad = b; } if ((crit && (o.through || floor)) || (floor && this.rnd() < 0.35)) if (!t.heavy || floor === 2) { if (!t.down) o.floor = true; t.down = true; } if (push && by) { const p = this.push(t, by.at, push); if (p) o.path = p; }
@@ -155,7 +158,7 @@ export class Brawl {
   // whatever goes off: centre, how much, how far
   boom(h, dmg, r, { by = null, type = 'explosion', stun = 1.2, g = null } = {}) {
     const hits = []; if (g?.act === 'well') for (const x of this.all.filter((y) => !y.out && y !== by && dist(y.at, h) <= 3 && y.at !== h).sort((p, q) => dist(p.at, h) - dist(q.at, h))) { const path = [x.at]; for (let i = 0; i < 2; i++) { const n = round(path[path.length - 1]).filter((y) => !this.solid(y) && !this.on(y) && dist(y, h) < dist(path[path.length - 1], h))[0]; if (n == null) break; path.push(n); } if (path.length > 1) { x.at = path[path.length - 1]; hits.push({ i: x.i, armor: 0, hp: 0, path }); } }
-    for (const t of this.all) { if (t.out) continue; const d = dist(t.at, h); if (d > r) continue; if (g?.act === 'turn' && t !== by && t.foe) t.turned = 2; hits.push({ i: t.i, d, ...this.hurt(t, dmg * [1, 0.6, 0.35, 0.2][d], { by, type: type === 'explosion' ? 'kinetic' : type, stun: stun * (d ? 0.6 : 1), floor: d === 0 && dmg > 45 }) }); if (g?.act === 'grow' && !t.out) { t.slow = 1; t.echo = { dmg: dmg * 0.5, by: by?.i, type }; } }
+    for (const t of this.all) { if (t.out) continue; const d = dist(t.at, h); if (g?.scare && d <= g.scare && t.foe !== by?.foe) t.knock = Math.min(5, t.knock + 1); if (d > r) continue; if (g?.act === 'turn' && t !== by && t.foe) t.turned = 2; hits.push({ i: t.i, d, ...this.hurt(t, dmg * [1, 0.6, 0.35, 0.2][d], { by, type: type === 'explosion' ? 'kinetic' : type, stun: stun * (d ? 0.6 : 1), floor: d === 0 && dmg > 45 }) }); if (g?.act === 'grow' && !t.out) { t.slow = 1; t.echo = { dmg: dmg * 0.5, by: by?.i, type }; } }
     this.say('boom', { at: h, r, type, hits, big: dmg > 45 }); for (const x of disc(h, r)) if (x !== h && this.fuel.has(x)) this.later(() => this.blow(x, by)); if (this.fuel.has(h)) this.later(() => this.blow(h, by));
   }
   blow(h, by) { if (!this.fuel.has(h)) return; this.fuel.delete(h); this.low.delete(h); this.say('fuel', { at: h }); this.boom(h, 62, 2, { by, type: 'explosion', stun: 1.6 }); }

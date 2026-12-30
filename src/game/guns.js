@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, rbox } from './mold.js';
 import { growth, nerve, learner, CYCLE } from './bitoGuns.js';
+import { openwide, falsealarm, jointcustody, twoweeks, pullup, OWN } from './ownGuns.js';
+import { matchstick, thetaxman, whitenoise, peckingorder, brinedog, thelull, thunderhead, hearthbreaker, OLD } from './oldRelics.js';
 
 // ---------------------------------------------------------------------------
 // Sidearms of the wasteland. Origin in the palm, barrel down +z, sights +y,
@@ -241,7 +243,7 @@ const heavy = (P, lv) => {
   if (lv > 2) { for (const s of [1, -1]) F.add(tube([[s * 0.06, y - 0.02, 0.012], [s * 0.066, y - 0.008, 0.05], [s * 0.046, y - 0.002, cz], [s * 0.066, y - 0.008, 0.126], [s * 0.06, y - 0.02, 0.17]], 0.0052, 24, 8), yel); lath([[0.04, cz - 0.004], [0.044, cz - 0.003], [0.044, cz + 0.003], [0.04, cz + 0.004], [0.04, cz - 0.004]], fin(0xb48cff, 0.4, 0.4, 0, 0.7)); }
   return { muzzle: [0, y, 0.368], eject: null, hold: { reach: 0.4, drop: -0.06, in: 0.04, cant: 0.08 }, kick: { z: 0.12, p: 0.3, r: 0.1, w: 7.5, d: 0.62, body: 1.2, shell: null, flash: 0, cyc: 0.6, sled: 0.05 } };
 };
-const MAKE = { pistol, smg, scatter, rail, thumper, second, hush, gardener, yesterday, heavy, growth, nerve, learner };
+const MAKE = { pistol, smg, scatter, rail, thumper, second, hush, gardener, yesterday, heavy, growth, nerve, learner, openwide, falsealarm, jointcustody, twoweeks, pullup, matchstick, thetaxman, whitenoise, peckingorder, brinedog, thelull, thunderhead, hearthbreaker };
 
 // -> { group, parts: {name: Object3D}, muzzle, eject, hold, kick, id }
 export function buildGun(id, mat, lv = 1, tintHex = null) {
@@ -249,13 +251,14 @@ export function buildGun(id, mat, lv = 1, tintHex = null) {
   const spec = (MAKE[id] || pistol)(P, lv, tintHex ? fin(tintHex, 0.4, 0, 0, 2.2) : null), group = new THREE.Group(), parts = {};
   for (const n in molds) { const o = new THREE.Group(), m = molds[n].mesh(mat), p = piv[n] || [0, 0, 0]; o.position.set(...p); m.position.set(-p[0], -p[1], -p[2]); o.add(m); o.userData.home = o.position.clone(); parts[n] = o; group.add(o); }
   if (spec.glass) { const m = new THREE.Mesh(spec.glass, glassMat); m.renderOrder = 3; group.add(m); }
-  return { id, lv, group, parts, ...spec, t: 9, turn: 0 };
+  const g = { id, lv, group, parts, ...spec, t: 9, turn: 0 }; if (OLD[id]) OLD[id](g, parts, 9, 0); // at rest from the first picture on
+  return g;
 }
 
 // run the action: t = seconds since the shot
 export function cycleGun(g, dt) {
   g.t += dt; const k = g.kick, t = g.t, p = g.parts, back = (a, b, l) => (t < a ? t / a : t < a + b ? 1 - (t - a) / b : 0) * l;
-  if (CYCLE[g.id]) CYCLE[g.id](g, p, t, dt);
+  const own = CYCLE[g.id] || OWN[g.id] || OLD[g.id]; if (own) own(g, p, t, dt);
   else if (g.id === 'pistol') { p.slide.position.z = -back(0.022, 0.06, 0.036); p.hammer.rotation.x = -back(0.02, 0.05, 0.7) - 0.0; p.barrel.rotation.x = -back(0.02, 0.06, 0.03); }
   else if (g.id === 'smg') p.bolt.position.z = -back(0.018, 0.035, 0.05);
   else if (g.id === 'scatter') { const u = t - 0.24; p.pump.position.z = -(u < 0 ? 0 : u < 0.09 ? u / 0.09 : u < 0.14 ? 1 : u < 0.24 ? 1 - (u - 0.14) / 0.1 : 0) * 0.075; }

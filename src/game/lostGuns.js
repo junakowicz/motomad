@@ -6,6 +6,7 @@ import { SmokePlumes, StreakField } from './fx.js';
 import { LostAudio } from './lostAudio.js';
 import { lump } from './guns.js';
 import { Acts, LOOK as BITO, SHAKE } from './bitoActs.js';
+import { OwnWay } from './ownWay.js';
 
 // ---------------------------------------------------------------------------
 // The five lost hand guns at work. Game hands the shot over (tryShoot) and this
@@ -43,10 +44,10 @@ const WELL = `float d=length(vU), a=atan(vU.y,vU.x); float sw=a+log(d+.03)*1.5; 
   float hole=smoothstep(.34,.03,d), dim=smoothstep(1.,.06,d); float rim=exp(-pow((d-.2)*22.,2.)); float k=uK*smoothstep(1.,.8,d); vec3 c=uC*(rim*.022+st*band*.018*dim); gl_FragColor=vec4(c*k,clamp((hole*.97+dim*dim*.5+st*band*.34*dim)*k,0.,.97));`;
 
 export class LostGuns {
-  constructor(G) { this.G = G; this.bito = new Acts(this); this.k = clamp(1 / (G.fx.exposure || 1), 0.35, 2.2); this.sun = G.track.world?.sky?.sunDir || new THREE.Vector3(0.4, 0.8, 0.3); this.lit = clamp(1 / (G.fx.exposure || 1), 0.12, 1) * (G.trackDef.night ? 0.45 : 1); this.reset(); }
+  constructor(G) { this.G = G; this.bito = new Acts(this); this.own = new OwnWay(G); /* and what the last relics do */ this.k = clamp(1 / (G.fx.exposure || 1), 0.35, 2.2); this.sun = G.track.world?.sky?.sunDir || new THREE.Vector3(0.4, 0.8, 0.3); this.lit = clamp(1 / (G.fx.exposure || 1), 0.12, 1) * (G.trackDef.night ? 0.45 : 1); this.reset(); }
 
   reset() {
-    this.now = 0; this.held = null; this.heldT = 0; for (const r of this.rounds || []) this.drop(r); this.rounds = []; this.echoes = []; this.waves = []; this.clouds = []; this.wells = []; this.flash = null; this.bito.reset();
+    this.now = 0; this.held = null; this.heldT = 0; for (const r of this.rounds || []) this.drop(r); this.rounds = []; this.echoes = []; this.waves = []; this.clouds = []; this.wells = []; this.flash = null; this.bito.reset(); this.own.reset();
     for (const a of this.G.ais || []) a.turnT = 0; if (this.lens) this.G.fx.ripples[3].set(0, 0, 1, 0); this.lens = false;
     const K = this.kit; if (!K) return; for (const r of K.rib || []) r.free(); for (const o of K.orb || []) { o.t = 0; o.held = false; o.mesh.visible = false; } for (const m of K.hide) m.visible = false; if (this.bits) { this.bit.forEach((b, i) => { b.t = 0; this.bits.hide(i); }); this.bits.commit(); }
   }
@@ -227,7 +228,7 @@ export class LostGuns {
 
   // ---- every frame --------------------------------------------------------------------------------
   update(dt, racing) {
-    const G = this.G, w = G.weapon, A = G.audio; if (w.act) { if (this.kit?.act !== w.act) this.ready(w.act); if (A.ready) { this.snd ||= new LostAudio(A); this.snd.want(w.id, w.lvl); } } if (this.snd) this.snd.work();
+    const G = this.G, w = G.weapon, A = G.audio; if (w.act) { if (this.kit?.act !== w.act) this.ready(w.act); if (A.ready) { this.snd ||= new LostAudio(A); this.snd.want(w.id, w.lvl); } } if (this.snd) this.snd.work(); if (this.own.cold) this.own.dry(); if (w.special || this.own.stuck.length) this.own.update(dt);
     if (!this.kits) { this._turned(dt); return; } this.now += dt; if (this.warm > 0) { this.warm--; for (const m of [...this.kit.hide, ...(this.kit.rib || []).map((r) => r.mesh), ...(this.kit.orb || []).map((o) => o.mesh)]) { if (this.warm === 2) { m.userData.k = m.scale.x; m.scale.setScalar(0.0001); m.visible = true; } else if (this.warm === 0) { m.visible = false; m.scale.setScalar(m.userData.k || 1); } } } if (dt <= 0) return;
     // SECOND OPINION remembers who was in the sight
     const K = this.kits.seek; if (K && !this.warm) { let on = false; if (w.act === 'seek' && G.gunOut && racing) { this.heldT -= dt; this.look = (this.look || 0) - dt; if (this.look <= 0) { this.look = 0.05; const { origin, dir } = G.aimRay(); let b = null, bc = 1.4; for (const a of G.ais) { if (!foe(a) || !this.chest(a, _q)) continue; _d.subVectors(_q, origin); const t = _d.dot(dir); if (t < 4 || t > 125) continue; const c = Math.sqrt(Math.max(0, _d.lengthSq() - t * t)) - t * 0.035; if (c < bc) { bc = c; b = a; } } if (b) { this.held = b; this.heldT = 2.6; } } on = this.heldT > 0 && this.held && !!this.chest(this.held, _q); }

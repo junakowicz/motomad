@@ -3,7 +3,7 @@ import { Herd, poseBeast, BODY } from './beasts.js';
 import { QUARRY } from './quarry.js';
 import { grunge } from './materials.js';
 import { buildGun, cycleGun, fireGun } from './guns.js';
-import { getEquippedWeapon } from './weapons.js';
+import { getEquippedWeapon, gunModel } from './weapons.js';
 import { play } from '../ui/uiSound.js';
 
 // ---------------------------------------------------------------------------
@@ -23,7 +23,7 @@ export class Hunt {
     this.aim = new THREE.Vector2(0, -0.1); this.mouse = false; this.trigger = false; this.cool = 0; this.wait = 0.5; this.kick = 0; this.sway = new THREE.Vector2(); this.t = 0; this.spent = 0; this.ray = new THREE.Raycaster(); this.hurt = 0;
     this.suns = hub.scene.children.filter((o) => o.isDirectionalLight).map((l) => [l, l.intensity]); if (!hub.def.night) for (const [l, i] of this.suns) l.intensity = i * 0.68; // the ground glares at eye level
     const C = hub.camera; this.old = { fov: C.fov, near: C.near }; C.fov = FOV; C.near = 0.06; this.lens();
-    this.hold = new THREE.Group(); this.gun = buildGun(w.base, hub.pm.mat, w.lvl); this.gun.group.rotation.y = Math.PI; this.gun.group.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); this.hold.add(this.gun.group); C.add(this.hold); hub.scene.add(C);
+    this.hold = new THREE.Group(); this.gun = buildGun(gunModel(w.id), hub.pm.mat, w.lvl || 1); this.gun.group.rotation.y = Math.PI; this.gun.group.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); this.hold.add(this.gun.group); C.add(this.hold); hub.scene.add(C);
     this.flash = new THREE.Sprite(this.puffMat(0xffc060, true)); this.flash.visible = false; this.hold.add(this.flash); this.flash.position.set(this.gun.muzzle[0], this.gun.muzzle[1], -this.gun.muzzle[2] - 0.05);
     this.glow = new THREE.PointLight(0xffa040, 0, 9, 1.6); hub.scene.add(this.glow);
     this.dustMat = this.puffMat(0xb09a78); this.featherMat = this.puffMat(0xd8d2c4);

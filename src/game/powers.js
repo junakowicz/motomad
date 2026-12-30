@@ -17,12 +17,15 @@
 //   powers  { id: { on: 1, step: 0..5, fork: null | 0 | 1, end: null | 0 | 1 | 2,
 //           fate: null | 'kill' | 'spare' | 'tea', joins: 0 | 1, at: ride it was decided, told: 1 } }
 //   freed   { town: 1 }  their banner came down before ours went up
+//   owed    { town: { seed, at, life } }  the banner race is won, and the fight under the banner is not: owedAt()
 // A town they took from us later is in `fallen` (siege.js), as with any gang.
 // The riders are in wildcards.js, under the same limits as everybody else.
 // ---------------------------------------------------------------------------
 import { SWEEP_TEXT } from './siege.js'; // each way round: only ever used inside functions
 import { SETTLEMENTS, ROADS, roadsFrom } from './rpg.js'; // each way round: only ever used inside functions
 import { flagState } from './faction.js';
+import { lifeOf } from './life.js';
+import { goMast } from './brawl/road.js';
 import { PACK } from './package.js';
 
 const L = (suit, trim, cloth, o = {}) => ({ suit, trim, cloth, ...o });
@@ -194,10 +197,19 @@ export function questJob(s, id, at, { nameOf, guestOf }) {
 }
 // their banner over a town: beat four of them on any road that touches it
 export function raid(s, town, road, at = s.location) {
-  const id = heldBy(s, town), P = id && POWERS[id]; if (!P) return null; const T = SETTLEMENTS[town].name, who = team(P, s, 4); if (who.length < 4) who.push(P.boss);
+  const id = heldBy(s, town), P = id && POWERS[id]; if (!P || owedAt(s, town)) return null; const T = SETTLEMENTS[town].name, who = team(P, s, 4); if (who.length < 4) who.push(P.boss);
   return { type: 'milkrun', pos: 1, team: true, road, foes: who, raid: town, banner: id, reward: 120, xp: 170, title: `${T}: THE BANNER RACE`, goal: 'Come first, you or one of yours',
-    desc: `${P.name} fly their banner over ${T}. ${at === town ? 'Four of them race you out of town.' : 'Four of them race you to the gate.'} If you or one of your riders comes first, they have to take it down. ${SWEEP_TEXT}` };
+    desc: `${P.name} fly their banner over ${T}. ${at === town ? 'Four of them race you out of town.' : 'Four of them race you to the gate.'} If you or one of your riders comes first, the way to the banner is open. They won’t take it down by themselves, so be ready to fight for it on foot. ${SWEEP_TEXT}` };
 }
+// The race only gets you to the mast. The ones who are standing under it have to be beaten on foot (brawl/banner.js), and until that is done
+// the save says so: owed { town: { seed, at, life } }. at, life: legs ridden and life left when you last tried, null before the first time
+export const owedAt = (s, town) => { const o = s.owed?.[town]; return o && typeof o === 'object' && heldBy(s, town) ? { seed: Number.isFinite(o.seed) && o.seed >= 1 ? Math.floor(o.seed) % 1e6 || 1 : 1, at: Number.isFinite(o.at) ? o.at : null, life: Number.isFinite(o.life) ? o.life : 1 } : null; };
+export const owedTowns = (s) => Object.keys(s.owed && typeof s.owed === 'object' ? s.owed : {}).filter((t) => SETTLEMENTS[t] && owedAt(s, t));
+export const atMast = (s, town) => { const o = owedAt(s, town); return !!o && (o.at == null || o.at !== (s.legsRidden || 0) || lifeOf(s).at > o.life + 0.01); }; // beaten once, you ride somewhere or get patched up first
+// who is standing under it: one of theirs who has not come home, everywhere the same one -> { id, rider }
+const HOLDS = { neon: 'blink', gorge: 'double', noon: 'fuse', pinehollow: 'stump', verde: 'kindling', lowwater: 'salt', highcliff: 'twice', gullport: 'change' };
+export function holderOf(s, town) { const id = heldBy(s, town), P = id && POWERS[id]; if (!P) return null; const who = team(P, s, 9), at = who.includes(HOLDS[town]) ? HOLDS[town] : who.filter((q) => q !== 'twitch' && q !== 'bailiff')[0]; return { id, rider: at || P.boss }; }
+const mast = (town, legs) => { let h = 17; for (const c of town) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 1 + ((h + legs * 709) % 999983); };
 // and now and then they come looking for you
 export function challenge(s, roads) {
   const n = s.legsRidden || 0; if (!s.founded || n % 3 !== 1) return null; const near = IDS.filter((id) => !isGone(s, id) && roads.some((r) => POWERS[id].towns.includes(r.dest) || POWERS[id].towns.includes(s.location))), pool = near.length ? near : alive(s); if (!pool.length) return null;
@@ -207,12 +219,16 @@ export function challenge(s, roads) {
 }
 export function powerJobs(s, helpers) {
   const at = s.location, roads = roadsFrom(at), out = []; for (const id of IDS) { const c = questJob(s, id, at, helpers); if (c) out.push(c); }
-  if (s.founded && heldBy(s, at)) out.push(raid(s, at, roads[(s.legsRidden || 0) % roads.length], at)); else if (s.founded) for (const r of roads) { const c = raid(s, r.dest, r, at); if (c && out.filter((q) => q.raid).length < 2 && !out.some((q) => q.raid === r.dest)) out.push(c); }
+  if (s.founded && heldBy(s, at) && !owedAt(s, at)) out.push(raid(s, at, roads[(s.legsRidden || 0) % roads.length], at)); else if (s.founded) for (const r of roads) { const c = raid(s, r.dest, r, at); if (c && out.filter((q) => q.raid).length < 2 && !out.some((q) => q.raid === r.dest)) out.push(c); }
   const c = challenge(s, roads); if (c) out.push(c); return out;
 }
-// after a ride, on applyLegResult's own copy of the save -> what the results page says about it
-export function afterPower(s, c, ok) {
-  if (c?.raid) { if (ok) s.freed = { ...s.freed, [c.raid]: 1 }; return { what: 'raid', ok, town: c.raid, id: c.banner }; }
+// after a ride, on applyLegResult's own copy of the save -> what the results page says about it. A banner race that is won puts you in front of the
+// mast, wherever the finish was, and them in front of you. If only your riders got through, it waits until you are on your feet
+export function afterPower(s, c, ok, { wrecked = false, from = s.location } = {}) {
+  if (c?.raid) {
+    const now = ok && !wrecked && !!heldBy(s, c.raid); if (ok && heldBy(s, c.raid)) { const seed = mast(c.raid, s.legsRidden || 0); s.owed = { ...s.owed, [c.raid]: { seed, at: null, life: 1 } }; if (now) { s.location = c.raid; goMast(s, c.raid, from, c.road?.trackId); } }
+    return { what: 'raid', ok, now, town: c.raid, id: c.banner };
+  }
   if (c?.stake != null) { if (!ok) s.scrap = Math.max(0, s.scrap - c.stake); return { what: 'dare', ok, id: c.banner, stake: c.stake }; }
   if (!c?.power) return null; const { id, step } = c.power, q = stateOf(s, id), k = POWERS[id].jobs[step]; if (q.end != null || q.step !== step) return null;
   if (ok) s.powers = { ...s.powers, [id]: { ...q, step: step + 1 } };

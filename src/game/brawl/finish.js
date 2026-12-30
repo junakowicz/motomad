@@ -17,9 +17,9 @@ import { dist } from './hex.js';
 // one, and nothing on anybody who went down in the ordinary way. It is set right
 // here, so it follows from the fight and its seed only: WOUNDS, BODIES, the detail
 // level and a skipped picture change nothing about it. Nobody on your side dies of
-// it. What it costs them is not decided here: whoever counts the fight up
-// afterwards (mates.js matesAfter) can ask  a.finish  for each of yours, and you
-// yourself are paid for as before (life.js).
+// it. What it costs them is decided in ops.js: with some of these they need an
+// operation afterwards. mates.js matesAfter passes  a.finish  on for each of yours,
+// and you yourself are paid for as before (life.js).
 // ---------------------------------------------------------------------------
 export const ENDS = {
   hole: { name: 'Hole through the chest', by: 'one heavy shot: rail, pistol' },

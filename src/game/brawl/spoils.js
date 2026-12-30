@@ -1,5 +1,5 @@
 import { GOODS, PLAIN } from '../goods.js';
-import { BAG, bagCount, bagged } from '../barter.js';
+import { bagSize, bagCount, bagged } from '../barter.js';
 import { item, owns } from '../rack.js';
 import { LOST, WEAPONS, gunCount, handGun, loadArsenal, saveArsenal } from '../weapons.js';
 import { MOST } from '../copy.js';
@@ -24,17 +24,17 @@ import { dice } from './hex.js';
 // A pile is what lies there now, and it is in the save (rpg.road.pile) until you
 // have gone through it, so closing the page loses nothing and gives nothing twice.
 // ---------------------------------------------------------------------------
-export const FIND = { gun: { smg: 0.055, scatter: 0.055, rail: 0.035, thumper: 0.035 }, suit: 0.015, lid: 0.03, bandage: 0.08, powder: 0.05 }; // how likely it is that somebody has one that is any good
-const JUNK = { pistol: 2, smg: 3, scatter: 3, rail: 5, thumper: 7 }, HIDE = { rat: 1, coyote: 3, lizard: 3, scorpion: 5 }, MANY = [0.45, 0.88]; // no goods, one, or two of them
+export const FIND = { gun: { smg: 0.04, scatter: 0.04, rail: 0.025, thumper: 0.025 }, suit: 0.007, lid: 0.016, bandage: 0.06, powder: 0.03, mortar: 0.012 }; // how likely it is that somebody has one that is any good
+const JUNK = { pistol: 2, smg: 2, scatter: 3, rail: 4, thumper: 5 }, HIDE = { rat: 1, coyote: 2, lizard: 3, scorpion: 4 }, MANY = [0.62, 0.95]; // no goods, one, or two of them
 const pick = (r, l) => l[Math.floor(r() * l.length)];
 
 // what this one has on them. rich: more or less than people usually do
 export function packOf(a, seed, { rich = 1 } = {}) {
   const r = dice(seed), o = []; if (a.beast) return a.hide === 0 ? [] : [{ k: `hide:${a.beast}`, n: Math.max(1, Math.round(HIDE[a.beast] * (a.scale > 2 ? 3 : 1))) }];
-  o.push({ k: 'scrap', n: Math.round((1 + r() * 4) * rich) }); const b = a.gun?.base, g = b && r() < (FIND.gun[b] || 0); if (b) o.push(g ? { k: `gun:${b}`, n: 1 } : { k: `junk:${b}`, n: JUNK[b] });
+  o.push({ k: 'scrap', n: Math.round((1 + r() * 2) * rich) }); const b = a.gun?.base, g = b && r() < (FIND.gun[b] || 0); if (b) o.push(g ? { k: `gun:${b}`, n: 1 } : { k: `junk:${b}`, n: JUNK[b] });
   const m = r(), n = m < MANY[0] ? 0 : m < MANY[1] ? 1 : 2; for (let i = 0; i < n; i++) o.push({ k: `good:${pick(r, PLAIN)}`, n: 1 }); if (r() < FIND.bandage) o.push({ k: 'good:bandage', n: 1 }); if (r() < FIND.powder) o.push({ k: 'good:powder', n: 1 });
-  if (a.rough != null) { const R = ROUGHS[a.rough % ROUGHS.length]; if (r() < FIND.suit && item(`suit:${R.suit}`)) o.push({ k: `wear:suit:${R.suit}`, n: 1 }); if (r() < FIND.lid && item(`lid:${R.lid}`)) o.push({ k: `wear:lid:${R.lid}`, n: 1 }); }
-  return o;
+  if (a.rough != null) { const R = a.suit || a.lid ? a : ROUGHS[a.rough % ROUGHS.length]; if (r() < FIND.suit && item(`suit:${R.suit}`)) o.push({ k: `wear:suit:${R.suit}`, n: 1 }); if (r() < FIND.lid && item(`lid:${R.lid}`)) o.push({ k: `wear:lid:${R.lid}`, n: 1 }); }
+  if (r() < FIND.mortar) o.push({ k: 'good:mortar', n: 1 }); return o; // the last throw, so that nothing before it changes
 }
 const split = (k) => { const i = k.indexOf(':'); return i < 0 ? [k, ''] : [k.slice(0, i), k.slice(i + 1)]; };
 const real = (t) => { if (!t || typeof t.k !== 'string' || !Number.isFinite(t.n) || t.n < 1) return false; const [kind, id] = split(t.k); return kind === 'scrap' ? !id : kind === 'good' ? Object.hasOwn(GOODS, id) : kind === 'gun' ? !!(WEAPONS[id] || LOST[id]) : kind === 'wear' ? !!item(id) : kind === 'junk' ? Object.hasOwn(JUNK, id) : kind === 'hide' ? Object.hasOwn(HIDE, id) : false; };
@@ -45,7 +45,7 @@ export function heap(things) { const m = new Map(); for (const t of things) if (
 // ---- the pile in front of you
 export const pileOf = (s) => { const p = roadOf(s).pile; return p ? { from: typeof p.from === 'string' ? p.from : '', things: heap(p.things) } : null; };
 const put = (s, things, o = {}) => ({ ...s, road: { ...roadOf(s), pile: things ? { from: pileOf(s)?.from || '', things } : null }, ...o });
-export const room = (s) => Math.max(0, BAG - bagCount(s));
+export const room = (s) => Math.max(0, bagSize(s) - bagCount(s));
 // what somebody would give you for it in scrap, for the checks and for the screen. A gun from the garage is worth nothing there: nobody trades them
 const BACK = 0.4, GOOD = 0.85;
 export function worth(t) { const [kind, id] = split(t.k); return kind === 'scrap' || kind === 'junk' || kind === 'hide' ? t.n : kind === 'good' ? Math.floor(GOODS[id].worth * GOOD) * t.n : kind === 'wear' ? Math.floor(item(id).price * BACK) : kind === 'gun' && LOST[id] ? Math.floor(LOST[id].price * BACK) : 0; }

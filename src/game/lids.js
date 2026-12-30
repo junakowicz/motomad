@@ -102,6 +102,27 @@ const HALF = {
     bridge(H, 0.0225, 0.008, 0.17, 0.0038, IRON);
     round(H, (a, d, o) => { const k = Math.min(a, 2 * PI - a), y = 0.0 - 0.012 * ss(0.8, 2.6, k); return ring(a, y + d, 0.0015 + 0.013 * ss(1.0, 0.64, k) + 0.005 * ss(0.8, 1.0, k) * ss(1.5, 1.25, k) + o); }, strap(0.024, 0.0026), L, 34, 0.62, 2 * PI - 0.62);
   },
+  // off the river cup, thirty years ago: spun out of one sheet, with a tail so that the air lets go of it. Nobody sells it
+  eleven: (H, C, M, rag) => {
+    const D = differ(C, rag, 2), L = hide(mix(D.hide, 0x3a2415, 0.5)), Ld = hide(mix(D.hide, 0x120c08, 0.5)), GREEN = 0x21402c, CREAM = 0xa9a084, edge = (a) => 0.02 + 0.034 * Math.cos(a), frame = fin(0x6f5835, 0.5, 0.75, 0.42);
+    // the tail: only behind, only near the middle, and it runs out into a blunt edge
+    const long = (a, e) => { const c = Math.max(0, -Math.cos(a)); return 1 + 0.3 * c ** 5 * Math.cos(e) ** 1.4 * (1 - 0.35 * Math.max(0, Math.sin(e))); }, at = (a, e, r = 1) => { const p = shell(a, e, r); p[2] *= long(a, e); return p; }, low = (a) => Math.asin(edge(a) / 0.152), up = (a, d) => low(a) + (PI / 2 - low(a)) * d;
+    const green = shades(GREEN, 0x15140e, 0.02, 0.42), cream = shades(CREAM, 0x3f3524, 0.08, 0.46), paint = fin(GREEN, 0.34, 0.08, 0.4);
+    H.add(sheet((u, v) => { const a = (u * 2 - 1) * PI; return at(a, up(a, v)); }, 52, 14), { ...paint, c: (x, y, z) => (Math.abs(x) < 0.034 ? cream : green)[Math.round(8 * blot(x, y, z))] });
+    for (const s of [1, -1]) H.add(sheet((u, v) => { const t = 0.3 + 2.62 * v, x = s * (0.036 + (u - 0.5) * 0.0042), p = ridge(t, 1.004, x), e = Math.asin(Math.min(1, p[1] / 0.153)); p[2] *= long(Math.cos(t) < 0 ? PI : 0, e); return p; }, 1, 26), fin(0x6a2219, 0.5));
+    round(H, (a, d, o) => { const p = ring(a, edge(a) + d, o); p[2] *= long(a, low(a)); return p; }, [[0.001, -0.007], [-0.0045, -0.002], [-0.003, 0.0045], [0.006, 0.005], [0.0085, 0]], Ld, 52); H.add(chips(edge, 11, 26), WORN);
+    // 11, on a disc: once in front and once on each side, by hand
+    const disc = (a0, e0, R) => { const put = (x, y, r) => shell(a0 + x / (0.15 * Math.cos(e0 + y / 0.15)), e0 + y / 0.15, r); H.add(sheet((u, v) => { const g = u * 2 * PI, q = R * (1 - v) * (1 + 0.012 * Math.sin(g * 5)); return put(Math.cos(g) * q, Math.sin(g) * q, 1.005); }, 26, 3), { ...fin(0xb9b094, 0.5), c: (x, y, z) => cream[Math.round(3 + 3 * blot(x * 1.4, y * 1.4, z))] });
+      for (const k of [-1, 1]) { const w = R * 0.115, h = R * 0.56, x0 = k * R * 0.3, X = (y) => x0 + y * 0.1; H.add(sheet((u, v) => { const y = (v - 0.5) * 2 * h; return put(X(y) + (u - 0.5) * 2 * w, y, 1.0095); }, 2, 5), fin(0x17150f, 0.6)); H.add(sheet((u, v) => { const x = X(h) - w - R * 0.17 * (1 - u), y = h - R * 0.02 - R * 0.2 * (1 - u) - v * w * 1.5; return put(x, y, 1.0095); }, 3, 1), fin(0x17150f, 0.6)); } };
+    disc(0, 0.72, 0.034); for (const s of [1, -1]) disc(s * PI * 0.54, 0.56, 0.036);
+    // short leather over the ears, cut away for the cheeks, and the strap
+    const down = (a) => { const k = Math.min(Math.abs(a), 2 * PI - Math.abs(a)); return -0.074 + 0.05 * ss(1.75, 2.7, k) + 0.02 * ss(1.35, 1.0, k); }, out = (y) => 0.0062 + 0.006 * ss(0, 0.09, -y), g0 = 0.98;
+    H.add(sheet((u, v) => { const a = g0 + (2 * PI - 2 * g0) * u, y = down(a) + (edge(a) + 0.002 - down(a)) * v; return face(a, y, out(y)); }, 34, 4), L); round(H, (a, d, o) => face(a, down(a) + d, out(down(a)) + o), [[-0.0015, -0.003], [-0.001, 0.0028], [0.0065, 0.0028], [0.0075, 0]], Ld, 34, g0, 2 * PI - g0);
+    for (const s of [1, -1]) { H.add(sheet((u, v) => { const y = down(g0) + (edge(g0) - down(g0)) * v; return face(s * (g0 + [-0.012, -0.006, 0.05, 0.056][Math.round(u * 3)]), y, out(y) + [-0.003, 0.0028, 0.0028, 0][Math.round(u * 3)]); }, 3, 4), Ld); under_chin(H, s, 0.015, L, [[1.3, -0.066], [1.1, -0.1], [0.84, -0.138]]); bolt(H, ring(s * 1.3, edge(1.3) + 0.013, 0.001), frame, 0.006); }
+    buckle(H, 1.12, -0.096, 0.02, 0.018, 0.0085, frame);
+    const G = { x0: 0.017, x1: 0.087, T: (t) => 0.026 + 0.004 * t, B: (t) => 0.026 + 0.01 * Math.sin(Math.min(1, t * 1.25) * PI) ** 0.8, z: (x) => (x < 0.055 ? 0.1835 - (x - 0.017) * 0.14 : 0.1782 - (x - 0.055) * 0.9), p: 2.5, pad: Ld, rim: frame }, glass = dusty(0x4b4a34, 0.002, 0.034); for (const s of [1, -1]) { eyes(H, { ...G, s }); pane(H, { ...G, s }, 0.02, 0.98, glass, 6); } for (const y of [0.006, 0.017]) bridge(H, 0.0185, y, 0.184, 0.0026, frame);
+    round(H, (a, d, o) => { const k = Math.min(a, 2 * PI - a), y = 0.004 - 0.03 * ss(0.8, 2.6, k); return face(a, y + d, out(y) + 0.0032 + 0.011 * ss(1.15, 0.66, k) + o); }, strap(0.018, 0.0028), fin(0x2a2018, 0.85), 32, 0.645, 2 * PI - 0.645);
+  },
 };
 
 export const LIDS = {
@@ -109,6 +130,7 @@ export const LIDS = {
   cross: { name: 'PEAK AND GOGGLES', ears: true, price: 0, towns: [], top: 1, face: true, text: 'A half shell with a short steel peak and one wide pair of goggles.', build: HALF.cross },
   open: { name: 'HALF SHELL AND GOGGLES', ears: true, price: 85, towns: ['ember', 'kampong', 'highcliff', 'lowwater'], top: 1, face: false, text: 'Half a helmet and round goggles. The bowl comes down over your ears.', build: HALF.open },
 
+  eleven: { name: 'NUMBER ELEVEN', from: 'kampong', top: 0, face: true, text: 'It won the river cup nine times. Somebody else’s name is on the cup.', build: HALF.eleven }, // nobody sells it
   cap: { name: 'DUST CAP', price: 70, towns: ['lastlight', 'gullport', 'mothercap'], top: 0, face: false, text: 'Stitched from a saddle. The ears come down in winter.', build: (H, C) => {
     const q = mix(0x4a3120, C.helmet, 0.22), L = { ...fin(q, 0.66), c: (x, y, z) => mix(q, 0x1a120c, 0.12 + 0.2 * Math.abs(Math.sin(x * 40 + z * 30))) }, seam = fin(mix(q, 0x120c08, 0.5), 0.8);
     dome(H, 0.985, (a) => (Math.cos(a) > 0.35 ? 0.2 : -0.1 - 0.62 * ss(0.35, -0.1, Math.cos(a)) + 0.1 * ss(-0.5, -1, Math.cos(a))), L, 44, 14);

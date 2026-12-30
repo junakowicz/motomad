@@ -2,16 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bout } from '../game/brawl/bout.js';
 import { pitOf, seedOf, settle, into } from '../game/brawl/purse.js';
 import { PITS, inWords } from '../game/brawl/ladder.js';
+import { pitWith } from '../game/brawl/pitSide.js';
+import { matesAfter } from '../game/brawl/mates.js';
+import { opLine } from '../game/ops.js';
+import { RECRUITS } from '../game/faction.js';
+import { loadCareer } from '../game/career.js';
 import { prizes } from '../game/brawl/pitTalk.js';
 import { USE as BAG, youOf } from '../game/brawl/you.js';
-import { gunModel } from '../game/weapons.js';
+import { gunModel, loadArsenal } from '../game/weapons.js';
 import { SETTLEMENTS } from '../game/rpg.js';
-import { Flesh } from '../game/life.js';
+import { Flesh, percent } from '../game/life.js';
 import { listOf } from '../game/wounds.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { GOODS } from '../game/goods.js';
 import { cap } from '../game/missions.js';
-import { Choices } from './Results.jsx';
+import { Choices, Stop } from './Results.jsx';
 import { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
@@ -29,11 +34,13 @@ import './road.css';
 // and what came of it. The save changes in one place, over(), once a fight, and
 // closing the page changes nothing.
 //   town, rpg, setRpg   whose pit, and the save
+//   alone               in the pit: your riders stay outside
 //   onDone()            back to whoever sent you
 //   open                a fight by the road instead of one in the pit (RoadScreen.jsx): { R: { name, ground }, seed, foes, mates, story,
-//                       place: what the pause says, over(how, bout): writes it down -> end, page(end): what comes up then }
+//                       place: what the pause says, over(how, bout): writes it down -> end, page(end): what comes up then,
+//                       stop: how to give up everything it belongs to (Haul.jsx) }
 //   trial               a fight that saves nothing (tests, the sandbox): { rung, seed }, and if you like
-//                       gun { id, mark }, plate, style: instead of your own. after(summary): what the last
+//                       gun { id, mark }, plate, style: instead of your own, crew: who goes in with you, as mates.js has them. after(summary): what the last
 //                       page offers, out: one more line in the pause, open(bout): it is there
 // ---------------------------------------------------------------------------
 const SEEN = 'motomad-pit';
@@ -41,22 +48,22 @@ const NOTES = { bandage: '30% of your life back, and it closes one bad hit', fil
 const heard = (k) => { try { const s = JSON.parse(localStorage.getItem(SEEN) || '{}') || {}; if (s[k] >= 2) return false; s[k] = (s[k] || 0) + 1; localStorage.setItem(SEEN, JSON.stringify(s)); return true; } catch { return false; } }; // a line of help, twice each
 const once = (told = new Set()) => (k) => !told.has(k) && !!told.add(k);
 
-export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial = null, open = null }) {
-  const mount = useRef(null), bout = useRef(null), was = useRef(trial && !open ? { ...rpg, location: town, pit: { rung: { [town]: trial.rung }, last: {} } } : rpg), told = useRef(false), P = useRef(null); P.current ||= open ? { R: open.R, i: 0, n: 1 } : pitOf(was.current, town);
-  const { R, i, n } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(false), [end, setEnd] = useState(null), home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
+export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial = null, open = null, alone = false }) {
+  const mount = useRef(null), bout = useRef(null), was = useRef(trial && !open ? { ...rpg, location: town, pit: { rung: { [town]: trial.rung }, last: {} } } : rpg), told = useRef(false), P = useRef(null); P.current ||= open ? { R: open.R, i: 0, n: 1 } : (() => { const p = pitOf(was.current, town), side = pitWith(was.current, town, { bikeId, career: loadCareer(), arsenal: loadArsenal() }, { alone, trial }); return { ...p, side, R: { ...p.R, name: side.title } }; })();
+  const { R, i, n, side } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(false), [end, setEnd] = useState(null), home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
 
   useEffect(() => {
     let B = null; const t = setTimeout(() => { // the card first, then the long build
       const s = was.current, { w, style: st, plate, mods, mark, you } = youOf(s, bikeId, trial), life = into(s);
       const flesh = new Flesh(you, life, mods), g = gunModel(w.id), folk = TOWNSFOLK[town] || {}, host = open ? null : Object.values(folk).find((c) => c?.id === PITS[town].host) || null;
-      B = new Bout(mount.current, { town, R, seed: open?.seed ?? trial?.seed ?? seedOf(s, town), hue: PITS[town]?.hue, open, you, flesh, look: { bikeId, gun: g, gunLvl: mark, tint: w.unique ? TINT[w.damageType] : null, plate, gear: s.gear, wounds: life.wounds, style: st }, host, onChange: set, onOver: (how) => over(how), says: trial ? once() : heard, touch });
+      B = new Bout(mount.current, { town, R, seed: open?.seed ?? trial?.seed ?? seedOf(s, town), hue: PITS[town]?.hue, open, side, you, flesh, look: { bikeId, gun: g, gunLvl: mark, tint: w.unique ? TINT[w.damageType] : null, plate, gear: s.gear, wounds: life.wounds, style: st }, host, onChange: set, onOver: (how) => over(how), says: trial ? once() : heard, touch });
       B.you.harm = { list: () => listOf(B.world.cast[0].r), crew: () => Object.fromEntries(B.f.all.filter((a) => a.i && !a.foe && !a.guest).map((a) => [a.id, listOf(B.world.cast[a.i].r)])) }; B.you.flash = (m) => B.tell(low(m) + '.', 'good'); bout.current = window.__brawl = B; set(B.state); trial?.open?.(B); B.world.warm(); B.meet(); setReady(true);
     }, 120);
     return () => { clearTimeout(t); if (!B) return; B.dispose(); bout.current = null; if (window.__brawl === B) window.__brawl = null; };
   }, [town, bikeId]);
 
   // how it ended, once. A moment to look at it, then the sheet
-  const over = (how) => { if (told.current) return; told.current = true; setBag(false); const B = bout.current; if (open) { const e = open.over(how, B); setTimeout(() => setEnd(e), how === 'won' ? 900 : 1100); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {} }, trial ? () => {} : undefined); if (!trial) setRpg(state); setTimeout(() => setEnd(summary), how === 'won' ? 900 : 1100); };
+  const over = (how) => { if (told.current) return; told.current = true; setBag(false); const B = bout.current; if (open) { const e = open.over(how, B); setTimeout(() => setEnd(e), how === 'won' ? 900 : 1100); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, mates: side.mates.length ? matesAfter(B.f) : null }, trial ? () => {} : undefined); if (!trial) setRpg(state); summary.fell = how === 'won' && B.you.out === 'down'; setTimeout(() => setEnd(summary), how === 'won' ? 900 : 1100); };
   const hold = (on) => { const B = bout.current; if (!B) return; B.world.paused = on; setPaused(on); }, quit = () => { hold(false); const B = bout.current; if (B && !B.over) { B.over = 'lost'; B.mine = false; B.hint(); over('lost'); } };
   const keys = useRef(null); keys.current = (e) => { if (e.repeat || !up || end) return; if (e.key === 'Escape') { if (paused) return; if (bag) setBag(false); else if (bout.current?.mode !== 'act') bout.current.back(); else { e.stopPropagation(); hold(true); } } else if ((e.key === 'b' || e.key === 'B') && !paused && v?.mine) { setBag((q) => !q); play('move'); } };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
@@ -84,7 +91,7 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
       {paused && (
         <div className="mm rr rr-pause" style={grunge().vars} data-stops-keys="1" data-testid="brawl-pause"><div className="rr-left">
           <div className="mm-tag">{open ? open.place : `THE PIT OF ${home}`}</div><h2 className="mm-title">PAUSED</h2>
-          <Choices items={[{ name: 'RESUME', go: () => hold(false), test: 'resume' }, { name: 'GIVE UP', line: 'Counts as lost', go: quit, test: 'give-up' }, ...(trial?.out ? [trial.out] : [])]} onEsc={() => hold(false)} />
+          {open?.stop ? <Stop stop={open.stop} onResume={() => hold(false)} extra={[{ name: 'GIVE UP', line: 'This fight counts as lost', go: quit, test: 'give-up' }]} /> : <Choices items={[{ name: 'RESUME', go: () => hold(false), test: 'resume' }, { name: 'GIVE UP', line: 'Counts as lost', go: quit, test: 'give-up' }, ...(trial?.out ? [trial.out] : [])]} onEsc={() => hold(false)} />}
         </div></div>
       )}
       {end && open && open.page(end)}
@@ -152,16 +159,17 @@ function Panel({ v, B, bag, setBag, some, touch }) {
 
 // the last page
 function Sheet({ end, R, i, n, town, home, items, onDone }) { // items: a trial has its own, and no next time
-  const won = end.how === 'won', next = won && !end.last && !items ? PITS[town].rungs[Math.min(n - 1, i + 1)] : null, top = end.top && prizes(end.top);
+  const won = end.how === 'won', next = won && !end.last && !items ? PITS[town].rungs[Math.min(n - 1, i + 1)] : null, top = end.top && prizes(end.top), some = end.mates.filter((m) => m.down || m.fit < 0.995);
   return (
     <div className={`mm rr a-end ${won ? 'won' : 'lost'}`} style={grunge().vars} data-stops-keys="1" data-testid={`brawl-${end.how}`}><div className="rr-left">
       <div className="mm-tag">THE PIT OF {home}</div><h2 className="mm-title">{won ? 'YOU WON' : end.how === 'left' ? 'YOU LEFT' : 'YOU LOST'}</h2>
-      <p className="a-line">{won ? `${Cap(inWords(R.name))}. Everybody who was watching has seen it.` : `${end.how === 'left' ? 'No pay for that.' : 'They carried you out and threw water on you. No pay.'}${items ? '' : ' The same fight is waiting when you have ridden somewhere and come back.'}`}</p>
+      <p className="a-line">{won ? `${Cap(inWords(R.name))}. ${end.fell ? 'You went down, and your riders finished it.' : 'Everybody who was watching has seen it.'}` : `${end.how === 'left' ? 'No pay for that.' : end.mates.length ? 'They carried you all out and threw water on you. No pay.' : 'They carried you out and threw water on you. No pay.'}${items ? '' : ' The same fight is waiting when you have ridden somewhere and come back.'}`}</p>
       {won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Scrap</td><td /><td>+{end.pay}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
       {top && <p className="a-road good" data-testid="brawl-top"><b>THAT WAS THE LAST ONE HERE</b>They gave you {top} on top.</p>}
       {end.trust && <p className="a-road good" data-testid="brawl-trust"><b>{home} TRUSTS YOU NOW</b>That was the second one you won here. Everybody gives you a friend’s price.</p>}
       {next && !top && <p className="a-road good"><b>NEXT TIME: {next.name}</b>{next.pay} scrap. Ride a leg first.</p>}
       {end.levelUp && !items && <p className="a-road good"><b>LEVEL {end.levelUp}</b>{levelSays()}</p>}
+      {some.length > 0 && <ul className="road-facts" data-testid="brawl-mates">{some.map((m) => <li key={m.id} className={m.down ? 'bad' : ''}>{m.op ? opLine(Name(RECRUITS[m.id].name), m.op) : m.down ? `${Name(RECRUITS[m.id].name)} is hurt, and stays at home for a ride.` : `${Name(RECRUITS[m.id].name)} has ${percent(m.fit)}% life left. It comes back while you ride.`}</li>)}</ul>}
       {end.life && <LifeNews n={end.life} />}
       <Choices items={items || [{ name: `BACK TO ${home.toUpperCase()}`, go: onDone, test: 'to-town' }]} />
     </div></div>

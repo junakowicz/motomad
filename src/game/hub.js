@@ -387,10 +387,19 @@ export class HubWorld {
 
   // a small brass tag with a number on it, over somebody's chevron: they could teach you something. 0 takes it off
   tag(id, n = 0) {
-    const f = this.npcs.find((q) => q.id === id); if (!f?.pin) return; let t = f.tag; if (!n) { if (t) t.visible = false; return; }
+    const f = this.npcs.find((q) => q.id === id); if (!f?.pin) return; let t = f.tag; if (!n) { if (t) t.visible = false; if (f.sign) f.sign.position.y = 1.15; return; }
     if (!t) { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const map = new THREE.CanvasTexture(cv), m = new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, fog: false }); map.colorSpace = THREE.SRGBColorSpace; this.disp.push(map, m); t = f.tag = new THREE.Sprite(m); t.scale.set(2.1, 1.05, 1); t.position.y = 1.02; t.renderOrder = 9; f.pin.add(t); } // it hangs on the chevron, so it goes wherever that goes, and away with it
     const g = t.material.map.image.getContext('2d'), b = g.createLinearGradient(0, 4, 0, 60); b.addColorStop(0, '#a98443'); b.addColorStop(0.5, '#8c6a31'); b.addColorStop(1, '#6c4c20'); g.clearRect(0, 0, 128, 64); g.beginPath(); g.moveTo(8, 9); g.lineTo(60, 6); g.lineTo(121, 9); g.lineTo(119, 54); g.lineTo(70, 58); g.lineTo(6, 55); g.closePath(); g.lineWidth = 7; g.strokeStyle = '#140b04'; g.stroke(); g.fillStyle = b; g.fill();
-    g.fillStyle = '#140b04'; g.beginPath(); g.arc(23, 32, 6, 0, 7); g.fill(); g.font = `${n > 9 ? 44 : 48}px Impact, 'Arial Narrow Bold', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n > 99 ? '99' : String(n), 74, 34); t.material.map.needsUpdate = true; t.visible = true;
+    g.fillStyle = '#140b04'; g.beginPath(); g.arc(23, 32, 6, 0, 7); g.fill(); g.font = `${n > 9 ? 44 : 48}px Impact, 'Arial Narrow Bold', sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n > 99 ? '99' : String(n), 74, 34); t.material.map.needsUpdate = true; t.visible = true; if (f.sign) f.sign.position.y = 2.15;
+  }
+
+  // two irons, crossed, over everybody who has a fight on foot for you now. ids: all of them
+  sign(ids) {
+    for (const f of this.npcs) {
+      const on = ids.includes(f.id); if (!f.pin || (!on && !f.sign)) continue; if (!on) { f.sign.visible = false; continue; }
+      if (!this.irons) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), hex = () => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3 + Math.PI / 6; g.lineTo(32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26); } g.closePath(); }; hex(); g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = '#140b04'; g.stroke(); g.fillStyle = '#21130a'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#ffb040'; g.stroke(); g.lineCap = 'round'; g.lineWidth = 5; g.strokeStyle = '#ffe0a8'; for (const k of [1, -1]) { g.beginPath(); g.moveTo(32 - k * 12, 45); g.lineTo(32 + k * 9, 21); g.lineTo(32 + k * 16, 25); g.stroke(); } const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; this.irons = new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, fog: false }); this.disp.push(map, this.irons); }
+      if (!f.sign) { f.sign = new THREE.Sprite(this.irons); f.sign.scale.setScalar(1.4); f.sign.renderOrder = 9; f.pin.add(f.sign); } f.sign.position.y = f.tag?.visible ? 2.15 : 1.15; f.sign.visible = true;
+    }
   }
 
   glint() { // a cold four-point star: light catching on something

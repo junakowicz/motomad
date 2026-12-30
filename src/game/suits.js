@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { bevel, h1, over, ss } from './fit.js';
 import { GROWN } from './grown.js';
+import { OWNED } from './ownSuits.js';
+import { between, brace, cells, comb, domed, finer, ground, hoop, inset, off, outline, rivets, row, spun, threads } from './fixings.js';
 
 // ---------------------------------------------------------------------------
 // Whole outfits. A suit is what the body itself is made of (stuff, loose, tint:
@@ -61,16 +63,21 @@ export const SUITS = {
     look: (C) => ({ base: 0x2c1d12, dark: 0x1c130c, acc: 0x2c1d12, shirt: mix(0x6f644e, C.rider, 0.18), legs: mix(0x3a3126, C.rider, 0.2), stuff: [0.6, 0, 0.9], mask: [0, 0.5, 0.08], patch: 0 }), boot: 0x2f1f13, trim: 0x54381f,
     build: (c, C) => {
       const q = mix(0x5a3a20, C.rider, 0.28), H = mottled(fin(q, 0.55), 0.3, 40), D = mottled(fin(mix(q, 0x15100b, 0.45), 0.62), 0.2), R = mottled(fin(mix(q, C.body, 0.42), 0.55), 0.25, 40), t = 0.0045;
-      breast(c, t, H, c.her ? { cut: [0.26, 0.62], long: [0.2, 0.66] } : {}); belly(c, 0.004, [D, H]); c.hard('taut', 0.66, 1.13, 32, 148, t, H, { cols: 14, rows: 10, cut: [0.34, 0.36], long: [0.4, 0.26] }); c.hard('taut', 0.5, 0.645, 50, 130, 0.004, D, { cols: 9, rows: 3, cut: [0.16, 0.05], long: 0.4 }); c.hard('taut', 0.35, 0.485, 56, 124, 0.004, H, { cols: 9, rows: 3, cut: [0.1, 0.08], long: 0.4 });
+      // every plate of it is held along all its edges: a dull brass head over an iron washer, a finger's breadth from the next. On her chest there are none
+      const HEAD = fin(0x6b5630, 0.48, 0.8, 0.3), WASH = fin(0x3d352c, 0.6, 0.75, 0.7), nail = (on, box, k, f, o, n) => { c.hard(on, ...box, k, f, o); c.nails(on, box, k, HEAD, WASH, o, n); }, pair = (on, [s0, s1, a0, a1], k, f, o, n) => { nail(on, [s0, s1, a0, a1], k, f, o, n); nail(on, [s0, s1, 180 - a1, 180 - a0], k, f, { ...o, pin: 1 - (o.pin ?? 0.5) }, n); };
+      if (c.her) breast(c, t, H, { cut: [0.26, 0.62], long: [0.2, 0.66] }); else pair('taut', [0.69, 1.12, 209, 268.5], t, H, { cols: 6, rows: 8, cut: [0.34, 0.32], long: [0.3, 0.34], pin: 1 }, { every: 0.031 });
+      for (const [i, [s0, s1]] of (c.her ? [[0.37, 0.505]] : [[0.37, 0.505], [0.52, 0.66]]).entries()) pair('taut', [s0, s1, 232, 268], 0.004, i ? H : D, { cols: 4, rows: 3, cut: 0.18, long: 0.3, pin: 1 }, { sides: 'bt', every: 0.024, inset: 0.0075, r: 0.0036 });
+      nail('taut', [0.66, 1.13, 32, 148], t, H, { cols: 11, rows: 8, cut: [0.34, 0.36], long: [0.4, 0.26] }, { every: 0.032 }); nail('taut', [0.5, 0.645, 50, 130], 0.004, D, { cols: 9, rows: 3, cut: [0.16, 0.05], long: 0.4 }, { every: 0.03, inset: 0.0075 }); nail('taut', [0.35, 0.485, 56, 124], 0.004, H, { cols: 9, rows: 3, cut: [0.1, 0.08], long: 0.4 }, { every: 0.03, inset: 0.0075 });
       // laced down both flanks, as tight as it goes
-      for (const a of [0, 180]) { c.on('torso', 0.3, 0.8, a - 9, a + 9, 0.0012, GAP, { cols: 2, rows: 10, rim: 0.001 }); c.line('torso', Array.from({ length: 19 }, (_, i) => [0.31 + i * 0.0265, a + (i % 2 ? 11 : -11), 0.0035]), 0.0019, ROPE, 36); }
-      c.studs('taut', [...[0.72, 0.82, 0.92].flatMap((s) => [[s, 43 + (0.95 - s) * 34], [s, 137 - (0.95 - s) * 34]]), [1.09, 66], [1.09, 114], [0.41, 63], [0.41, 117], ...(c.her ? [] : [[0.8, 220], [0.8, 320], [0.97, 218], [0.97, 322]])], 0.0058, BRASS, 0.0055);
-      const B = c.belt(0.044, 0.0045, STRAP); c.hang(B, 'front', bevel(0.056, 0.052, 0.007, 0.004), BRASS, 0.008); c.hang(B, 'front', bevel(0.034, 0.03, 0.009, 0.002), GAP, 0.0085);
+      for (const a of [0, 180]) { c.on('torso', 0.3, 0.8, a - 9, a + 9, 0.0012, GAP, { cols: 2, rows: 10, rim: 0.001 }); c.line('torso', Array.from({ length: 19 }, (_, i) => [0.31 + i * 0.0265, a + (i % 2 ? 11 : -11), i % 2 ? 0.0045 : 0.005]), 0.0019, ROPE, 36); }
+      const B = c.belt(0.044, 0.0045, STRAP); c.hang(B, 'front', bevel(0.056, 0.052, 0.007, 0.004), HEAD, 0.008); c.hang(B, 'front', bevel(0.034, 0.03, 0.009, 0.002), GAP, 0.0085);
+      const stud = (r) => turn([[r * 1.7, -0.001], [r * 0.95, 0.0011], [r * 0.7, r * 0.55], [0.0005, r * 0.78]], 6, 'z'); for (let i = 0; i < 14; i++) { const w = 0.34 + ((i + 0.5) / 14) * (2 * PI - 0.68), q = [Math.sin(w), 0, Math.cos(w)]; c.hang(B, q, stud(0.0042), HEAD, 0.0058); } // and the belt all the way round
       for (const [s, m] of SIDES) {
-        const n = m < 0 ? 4 : 3; for (let i = n - 1; i >= 0; i--) c.pad(m, -1.05, 1.05, 0.0 + i * 0.32, 0.38 + i * 0.32, 0.0042, i % 2 ? D : R, { cols: 10, rows: 3, cut: [0.14, 0.05], long: [0.45, 0.2], lie: 0.0055 * (n - 1 - i) / (n - 1) }); // lames, more of them on the gun side
-        c.hard(`lowerarm_${s}`, 0.18, 0.7, -128, 128, 0.004, H, { cols: 14, rows: 5, cut: 0.08, long: 0.16 }); for (const at of [0.26, 0.44, 0.62]) c.tie(`lowerarm_${s}`, at, 0.017, 0.003, STRAP, 0.0045);
-        c.hard(`thigh_${s}`, 0.06, 0.4, 14, 118, 0.0042, H, { cols: 9, rows: 6, cut: [0.18, 0.12], long: 0.25, stay: true }); c.hard(`thigh_${s}`, 0.42, 0.72, 22, 122, 0.0042, D, { cols: 9, rows: 5, cut: [0.3, 0.05], long: 0.3, stay: true }); c.studs(`thigh_${s}`, [[0.12, 24], [0.12, 108], [0.34, 24], [0.34, 108]], 0.005, BRASS, 0.005);
-        c.hard(`calf_${s}`, -0.13, 0.24, 38, 142, 0.0048, H, { cols: 9, rows: 7, cut: [0.35, 0.45], long: [0.25, 0.4], crown: 0.004 }); c.hard(`calf_${s}`, 0.26, 0.42, 40, 140, 0.004, D, { cols: 8, rows: 3, cut: 0.12 });
+        const n = m < 0 ? 4 : 3; for (let i = n - 1; i >= 0; i--) { const box = [-1.05, 1.05, 0.0 + i * 0.32, 0.38 + i * 0.32], o = { cols: 8, rows: 2, cut: [0.14, 0.05], long: [0.45, 0.2], lie: 0.0055 * (n - 1 - i) / (n - 1) }; c.pad(m, ...box, 0.0042, i % 2 ? D : R, o); c.nails(m, box, 0.0042, HEAD, WASH, o, { sides: i ? 'lr' : 'lrb', every: 0.024, inset: 0.007, r: 0.0036 }); } // lames, more of them on the gun side
+        const G = { cols: 12, rows: 3, cut: 0.08, long: 0.16 }; nail(`lowerarm_${s}`, [0.18, 0.7, -128, 128], 0.004, H, G, { sides: 'lr', every: 0.03, inset: 0.0075, r: 0.0036 });
+        for (const at of [0.26, 0.44, 0.62]) { const T = c.tie(`lowerarm_${s}`, at, 0.017, 0.003, STRAP, 0.0045); for (const q of [[m, 0, 0.35], [m, 0, -0.55], [m * 0.2, 0.6, -0.8]]) c.hang(T, q, stud(0.0034), HEAD, 0.0076); }
+        nail(`thigh_${s}`, [0.06, 0.4, 14, 118], 0.0042, H, { cols: 8, rows: 5, cut: [0.18, 0.12], long: 0.25, stay: true }, { every: 0.031 }); nail(`thigh_${s}`, [0.42, 0.72, 22, 122], 0.0042, D, { cols: 8, rows: 4, cut: [0.3, 0.05], long: 0.3, stay: true }, { every: 0.031 });
+        nail(`calf_${s}`, [-0.13, 0.24, 38, 142], 0.0048, H, { cols: 9, rows: 7, cut: [0.35, 0.45], long: [0.25, 0.4], crown: 0.004 }, { every: 0.028, inset: 0.0075, r: 0.0036 }); nail(`calf_${s}`, [0.26, 0.42, 40, 140], 0.004, D, { cols: 8, rows: 3, cut: 0.12 }, { every: 0.028, inset: 0.0075, r: 0.0036 });
       }
     },
     plate: { f: mottled(fin(0x44291a, 0.6), 0.25, 40), g: BRASS, way: 'laced' },
@@ -85,13 +92,18 @@ export const SUITS = {
       const paint = dirt(mix(C.body, 0x6a6455, 0.3), 0.14), door = { ...fin(paint, 0.42, 0.35, 0.7) }, tin = fin(0x6f6d66, 0.45, 0.85, 0.7), W = fin(0x8c8a80, 0.55, 0.9, 0.35), ye = fin(0x9a7a2a, 0.5, 0.4, 0.75), INK = fin(0x1c1814, 0.7), bolt = (r) => turn([[r, -0.002], [r, 0.003], [r * 0.7, 0.005], [0.001, 0.0052]], 7, 'y');
       // the door, beaten flat onto a back: a crease across it, the rubber of its window, a handle, a lock
       c.hard('taut', 0.31, 1.14, 32, 148, 0.0055, door, { cols: 14, rows: 14, cut: [0.4, 0.34], long: [0.5, 0.24] }); c.line('taut', [[0.69, 40, 0.0075], [0.67, 65, 0.0085], [0.665, 90, 0.0085], [0.67, 115, 0.0085], [0.69, 140, 0.0075]], 0.0045, door, 20, 0.6);
-      c.line('taut', [[0.75, 134, 0.007], [0.9, 139, 0.007], [1.06, 128, 0.007], [1.08, 90, 0.007], [1.06, 52, 0.007], [0.9, 41, 0.007], [0.75, 46, 0.007], [0.74, 90, 0.007], [0.75, 134, 0.007]], 0.0026, RUBBER, 48); c.hard('taut', 0.775, 1.045, 48, 132, 0.0006, INK, { cols: 12, rows: 9, cut: [0.06, 0.26], long: [0.2, 0.45], lie: 0.0064 });
+      c.line('taut', [[0.75, 134, 0.0084], [0.9, 139, 0.0084], [1.06, 128, 0.0084], [1.08, 90, 0.0084], [1.06, 52, 0.0084], [0.9, 41, 0.0084], [0.75, 46, 0.0084], [0.74, 90, 0.0084], [0.75, 134, 0.0084]], 0.0026, RUBBER, 48); c.hard('taut', 0.775, 1.045, 48, 132, 0.0006, INK, { cols: 14, rows: 9, cut: [0.06, 0.26], long: [0.2, 0.45], lie: (u) => 0.0066 + 0.003 * (2 * u - 1) ** 2 });
       c.rig('taut', 0.6, 62, 0.0065, [[bevel(0.062, 0.012, 0.015, 0.005).translate(0, 0.006, 0), STEEL], [chipBox(0.07, 0.003, 0.022), INK], [turn([[0.008, -0.002], [0.008, 0.004], [0.001, 0.005]], 10, 'y').translate(-0.045, 0, -0.004), IRON]]);
       for (const [s, a] of [[0.4, 68], [0.4, 112], [0.56, 50], [0.56, 130], [1.105, 66], [1.105, 114]]) c.at('taut', s, a, 0.006, bolt(0.0062), W);
-      // the sign: a diamond, its arrow gone brown
-      const [d0, d1] = c.her ? [0.53, 1.09] : [0.52, 1.12]; c.hard('taut', d0, d1, 206, 334, 0.0048, ye, { cols: 16, rows: 16, cut: 0.94, long: 0.5 }); for (const [s0, s1, a0, a1, ct, lg] of [[0.68, 0.87, 265, 275, 0, 0.2], [0.85, 0.98, 249, 291, [0, 0.96], [0.05, 0.94]]]) c.hard('taut', s0, s1, a0, a1, 0.0009, INK, { cols: 6, rows: 10, cut: ct, long: lg, lie: 0.0058 });
-      if (!c.her) for (const [s, a] of [[d0 + 0.05, 270], [d1 - 0.045, 270], [(d0 + d1) / 2, 218], [(d0 + d1) / 2, 322]]) c.at('taut', s, a, 0.0052, bolt(0.0052), W);
-      belly(c, 0.004, [tin, door], [[0.35, 0.49]]); for (const s of [0.42, 0.66]) for (const a of [0, 180]) c.on('torso', s, s + 0.045, a - 56, a + 56, 0.0028, STRAP, { cols: 12, rows: 3, rim: 0.0024 }); // what holds back and front together
+      // the sign, cut down to a shield: straight across the top with two horns, down the sides, and in to a point on the belly. The cut edge is beaten
+      // over all the way round, what is left of its black border runs inside of that, and its arrow has gone brown
+      const [d0, d1, wa] = c.her ? [0.345, 1.035, 56] : [0.36, 1.07, 60], wide = (v) => (v > 0.62 ? 1 - 0.05 * ((v - 0.62) / 0.38) ** 2 : 0.012 + 0.988 * (2 * Math.sqrt(1 - (0.866 * (1 - v / 0.62)) ** 2) - 1)), horn = (u, v) => 0.05 * (2 * u - 1) ** 2 * ss(0.7, 1, v) - 0.012 * ss(0.8, 1, v), edge = (inn) => { const at = (u, v) => [d0 + (d1 - d0) * (v + horn(u, v)), 270 + wa * (2 * u - 1) * wide(v), inn], L = []; for (let i = 0; i <= 8; i++) L.push(at(i / 8, 1)); for (let i = 1; i <= 15; i++) L.push(at(1, 1 - i / 15)); for (let i = 1; i < 15; i++) L.push(at(0, i / 15)); return L; };
+      const L = c.her ? 'snug' : 'taut'; c.hard(L, d0, d1, 270 - wa, 270 + wa, 0.0048, ye, { cols: 14, rows: 18, wide, hem: horn, long: [0.5, 0.3], fine: true }); c.hoop(L, edge(0), [[-0.0022, 0.0004], [-0.0026, 0.0056], [0.0008, 0.0078], [0.0062, 0.0074], [0.0078, 0.0046]], { ...W, c: 0x77736a }, { rough: 0.0011 }); c.border(L, edge(0.0066), 0.0145, 0.0205, INK);
+      for (const [s0, s1, a0, a1, ct, lg] of [[0.62, 0.82, 265, 275, 0, 0.2], [0.8, 0.945, 249, 291, [0, 0.96], [0.05, 0.94]]]) c.hard(L, s0, s1, a0, a1, 0.0009, INK, { cols: 6, rows: 10, cut: ct, long: lg, lie: 0.0052 });
+      c.rivet('taut', [[d0 + 0.075, 270, 0.0048], ...(c.her ? [] : [[d1 - 0.012, 270 - wa * 0.76, 0.0048], [d1 - 0.012, 270 + wa * 0.76, 0.0048], [0.68, 270 - wa * 0.72, 0.0048], [0.68, 270 + wa * 0.72, 0.0048]])], W, IRON, { r: 0.0062, washer: 1.6 });
+      for (const m of [0, 1]) { const a = (x) => (m ? 180 - x : x), o = { cols: 5, rows: 4, cut: [0.05, 0.42], long: [0.2, 0.8], pin: m ? 1 : 0 }; c.hard('taut', 0.325, 0.49, Math.min(a(206), a(256)), Math.max(a(206), a(256)), 0.004, m ? tin : door, o); } // a tin either side of the point
+      for (const s of [0.42, 0.66]) for (const a of [0, 180]) c.on('torso', s, s + 0.045, a - 56, a + 56, 0.0028, STRAP, { cols: 12, rows: 3, rim: 0.0024 }); // what holds back and front together
+      for (const x of [0, 1]) c.brace((c.her ? [[0.975, 226], [1.02, 206], [1.05, 186], [1.05, 162], [1.025, 143], [0.995, 133, 0.0065]] : [[1.075, 229], [1.18, 209], [1.24, 185], [1.24, 160], [1.18, 144], [1.09, 133, 0.0065]]).map(([s, w, h = 0.0012]) => ['torso', s, x ? 180 - w : w, h]), 0.025, 0.0026, [STRAP, IRON, W], { ends: 2, skin: 3 }); // and over the shoulders, the way a man carries two boards
       const B = c.belt(0.044, 0.0045, STRAP); c.hang(B, 'front', turn([[0.03, -0.004], [0.03, 0], [0.026, 0.004], [0.014, 0.004], [0.012, 0.0065], [0.001, 0.007]], 18, 'z'), W, 0.009);
       // a hub cap, beaten to the shape of the shoulder, and on the other one three number plates, folded
       c.pad(1, -0.98, 0.98, 0.0, 1.16, 0.0045, tin, { cols: 12, rows: 8, cut: 0.62, long: 0.42, crown: 0.003 }); c.pad(1, -0.6, 0.6, 0.2, 0.94, 0.0022, fin(0x4c4a45, 0.5, 0.85, 0.6), { cols: 10, rows: 6, cut: 0.62, long: 0.42, lie: 0.0052 }); c.pad(1, -0.36, 0.36, 0.34, 0.8, 0.003, tin, { cols: 8, rows: 5, cut: 0.62, long: 0.42, lie: 0.0078, crown: 0.002 });
@@ -102,26 +114,30 @@ export const SUITS = {
         c.hard(`calf_${s}`, -0.13, 0.22, 36, 144, 0.0045, tin, { cols: 9, rows: 6, cut: [0.4, 0.45], long: [0.3, 0.4], crown: 0.005 }); c.hard(`calf_${s}`, 0.25, 0.42, 44, 136, 0.004, m > 0 ? tin : door, { cols: 7, rows: 3, cut: 0.12 });
       }
     },
-    plate: { f: fin(0x6a675f, 0.48, 0.85, 0.75), g: fin(0x9a968c, 0.5, 0.9, 0.3), way: 'bolted' },
+    plate: { f: fin(0x6a675f, 0.48, 0.85, 0.75), g: fin(0x9a968c, 0.5, 0.9, 0.3), way: 'bolted', on: 0.0118 },
   },
 
   combat: {
     pad: 0.009, name: 'GARRISON PLATE', sleeve: 1.06, price: 680, towns: ['oracle', 'gorge', 'gantry'], text: 'Issued, returned, issued again. The last name inside the collar has been scratched out twice.', deep: 0.006,
     loose: { upperarm: 0.001, thigh: 0.001 }, folds: 0, tint: () => [0, 1, 0], fits: {}, stands: (a) => 0.011 * ss(0.4, 1.4, a),
-    look: (C) => ({ base: 0x2f3128, dark: 0x1c1d19, acc: 0x2f3128, legs: mix(0x3a3c30, C.rider, 0.3), stuff: [0.85, 0, 0.95], mask: [0, 0.7, 0], patch: 0 }), boot: 0x1b1a17, trim: 0x34362c,
+    // where the cloth has gone pale: elbows and knees, the seat, the cuffs, over the shoulders and round the neck
+    rub: (b, t, n, p) => (b === 'upperarm' ? 0.75 * ss(0.84, 1, t) : b === 'lowerarm' ? 0.75 * ss(0.14, 0, t) + 0.8 * ss(0.72, 0.9, t) : b === 'thigh' ? 0.8 * ss(0.84, 1, t) + 0.3 * ss(0.2, 0, t) : b === 'calf' ? 0.8 * ss(0.12, 0, t) : b === 'pelvis' ? 0.16 : b === 'clavicle' ? 0.22 : b === 'neck_01' ? 0.4 : 0.03),
+    look: (C) => ({ base: 0x2f3128, dark: 0x1c1d19, acc: 0x2f3128, legs: mix(0x454333, C.rider, 0.2), stuff: [0.95, 0, 0.95], mask: [0, 0.7, 0], patch: 0, weave: [225, 1] }), boot: 0x1b1a17, trim: 0x34362c,
     build: (c, C) => {
       const q = mix(0x4b4f40, C.body, 0.16), A1 = fin(q, 0.52, 0.12, 0.25), A2 = fin(mix(q, 0x15150f, 0.35), 0.6, 0.1, 0.2), R = fin(mix(0x4b4f40, C.body, 0.62), 0.5, 0.1, 0.35), G = fin(0x141412, 0.9), t = 0.0055;
-      breast(c, t, A1, { ridge: 0.0015 }); if (!c.her) c.both('taut', 0.95, 1.01, 232, 258, 0.0014, G, { cols: 5, rows: 6, cut: 0.1, lie: 0.0098 }); // where the names were
-      belly(c, 0.0048, [A2, A1], c.her ? [[0.3, 0.405], [0.42, 0.52]] : [[0.31, 0.42], [0.435, 0.545], [0.56, 0.675]]); if (!c.her) c.both('torso', 0.36, 0.64, 196, 226, 0.0045, A2, { cols: 4, rows: 5, cut: [0.3, 0.2], long: 0.3 }); // belly and flanks
+      // the plates are sewn into the cloth, and where that comes out from under one it is worn down to the pale of the yarn
+      const HEM = fin(0x6a6550, 0.97), sewn = (on, box, k, f, o) => { c.hard(on, ...box, k, f, o); c.bind(on, box, 0.0062, HEM, o); }, two = (on, [s0, s1, a0, a1], k, f, o = {}) => { sewn(on, [s0, s1, a0, a1], k, f, o); sewn(on, [s0, s1, 180 - a1, 180 - a0], k, f, { ...o, pin: 1 - (o.pin ?? 0.5) }); };
+      breast(c, t, A1, { ridge: 0.0015 }); if (!c.her) for (const x of [0, 1]) c.bind('taut', [0.69, 1.12, x ? 270.5 : 209, x ? 331 : 269.5], 0.0075, HEM, { cut: [0.34, 0.32], long: [0.3, 0.34], pin: x ? 0 : 1, n: 5 }); if (!c.her) c.both('taut', 0.95, 1.01, 232, 258, 0.0014, G, { cols: 5, rows: 6, cut: 0.1, lie: 0.0098 }); // where the names were
+      belly(c, 0.0048, [A2, A1], c.her ? [[0.3, 0.405], [0.42, 0.52]] : [[0.31, 0.42], [0.435, 0.545], [0.56, 0.675]]); if (!c.her) two('torso', [0.36, 0.64, 196, 226], 0.0045, A2, { cols: 4, rows: 5, cut: [0.3, 0.2], long: 0.3 }); // belly and flanks
       // the back: one plate a shoulder blade, one down the spine, one across the loins
-      c.both('taut', 0.67, 1.12, 32, 74, t, A1, { cols: 6, rows: 10, cut: [0.5, 0.42], long: [0.45, 0.3], pin: 1 }); for (let i = 0; i < 7; i++) c.hard('taut', 0.45 + i * 0.096, 0.538 + i * 0.096, 78 - i, 102 + i, 0.0055, i > 3 ? R : A2, { cols: 5, rows: 3, cut: [0.2, 0.1], long: 0.35, ridge: 0.0015 }); c.both('taut', 0.45, 0.65, 40, 75, 0.0045, A2, { cols: 5, rows: 4, cut: [0.1, 0.32], long: [0.3, 0.5], pin: 1 }); c.hard('taut', 0.3, 0.435, 50, 130, 0.0048, A1, { cols: 9, rows: 3, cut: [0.12, 0.05], long: 0.4 });
+      two('taut', [0.67, 1.12, 32, 74], t, A1, { cols: 6, rows: 10, cut: [0.5, 0.42], long: [0.45, 0.3], pin: 1 }); for (let i = 0; i < 7; i++) c.hard('taut', 0.45 + i * 0.096, 0.538 + i * 0.096, 78 - i, 102 + i, 0.0055, i > 3 ? R : A2, { cols: 5, rows: 3, cut: [0.2, 0.1], long: 0.35, ridge: 0.0015 }); two('taut', [0.45, 0.65, 40, 75], 0.0045, A2, { cols: 5, rows: 4, cut: [0.1, 0.32], long: [0.3, 0.5], pin: 1 }); sewn('taut', [0.3, 0.435, 50, 130], 0.0048, A1, { cols: 9, rows: 3, cut: [0.12, 0.05], long: 0.4 });
       c.both('taut', 0.86, 0.94, 40, 71, 0.0014, R, { cols: 4, rows: 3, cut: 0.08, lie: 0.006 });
       const B = c.belt(0.046, 0.004, G); c.hang(B, 'front', bevel(0.052, 0.04, 0.008, 0.004), A2, 0.008); for (const x of [1, -1]) for (const z of [0.75, 0.1, -0.7]) c.hang(B, [x, 0, z], bevel(0.046, 0.056, 0.017, 0.005), A2, 0.012);
       for (const [s, m] of SIDES) {
-        c.pad(m, -1.0, 1.0, 0.74, 1.42, 0.0045, A2, { cols: 10, rows: 4, cut: [0.05, 0.3], long: 0.4 }); c.pad(m, -1.12, 1.12, -0.04, 0.96, t, R, { cols: 11, rows: 7, cut: [0.34, 0.16], long: [0.4, 0.3], lie: c.her ? 0.0015 : 0.0035, ridge: 0.002 }); c.pad(m, -0.34, 0.34, 0.3, 0.66, 0.0014, G, { cols: 4, rows: 3, cut: 0.15, lie: c.her ? 0.0085 : 0.0105 });
-        c.hard(`upperarm_${s}`, 0.5, 0.84, -62, 62, 0.0045, A1, { cols: 7, rows: 4, cut: 0.22, long: 0.3 }); c.hard(`lowerarm_${s}`, -0.13, 0.12, -44, 44, 0.0045, A2, { cols: 6, rows: 4, cut: [0.4, 0.2], long: 0.35, crown: 0.004 }); c.hard(`lowerarm_${s}`, 0.15, 0.7, -104, 104, 0.0048, A1, { cols: 11, rows: 5, cut: [0.14, 0.04], long: 0.22, ridge: 0.002 }); c.tie(`lowerarm_${s}`, 0.6, 0.018, 0.003, G, 0.005);
-        c.hard(`thigh_${s}`, 0.06, 0.66, 40, 124, t, A1, { cols: 8, rows: 8, cut: [0.34, 0.2], long: [0.34, 0.2], stay: true, ridge: 0.002 }); c.hard(`thigh_${s}`, 0.1, 0.36, -26, 34, 0.005, A2, { cols: 5, rows: 5, cut: [0.3, 0.1], long: 0.35, stay: true });
-        c.hard(`calf_${s}`, -0.13, 0.2, 36, 144, 0.005, A2, { cols: 9, rows: 6, cut: [0.4, 0.45], long: [0.3, 0.4], crown: 0.005 }); c.hard(`calf_${s}`, 0.23, 0.43, 36, 144, 0.0048, A1, { cols: 8, rows: 3, cut: [0.05, 0.12], long: 0.3 });
+        c.pad(m, -1.0, 1.0, 0.74, 1.42, 0.0045, A2, { cols: 10, rows: 4, cut: [0.05, 0.3], long: 0.4 }); c.bind(m, [-1.12, 1.12, -0.04, 0.96], 0.0075, HEM, { cut: [0.34, 0.16], long: [0.4, 0.3], n: 7 }); c.pad(m, -1.12, 1.12, -0.04, 0.96, t, R, { cols: 11, rows: 7, cut: [0.34, 0.16], long: [0.4, 0.3], lie: c.her ? 0.0015 : 0.0035, ridge: 0.002 }); c.pad(m, -0.34, 0.34, 0.3, 0.66, 0.0014, G, { cols: 4, rows: 3, cut: 0.15, lie: c.her ? 0.0085 : 0.0105 });
+        sewn(`upperarm_${s}`, [0.5, 0.84, -62, 62], 0.0045, A1, { cols: 7, rows: 4, cut: 0.22, long: 0.3 }); sewn(`lowerarm_${s}`, [-0.13, 0.12, -44, 44], 0.0045, A2, { cols: 6, rows: 4, cut: [0.4, 0.2], long: 0.35, crown: 0.004 }); sewn(`lowerarm_${s}`, [0.15, 0.7, -104, 104], 0.0048, A1, { cols: 11, rows: 5, cut: [0.14, 0.04], long: 0.22, ridge: 0.002 }); c.tie(`lowerarm_${s}`, 0.6, 0.018, 0.003, G, 0.005);
+        sewn(`thigh_${s}`, [0.06, 0.66, 40, 124], t, A1, { cols: 8, rows: 8, cut: [0.34, 0.2], long: [0.34, 0.2], stay: true, ridge: 0.002 }); sewn(`thigh_${s}`, [0.1, 0.36, -26, 34], 0.005, A2, { cols: 5, rows: 5, cut: [0.3, 0.1], long: 0.35, stay: true });
+        sewn(`calf_${s}`, [-0.13, 0.2, 36, 144], 0.005, A2, { cols: 9, rows: 6, cut: [0.4, 0.45], long: [0.3, 0.4], crown: 0.005 }); sewn(`calf_${s}`, [0.23, 0.43, 36, 144], 0.0048, A1, { cols: 8, rows: 3, cut: [0.05, 0.12], long: 0.3 });
       }
     },
     plate: { f: fin(0x5b5e4e, 0.62, 0.15, 0.2), g: fin(0x1d1d1a, 0.8), way: 'carrier', chest: 0.0106 },
@@ -216,6 +232,20 @@ export const SUITS = {
       // the cell on its back, and what cools it
       c.rig('taut', 0.81, 90, t, [[rbox(0.105, 0.03, 0.17, 0.009).translate(0, 0.012, 0), A2], ...[0, 1, 2, 3].map((i) => [chipBox(0.066, 0.004, 0.007).translate(0, 0.0272, -0.052 + i * 0.016), G]), [chipBox(0.03, 0.003, 0.007).translate(0, 0.0275, 0.05), fin(0xd98a2b, 0.4, 0, 0, 1.5)], ...[1, -1].flatMap((x) => [[turn([[0.001, -0.075], [0.0125, -0.073], [0.015, -0.066], [0.015, 0.066], [0.0125, 0.073], [0.001, 0.075]], 10, 'z').translate(x * 0.069, 0.012, 0), A1], [chipBox(0.03, 0.01, 0.012).translate(x * 0.056, 0.012, 0.035), G], [chipBox(0.03, 0.01, 0.012).translate(x * 0.056, 0.012, -0.035), G]])]);
       const B = c.belt(0.058, 0.0075, A2); c.hang(B, 'front', bevel(0.066, 0.058, 0.01, 0.004), A1, 0.012); for (const x of [1, -1]) c.hang(B, [x, 0, 0.35], bevel(0.05, 0.05, 0.008, 0.003), A1, 0.012);
+      // Nothing on it hangs from the cloth: flat steel runs from each plate to the next, with a line of the shift's colour down it, gripped and bolted at both ends
+      const LINE = mix(R.c, 0x5a2a1c, 0.3), BAR = { ...fin(0x67645a, 0.46, 0.8, 0.5), on: (e, u) => (e === 2 ? mix(LINE, 0x67645a, 0.8 * ss(0.62, 0.9, h1(Math.round(u * 97), 3))) : e ? 0x8f8b80 : mix(0x67645a, 0x3a362f, 0.5 * h1(Math.round(u * 97), 5))) }, GRIP = fin(0x2e2c28, 0.55, 0.75, 0.5), NUT = fin(0x9a968b, 0.4, 0.9, 0.3), fs = [BAR, GRIP, NUT], bar = (list, o, w = 0.021) => c.brace(list, w, 0.003, fs, { stripe: 0.34, seg: 3, clear: 0.0035, ...o }), T = (s, a, h) => ['taut', s, a, h];
+      for (const x of [0, 1]) { const a = (y) => (x ? 180 - y : y), m = x ? 1 : -1;
+        if (c.her) bar([['snug', 0.592, a(244), -0.001], T(0.53, a(243), 0.0062), T(0.4, a(243), 0.0064), T(0.285, a(243), 0.0095)], { ends: 2 }); else { bar([T(0.735, a(247), 0.0115), T(0.665, a(247), 0.0095), T(0.52, a(247), 0.0088), T(0.4, a(247), 0.0088), T(0.295, a(247), 0.0115)]); }
+        bar([T(0.67, a(64), t + 0.001), T(0.6, a(64), 0.0085), T(0.45, a(65), 0.0082), T(0.295, a(66), 0.0105)]);
+        bar(c.her ? [['snug', 0.955, a(227), t + 0.0012], ['snug', 0.99, a(217), t + 0.0008], [m, 1.12, 0.42, t + 0.003]] : [T(1.05, a(227), t + 0.0042), [m, 1.12, 0.38, t + 0.0068]], { seg: c.her ? 4 : 9, ...(c.her ? { grip: [0.016, 0.006, 0.005] } : {}) }); bar([T(1.05, a(52), t + 0.0025), T(1.05, a(40), t + 0.002), [-m, -1.6, 0.34, 0.004], [-m, -1.12, 0.42, t + (c.her ? 0.003 : 0.0065)]]);
+        if (!c.her) bar([T(0.8, a(211), t + 0.0005), T(0.79, a(196), 0.0052), T(0.78, a(180), 0.003), T(0.78, a(163), 0.0052), T(0.79, a(146), t + 0.0005)]); }
+      for (const [s, m] of SIDES) {
+        const U = `upperarm_${s}`, W = `lowerarm_${s}`, Q = `thigh_${s}`, K = `calf_${s}`;
+        for (const a of [-36, 36]) bar([[m, a / 60, 1.48, 0.0068], [U, 0.56, a, 0.0068]], { grip: [0.017, 0.006, 0.0058], seg: 6, clear: 0.0045 }, 0.017);
+        bar([[U, 0.79, 84, 0.0068], [U, 0.95, 86, 0.004], [W, 0.2, 114, 0.0084]], { grip: [0.017, 0.006, 0.0058] }, 0.017);
+        bar([[Q, 0.62, m > 0 ? 26 : 38, 0.0088], [Q, 0.8, 16, 0.006], [K, 0.0, 6, 0.0075]], { ends: 1, stay: [Q, K] }, 0.024); bar([[K, 0.0, 6, 0.0075], [K, 0.12, 8, 0.006], [K, 0.27, 10, 0.0076]], { ends: 2, stay: [Q, K] }, 0.024); c.at(K, 0.0, 6, 0.009, turn([[0.022, -0.006], [0.022, 0.0035], [0.0185, 0.006], [0.0085, 0.006], [0.0075, 0.0095], [0.001, 0.01]], 14, 'y'), fin(0x6b675d, 0.42, 0.85, 0.5));
+        for (const a of [58, 122]) bar([[K, 0.13, a, 0.0078], [K, 0.21, a, 0.006], [K, 0.275, a, 0.0072]], { grip: [0.015, 0.006, 0.0058] }, 0.017);
+      }
       for (const [s, m] of SIDES) {
         // shoulders you could stand on
         c.pad(m, -1.12, 1.12, 0.92, 1.62, 0.0062, A2, { cols: 11, rows: 5, cut: [0.05, 0.28], long: [0.2, 0.4] }); c.pad(m, -1.28, 1.28, -0.12, 1.08, t, A1, { cols: 14, rows: 9, cut: [0.32, 0.12], long: [0.34, 0.2], lie: c.her ? 0.002 : 0.005, ridge: c.her ? 0.002 : 0.004 }); c.pad(m, -1.2, 1.2, 0.8, 0.95, 0.0014, R, { cols: 10, rows: 1, cut: 0, lie: t + (c.her ? 0.0048 : 0.0082) });
@@ -225,6 +255,7 @@ export const SUITS = {
     },
     plate: { f: fin(0x6f6b5c, 0.46, 0.7, 0.55), g: fin(0x8f8c82, 0.35, 0.9, 0.3), way: 'slab', pack: true, on: 0.0115, chest: 0.0125 },
   },
+  ...OWNED, // two that nobody sells
   ...GROWN, // chitin, bionic, polymer, mycelium, and a hide that heals
 };
 // everything a suit's `build` calls c.*; b: the bench of wear.js, F: the limbs' own frames
@@ -254,6 +285,24 @@ export function workbench(b, { kit, D, fit, limbs, her = false }) {
     at: (part, s, a, off, g0, f) => c.rig(part, s, a, off + (/^thigh/.test(part) ? crease(s) : 0), [[g0, f]]),
     // several hard things that hang together: list of [geometry, finish]. x: to the rider's left on the back, to the right on the chest
     rig: (part, s, a, off, list) => put(list.map((x) => x[1]), (F) => { const [m, id] = seat(F, part, s, a, off); return list.map(([g0]) => { const g = g0.clone().applyMatrix4(m); return { g, ...follow(F, g.attributes.position.count, () => id, home(F, part)) }; }); }),
+    // ---- many of a thing at once (fixings.js). A place on the body is a part, or m, 1 or -1, for a shoulder
+    // a honeycomb of small plates round the angle a. o: size, grow, on (cells), lie, gap, wild (comb), stay. On a shoulder instead of s0, s1, a: a0, a1, b0, b1
+    comb: (on, box, t, f, o = {}) => { let lay = null; const pad = typeof on === 'number'; put([f], (F) => { const at = ground(F, on, { stay: !!o.stay, frame: shoulder }); lay ||= pad ? domed(on, ...box, o) : cells(F, on, ...box, o); return comb(at, lay, t, o.stay && /^thigh/.test(on) ? { lift: crease, ...o } : o); }); },
+    // rivets with washers along the edges of a plate that was cut with the same numbers: [the head, the washer]. n: every, inset, sides, r
+    nails: (on, box, t, f, g, o = {}, n = {}) => { let lay = null; const pad = typeof on === 'number'; put([{ ...f, on: (k) => (k ? f.c : g.c) }], (F) => { const at = ground(F, on, { stay: !!o.stay, frame: shoulder }), up = o.stay && /^thigh/.test(on) ? crease : () => 0; lay ||= pad ? row(at, [box[0], box[1], box[2], box[3]], false, { ...o, t }, n) : row(at, [box[2], box[3], box[0], box[1]], true, { ...o, t }, n); return rivets((x, y, h) => at(x, y, h + up(x)), lay, n.r || 0.0042, n); }); },
+    // the same, one by one: list of [s, a, h]
+    rivet: (on, list, f, g, n = {}) => put([{ ...f, on: (k) => (k ? f.c : g.c) }], (F) => rivets(ground(F, on, { stay: !!n.stay, frame: shoulder }), list, n.r || 0.0042, n)),
+    // a band over the places in list, [part, s, a, h] or [m, a, b, h] each, and what grips its ends: finishes [the band, the grips, the bolts]. stay: those that go with
+    // one bone. skin: a strap, close to the body all the way, with so many places on it between two of the list. clear: at least so far off the body everywhere
+    brace: (list, w, t, fs, { stay = null, skin = 0, clear = 0, ...o } = {}) => put(fs, (F) => { const G = new Map(), g = (on) => { if (!G.has(on)) G.set(on, ground(F, on, { frame: shoulder, stay: !!stay?.includes(on), skin: !!skin })); return G.get(on); }; return brace((skin ? finer(list, skin) : list).map(([on, x, y, h]) => g(on)(x, y, h)), w, t, skin ? { seg: 1, ...o } : { ...o, clear: clear && off(F, clear) }); }),
+    // a rim beaten over an edge, or a line painted along it: a loop of [s, a, h] and its section [[in, up], …]
+    hoop: (on, list, prof, f, o = {}) => put([f], (F) => hoop(ground(F, on, { stay: !!o.stay, frame: shoulder }), list, prof, o)),
+    // the cloth a plate is sewn onto, where it comes out from under it: w metres of it all the way round, worn pale and frayed. o: as the plate was cut
+    bind: (on, box, w, f, o = {}) => { const pad = typeof on === 'number', L = outline(pad ? box : [box[2], box[3], box[0], box[1]], !pad, o, o.n || 4); put([{ ...f, on: (e, u, i) => mix(f.c, 0x23221a, (e ? 0.05 : 0.6) + 0.5 * h1(i, 31) ** 2) }], (F) => hoop(ground(F, on, { stay: !!o.stay, frame: shoulder }), o.stay && /^thigh/.test(on) ? L.map(([x, y]) => [x, y, crease(x)]) : L, [[-w, 0.0004], [-w * 0.55, 0.0019], [0.002, 0.0019]], { rough: 0.004 })); },
+    // and a line painted inside of it, from d0 to d1 metres in
+    border: (part, list, d0, d1, f) => { let A, B; put([f], (F) => { A ||= inset(F, part, list, d0); B ||= inset(F, part, list, d1); return between(ground(F, part), A, B); }); },
+    // threads that have grown over a part
+    threads: (part, s0, s1, f, o = {}) => { let lay = null; put([f], (F) => spun(ground(F, part, { stay: !!o.stay }), (lay ||= threads(F, part, s0, s1, o)), o.round), true); },
     both: (part, s0, s1, a0, a1, t, f, o = {}) => { c.hard(part, s0, s1, a0, a1, t, f, o); c.hard(part, s0, s1, 180 - a1, 180 - a0, t, f, { ...o, pin: 1 - (o.pin ?? 0.5), hem: o.hem && ((u, v) => o.hem(1 - u, v)) }); },
     // round the waist, where the leathers have their belt. rise: so much higher up
     belt: (width, t, f, rise = 0, gap = 0.0012) => { const n = V(0, 0.86, 0.5).normalize(), ok = ['pelvis', 'spine_01', 'spine_02']; return kit.strap(J.spine_01.clone().addScaledVector(n, 0.012 + rise), n, ok, width, t, f, gap, true, [...ok, 'thigh_l', 'thigh_r']); },
@@ -330,7 +379,9 @@ export function morePlate(c, S, lvl, rank, { hump = false, shell = false, tyre =
       if (way === 'strapped' || way === 'lead') for (const s of [0.92, 0.66]) c.hard('taut', s, s + 0.05, 71, 109, 0.0022, STRAP, { cols: 8, rows: 1, cut: 0, lie: Math.max(mid, on + t) + 0.0005 });
     }
     if (way === 'race') { c.hard('taut', c.her ? 0.91 : 0.86, 1.1, 277, c.her ? 344 : 321, t, f, { cols: 7, rows: 5, cut: [0.4, 0.3], long: [0.45, 0.3], pin: 0.3, lie: 0.0012 }); if (!c.her) c.hard('taut', 0.68, 0.87, 219, 263, t, dark, { cols: 7, rows: 4, cut: [0.3, 0.4], long: [0.4, 0.5], pin: 0.7, lie: 0.0012 }); } // either side of the strap
-    else if (way === 'bolted') c.hard('taut', 0.33, c.her ? 0.53 : 0.6, 232, 308, t, f, { cols: 10, rows: 5, cut: [0.16, 0.24], long: 0.35, lie: 0.007, ridge: 0.002 }); // the sign stays in sight
+    else if (way === 'bolted') { // the sign stays in sight, point and arrow and all: a steel bar bolted across the head of it, and a plate on the ribs either side
+      const [s0, s1, w] = c.her ? [0.945, 1.005, 38] : [0.965, 1.035, 46]; c.hard(c.her ? 'snug' : 'taut', s0, s1, 270 - w, 270 + w, t, { ...f, rust: 0.3 }, { cols: 12, rows: 2, cut: 0.05, long: 0.3, lie: 0.0056 }); if (!c.her) c.rivet('taut', [-40, -14, 14, 40].map((a) => [1.0, 270 + a, 0.0056 + t]), g, dark, { r: 0.006 }); ribs(c, t, f, 0.505, c.her ? 0.585 : 0.7, 194, c.her ? 222 : 218, { cut: [0.1, 0.2] });
+    }
     else { const F = { ...f, ...(P.calm && { c: P.calm }), rust: Math.min(f.rust || 0, 0.22) }; FRONT[way](c, t, F, { ...dark, rust: Math.min(dark.rust || 0, 0.3) }, chest, g); } // rust as wide as a hand would pass for skin up here
   }
   if (lvl >= 3) {

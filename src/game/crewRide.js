@@ -40,10 +40,10 @@ export function castOf(e) {
   }
   const k = e.kit, bike = getBike(k.bike), relic = !!UNIQUES[k.gun];
   // a lent machine looks like itself; their own wears their paint. Plate counts as yours does.
-  return { side: e.side, id: e.id, i: null, friend: true, name: e.name, tag: e.tag, stars: e.stars, style: e.style, look: { ...e.look, band: 0xc4893a }, bike, number: 20 + e.name.length,
+  return { side: e.side, id: e.id, i: null, friend: true, name: e.name, tag: e.tag, stars: e.stars, style: e.style, says: e.says, look: { ...e.look, band: 0xc4893a }, bike, number: 20 + e.name.length,
     colors: { ...(k.lent ? bike.colors : { body: e.paint[0], accent: e.paint[1] }), helmet: e.paint[0], rider: e.look.rider },
     dot: ochre(), tier: k.plate, rank: 0, armorMax: 90 + 30 * k.plate + (k.worn || 0), engine: 2, gun: k.gun, gunLvl: k.gunLvl || 1,
-    power: k.gun && k.gun !== 'pistol' ? 1.15 + 0.1 * ((relic ? 3 : k.gunLvl || 1) - 1) : 1 + 0.1 * ((k.gunLvl || 1) - 1), mount: k.mount, robot: !!e.robot };
+    power: k.gun && k.gun !== 'pistol' ? 1.15 + (relic ? 0.2 + 0.05 * ((k.gunLvl || 1) - 1) : 0.1 * ((k.gunLvl || 1) - 1)) : 1 + 0.1 * ((k.gunLvl || 1) - 1), mount: k.mount, robot: !!e.robot };
 }
 
 // Two by two behind the line, best first. You stand right behind them with your
@@ -105,6 +105,8 @@ const SAYS = {
   loam: ['The seeds say thank you.', 'Is it always like this?'], thimble: ['Please do not drop the box.', 'You are bleeding. Later, then.'], post: ['Somebody will have to sign for this.', 'I have been shot at by dogs. Well. Near dogs.'], gutter: ['Is this as fast as you go?', 'I have buried faster riders than these.'],
 };
 
+const linesOf = (a) => a.cast?.says || SAYS[a.id] || []; // somebody made up brings their own
+
 // With you this close (metres) nobody gets a clean shot at the guest. Take a
 // fall or ride off and it is about twenty seconds until they are really alone.
 const COVER = 60;
@@ -141,8 +143,8 @@ export class CrewRide {
 
   _talk() {
     const G = this.G, P = G.player; this.talkT = 6; if (G.hud.note || G.hud.message) return;
-    const can = this.friends.filter((a) => !a.eliminated && a.stunTimer <= 0 && Math.abs(a.s - P.info.s) < 90 && (SAYS[a.id] || []).some((l) => !this.said.has(l))); if (!can.length) return;
-    const a = can[Math.floor(Math.random() * can.length)], l = SAYS[a.id].filter((x) => !this.said.has(x)), line = l[Math.floor(Math.random() * l.length)];
+    const can = this.friends.filter((a) => !a.eliminated && a.stunTimer <= 0 && Math.abs(a.s - P.info.s) < 90 && linesOf(a).some((l) => !this.said.has(l))); if (!can.length) return;
+    const a = can[Math.floor(Math.random() * can.length)], l = linesOf(a).filter((x) => !this.said.has(x)), line = l[Math.floor(Math.random() * l.length)];
     this.said.add(line); this.say(`${a.name}: ${line}`, 3.4); this.talkT = 40 + Math.random() * 35;
   }
 

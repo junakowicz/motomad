@@ -1,6 +1,6 @@
 import { UPGRADES, applyUpgrades, topOf } from './career.js';
 import { tuneBike } from './gear.js';
-import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, loadArsenal } from './weapons.js';
+import { BIKE_GUNS, handGun, loadArsenal, lvlOf } from './weapons.js';
 import { mountedGun } from './crewRide.js';
 
 // ---------------------------------------------------------------------------
@@ -36,8 +36,10 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // what one full charge does to a rider, against the pistol you began with (1).
 // Not every pellet lands; a slug that bursts hits twice.
-const bite = (w) => (6 * w.dmg * (w.pellets > 1 ? w.pellets * 0.7 : 1) * (w.boom ? 1.6 : 1)) / w.cost;
-const stats = (id, lvl) => UNIQUES[id]?.stats || (WEAPONS[id] || LOST[id])?.levels[Math.min(lvl, 3) - 1];
+const bite = (w) => (6 * w.dmg * (w.pellets > 1 ? w.pellets * 0.7 : 1) * (w.boom ? 1.6 : 1) * more(w)) / w.cost;
+// a relic at MK2 gets better at what only it does, and that is more than its damage says. 1 at MK1
+const more = (w) => (w.refund ? 1 + (w.refund - 8) * 0.06 : 1) * (w.nth ? 14 / w.nth : 1) * (w.both ? (1 + w.both) / 2.35 : 1) * (w.through ? 0.35 + w.through : 1) * (w.burn ? 1 + (w.burn - 3) * 0.04 : 1);
+const stats = (id, lvl) => handGun(id)?.levels[lvlOf(lvl) - 1];
 
 export function yours(up, mods = {}, a = loadArsenal()) {
   const one = Object.fromEntries(DRIVE.map((k) => [k, 1])), bike = tuneBike(applyUpgrades(one, up), mods, { rain: false, dirt: false });

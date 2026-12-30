@@ -142,7 +142,7 @@ export class Fight {
   }
 
   // ---- what you do to it --------------------------------------------------------------------------------------
-  bite(w) { const id = w.base || w.id || w, own = w.bite ?? BITE[id] ?? 0.85; return own * (1 + 0.14 * ((w.lvl || 1) - 1)) * (w.unique || UNIQUES[w.id] ? 1.12 : 1); }
+  bite(w) { const id = w.base || w.id || w, own = w.bite ?? BITE[id] ?? 0.85; const relic = w.unique || UNIQUES[w.id]; return own * (1 + (relic ? 0.07 : 0.14) * ((w.lvl || 1) - 1)) * (relic ? 1.12 : 1); }
   pick(origin, dir, far) { // what a round down this line meets first
     const F = this.floor, B = this.boss; let best = null, bestT = far, zone = null; const s = F.ray(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, far); if (s) { best = s.o; bestT = s.t; zone = s.o.boss ? 'skin' : s.o.cover ? 'cover' : 'stone'; }
     if (dir.y < -0.002) { const t = (F.base(0, 0) - origin.y) / dir.y; if (t > 3 && t < bestT) { best = null; bestT = t; zone = null; } }

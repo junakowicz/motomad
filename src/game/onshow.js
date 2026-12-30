@@ -65,7 +65,7 @@ function bolted(Y, L, kit, gear, pick, tall, el) {
 // ---- guns ------------------------------------------------------------------------
 // All of them come a little closer to one size, so a pistol stays the small one
 function gun(id, lvl, mat) {
-  const relic = UNIQUES[id], g = buildGun(gunModel(id), mat, relic ? 3 : lvl, relic ? TINT[relic.damageType] : null), root = new THREE.Group(); root.add(g.group); g.group.rotation.x = -0.05;
+  const relic = UNIQUES[id], g = buildGun(gunModel(id), mat, lvl, relic ? TINT[relic.damageType] : null), root = new THREE.Group(); root.add(g.group); g.group.rotation.x = -0.05;
   const s = new THREE.Box3().setFromObject(root).getSize(v3()), k = Math.max(1, (0.4 / Math.hypot(s.x, s.z)) ** 0.55);
   return { root, az: 1.571 - 0.28, el: 0.1, quick: true, zoom: k, len: s.z, step: (dt) => cycleGun(g, dt) };
 }
