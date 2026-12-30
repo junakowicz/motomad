@@ -259,5 +259,5 @@ function scalpelEngine(K, lvl) {
 
 export function scalpelBikes(tools) {
   T = tools; G = T.raked({ wf: 0.775, wr: -0.785, rf: 0.322, rr: 0.322, rake: 0.47, armP: [0, 0.343, -0.345], sag: 0.014, maxF: 0.048, maxR: 0.03, maxSteer: 0.4 }); F = T.onFork(G);
-  return { motard: { rig: G, build: buildScalpel, wheels, brakes: scalpelBrakes, engine: scalpelEngine, tail: [0, 0.6885, -0.669], mark: [0.748, -0.672], whip: { x: 0.094, y: 0.615, z: -0.643 }, rack: [0.9, -0.72, [0.092, 0.6, -0.55]], discs: [0.066, 0.066, 1], lamps: [[0, 0.758, 0.7]], room: 1.08 } };
+  return { motard: { rig: G, build: buildScalpel, wheels, brakes: scalpelBrakes, engine: scalpelEngine, tail: [0, 0.6885, -0.669], mark: [0.748, -0.672], whip: { x: 0.094, y: 0.615, z: -0.643 }, rack: [0.9, -0.75, [0.092, 0.6, -0.55]], discs: [0.066, 0.066, 1], lamps: [[0, 0.758, 0.7]], room: 1.08 } };
 }

@@ -421,7 +421,7 @@ export function bitoBikes({ raked, hubbed }) {
   return {
     ...milkBike({ raked, numbers, dzus, grip, peg, plateHolder, tailLamp, saddle, gilded, cast, done, CAN }), // bikeMilk.js, the first of them
     ten: { ...versionTen({ raked, numbers, peg, plateHolder, gilded, cast, done, into }), grade }, // bitoTen.js
-    nature: { rig: RIG.nature, build: buildNature, wheels: natureWheels, tail: [0, 0.86, -0.83], whip: { x: 0.03, y: 0.812, z: -0.80 }, rack: [0.875, -0.76, [0.050, 0.797, -0.640]], discs: [0.070, 0.092, 1], electric: true, clean: true, coat: true, room: 1.08, lamps: [[0, 0.935, 0.575]], brakes: natureStops, engine: natureGear, grade },
+    nature: { rig: RIG.nature, build: buildNature, wheels: natureWheels, tail: [0, 0.86, -0.83], whip: { x: 0.03, y: 0.812, z: -0.80 }, rack: [0.875, -0.78, [0.050, 0.797, -0.640]], discs: [0.070, 0.092, 1], electric: true, clean: true, coat: true, room: 1.08, lamps: [[0, 0.935, 0.575]], brakes: natureStops, engine: natureGear, grade },
     tissue: { rig: RIG.tissue, build: buildTissue, wheels: tissueWheels, tail: [0, 0.63, -1.135], rack: [0.860, -0.80, [0.050, 0.735, -0.760]], discs: [0.056, 0.058, 1], electric: true, clean: true, coat: true, room: 1.12, lamps: [[0, 0.812, 0.724]], brakes: (K, lvl, what) => into(K, (T) => brakes(T, lvl, what), true), engine: tissueGear, grade },
   };
 }

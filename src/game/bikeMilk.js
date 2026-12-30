@@ -163,5 +163,5 @@ export function milkBike({ raked, numbers, dzus, grip, peg, plateHolder, tailLam
     return [done(a, mat), done(b, mat)];
   };
 
-  return { milk: { rig: RIG, build: build, wheels: wheels, tail: [0, 0.80, -0.63], rack: [0.905, -0.70, [0.050, 0.800, -0.55]], discs: [0.0665, 0.070, 1], electric: true, clean: true, coat: true, room: 1.0, lamps: [[0, 0.744, 0.672]], brakes: (K, lvl, what) => into(K, (T) => brakes(T, lvl, what)), engine: gear, grade } };
+  return { milk: { rig: RIG, build: build, wheels: wheels, tail: [0, 0.80, -0.63], rack: [0.905, -0.768, [0.050, 0.800, -0.55]], discs: [0.0665, 0.070, 1], electric: true, clean: true, coat: true, room: 1.0, lamps: [[0, 0.744, 0.672]], brakes: (K, lvl, what) => into(K, (T) => brakes(T, lvl, what)), engine: gear, grade } };
 }

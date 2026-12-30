@@ -94,7 +94,7 @@ function buildCross(R, grp, mat, M, number) {
 export function crossBike({ raked, wire }) {
   const wf = 0.72, r = 0.32, wheel = (mat, M, w) => wire(mat, M, r, w, { discs: 1, rim: M.dark, wall: 0.075, knobs: true });
   return { cross: {
-    rig: { ...raked({ wf, wr: -0.68, rf: r, rr: r, rake: RAKE, armP: [0, 0.41, -0.22], sag: 0.05, maxF: 0.13, maxR: 0.12, maxSteer: 0.7 }), pivot: new THREE.Vector3(0, 0.9, wf - 0.58 * Math.tan(RAKE) - 0.03) }, build: buildCross, tail: [0, 0.96, -0.92], discs: [0.06, 0.066, 0.86], oneDisc: true, leg: 0.128,
+    rig: { ...raked({ wf, wr: -0.68, rf: r, rr: r, rake: RAKE, armP: [0, 0.41, -0.22], sag: 0.05, maxF: 0.13, maxR: 0.12, maxSteer: 0.7 }), pivot: new THREE.Vector3(0, 0.9, wf - 0.58 * Math.tan(RAKE) - 0.03) }, build: buildCross, tail: [0, 0.96, -0.92], rack: [1.125, -0.90, [0.115, 0.975, -0.78]], discs: [0.06, 0.066, 0.86], oneDisc: true, leg: 0.128,
     wheels: (mat, M) => [wheel(mat, M, 0.1), wheel(mat, M, 0.135)], lamps: [[0, 0.838, 0.685]], room: 1.08,
   } };
 }

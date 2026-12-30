@@ -221,7 +221,7 @@ export function strokeBike(tools) {
   T = tools; const { raked, wire } = T, rake = 0.445, wf = 0.72, r = 0.325;
   const wheel = (mat, M, w) => wire(mat, M, r, w, { discs: 0, rim: M.gilt ? M.paint : RIM, wall: 0.058, hub: M.cast, spoke: SPOKE, lace: 36, slick: true, slim: true, grain: CLS.RUBBER, rubber: [0x262420, 0x1b1a18, 0x24221f], core: (K, M, opt) => { if (!opt.tread) blocks(K, r, w); K.add(turn([[0.03, 0.0], [0.058, 0.006], [0.0685, 0.009], [0.0705, 0.013], [0.0705, 0.032], [0.068, 0.035], [0.064, 0.035]], 34), DRUM); } });
   BIKE = {
-    rig: { ...raked({ wf, wr: -0.68, rf: r, rr: r, rake, armP: [0, 0.41, -0.22], sag: 0.02, maxF: 0.06, maxR: 0.014, maxSteer: 0.5 }), pivot: V(0, 0.9, wf - (0.9 - r) * Math.tan(rake) - 0.115 / Math.cos(rake)) }, build: buildStroke, tail: [0, 0.528, -1.03], whip: { x: 0.0865, y: 0.703, z: -0.72 }, rack: [0.78, -0.665, [0.0865, 0.706, -0.665]], discs: [0.06, 0.06, 0.9], brakes: strokeBrakes,
+    rig: { ...raked({ wf, wr: -0.68, rf: r, rr: r, rake, armP: [0, 0.41, -0.22], sag: 0.02, maxF: 0.06, maxR: 0.014, maxSteer: 0.5 }), pivot: V(0, 0.9, wf - (0.9 - r) * Math.tan(rake) - 0.115 / Math.cos(rake)) }, build: buildStroke, tail: [0, 0.528, -1.03], whip: { x: 0.0865, y: 0.703, z: -0.72 }, rack: [0.78, -0.785, [0.0865, 0.706, -0.665]], discs: [0.06, 0.06, 0.9], brakes: strokeBrakes,
     wheels: (mat, M) => [wheel(mat, M, 0.086), wheel(mat, M, 0.092)], engine: strokeKit, lamps: [[0, 0.834, 0.6]], room: 1.02,
   };
   return { stroke: BIKE };

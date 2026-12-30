@@ -269,7 +269,7 @@ export function boxerBikes(tools) {
   T = tools;
   const kit = T.engineKit({ pipe: [[-0.232, 0.3, 0.245], [-0.228, 0.235, 0.2], [-0.206, 0.205, 0.1], [-0.198, 0.207, -0.06], [-0.197, 0.222, -0.24], [-0.2, 0.238, -0.5]], blower: [0.13, 0.6, 0.075], stacks: [[[0.222, 0.415, 0.165], [0.248, 0.475, 0.17], [0.286, 0.535, 0.15]], [[-0.222, 0.41, 0.15], [-0.248, 0.47, 0.155], [-0.286, 0.53, 0.135]]] });
   SPORT = {
-    rig: T.raked({ wf: 0.72, wr: -0.68, rf: 0.32, rr: 0.32, rake: 0.425, armP: [0, 0.41, -0.22], sag: 0.022, maxF: 0.055, maxR: 0.014, maxSteer: 0.42 }), build: buildBoxer, tail: [0, 0.62, -1.06], whip: { x: 0.056, y: 0.765, z: -0.985 }, rack: [0.9, -0.72, [0.088, 0.748, -0.72]], discs: [0.066, 0.066, 1], brakes: boxerBrakes,
+    rig: T.raked({ wf: 0.72, wr: -0.68, rf: 0.32, rr: 0.32, rake: 0.425, armP: [0, 0.41, -0.22], sag: 0.022, maxF: 0.055, maxR: 0.014, maxSteer: 0.42 }), build: buildBoxer, tail: [0, 0.62, -1.06], whip: { x: 0.056, y: 0.765, z: -0.985 }, rack: [0.955, -0.747, [0.088, 0.748, -0.72]], discs: [0.066, 0.066, 1], brakes: boxerBrakes,
     wheels: (mat, M) => [0.128, 0.142].map((w) => T.wire(mat, M, 0.32, w, { discs: 0, rim: M.gilt ? M.paint : M.dark, hub: M.cast, hubR: 1.2, slick: false, rubber: [0x24221e, 0x191816, 0x211f1b] })),
     engine: (K, lvl) => { kit(K, lvl); if (lvl >= 1) K.add(rod([-0.135, 0.19, -0.425], [-0.17, 0.218, -0.425], 0.0062, 7), X.plate); // hung from the rail, clear of the brake rod
       if (lvl >= 2) { for (const z of [0.035, 0.115]) K.add(rod([0.122, 0.565, z], [0.062, 0.45, z], 0.006, 7), X.plate); K.add(tube([[0.13, 0.6, 0.012], [0.128, 0.603, -0.03], [0.09, 0.606, -0.052], [0.02, 0.606, -0.05]], 0.0165, 14, 9), RUBBER); } }, lamps: [[0, LAMP.y, LAMP.z + 0.02]], room: 1.04,
