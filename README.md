@@ -335,6 +335,10 @@ whole scene draws in a few hundred calls.
   bodies and people in towns do the same. Armpits and thighs are soft and give way by a few
   centimetres. Hands, elbows and weapons speed up and slow down like something with a weight, so
   nothing trembles or jumps, and a swing goes round the body.
+- **The view in a fight on foot** — drag with the left or the middle mouse button to move it, with
+  the right one to turn it, and use the wheel to zoom. On a touch screen two fingers move and zoom
+  and one turns. The view stays where you put it, and goes along only as far as it must when
+  somebody acts outside the picture. C, or the button with four corners, shows everybody again.
 - **Weapons in a fight on foot** — WEAPONS (G) lists every gun and melee weapon you own, with
   what each does. Changing costs 1 action point and all guns share one charge. Guns lent to the
   crew are not on the list, and the gun you carry on the road stays the same.

@@ -175,7 +175,7 @@ export class BrawlWorld {
     this.boomFx.update(dt); this.dirt.update(dt); this.sparks.update(dt); this.flash.update(dt); this.gore.update(dt); this.stamps.update?.(dt);
   }
   // the lens keeps all of these in the picture, and comes as close as that lets it: things with an x and a z
-  frame(points) { this.points = points; this.lean = null; } // lean: one of them it is a little nearer to, after frame()
+  frame(points, must = points) { this.points = points; this.lean = null; this.must = must; } // lean: one of them it is a little nearer to, after frame()   must: who has to be seen even where somebody moved the view by hand
   // everybody of L in the picture, looking that way: [to the side, back, how far away it has to be]
   room(L, yaw, a) {
     const s = Math.sin(yaw), c = Math.cos(yaw), tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2)); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of L) { const u = p.x * c - p.z * s, v = -p.x * s - p.z * c; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
@@ -183,8 +183,25 @@ export class BrawlWorld {
     const tall = a < 0.8, t = tan * (1 - (this.lift || 0) * 2), sp = Math.sin(PITCH) / t, cp = Math.cos(PITCH), lo = 1.5 / t, hi = (tall ? 5 : 4) / t, span = y1 - y0, n = THREE.MathUtils.clamp((span * (sp - cp) + hi - lo) / (2 * sp), 0, span + 1.5), v = y0 + n, u = (x0 + x1) / 2; let D = n * (sp + cp) + lo; for (const p of L) D = Math.max(D, (Math.abs(p.x * c - p.z * s - u) + 1.7) / (tan * a) + (v + p.x * s + p.z * c) * cp); return [u, v, D];
   }
   framed(dt, a) {
+    if (this.hand && this.closeT > 0.5) this.hand = null; if (this.hand && this.kept()) { this.want.set(this.hand.x, 1.1, this.hand.z); this.wide = false; return; }
     const L = this.points, s = Math.sin(this.yawT), c = Math.cos(this.yawT), tall = a < 0.8; if (!L?.length) return; let [u, v, D] = this.room(L, this.yawT, a);
     this.want.set(u * c - v * s, 1.1, -u * s - v * c); this.wide = tall && D / 21 > 2.2; if (this.wide && this.flat) this.narrow(); this.flat = !tall; const q = tall ? null : this.lean; if (q) { const dx = q.x - this.want.x, dz = q.z - this.want.z, k = Math.min(0.3, 1.7 / (Math.hypot(dx, dz) || 1)); this.want.x += dx * k; this.want.z += dz * k; D += 1; } const f = THREE.MathUtils.clamp(D / 21, 0.74, tall ? 3 : 1.85); this.fit += (f - this.fit) * ease(f > this.fit ? 3.4 : 1, dt); // back at once, closer only slowly: a turn doesn’t pump
+  }
+  // ---- the view moved by hand. It stays where it was put (hand: the spot in the middle), as near as it was, until home() or the last blow
+  ground(nx, ny, o, y = 0) { const C = this.camera; o.set(nx, ny, 0.5).unproject(C).sub(C.position); const t = (y - C.position.y) / Math.min(-1e-3, o.y); return o.multiplyScalar(t).add(C.position); }
+  put(x, z) { const E = (this.ends ||= [...this.G.all].reduce((e, h) => { const [a, b] = at(h); return [Math.min(e[0], a), Math.max(e[1], a), Math.min(e[2], b), Math.max(e[3], b), Math.max(e[4], Math.hypot(a, b))]; }, [0, 0, 0, 0, 0])), X = THREE.MathUtils.clamp(x, E[0], E[1]), Z = THREE.MathUtils.clamp(z, E[2], E[3]), k = Math.min(1, E[4] / (Math.hypot(X, Z) || 1)); this.hand ||= { x, z }; this.hand.x = X * k; this.hand.z = Z * k; } // not farther than there is ground to fight on
+  // from one point of the page to another: the ground comes along with the pointer
+  grab(x0, y0, x1, y1) {
+    if (this.closeT > 0.5) return false; const b = this.renderer.domElement.getBoundingClientRect(), to = (x, y, o) => this.ground(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2, o), p = to(x0, y0, (this._g0 ||= new THREE.Vector3())), q = to(x1, y1, (this._g1 ||= new THREE.Vector3())), f = this.focus;
+    this.put(f.x + p.x - q.x, f.z + p.z - q.z); this.must = null; f.x = this.hand.x; f.z = this.hand.z; return true;
+  }
+  home() { const was = !!this.hand || Math.abs(this.zoomT - 1) > 0.01; this.hand = null; this.zoomT = 1; this.haste = 0.7; return was; }
+  // whoever does something, or has something done to them, does not do it outside the picture: just as far as that takes. false: they do not fit, so everybody is shown again
+  kept() {
+    const L = this.must; if (!L?.length || this.intro < 1) return true; const C = this.camera, o = (this._g0 ||= new THREE.Vector3()), low = -1 + Math.min(1.2, (this.lift || 0) * 4) + 0.2, X = 0.78, Y = 0.72; let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    for (const p of L) { o.set(p.x, 1, p.z).applyMatrix4(C.matrixWorldInverse); if (o.z > -3) { this.put(p.x, p.z); return true; } o.applyMatrix4(C.projectionMatrix); x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); y0 = Math.min(y0, o.y); y1 = Math.max(y1, o.y); }
+    if (x1 - x0 > X * 2 || y1 - y0 > Y - low) { this.hand = null; return false; } const dx = x0 < -X ? x0 + X : x1 > X ? x1 - X : 0, dy = y0 < low ? y0 - low : y1 > Y ? y1 - Y : 0; if (!dx && !dy) return true;
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, p = this.ground(mx, my, o, 1), px = p.x, pz = p.z, q = this.ground(mx - dx, my - dy, o, 1); this.put(this.focus.x + px - q.x, this.focus.z + pz - q.z); return true;
   }
   // held upright there is no room at the sides: start from where you see them behind one another, with you in front
   along(me, them) { let best = 1e9; for (let k = 0; k < 6; k++) { const y = Math.PI / 4 + (k * Math.PI) / 3, s = Math.sin(y), c = Math.cos(y); let w = 0; for (const p of them) { const dx = p.x - me.x, dz = p.z - me.z; w = Math.max(w, Math.abs(dx * c - dz * s) + Math.max(0, dx * s + dz * c) * 1.5); } if (w < best - 0.01) { best = w; this.yawT = this.yaw = y; } } }
