@@ -2,8 +2,6 @@
    board scales like a game HUD, not like a web page. */
 .mm {
   --u: min(1vh, 0.62vw); --bone: #eadfc8; --amber: #f0a32a; --ink: #140b05;
-  --heavy: Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', 'Arial Narrow Bold', sans-serif-condensed, sans-serif;
-  --cond: 'DIN Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, sans-serif;
   position: relative; height: 100%; overflow: hidden; background: #050403; color: var(--bone); font-family: var(--cond); font-size: calc(var(--u) * 2.1);
 }
 .mm button { font: inherit; color: inherit; background: none; border: 0; text-align: left; }
@@ -73,7 +71,7 @@
 .mm-brief .mm-sheet dl { grid-template-columns: none; grid-auto-flow: column; justify-content: space-between; gap: calc(var(--u) * 1.6); }
 .mm-sheet dl { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: calc(var(--u) * 1.6); }
 .mm-sheet dt { font-size: calc(var(--u) * 1.8); color: #a8977a; letter-spacing: .05em; } .mm-sheet dd { font-family: var(--heavy); font-size: calc(var(--u) * 3.1); } .mm-brief .mm-sheet dd { white-space: nowrap; } .mm-sheet dd.owntime { color: var(--amber); font-variant-numeric: tabular-nums; } .mm-sheet dd.notime { color: #a8977a; }
-.mm-rule { margin-top: calc(var(--u) * 1.6); width: calc(var(--u) * 54); font-size: calc(var(--u) * 2.3); color: #d8c8aa; text-shadow: 0 1px 8px #000; }
+.mm-rule { margin-top: calc(var(--u) * 1.6); width: calc(var(--u) * 60); font-size: calc(var(--u) * 2.3); color: #d8c8aa; text-shadow: 0 1px 8px #000; }
 
 .mm-dock { left: calc(var(--u) * 5); right: calc(var(--u) * 5); bottom: calc(var(--u) * 7); display: flex; align-items: flex-end; gap: calc(var(--u) * 3); animation: mm-rise .5s .08s cubic-bezier(.15,.85,.25,1) backwards; transform: rotateX(calc(9deg + var(--my, 0) * -3deg)) translate3d(calc(var(--mx, 0) * var(--u) * -1.4), 0, 0); transform-origin: 50% 100%; }
 @keyframes mm-rise { from { opacity: 0; transform: rotateX(50deg) translateY(calc(var(--u) * 14)); } }

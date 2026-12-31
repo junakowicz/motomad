@@ -336,7 +336,7 @@ export class NetRace {
   }
   // a name over a person's head. Only over theirs: everybody else is known by the look
   tag(i) {
-    const G = this.G, a = G.ais[i], c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d'); g.font = '600 30px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = Math.min(200, g.measureText(a.name).width);
+    const G = this.G, a = G.ais[i], c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d'); g.font = '30px Motomad, "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = Math.min(200, g.measureText(a.name).width);
     g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = 'rgba(12,10,8,0.72)'; g.strokeText(a.name, 128, 24, 200); g.fillStyle = '#e6dcc4'; g.fillText(a.name, 128, 24, 200); g.fillStyle = a.cast.dot; g.fillRect(128 - w / 2, 45, w, 4);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; G.scene.add(s); this.tags.push({ i, s });
   }

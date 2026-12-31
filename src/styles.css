@@ -1,3 +1,16 @@
+/* Three faces. 'Motomad Title': the name of the game and the titles of the pages. 'Motomad': names and numbers. 'Motomad Text': small text.
+   All are cut from HiLo-Deco (Stephen Wilson, SIL Open Font License 1.1, the licence is inside the files): thicker strokes, tighter spacing, and the signs it lacks.
+   All are fitted to the size and height of the lines the pages were built for. Arrows, a star and a tick come from the fonts after them */
+@font-face { font-family: 'Motomad Title'; src: url('./fonts/MotomadDeco-Bold.ttf') format('truetype'); size-adjust: 102%; ascent-override: 94.8%; descent-override: 24.8%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: 'Motomad'; src: url('./fonts/MotomadDeco-Bold.ttf') format('truetype'); size-adjust: 102%; ascent-override: 94.8%; descent-override: 24.8%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: 'Motomad Text'; src: url('./fonts/MotomadDeco-Text.ttf') format('truetype'); size-adjust: 108%; ascent-override: 68%; descent-override: 25%; line-gap-override: 0%; font-display: swap; }
+:root {
+  --title: 'Motomad Title', Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', sans-serif-condensed, sans-serif;
+  --heavy: 'Motomad', Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', 'Arial Narrow Bold', sans-serif-condensed, sans-serif;
+  --cond: 'Motomad Text', 'DIN Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, sans-serif;
+}
+#root :is(h1, h2):not(.sb h2) { font-family: var(--title); } /* every h1 and h2 is the title of a page */
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 html, body, #root {
@@ -5,11 +18,25 @@ html, body, #root {
   overflow: hidden;
   background: #050403;
   color: #eadfc8;
-  font-family: 'DIN Condensed', 'Bahnschrift SemiCondensed', 'Roboto Condensed', 'Arial Narrow', sans-serif-condensed, sans-serif;
+  font-family: var(--cond);
   user-select: none;
 }
 
 button { font-family: inherit; cursor: pointer; }
+.bw-layer.bw-layer { font-family: var(--heavy); } .bw-tag.bw-tag em { font-family: var(--cond); } .bw-acts button small { margin-top: .22em; } .mm.bw.bw .bw-acts button b { font-size: calc(var(--u) * 2.15); letter-spacing: 0; } .mm.bw.bw .bw-acts .bw-let b { font-size: calc(var(--u) * 1.85); } /* a fight (brawl.css): the labels over heads, and the small line on a button */
+
+/* where a row was made for narrower letters */
+@media (min-aspect-ratio: 9/10) and (min-height: 521px) {
+  .mm .mm-notches button { font-size: calc(var(--u) * 1.9); } .mm .mm-notches.views button { padding-inline: calc(var(--u) * .75); font-size: calc(var(--u) * 1.7); } .mm .mm-notches.wide button { font-size: calc(var(--u) * 1.75); } .mm-dial small, .mm-options .mm-note { font-size: calc(var(--u) * 1.8); }
+  .mm .mm-options .mm-controls b { font-size: calc(var(--u) * 1.85); letter-spacing: 0; } .mm .mm-options .mm-controls span { font-size: calc(var(--u) * 1.7); line-height: 1.1; }
+  .wl .wl-gauge > span { font-size: calc(var(--u) * 1.65); } .wl .wl-gauge > b { font-size: calc(var(--u) * 2.9); } .wl .wl-serv b { font-size: calc(var(--u) * 2); } .wl .wl-serv span { font-size: calc(var(--u) * 1.6); }
+  .mm .gx-secs b { font-size: calc(var(--u) * 2.3); white-space: nowrap; } .gx-secs span { font-size: calc(var(--u) * 1.8); }
+}
+.gx-row.gx-row span { font-size: .68em; letter-spacing: 0; } .gx-row.gx-row b { letter-spacing: 0; font-size: .96em; } .bars.bars small { font-size: calc(var(--u, 7px) * 1.55); } .bars.bars.big small { font-size: calc(var(--u) * 2); letter-spacing: 0; }
+.lg-row.lg-row b small { font-size: calc(var(--u) * 1.6); letter-spacing: 0; } .rr-board.rr-board small { font-size: calc(var(--u) * 1.5); } .hud.hud .h-gun .h-bt span, .hud.hud .h-bt em { font-size: calc(var(--u) * 1.5); } .hud.hud .h-gun .h-bt span.long { font-size: calc(var(--u) * 1.3); } .hud .h-bar > span { letter-spacing: 0; }
+/* dark letters on a painted plate: the plate is worn and the strokes are thin, so they are a little thicker there */
+:is(.mm-item, .mm-pick, .gx-row, .wl-row, .wl-opt, .sn-go, .sn-lan, .ln-stay).on, :is(.mm-tag, .mm-start, .gx-act.hot, .bt-who, .wl-who, .wl-talk, .wl-trade, .su-name, .cp-acts .go, .road-acts .go, .lg-act.hot, .rr-board .me td),
+:is(.mm-notches, .su-keys, .pb-seg, .bw-acts, .lg-top nav) button.on { -webkit-text-stroke: .035em currentColor; }
 
 /* small system crosshair while riding; with the gun out the drawn sight replaces it */
 .race-screen { position: relative; height: 100%; cursor: crosshair; }

@@ -38,7 +38,7 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, life = n
 }
 
 const ToBeat = ({ t }) => <p className="with" data-testid="to-beat">Your best time on this road: {formatTime(t)}</p>;
-const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} ride with you, under your banner.</p>;
+const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, under your banner.</p>;
 
 // What can go wrong in a race with others, or null while nothing has. Everybody
 // has their own line to the host, and the boss's computer runs the race.

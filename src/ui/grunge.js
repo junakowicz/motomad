@@ -56,12 +56,12 @@ function steel(size, seed, alpha) {
 function wear(size, seed, cut) {
   return url(pixels(size, size, (i, j, o) => { const n = fbm((i / size) * 64, (j / size) * 64 + seed), s = N3((i / size) * 64, (j / size) * 192) * 0.06; o[0] = o[1] = o[2] = 255; o[3] = 255 * (1 - ss(cut, cut + 0.035, n + s)); })[0]);
 }
-export const HEAVY = "Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', 'Arial Narrow Bold', sans-serif-condensed, sans-serif";
+export const TITLE = "'Motomad Title', Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', 'Arial Narrow Bold', sans-serif-condensed, sans-serif";
 
 // the name, cut from sheet, enamelled, shot at and left outside
 function logo() {
   const W = 1500, H = 400, parts = [['MOTO', '#efe3cb', '#b7a482'], ['MAD', '#f0a32a', '#a8480f']];
-  const layout = (x) => { x.font = `900 330px ${HEAVY}`; x.textBaseline = 'alphabetic'; let w = 0; const ws = parts.map(([t]) => x.measureText(t).width); w = ws[0] + ws[1] + 14; return { ws, k: Math.min(1, (W - 90) / w) }; };
+  const layout = (x) => { x.font = `900 330px ${TITLE}`; x.textBaseline = 'alphabetic'; let w = 0; const ws = parts.map(([t]) => x.measureText(t).width); w = ws[0] + ws[1] + 14; return { ws, k: Math.min(1, (W - 90) / w) }; };
   const text = (x, dx, dy, paint) => { const { ws, k } = layout(x); x.save(); x.translate(44 + dx, 338 + dy); x.scale(k, 1); x.transform(1, 0, -0.09, 1, 0, 0); let at = 0; parts.forEach(([t], i) => { x.fillStyle = paint(i); x.fillText(t, at, 0); at += ws[i] + 14; }); x.restore(); };
   const [b, bx] = canvas(W, H); // depth: a stack of slices, rust to black
   bx.shadowColor = 'rgba(0,0,0,.85)'; bx.shadowBlur = 34; bx.shadowOffsetY = 12; text(bx, -14, 18, () => '#0a0604'); bx.shadowColor = 'transparent';
