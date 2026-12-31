@@ -47,7 +47,7 @@ export const DRIP_TRACKS = [
     points: even(drip.points),
     bumps: null,
     // two to fly off, and three low rolls where beads have drifted over the road
-    jumps: [{ sFrac: drip.frac('j1'), height: 1.7, width: 16 }, { sFrac: drip.frac('j2'), height: 1.9, width: 18 }, { sFrac: drip.frac('j1') - 330 / drip.length, height: 0.5, width: 12 }, { sFrac: drip.frac('silos') + 40 / drip.length, height: 0.6, width: 13 }, { sFrac: drip.frac('works') - 60 / drip.length, height: 0.45, width: 12 }],
+    jumps: [{ sFrac: drip.frac('j1'), height: 1.5, width: 20 }, { sFrac: drip.frac('j2'), height: 1.6, width: 21 }, { sFrac: drip.frac('j1') - 330 / drip.length, height: 0.4, width: 18 }, { sFrac: drip.frac('silos') + 40 / drip.length, height: 0.45, width: 18 }, { sFrac: drip.frac('works') - 60 / drip.length, height: 0.4, width: 18 }],
     tunnels: [],
     bridges: [],
     villages: [],

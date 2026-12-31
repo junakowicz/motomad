@@ -131,8 +131,7 @@ whole scene draws in a few hundred calls.
   lit-window skyscrapers, neon signs and glyph billboards, glowing
   cyan/pink lane delineators), `ISLA VERDE` (a 7.3 km island run —
   cliff coast, jungle canopy, a mountain tunnel, a girder bridge over a
-  gorge, and a crest that genuinely launches you: the terrain-following
-  physics lets go when the ground drops away faster than gravity) and
+  gorge, and one crest that lifts a fast bike off the road) and
   `MOJAVE CROSS` (dirt, whoop rollers, two tabletop jumps, a dry-gulch
   trestle bridge).
 - **Taillight streaks** — every bike drags an additive red light trail
@@ -169,7 +168,8 @@ whole scene draws in a few hundred calls.
   (`best.js`), there and back separately. It is on the map card and on the
   loading card, and in the race it stands under the clock with the live gap:
   green is ahead of it, red is behind. A wrecked rider has no time, and a new
-  best pays nothing extra.
+  best pays nothing extra. Times belong to an `ERA`: when the bikes change speed
+  the old ones stop counting, but stay in the save.
   Races from the menu, package runs and the championship share another time for
   each track (`motomad-times`), shown on the track list. KNOCKOUT has none: it is
   over before the line.
@@ -181,7 +181,8 @@ whole scene draws in a few hundred calls.
   (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
   seven levels, each dearer than the one before. The mechanic works on engine, tyres
   and brakes in six levels, which belong to one bike, and the dealer sells the
-  factory guns (`career.js`, `weapons.js`). The garage sells nothing: it shows what
+  factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
+  with the engine at level 6: a bike is sold slower than that. The garage sells nothing: it shows what
   you have and takes you to whoever does the next step.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
@@ -472,10 +473,13 @@ between the two. The interesting parts:
   articulate correctly from the constraint, and nothing can clip the road.
 - **Wheelies & stoppies.** Hard launch at low speed lifts the front (and
   dulls the steering); hard braking dips the nose.
-- **Jumps.** Grounded, the bike's vertical velocity follows the terrain
-  slope; when the ground falls away faster than gravity pulls (whoop or
-  tabletop crest), it simply becomes airborne — no special "jump" code.
-  Hard landings scrub speed; brutal ones crash.
+- **Humps and jumps.** The weight rides on springs (`springs.js`), the same for
+  the player and everybody else. Small humps go into them. When the weight rises
+  further than they reach, the wheels leave the ground, and the bike flies with
+  the speed the weight had. What counts on landing is how hard you meet the road,
+  not how fast you fall. Hard landings scrub speed; brutal ones crash.
+  No road has a crest too sharp for the fastest bike (`roadline.js`): you only
+  leave the ground where a track lists one of its `jumps`.
 - **Surfaces.** On-road vs off-road grip/top-speed/drag per track, plus
   per-bike-type modifiers (slicks suffer on dirt, knobbies on tarmac).
 - **Barriers.** Shallow contact glances off with a speed penalty; a hard

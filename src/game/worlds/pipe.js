@@ -49,7 +49,7 @@ export const PIPE_TRACKS = [
     points: road.points,
     bumps: null,
     // one jump: over a length of the main that was never laid, through the ring that still hangs there
-    jumps: [{ sFrac: f.sleeve, height: 1.8, width: 17 }],
+    jumps: [{ sFrac: f.sleeve, height: 1.4, width: 24 }],
     tunnels: [],
     // what does not lie on the ground, and is drawn by hand (own: world.js)
     bridges: [{ from: at('ramp', 40), to: at('slit', 24), own: true }, { from: at('hallE', 20), to: at('amE', 150), own: true }],

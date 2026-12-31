@@ -83,6 +83,7 @@ export class RideBody {
     // ---- machine
     const load = 1 / Math.max(0.5, Math.cos(i.lean)) - 1, mf = rig.maxF, mr = rig.maxR;
     let tf = clamp(-ax / 11, -0.45, 1) * mf * 0.72 + load * mf * 0.45, tr = clamp(ax / 11, -0.55, 1) * mr * 0.55 + load * mr * 0.6;
+    if (i.heave) { const q = clamp(-i.heave, -0.12, 0.16) * 0.5; tf += q; tr += q; } // the weight, a moment behind the wheels (springs.js)
     if (i.airborne) { tf = -rig.sag; tr = -rig.sag; } if (i.wheelie > 0.1) { tf = -rig.sag; tr += mr * 0.4 * clamp(i.wheelie / 0.5, 0, 1); }
     const wb = rig.wf - rig.wr, geo = Math.atan(wb * i.yaw / Math.max(V, 3)) * 1.35 * sm(V, 0.5, 5);
     const ts = clamp(geo - this.lr * 0.055 * sm(V, 5, 18) - (i.slip || 0) * 1.05 + (i.steer || 0) * 0.16 * slow * sm(V, 0.3, 2) + Math.sin(this.t * 2.6 + this.seed) * 0.035 * slow * sm(V, 0.6, 3) + Math.sin(this.t * 41) * this.slap * 0.1, -rig.maxSteer, rig.maxSteer);

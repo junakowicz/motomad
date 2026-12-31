@@ -6,6 +6,7 @@
 // skill is how boldly they take a corner, style (rivals.js) is how they race.
 
 import { surfaceMods } from './bikes.js';
+import { Springs } from './springs.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const PLAIN = { brake: 0.7, exit: 1, tight: 0, line: 1, weave: 1, slip: 0, fade: 0, react: 0, tow: 0, block: 0, push: 0, form: 0 };
@@ -58,6 +59,7 @@ export class AIRider {
     this.y = 0;
     this.vy = 0;
     this.airborne = false;
+    this.springs = new Springs(track.def.surface === 'dirt');
     this.prevGy = null;
     this.newRace();
   }
@@ -71,28 +73,18 @@ export class AIRider {
     this.onBrakes = false;
   }
 
-  // grounded: follow the terrain — unless it drops away faster than gravity
-  // can pull us (a crest at speed), then fly a ballistic arc and land
+  // on the same springs as the player (springs.js): small humps go into them,
+  // a big one throws the bike, and then it flies until it comes down
   updateVertical(dt) {
-    const gy = this.track.heightAt(this.s);
-    if (this.prevGy === null) this.prevGy = gy;
-    if (!this.airborne) {
-      const tvy = (gy - this.prevGy) / dt;
-      const eps = Math.max(0.6, 0.022 * this.speed);
-      if (tvy < this.vy - 9.81 * dt - eps && this.speed > 12) {
-        this.airborne = true; // launched
-        this.y = Math.max(this.y, gy);
-      } else {
-        this.vy = Math.abs(tvy) > 30 ? 0 : tvy; // teleport guard
-        this.y = gy;
-      }
+    const gy = this.track.heightAt(this.s), sp = this.springs;
+    if (this.prevGy === null) { this.prevGy = gy; sp.at(gy); }
+    if (this.airborne) {
+      this.vy -= 9.81 * dt; this.y += this.vy * dt;
+      if (this.y <= gy) { this.y = gy; this.airborne = false; sp.land(gy, this.vy); }
     } else {
-      this.vy -= 9.81 * dt;
-      this.y += this.vy * dt;
-      if (this.y <= gy) {
-        this.y = gy;
-        this.airborne = false;
-      }
+      const raw = (gy - this.prevGy) / dt, gv = Math.abs(raw) > 30 ? 0 : raw; // put somewhere else: no push
+      if (gv !== raw || this.speed < 9) sp.at(gy);
+      this.y = gy; this.vy = gv; if (this.speed >= 9 && sp.step(gy, gv, dt)) { this.airborne = true; this.vy = sp.v; }
     }
     this.prevGy = gy;
   }

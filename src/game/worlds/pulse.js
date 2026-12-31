@@ -48,7 +48,7 @@ export const PULSE_TRACKS = [
     points: pulse.points,
     bumps: null,
     // a cable as thick as a cow under the road, and a speed bump nobody has slowed down for since
-    jumps: [{ sFrac: pulse.frac('j1'), height: 1.9, width: 19 }, { sFrac: pulse.frac('j2'), height: 1.35, width: 14 }],
+    jumps: [{ sFrac: pulse.frac('j1'), height: 1.5, width: 25 }, { sFrac: pulse.frac('j2'), height: 1.2, width: 23 }],
     tunnels: [],
     bridges: [{ from: pulse.frac('brA'), to: pulse.frac('brB'), water: false, own: true, deep: 46 }],
     villages: [],

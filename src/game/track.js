@@ -3,6 +3,7 @@ import { World } from './world.js';
 import { ZONE_MOODS } from './looks.js';
 import { openEdges } from './fall.js';
 import { planPortals } from './portal.js';
+import { easeRoad } from './roadline.js';
 
 // Track: an OPEN A->B Catmull-Rom spline sampled every ~3 m into a lookup
 // table. Everything queries this table: physics (nearest centreline point,
@@ -33,7 +34,7 @@ export class Track {
       t.normalize();
       tans.push(t);
       this.samples.push({
-        x: p.x, y: p.y + this.bump(u * this.length), z: p.z,
+        x: p.x, y: p.y, z: p.z,
         tx: t.x, tz: t.z,
         nx: t.z, nz: -t.x, // left normal = up x tangent
         s: i * this.ds,
@@ -41,6 +42,10 @@ export class Track {
         curv: 0,
       });
     }
+    // no crest sharper than the speed allows (roadline.js), and what is a hump on purpose on top of that
+    const S = this.samples, far = S.slice(1).map((q, i) => Math.max(0.01, Math.hypot(q.x - S[i].x, q.z - S[i].z)));
+    const line = easeRoad(S.map((q) => q.y), far, def.surface, (def.jumps || []).map((j) => j.sFrac * this.length));
+    S.forEach((q, i) => { q.y = line[i] + this.bump(q.s); });
     // signed curvature from tangent rotation between neighbours, lightly
     // smoothed; the open ends just copy their neighbour
     const raw = [];
@@ -124,12 +129,12 @@ export class Track {
     const d = this.def;
     let h = 0;
     if (d.bumps) {
-      // irregular dune rollers: seeded CLUSTERS of 3-5 gaussian swells with
+      // irregular dune rollers: seeded CLUSTERS of 2-4 gaussian swells with
       // long flat runs between — reads like natural desert, not corrugation
       if (!this._whoops) this._buildWhoops();
       for (const w of this._whoops) {
         const dx = s - w.s;
-        if (dx > -45 && dx < 45) h += w.a * Math.exp(-(dx * dx) / (w.w * w.w));
+        if (dx > -80 && dx < 80) h += w.a * Math.exp(-(dx * dx) / (w.w * w.w));
       }
     }
     for (const j of d.jumps || []) {
@@ -148,12 +153,12 @@ export class Track {
     const list = [];
     let s = 180 + rng() * 220; // the grid always sits flat
     while (s < this.length - 220) {
-      const n = 3 + Math.floor(rng() * 3); // 3-5 rollers per cluster
+      const n = 2 + Math.floor(rng() * 3); // 2-4 rollers per cluster
       for (let k = 0; k < n && s < this.length - 220; k++) {
-        list.push({ s, a: amp * (0.8 + rng() * 0.35), w: 13 + rng() * 4 });
-        s += 55 + rng() * 30;
+        list.push({ s, a: amp * (0.8 + rng() * 0.35), w: 20 + rng() * 6 }); // long enough to roll over them at speed, not to be thrown by each one
+        s += 75 + rng() * 45;
       }
-      s += 190 + rng() * 170; // flat run before the next cluster
+      s += 240 + rng() * 220; // flat run before the next cluster
     }
     this._whoops = list;
   }

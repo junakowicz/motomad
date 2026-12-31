@@ -2604,7 +2604,7 @@ export class Game {
       if (every === 1 || (this._tick + i) % every === 0 || ai.aiming) {
         ride.update(Math.min(ride.skip, 0.1), {
           speed: ai.speed, lean: p.lean + ride.rock.x, yaw: ai.yawRate || 0, slip: 0, top: ai.vmax, pitch: g.rotation.x,
-          throttle: ai.throttleRamp, airborne: ai.airborne, onRoad: true, oneHand: ai.aiming, stun: ai.stunTimer > 0,
+          throttle: ai.throttleRamp, airborne: ai.airborne, heave: ai.springs && !ai.airborne ? ai.springs.y - ai.y : 0, onRoad: true, oneHand: ai.aiming, stun: ai.stunTimer > 0,
           want: this.leanAhead(ai.s, ai.speed), look: this.lookAhead(ai.s, ai.speed) });
         ride.skip = 0; D.awake = true;
       }
@@ -2731,7 +2731,7 @@ export class Game {
     const cap = P.spec.maxLean * clamp(Math.abs(P.speed) / 14, 0.25, 1);
     ride.update(dt, {
       speed: P.speed, lean, yaw: P.yawRate, slip, top: P.spec.topSpeed, pitch: m.rotation.x, wheelie: P.wheelie,
-      throttle: inp.throttle, brake: Math.max(inp.brake, inp.rear ? 0.4 : 0), steer: inp.steer, airborne: P.airborne, onRoad: P.info.onRoad,
+      throttle: inp.throttle, brake: Math.max(inp.brake, inp.rear ? 0.4 : 0), steer: inp.steer, airborne: P.airborne, heave: P.springs && !P.airborne ? P.springs.y - P.y : 0, onRoad: P.info.onRoad,
       oneHand: this.gunOut, stun: P.stunTimer > 0, want: this.leanAhead(P.info.s, P.speed), look: lean * 0.25 + this.lookAhead(P.info.s, P.speed) * 0.7 });
   }
 

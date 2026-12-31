@@ -41,7 +41,7 @@ export const SPORE_TRACKS = [
     margin: 5.5,
     points: sporewood.points,
     bumps: { amp: 0.5, wavelength: 64 },
-    jumps: [{ sFrac: sporewood.frac('j1'), height: 1.3, width: 13 }, { sFrac: sporewood.frac('j2'), height: 1.9, width: 17 }, { sFrac: sporewood.frac('j3'), height: 1.7, width: 15 }],
+    jumps: [{ sFrac: sporewood.frac('j1'), height: 1.2, width: 18 }, { sFrac: sporewood.frac('j2'), height: 1.6, width: 20 }, { sFrac: sporewood.frac('j3'), height: 1.5, width: 20 }],
     tunnels: [],
     bridges: [],
     villages: [],

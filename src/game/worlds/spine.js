@@ -41,7 +41,7 @@ export const SPINE_TRACKS = [
     points: spine.points,
     fine: true, // every 3 m step really is 3 m, or a bike hops where the road only bends
     bumps: null, // it was laid by people who had time
-    jumps: [{ sFrac: spine.frac('j1'), height: 1.5, width: 14 }, { sFrac: spine.frac('j2'), height: 1.3, width: 13 }],
+    jumps: [{ sFrac: spine.frac('j1'), height: 1.4, width: 24 }, { sFrac: spine.frac('j2'), height: 1.2, width: 23 }],
     tunnels: [],
     bridges: [{ from: spine.frac('thighA'), to: spine.frac('thighB'), own: true }], // own: the scenery brings the bridge
     villages: [],

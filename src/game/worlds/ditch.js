@@ -62,7 +62,7 @@ export const DITCH_TRACKS = [
     margin: 7,
     points: canal.points,
     bumps: null, // silt settles flat; the sills are the jumps
-    jumps: [{ sFrac: canal.frac('leap'), height: 0.8, width: 14 }, { sFrac: canal.frac('top'), height: 0.55, width: 13 }],
+    jumps: [{ sFrac: canal.frac('leap'), height: 1.1, width: 18 }, { sFrac: canal.frac('top'), height: 0.7, width: 17 }],
     tunnels: [],
     bridges: [],
     villages: [],

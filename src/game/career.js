@@ -13,7 +13,7 @@ const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts
 // bike starts with none of it and keeps its own; what you have learned comes along.
 // How many levels there are is how many costs there are, and nobody else counts them.
 export const MONEY = 'scrap'; // things cost scrap, skills cost points
-export const UPGRADES = { // gives: what each level adds, as a part of what the bike has from the factory
+export const UPGRADES = { // gives: what each level adds, as a part of what the bike has from the factory. All six of the engine come to DONE in bikes.js
   engine: { name: 'ENGINE', gives: { topSpeed: 0.03, accel: 0.04 }, desc: '+3% top speed and +4% acceleration for each level', costs: [100, 150, 200, 250, 300, 350] },
   tires: { name: 'TYRES', gives: { grip: 0.025, leanSpeed: 0.03 }, desc: '+2.5% grip and a quicker lean for each level', costs: [60, 100, 140, 180, 220, 260] },
   brakes: { name: 'BRAKES', gives: { brake: 0.05 }, desc: '+5% braking power for each level', costs: [40, 70, 100, 130, 160, 190] },

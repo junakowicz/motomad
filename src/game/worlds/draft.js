@@ -52,8 +52,8 @@ export const DRAFT_TRACKS = [
     fine: true, // even steps along the curve
     points: draft.points,
     bumps: null,
-    // two places where the road was printed with a lump in it
-    jumps: [{ sFrac: at('printer', 120), height: 1.5, width: 15 }, { sFrac: at('blank', 215), height: 1.7, width: 16 }],
+    // one place where the road was printed with a lump in it
+    jumps: [{ sFrac: at('printer', 120), height: 1.4, width: 24 }],
     tunnels: [],
     bridges: [{ from: draft.frac('brA'), to: draft.frac('brB'), water: false, own: true }],
     villages: [],

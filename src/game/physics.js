@@ -7,11 +7,12 @@
 // tyres can only supply `grip · g` of lateral acceleration; ask for more and
 // the surplus becomes understeer, growing slip angle (the back steps out) and
 // speed scrub. Rear brake deliberately over-rotates for powerslides. Vertical
-// motion follows the track surface until the ground falls away faster than
-// gravity — which is exactly what launches you off tabletops and whoops.
+// motion follows the track surface on springs (springs.js) until the weight has
+// risen further than they reach: small humps go into them, big ones throw you.
 
 import { surfaceMods } from './bikes.js';
 import { meet, besideIt } from './portal.js';
+import { Springs } from './springs.js';
 
 export const G = 9.81;
 
@@ -39,6 +40,7 @@ export class BikePhysics {
     this.vy = 0;
     this.prevGy = 0;
     this.airborne = false;
+    this.springs = new Springs(this.dirt);
     this.heading = 0;
     this.speed = 0;
     this.lean = 0;       // roll angle, +ve = leaning into a left turn
@@ -86,6 +88,7 @@ export class BikePhysics {
     // phantom height delta
     this.y = this.track.heightAt(q.s);
     this.prevGy = this.y;
+    this.springs.at(this.y);
   }
 
   respawn() {
@@ -108,28 +111,6 @@ export class BikePhysics {
     const up = this.steepest() * dt;
     this.y = gy - this.y > up * 1.5 ? this.y + up : gy;
     return this.y === gy;
-  }
-
-  // crest take-off test: does holding the ground here demand more downward
-  // acceleration than gravity provides? (v² x local downward curvature > g)
-  launchCheck(s, gy) {
-    const v = this.speed;
-    if (Math.abs(v) < 9) return false; // walking pace never launches
-    if (s > this.track.length - 4) return false; // heights stop at the road's end: that is no crest
-    const H = 2.5; // slope sampling half-window in metres
-    const hBack = this.track.heightAt(Math.max(0, s - H));
-    const hFwd = this.track.heightAt(s + H);
-    const slopeBack = (gy - hBack) / H;   // face we rode up
-    const slopeFwd = (hFwd - gy) / H;     // face falling away ahead
-    // the two slope midpoints sit H apart, so the second derivative is
-    // their difference over H (dividing by 2H halves the real curvature)
-    const curvDown = (slopeBack - slopeFwd) / H; // >0 over a crest
-    if (curvDown * v * v > G * 1.15) {
-      // fly off along the take-off face's tangent
-      this.vy = Math.max(this.vy, slopeBack * Math.abs(v));
-      return true;
-    }
-    return false;
   }
 
   stun(d) {
@@ -339,42 +320,30 @@ export class BikePhysics {
       if (drop > 3) { this.fell = true; this.info.s = q2.s; this.info.lateral = q2.lateral; return; }
       gy -= clamp(drop - 0.35, 0, 3);
     }
-    this.vy -= G * dt;
-    this.y += this.vy * dt;
-    if (this.y <= gy) {
-      if (this.airborne) {
-        // landing
-        const impact = -this.vy;
+    const sp = this.springs, gv = this.terrainVy(gy, dt);
+    if (this.airborne) {
+      this.vy -= G * dt;
+      this.y += this.vy * dt;
+      if (this.y <= gy) {
+        // landing: what counts is how hard you meet the ROAD. Coming down along a
+        // slope that falls away with you is soft, dropping on to the flat is not
+        const impact = gv - this.vy;
         this.info.landed = impact;
         if (impact > 13) { this.y = gy; this.crash(); return; }
         if (impact > 7) this.speed *= 0.88;
         this.airborne = false;
-        this.y = gy;
+        this.y = gy; sp.land(gy, this.vy); this.vy = gv;
       }
-      // follow terrain — UNLESS this is a genuine take-off. Real physics:
-      // over a crest the ground curves away beneath you; staying glued
-      // demands downward acceleration of v² x curvature. The moment that
-      // exceeds gravity, the wheels can't be held down — you fly. Slope is
-      // sampled a few metres either side so the piecewise-linear terrain
-      // doesn't spike the estimate at mesh vertices, and v² makes speed
-      // the deciding factor: the same hump is nothing at 60 and a launch
-      // at 140.
-      if (this.climb(gy, dt) && this.launchCheck(q2.s, gy)) {
-        this.airborne = true; // vy already set to the take-off slope
-      } else {
-        this.vy = this.terrainVy(gy, dt);
-      }
-    } else if (this.y > gy + 0.06) {
-      this.airborne = true;
+    } else if (Math.abs(this.speed) < 9) { // at walking pace nothing throws you: down to the ground, or off an edge
+      this.vy -= G * dt; this.y += this.vy * dt;
+      if (this.y > gy + 0.06) this.airborne = true; else { this.climb(gy, dt); this.vy = gv; }
+      sp.at(this.y);
     } else {
-      // a freshly-launched bike sits millimetres over the ground for a few
-      // steps — re-glueing it here would kill every gentle crest jump, so
-      // once ballistic it stays ballistic until it actually touches down
-      if (this.airborne || this.launchCheck(q2.s, gy)) {
-        this.airborne = true;
-      } else {
-        this.y = gy;
-        this.vy = this.terrainVy(gy, dt);
+      const was = this.y;
+      if (was - gy > 0.06 + this.steepest() * dt) { this.airborne = true; this.vy = sp.v; } // over an edge
+      else {
+        this.climb(gy, dt); if (gv === 0 && this.y > was) sp.lift(this.y - was); // a kerb: the wheels go up it, nobody is thrown
+        this.vy = gv; if (sp.step(this.y, gv, dt)) { this.airborne = true; this.vy = sp.v; }
       }
     }
     this.prevGy = gy;

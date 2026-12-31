@@ -98,7 +98,7 @@ export const SKIN_TRACKS = [
     land, tint,
     bumps: null,
     // two, and both of them because of what is under them: the lip of a channel, which who does not fly over rides through, a hand deep, and a place where one raft rode up on another
-    jumps: [{ sFrac: skin.frac('gap') + 4 / skin.length, height: 2.1, width: 14 }, { sFrac: skin.frac('gap') + 40 / skin.length, height: -1.12, width: 15 }, { sFrac: skin.frac('gap') + 62 / skin.length, height: -1.12, width: 15 }, { sFrac: skin.frac('rafted') + 62 / skin.length, height: 1.5, width: 15 }],
+    jumps: [{ sFrac: skin.frac('gap') + 4 / skin.length, height: 1.2, width: 19 }, { sFrac: skin.frac('gap') + 40 / skin.length, height: -1.12, width: 15 }, { sFrac: skin.frac('gap') + 62 / skin.length, height: -1.12, width: 15 }, { sFrac: skin.frac('rafted') + 62 / skin.length, height: 1.4, width: 19 }],
     tunnels: [],
     bridges: [],
     villages: [],
