@@ -14,6 +14,7 @@ import { Solid } from '../solid.js';
 //   up     0 the gun hangs, 1 it is on the line; aim: where to, in their own space
 //   long   both hands on it       kick  0..1 right after a shot
 //   act    a strike, a gesture, getting up (acts.js), or null     flinch  1 the moment it hits, then 0
+//   iron   what they hit with instead of the gun (blowModels.js), or false
 //   limp   1: the right leg does not want to      arm  1: the right arm hangs
 //   give   what a hit does to them at the moment (struck.js), or null
 //   worn   0..1 how little life there is left: they stoop, and they breathe hard
@@ -22,7 +23,15 @@ import { Solid } from '../solid.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), eul = new THREE.Euler(0, 0, 0, 'YXZ'), E3 = (x, y, z, q) => q.setFromEuler(eul.set(x, y, z, 'YXZ')), mix = (a, b, k) => a + (b - a) * k, sm = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Quaternion(), qF = new THREE.Quaternion(), qG = new THREE.Quaternion(), q_ = new THREE.Quaternion(), m4 = new THREE.Matrix4(), hip = V(), foot = V(), hand = V(), sh = V(), pole = V(), k_ = V(), e_ = V(), off = V(), dir = V(), up_ = V(), x_ = V(), y_ = V(), grip = V(), A0 = V(0, 0, 1), d0 = V(), u0 = V();
 const frame = (d, u, q) => { x_.crossVectors(u, d).normalize(); y_.crossVectors(d, x_); return q.setFromRotationMatrix(m4.makeBasis(x_, y_, d)); }; // z along d, y as near to u as it gets
-const REST = [[-0.06, -0.36, 0.2], [0.3, 0.35, 0.9]]; // the iron, waiting: where the fist is from the shoulder, and which way it points
+// What they hit with, waiting: where the fist is from the shoulder, which way it points, how much of it is in front of the hand (solid.js keeps that out of them), how far the hand is turned on the handle (a bar lies across the fingers, a gun does not),
+// how far they stand side on behind it, and where the left hand is if it is not on it as well (blowModels.js, fore)
+export const HOLD = {
+  iron: { r: [-0.06, -0.34, 0.22], d: [0.24, 0.62, 0.72], len: 0.42, tilt: 0.75 }, knuckles: { r: [0.02, -0.15, 0.29], d: [0.12, 0.22, 1], len: 0.05, tilt: 0, turn: 0.3, l: [-0.04, -0.1, 0.34] }, piston: { r: [-0.02, -0.22, 0.27], d: [0.12, 0.16, 1], len: 0.1, tilt: 0, turn: 0.35, l: [-0.03, -0.1, 0.34] },
+  knife: { r: [-0.02, -0.29, 0.29], d: [0.24, 0.16, 1], len: 0.28, tilt: 0.45, turn: 0.3, l: [0.02, -0.18, 0.3] }, chain: { r: [-0.12, -0.3, 0.2], d: [0.05, 0.7, 0.6], len: 0.2, tilt: 0.8 }, machete: { r: [-0.08, -0.32, 0.22], d: [0.2, 0.66, 0.7], len: 0.52, tilt: 0.8, turn: 0.15 },
+  spear: { r: [-0.02, -0.4, 0.01], d: [0.24, 0.25, 0.98], len: 0.95, tilt: 0.5, turn: 0.57 }, sledge: { r: [0.13, -0.14, 0.24], d: [-0.41, 0.74, 0.32], len: 0.56, tilt: 0.95, turn: 0.15 }, prod: { r: [-0.04, -0.32, 0.25], d: [0.22, 0.24, 0.95], len: 0.66, tilt: 0.5, turn: 0.3, l: [0.04, -0.26, 0.26] }, saw: { r: [0.0, -0.4, 0.1], d: [0.24, 0.1, 1], len: 0.56, tilt: 0, turn: 0.35 },
+};
+// how far along the thing the left hand can get hold of it: where it should be if the arm is long enough, else as near to that as it is
+const slide = (sh, at, d, fore, far) => { e_.subVectors(sh, at); const m = e_.dot(d), h = Math.sqrt(Math.max(0, far * far - Math.max(0, e_.lengthSq() - m * m))); return Math.min(Math.max(fore, m - h), m + h); };
 
 // Where the feet want to be: one in front of the other, the further apart the lower they are or the more they mean it. They get there in steps
 const WAY = [[0, 0, 0], [0, 0, 0]];
@@ -31,7 +40,7 @@ export function stand(r, low, up, iron = false) { const w = Math.max(low, up ? 0
 export function stance(r, { g, low = 0, up = 0, aim = A0, long = false, kick = 0, flinch = 0, side = 1, limp = 0, arm = 0, iron = false, t = 0, headY = 0, armed = true, give = null, act = null, worn = 0, lunge = null } = {}) {
   if (!r.walkBind) poseFolk(r); // works out the lengths of this body's limbs
   const J = r.J, B = r.bones, go = g.go, jog = g.jog * go, still = 1 - go, br = Math.sin(t * (1.9 + 1.7 * worn)) * (0.014 + 0.024 * worn), ka = r.size, g1 = r.walkBind.gl, tl = (g1.L1 + g1.L2) / 0.86; const v = act; if (v) up *= 1 - v[AT.gun]; if (give) up *= give.up; const two = long ? up : up * 0.35, y = v ? v[AT.y] : 0, knee = Math.max(give ? give.knee : 0, v ? v[AT.knee] : 0), rear = give && give.knee > 0.01 ? give.rear : 'r';
-  low = Math.max(low * (1 - go * 0.6), flinch * 0.12) * (1 - Math.max(knee, y)); const turn = -0.5 * two + flinch * 0.35 * side; // side on behind the gun
+  low = Math.max(low * (1 - go * 0.6), flinch * 0.12) * (1 - Math.max(knee, y)); const turn = -0.5 * two + flinch * 0.35 * side - (iron ? (HOLD[iron.id].turn || 0) * (1 - go * 0.6) : 0), grab = !!iron && iron.fore != null && !arm; // side on behind the gun. grab: both hands on what they hit with
   const ur = g.u + 0.5 - Math.floor(g.u + 0.5), sore = limp * go * (ur < 0.6 ? Math.sin((ur / 0.6) * Math.PI) : 0), lean = jog * 0.05 + low * 0.34 + up * 0.07 - kick * 0.09 - flinch * 0.3 + worn * 0.13 * (1 - y), calm = 1 - up * 0.65; // sore: the bad leg has all of them on it
   E3(-0.524 + lean * 0.35 + low * 0.12, turn * 0.6, 0, qP).premultiply(E3(g.pel[1], g.pel[0] * calm, g.pel[2] + sore * 0.05, q_)); E3(-0.925 + lean + br, turn, 0, qC).premultiply(E3(g.chest[1] + sore * 0.06, g.chest[0] * calm, g.chest[2] * calm + sore * 0.13, q_)); E3(up * 0.03 + low * 0.05 + flinch * 0.25 + br + g.head[1], mix(headY + g.head[0], Math.atan2(aim.x, aim.z), up), up * (long ? -0.08 : -0.03) + g.head[2], qH); if (worn) qH.premultiply(E3(worn * 0.1 * (1 - y), 0, 0, q_));
   if (v) { const p = AT.pel, c = AT.chest, h = AT.head; qP.premultiply(E3(v[p], v[p + 1], v[p + 2], q_)); qC.premultiply(E3(v[c], v[c + 1], v[c + 2], q_)); qH.premultiply(E3(v[c] + v[h], v[c + 1] + v[h + 1], v[c + 2] + v[h + 2], q_)); } if (give) { qP.premultiply(give.P); qC.premultiply(give.C); qH.premultiply(give.H); }
@@ -59,7 +68,7 @@ export function stance(r, { g, low = 0, up = 0, aim = A0, long = false, kick = 0
     hand.set(s * 0.085, -0.497, 0.05); pole.set(s * 0.35, -0.1, -1); let loose = true; const A = g.a[sd], a = go * Math.max(-1, Math.min(1, A[2] * 1.8));
     if (go) { const c = Math.cos(0.1), n = Math.sin(0.1) * s, l1 = r.walkBind['a' + sd].L1 / ka, l2 = r.walkBind['a' + sd].L2 / ka; k_.set(A[0] * c - A[1] * n, A[0] * n + A[1] * c, A[2]).multiplyScalar(l1); swung.set(A[3] * c - A[4] * n, A[3] * n + A[4] * c, A[5]).multiplyScalar(l2).add(k_); e_.copy(swung).normalize(); k_.addScaledVector(e_, -k_.dot(e_)); if (k_.lengthSq() > 1e-5) pole.normalize().lerp(k_.normalize(), go); hand.lerp(swung, go); } else swung.copy(hand); let held = false, free = 1;
     if (s < 0 && armed && !arm) { // right: carried low, or on the line, or on its way down on somebody
-      held = true; if (iron) { hand.set(...REST[0]).lerp(swung, go * 0.5); dir.set(...REST[1]).normalize(); up_.set(0, 1, 0.2); }
+      held = true; if (iron) { const H = HOLD[iron.id]; hand.set(H.r[0], H.r[1], H.r[2]).lerp(swung, grab ? 0 : go * 0.5); dir.set(H.d[0], H.d[1], H.d[2]).normalize(); up_.set(0, 1, 0.2); }
       else {
         if (long) { hand.set(0.01 + a * 0.02, -0.33 + jog * 0.05, 0.14 + a * 0.035); dir.set(0.66, -0.34 + jog * 0.2, 0.66); } else { hand.set(-0.06, -0.4, 0.2).lerp(swung, go * 0.6); dir.set(0.18, -0.72 + jog * 0.35, 0.66 + jog * 0.1); } dir.normalize(); up_.set(0, 1, 0.35);
         if (up > 0) { d0.copy(aim).normalize(); x_.crossVectors(Y, d0).normalize(); d0.applyAxisAngle(x_, -kick * (long ? 0.12 : 0.24)); u0.crossVectors(d0, x_); off.copy(d0).multiplyScalar((long ? 0.3 : 0.5) - kick * (long ? 0.07 : 0.05)); off.y -= long ? 0.13 : 0.02; if (long) off.addScaledVector(x_, 0.07); hand.lerp(off, up); arc(dir, d0, up); up_.lerp(u0, up).normalize(); }
@@ -67,9 +76,13 @@ export function stance(r, { g, low = 0, up = 0, aim = A0, long = false, kick = 0
       pole.set(-0.6, -0.8, -0.35);
     } else if (s > 0 && long && armed && !arm && !iron) { // left: under the barrel
       off.copy(hand); hand.copy(grip).addScaledVector(dir, r.gun?.fore ?? 0.27); hand.y -= 0.02 * ka; pole.set(0.5, -0.9, 0); free = body.holds(sh, hand, pole, r.walkBind.al); hand.sub(sh).multiplyScalar(1 / ka); if (free < 1) hand.lerp(off.set(0.06, -0.36, 0.2), 1 - free);
-    } else if (s > 0 && up > 0 && !long) hand.lerp(off.set(0.1, -0.3, 0.26), up * 0.8); else if (arm && s < 0) { hand.set(-0.02 + Math.sin(t * 1.3) * 0.01, -0.47, 0.06 + a * 0.05); loose = false; }
+    } else if (s > 0 && grab) { // the left hand on it as well: the shoulder comes along, and it lets go before the arm would go through them
+      off.copy(hand); const far = (r.walkBind.al.L1 + r.walkBind.al.L2) * 0.97, where = () => { if (iron.fore.length) hand.set(iron.fore[0], iron.fore[1], iron.fore[2]).applyQuaternion(qG).add(grip); else hand.copy(grip).addScaledVector(dir, slide(sh, grip, dir, iron.fore, far)); return hand; };
+      { const x = -k_.subVectors(where(), sh).dot(x_.set(1, 0, 0).applyQuaternion(qC)) / ka, a = Solid.across(x); if (a) { cl.quaternion.premultiply(q_.setFromAxisAngle(y_.set(0, 1, 0).applyQuaternion(qC), -a)); sh.subVectors(J.upperarm_l, J.clavicle_l).applyQuaternion(cl.quaternion).add(cl.position); where(); } }
+      pole.set(0.6, -0.8, -0.1); free = body.holds(sh, hand, pole, r.walkBind.al, 1.2); hand.sub(sh).multiplyScalar(1 / ka); if (free < 1) hand.lerp(off.set(0.06, -0.34, 0.24), 1 - free);
+    } else if (s > 0 && iron && HOLD[iron.id].l && !flinch) { const l = HOLD[iron.id].l; hand.lerp(off.set(l[0], l[1], l[2]), 1 - go * 0.7); pole.lerp(k_.set(0.5, -0.9, -0.2), 1 - go); loose = false; } else if (s > 0 && up > 0 && !long) hand.lerp(off.set(0.1, -0.3, 0.26), up * 0.8); else if (arm && s < 0) { hand.set(-0.02 + Math.sin(t * 1.3) * 0.01, -0.47, 0.06 + a * 0.05); loose = false; }
     if (flinch && !held) hand.lerp(off.set(-s * 0.02, -0.16, 0.24), flinch * 0.7);
-    let hold = s > 0 && long && armed && !arm && !iron ? free : 0; if (v) { // what they are doing on purpose
+    let hold = s <= 0 ? 0 : (long && armed && !arm && !iron) || grab ? free : 0; if (v) { // what they are doing on purpose
       const i = s > 0 ? AT.l : AT.r, j = s > 0 ? AT.L : AT.R; if (v[i + 3] > 0.001 && !(arm && s < 0)) { hand.lerp(off.set(v[i], v[i + 1], v[i + 2]), v[i + 3]); hold *= 1 - v[i + 3]; pole.lerp(k_.set(s * 0.8, -0.7, -0.35), v[i + 3]); loose = false; } if (v[j + 3] > 0.001) { hand.lerp(off.set(v[j] * tl, v[j + 1] * tl, v[j + 2] * tl).sub(sh).multiplyScalar(1 / ka), v[j + 3]); hold *= 1 - v[j + 3]; pole.lerp(k_.set(s * 0.8, 0.1, -0.7), v[j + 3]); loose = false; }
       if (held && v[AT.d + 3] > 0.001) { off.set(v[AT.d], v[AT.d + 1], v[AT.d + 2]).normalize(); round(dir, off, v[AT.d + 3]); { const k = Math.max(0, Math.min(1, (Math.abs(dir.y) - 0.6) / 0.3)); if (k) up_.lerp(k_.set(0, 0, -Math.sign(dir.y)), v[AT.d + 3] * k * k * (3 - 2 * k)); } }
     }
@@ -80,7 +93,7 @@ export function stance(r, { g, low = 0, up = 0, aim = A0, long = false, kick = 0
     { const x = -s * off.subVectors(hand, sh).dot(x_.set(1, 0, 0).applyQuaternion(qC)) / ka, a = fast ? 0 : Solid.across(x); if (a) { cl.quaternion.premultiply(q_.setFromAxisAngle(y_.set(0, 1, 0).applyQuaternion(qC), -s * a)); sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position); } } // across the chest: the shoulder comes along
     limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_); if (mine) { qF_.copy(qT).multiply(mine.f).multiply(qT.invert()); if (give.touch.sd === sd && give.touch.k) qF_.slerp(ID, give.touch.k); if (hold) qF_.slerp(ID, hold); e_.sub(k_).applyQuaternion(qF_).add(k_); }
     hand.copy(e_); pole.subVectors(k_, sh); body.arm(sd, sh, hand, pole, A2, { lock: fast, follow: !held || (!!v && v[AT.r + 3] > 0.001) }); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_); const H = B[`hand_${sd}`]; H.position.copy(e_); // and not through themselves (solid.js)
-    const aimed = () => { body.point(dir, H.position, iron ? 0.48 : r.muzzle.position.z, up_, !!v && v[AT.d + 3] > 0.001); frame(dir, up_, qG); H.quaternion.copy(qG).multiply(q_.copy(r.gunMount.quaternion).invert()); };
+    const aimed = () => { body.point(dir, H.position, iron ? HOLD[iron.id].len : r.muzzle.position.z, up_, !!v && v[AT.d + 3] > 0.001); frame(dir, up_, qG); H.quaternion.copy(qG); if (iron) H.quaternion.multiply(E3(HOLD[iron.id].tilt, 0, 0, q_)); H.quaternion.multiply(q_.copy(r.gunMount.quaternion).invert()); };
     if (held) aimed(); else { const F = B[`lowerarm_${sd}`].quaternion, k = s * PALM * (loose && !flinch ? 1 - Math.max(up, long && armed && !iron ? 1 : 0) : 0); if (k) { off.subVectors(e_, k_).normalize(); F.premultiply(q_.setFromAxisAngle(off, k * 0.45)); } H.quaternion.copy(F); if (k) H.quaternion.premultiply(q_.setFromAxisAngle(off, k * 0.55)); }
     if (body.palm(sd, H.position, H.quaternion, !held, fast) > 0.001) { hand.copy(H.position); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_); H.position.copy(e_); if (held) aimed(); }
     if (held) grip.copy(r.gunMount.position).applyQuaternion(H.quaternion).add(H.position);

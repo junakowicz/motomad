@@ -145,7 +145,7 @@ export function pageOfPlan(P, x0, walls) {
 }
 
 // ---- what you are up against, in plain words: how many, what they carry, how much they have on
-const GUNS = { iron: ['a tyre iron', 'tyre irons'], pistol: ['a pistol', 'pistols'], smg: ['a submachine gun', 'submachine guns'], scatter: ['a scattergun', 'scatterguns'], rail: ['a rail gun', 'rail guns'], thumper: ['a thumper', 'thumpers'] }, MARK = { 2: ' II', 3: ' III' };
+const GUNS = { iron: ['a tyre iron', 'tyre irons'], knuckles: ['iron knuckles', 'iron knuckles'], knife: ['a knife', 'knives'], chain: ['a drive chain', 'drive chains'], machete: ['a machete', 'machetes'], spear: ['a spear', 'spears'], sledge: ['a sledgehammer', 'sledgehammers'], prod: ['a cattle prod', 'cattle prods'], saw: ['a disc saw', 'disc saws'], piston: ['a piston glove', 'piston gloves'], pistol: ['a pistol', 'pistols'], smg: ['a submachine gun', 'submachine guns'], scatter: ['a scattergun', 'scatterguns'], rail: ['a rail gun', 'rail guns'], thumper: ['a thumper', 'thumpers'] }, MARK = { 2: ' II', 3: ' III' };
 const and = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 const ONE = { coyote: ['A coyote', 'coyotes'], rat: ['A rat', 'rats'], lizard: ['A lizard', 'lizards'], scorpion: ['A scorpion', 'scorpions'], old: ['An old coyote', 'coyotes'] };
 export function factLines(q) { // q: sight() in gen.js

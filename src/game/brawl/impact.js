@@ -82,6 +82,6 @@ export class Give {
 export const PUSH = { pistol: 84, smg: 42, scatter: 170, rail: 145, thumper: 185, boom: 200, iron: 112, sledge: 165, teeth: 54, claw: 98 };
 export const TAKES = { head: 0.36, arm: 0.42, fore: 0.3, leg: 0.8, hips: 1, chest: 1 };
 export const tune = { force: 1 }; // the sandbox turns this up and down
-export function pushOf({ base = 'pistol', how = 'shot', beast = null, scale = 1, heavy = false, lvl = 1, crit = false, held = false } = {}) {
-  const k = how === 'blast' ? PUSH.boom : how === 'swing' ? (beast ? (beast === 'scorpion' ? PUSH.claw : PUSH.teeth) * Math.min(2, scale) : heavy ? PUSH.sledge : PUSH.iron) : PUSH[base] || PUSH.pistol; return k * (1 + 0.05 * (lvl - 1)) * (crit ? 1.2 : 1) * (held ? 0.8 : 1) * tune.force;
+export function pushOf({ base = 'pistol', how = 'shot', beast = null, scale = 1, heavy = false, kg = 0, lvl = 1, crit = false, held = false } = {}) {
+  const k = how === 'blast' ? PUSH.boom : how === 'swing' ? (beast ? (beast === 'scorpion' ? PUSH.claw : PUSH.teeth) * Math.min(2, scale) : kg || (heavy ? PUSH.sledge : PUSH.iron)) : PUSH[base] || PUSH.pistol; return k * (1 + 0.05 * (lvl - 1)) * (crit ? 1.2 : 1) * (held ? 0.8 : 1) * tune.force;
 }

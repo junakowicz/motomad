@@ -34,6 +34,8 @@ export const TUNE = {
   hand: { pistol: 1.35, smg: 0.88, scatter: 0.87, rail: 0.97, thumper: 0.68 },                                                                 // and in yours
   lent: { pistol: 0.99, smg: 1.05, scatter: 1.02, rail: 1.08, thumper: 1 },                                                                    // and in the hands of your riders, on top of that
   rushed: { pistol: 0.96, smg: 1.02, scatter: 1.08, rail: 0.82, thumper: 0.92 },                                                               // the same against those who come at you with their hands or teeth
+  arm: 0.5, wide: 0.5, off: 1.15, reach: 1.15,                                                                                                 // what you hit with, next to a gun; and what is worth something on top of the blow itself: those next to them, off their feet, two hexes
+  blow: { knuckles: 1.13, knife: 1.03, chain: 0.84, machete: 0.98, spear: 0.97, sledge: 0.97, prod: 1.25, saw: 0.97, piston: 0.92 },                                                                                                                                    // the same for each thing people hit you with (melee.js)
   type: { incendiary: 0.54, corrosive: 0.82, cryo: 1, shock: 1 },                                                                              // the same for what kind of damage it does
   how: { cover: 0.077, busy: 0.121, line: 0.109, split: 0.156, ring: 0.11, tail: 0.2, near: 0.011, far: 0.06 },                               // and about how they stand, and the ground: more is better for you
   short: { cover: 0.004, busy: 0.117, line: 0.124, split: -0.015, ring: 0.081, tail: -0.161, near: -0.195, far: 0.143 }, long: { cover: -0.214, busy: -0.095, line: -0.376, split: -0.23, ring: 0.032, tail: -0.171, near: -0.211, far: -0.289 }, // on top of how, for those who have to come close (irons, scatterguns, teeth), and for those with a rail gun
@@ -44,18 +46,21 @@ export const TUNE = {
 const WAY = { drill: 0.74, pair: 0.88, notice: 1.45, lift: 1.1, twice: 1.2 }; // what a relic with a way of its own (kinds.js) is worth on top of its numbers
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), bare = (a) => a.armed === false || !a.gun;
 export const sort = (a) => (a.mind === 'heavy' ? 'heavy' : a.beast ? a.beast : bare(a) ? 'iron' : a.gun.base);
-// how much of t is gone after one turn of a. Exported for the checks
+// how much of t is gone after one turn of a. Exported for the checks. Whoever has more than one gun with them uses the best one
 export function swing(a, t, T = TUNE) {
-  const g = bare(a) ? null : a.gun, turn = a.apMax - 1; let dmg, c, n, type = 'kinetic';
+  if (bare(a)) return with1(a, null, a.fist, t, T); let m = 0; for (const g of a.guns || [a.gun]) m = Math.max(m, with1(a, g, a.fist, t, T)); if (a.blows) for (const f of a.blows) m = Math.max(m, T.arm * with1(a, null, f, t, T)); return m;
+}
+function with1(a, g, f, t, T) {
+  const turn = a.apMax - 1; let dmg, c, n, past = 0, type = 'kinetic';
   if (a.lob && g) { const l = a.lob; dmg = ((l.dmg[0] + l.dmg[1]) / 2) * 0.35 + (g.dmg[0] + g.dmg[1]) / 2; c = 100; n = 1; } // the one that is marked on the ground can be walked away from
-  else if (!g) { const f = a.fist; dmg = (f.dmg[0] + f.dmg[1]) / 2 + (a.sting ? 5 : 0); c = a.skill + (f.aim || 0) - (t.dodge || 0) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor(turn / f.ap)); }
+  else if (!g) { dmg = ((f.dmg[0] + f.dmg[1]) / 2) * (f.shots || 1) * (f.wide ? 1 + f.wide * T.wide : 1) * (f.push || f.floor ? T.off : 1) * (f.reach > 1 ? T.reach : 1) + (a.sting ? 5 : 0); type = f.type; past = f.bore || 0; c = a.skill + (f.aim || 0) - (t.dodge || 0) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor(turn / f.ap)); }
   else {
     const d = T.far[g.base] || 5, per = Math.max(1, Math.floor(turn / g.ap)), back = a.recharge || 1, spare = a.apMax - per * g.ap >= 2 ? 18 : 6;
     c = a.skill - Math.max(0, d - g.near) * g.drop - (g.act === 'seek' ? 0 : T.covered) - (t.dodge || 0); type = g.type; n = Math.min(per, (g.pool / 6 + (6 + spare) * back) / g.cost);
     dmg = ((g.dmg[0] + g.dmg[1]) / 2) * (g.shots || 1) * (g.pellets || 1) * (g.pellets ? clamp(1.12 - (d - 1) * g.fall, 0.12, 1) : 1) * (g.blast ? 1.25 : 1) * (g.act === 'learn' ? 1.15 : g.act === 'echo' ? 1.8 : g.act === 'link' ? 1.3 : g.act === 'shove' || g.act === 'turn' || g.act === 'well' ? 1.6 : 1) * (WAY[g.way] || 1);
   }
-  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn); if (ours && g) c += T.aim * (a.skill - 74); const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
-  return ((clamp(c, 5, 95) / 100) * n * (ours ? (T.hand[g?.base] || 1) * (a.kind === 'mate' ? T.lent[g?.base] || 1 : 1) * (T.type[type] || 1) * (g && bare(t) ? T.rushed[g.base] || 1 : 1) : T.fear[sort(a)] || 1)) / Math.max(1, need / (dmg * 1.04) + T.waste);
+  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn) * (1 - past); if (ours && g) c += T.aim * (a.skill - 74); const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
+  return ((clamp(c, 5, 95) / 100) * n * (ours ? (T.hand[g?.base] || 1) * (a.kind === 'mate' ? T.lent[g?.base] || 1 : 1) * (T.type[type] || 1) * (g && bare(t) ? T.rushed[g.base] || 1 : 1) : (T.fear[g || a.beast || a.mind === 'heavy' ? sort(a) : 'iron'] || 1) * (g || a.beast ? 1 : T.blow[f.id] || 1))) / Math.max(1, need / (dmg * 1.04) + T.waste);
 }
 // both sides on paper -> how it stands: above nothing when they are gone before you are. The later, the closer
 export function stands(you, mates, foes, T = TUNE) {

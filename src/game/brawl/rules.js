@@ -19,7 +19,8 @@ import { ending } from './finish.js';
 //                    and whoever was at it goes on afterwards with what they had left
 //   f.reach()        where they can walk to -> Map(hex -> { cost, from })
 //   f.odds(a, t, o)  what a shot or a blow would do, before anything is spent
-//   f.walk / f.hit / f.shootAt / f.charge / f.use / f.grab / f.leave / f.end
+//   f.walk / f.hit / f.shootAt / f.charge / f.use / f.grab / f.draw / f.leave / f.end
+//                    draw: something else out of a.guns or a.blows, for those who have more than one
 //   f.act()          one thing somebody does by themselves, them or yours; end() is part of it
 // Every one of them returns the list of what happened, in order, for whoever
 // draws it. A thing that is not allowed returns null and changes nothing.
@@ -30,7 +31,7 @@ import { ending } from './finish.js';
 // ---------------------------------------------------------------------------
 export const KEEP = 4, KEEPS = 6;     // per cent harder to hit for every point left over, and how many of them count
 export const COVER = 32, HALF = 16;   // behind something low; with it between the two of you at arm's length
-export const COST = { aim: 1, charge: 2, bag: 3, grab: 2, up: 3, leave: 1 };
+export const COST = { aim: 1, charge: 2, bag: 3, grab: 2, up: 3, leave: 1, draw: 1 };
 export const CHARGE = 18, TRICKLE = 6; // what letting the gun charge gives, and what comes by itself every turn
 export const BURN = { dmg: 8, turns: 3 };
 const LOW_ODDS = 5, TOP_ODDS = 95, ROUND = 6; // seconds a turn stands for, for what mends by itself
@@ -78,7 +79,7 @@ export class Brawl {
   odds(a, t, { part = 'body', fist = !a.armed, from = a.at } = {}) {
     const P = this.parts(t)[part] || this.parts(t).body, d = dist(from, t.at), g = fist ? a.fist : a.gun, ap = (g?.ap || 9) + (part === 'body' ? 0 : COST.aim), list = []; let c = a.skill;
     if (!g) return { ok: false, why: 'YOU HAVE NO WEAPON', ap, chance: 0, list }; const b = fist ? null : this.between(from, t.at, a);
-    if (fist) { c += g.aim || 0; if (d > (g.reach || 1)) return { ok: false, why: 'OUT OF REACH', ap, chance: 0, list }; }
+    if (fist) { c += g.aim || 0; if (d > (g.reach || 1)) return { ok: false, why: 'OUT OF REACH', ap, chance: 0, list }; if (d > 1) { const w = this.between(from, t.at, a); if (!w.see || w.bodies) return { ok: false, why: 'SOMETHING IS IN THE WAY', ap, chance: 0, list }; } } // a long one goes over what is low, and not past anybody
     else {
       if (!b.see) return { ok: false, why: 'NO CLEAR SHOT', ap, chance: 0, list }; const far = Math.max(0, d - g.near) * g.drop, close = Math.max(0, (g.min || 0) - d) * 8, long = g.long && this.against(a).some((x) => dist(x.at, from) === 1) ? g.long : 0;
       if (far) list.push(['FAR', -far]); if (close) list.push(['TOO CLOSE', -close]); if (long) list.push(['ENEMY NEXT TO YOU', -long]); const cov = g.act === 'seek' ? 0 : b.cover; if (cov) list.push(['COVER', -cov]); if (b.bodies) list.push(['SOMEBODY IN THE WAY', -10 * b.bodies]); c -= far + close + long + cov + 10 * b.bodies;
@@ -92,7 +93,7 @@ export class Brawl {
 
   // ---- doing
   // the ones without a 1 are for whoever plays; the minds use the others, and act() hands out the whole list
-  walk(...a) { return this.walk1(...a) ? this.take() : null; } leave() { if (!this.leave1()) return null; if (!this.over) this.end1(); return this.take(); } pick(i) { return this.pick1(i) ? this.take() : null; } charge() { return this.charge1() ? this.take() : null; } grab() { return this.grab1() ? this.take() : null; }
+  walk(...a) { return this.walk1(...a) ? this.take() : null; } leave() { if (!this.leave1()) return null; if (!this.over) this.end1(); return this.take(); } pick(i) { return this.pick1(i) ? this.take() : null; } charge() { return this.charge1() ? this.take() : null; } grab() { return this.grab1() ? this.take() : null; } draw(...a) { return this.draw1(...a) ? this.take() : null; }
   end() { return this.end1() ? this.take() : null; } hit(...a) { return this.hit1(...a) ? this.take() : null; } shootAt(h) { return this.shootAt1(h) ? this.take() : null; } use(...a) { return this.use1(...a) ? this.take() : null; }
   say(t, o) { this.log.push({ t, ...o }); }
   take() { const l = this.log; this.log = []; return l; }
@@ -102,6 +103,11 @@ export class Brawl {
   leave1() { const a = this.who; if (!this.g.gates.has(a.at) || !this.can(a, COST.leave)) return null; a.ap -= COST.leave; a.out = 'gone'; this.say('gone', { i: a.i, at: a.at }); if (a === this.you) this.over = 'left'; this.settle(); return true; }
   charge1() { const a = this.who, g = a.gun; if (!a.armed || !g || g.left >= g.pool || !this.can(a, COST.charge)) return null; a.ap -= COST.charge; g.left = Math.min(g.pool, g.left + CHARGE * (a.recharge || 1)); this.say('charge', { i: a.i }); return true; }
   grab1() { const a = this.who, h = [a.at, ...round(a.at)].find((x) => this.guns.get(x) === a.i); if (h == null || !this.can(a, COST.grab)) return null; a.ap -= COST.grab; this.guns.delete(h); a.armed = true; this.say('grab', { i: a.i, at: h }); return true; }
+  // another gun in their hand, or something else to hit with. All the guns run on the one charge they carry, so a fresh one is not a full one
+  draw1(kind, id) {
+    const a = this.who, gun = kind === 'gun', was = gun ? a.gun : a.fist, x = (gun ? a.guns : a.blows)?.find((q) => q.id === id); if (!x || x === was || (gun && !a.armed) || !this.can(a, COST.draw)) return null; a.ap -= COST.draw;
+    if (gun) { x.left = Math.min(x.pool, was.left); a.gun = x; a.studied = a.told = null; } else a.fist = x; this.say('draw', { i: a.i, kind, id }); return true;
+  }
   end1() { if (this.over) return null; const a = this.who; a.open = false; a.kept = Math.max(0, a.ap); a.slow = 0; if (a.turned) a.turned--; this.say('end', { i: a.i, kept: a.kept }); this.next(); return true; }
   // the ice box: the first time the gun is empty, it is not
   cold(a) { const g = a.gun; if (!a.refill || g.left >= g.cost) return; a.refill = false; g.left = g.pool; this.say('cold', { i: a.i }); }
@@ -114,7 +120,7 @@ export class Brawl {
     if (!fist && g.act === 'shove') { this.shove(a, t, g, o); this.cold(a); this.settle(); return true; }
     const shots = [], n = g.shots || 1, w = { t: fist ? 'swing' : 'shot', i: a.i, to: t.i, part, gun: g.id, shots }; this.log.push(w);
     for (let i = 0; i < n; i++) {
-      if (t.out && fist) break; const roll = this.rnd() * 100, luck = 6 + (P.crit || 0) + (fist ? 4 : 0) + (a.luck || 0), s = { ok: roll < o.chance, crit: false };
+      if (t.out && fist) break; const roll = this.rnd() * 100, luck = 6 + (P.crit || 0) + (fist ? 4 : 0) + (g.crit || 0) + (a.luck || 0), s = { ok: roll < o.chance, crit: false };
       if (s.ok) {
         s.crit = this.rnd() * 100 < luck; let d = 0, k = 1; if (g.pellets) { k = 0; for (let j = 0; j < g.pellets; j++) if (this.rnd() < clamp(1.12 - Math.max(0, o.d - 1) * g.fall, 0.12, 1)) k++; k = Math.max(1, k); s.pellets = k; }
         for (let j = 0; j < k; j++) d += this.roll(g.dmg); if (g.act === 'learn') { a.studied = a.studied?.i === t.i ? { i: t.i, n: a.studied.n + 1 } : { i: t.i, n: 0 }; d *= Math.min(g.most, 1 + g.learn * a.studied.n); }
@@ -124,6 +130,7 @@ export class Brawl {
       } else if (!fist) Object.assign(s, this.stray(a, t, g, roll < o.chance + (o.cover != null ? COVER : 0) ? o.cover : null)); // it went somewhere
       shots.push(s);
     }
+    if (fist && g.wide) for (const x of this.against(a)) if (x !== t && dist(a.at, x.at) <= (g.reach || 1) && dist(x.at, shots[0].at ?? t.at) <= 1) { const q = this.odds(a, x, { fist }); (w.wide ||= []).push(this.rnd() * 100 < q.chance ? { i: x.i, ok: true, at: x.at, ...this.hurt(x, this.roll(g.dmg) * g.wide, { by: a, type: g.type, stun: g.stun * 0.7 }) } : { i: x.i, ok: false }); } // and whoever stands next to them
     if (g.kill && t.out && !fist) g.left = Math.min(g.pool, g.left + g.kill); if (!fist) this.cold(a); this.settle(); return true;
   }
   // at a thing rather than at somebody: a drum of fuel

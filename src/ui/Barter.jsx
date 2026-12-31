@@ -5,6 +5,7 @@ import { GEAR } from '../game/gear.js';
 import { PARTS, missing } from '../game/parts.js';
 import { BIKE_GUNS, DAMAGE_TYPES, LOST, UNIQUES, handGun } from '../game/weapons.js';
 import { gains } from '../game/gunWords.js';
+import { MELEE, blowOf } from '../game/melee.js';
 import { getBike } from '../game/bikes.js';
 import BikeBars from './BikeBars.jsx';
 import { SECTIONS, compare, item, worn } from '../game/rack.js';
@@ -27,6 +28,7 @@ const Glyph = ({ d }) => <svg viewBox="0 0 64 64" aria-hidden="true"><path d={d}
 function Pic({ r }) {
   if (r.kind === 'good') return <Glyph d={GOODS[r.id].glyph} />; if (r.kind === 'part') return <PartIcon id={r.id} />; if (r.kind === 'gear') return <Glyph d={GEAR[r.id].glyph} />; if (r.kind === 'wear') return <WearGlyph slot={item(r.id).slot} />;
   if (r.kind === 'gun' || r.kind === 'auto') return <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), Math.max(1, r.lvl), 0.9)} alt="" draggable={false} />;
+  if (r.kind === 'melee') return <img src={gunPic(`m:${r.id}`, Math.max(1, r.lvl), 0.9)} alt="" draggable={false} />;
   return <Glyph d={ICON[r.kind]} />;
 }
 const first = (t) => t.replace(/^./, (c) => c.toUpperCase());
@@ -35,7 +37,7 @@ const nameOf = (r) => `${r.name}${r.lvl > 1 || r.key.startsWith('up:') ? ` MK${r
 const SLOW = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // what the turntable shows for a row (onshow.js). on: what else you are holding up to wear
 function thingOf(r, theirs, rpg, on = []) {
-  const lvl = Math.max(1, r.lvl); if (r.kind === 'scrap' || r.kind === 'fuel') return r.kind; if (r.kind === 'gun' || r.kind === 'auto') return `${r.kind}:${r.id}:${lvl}`; if (r.kind === 'wear') return `wear:${[...on.filter((x) => x !== r.id), r.id].join('+')}`;
+  const lvl = Math.max(1, r.lvl); if (r.kind === 'scrap' || r.kind === 'fuel') return r.kind; if (['gun', 'auto', 'melee'].includes(r.kind)) return `${r.kind}:${r.id}:${lvl}`; if (r.kind === 'wear') return `wear:${[...on.filter((x) => x !== r.id), r.id].join('+')}`;
   return `${r.kind !== 'bike' ? r.kind : !theirs ? 'mine' : !r.held && missing(r.id, rpg).length ? 'bare' : 'bike'}:${r.id}`;
 }
 
@@ -62,7 +64,7 @@ function Versus({ q, st, on, trying, why }) {
 }
 
 // what the next level of a gun changes
-const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{gains(k, lvl).slice(0, 5).map((q) => <li key={q.name} className="good"><small>{q.name}</small><span>{q.was}</span><i>▸</i><b>{q.is}</b></li>)}</ul>;
+const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{gains(k, lvl).slice(0, 5).map((q) => <li key={q.name} className={`good ${q.was.length + q.is.length > 16 ? 'all' : ''}`}><small>{q.name}</small><span>{q.was}</span><i>▸</i><b>{q.is}</b></li>)}</ul>;
 
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is and what it does.</p></div>;
@@ -77,6 +79,7 @@ function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'A builder in one of the towns will need it.'; }
   else if (r.kind === 'bike') { const need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays in this town${r.under && home ? `, and you ride on with the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <BikeBars bike={getBike(r.id)} />; }
   else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (r.sec === 'up') { text = ''; extra = <Better k={`auto:${r.id}`} lvl={r.lvl - 1} />; } else tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); }
+  else if (r.kind === 'melee') { const b = blowOf(r.id, r.lvl); if (r.sec === 'up') extra = <Better k={`melee:${r.id}`} lvl={r.lvl - 1} />; else { text = `${MELEE[r.id].does}.`; tags.push({ text: 'for fights on foot' }, { text: `${b.shots ? `${b.shots} × ` : ''}${Math.round(b.dmg[0])} to ${Math.round(b.dmg[1])} damage` }, { text: `${b.ap} AP` }); small = MELEE[r.id].blurb; } }
   else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; if (r.sec === 'up') extra = <Better k={`gun:${r.id}`} lvl={r.lvl - 1} />; else text = u ? `${u.blurb}${u.does ? ` ${u.does}.` : ''}` : g ? `${g.does}.` : handGun(r.id).blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u && r.sec !== 'up') tags.push({ text: 'a relic, not sold in shops' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (r.sec !== 'up') tags.push({ text: `fires every ${handGun(r.id).levels[r.lvl - 1].cd} s` }); }
   return (
     <div className={`bt-what ${r.lock ? 'lock' : ''} ${r.kind === 'wear' ? 'vs' : ''}`} data-testid="bt-what">

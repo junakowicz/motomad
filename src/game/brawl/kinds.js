@@ -1,3 +1,5 @@
+import { blowOf } from '../melee.js';
+
 // ---------------------------------------------------------------------------
 // Who fights in the pit and with what. All numbers of the fights on foot that
 // are not a rule are in here and in ladder.js.
@@ -31,12 +33,12 @@ const HIT = 25; // a point of damage on a gun is 25 on armour and life, here as 
 const WAYS = { drill: (w, g) => ({ bore: w.through, dmg: g.dmg.map((v) => v * 1.25) }), pair: (w) => ({ both: w.both }), notice: (w) => ({ nth: Math.round((w.nth * 6) / 14), final: w.final * 0.55 }), lift: () => ({ floor: true }), twice: () => ({ scare: 3 }) };
 export function footGun(w, m = {}) { // w: weapons.js getEquippedWeapon(), or the same for somebody else
   const F = FRAME[w.base] || FRAME.pistol, both = w.special === 'pair' ? 2 : 1, k = (w.cd / F.cd) * (m.gunCd || 1), mid = w.dmg * HIT * (m.might || 1), wide = w.base === 'rail' ? 0.12 : 0.2;
-  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6)), near: F.near, drop: F.drop, min: F.min || 0, long: F.long || 0, shots: (F.shots || 1) * both, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1) * (both > 1 ? 1.6 : 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? w.refund : 0 };
+  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, relic: !!w.unique, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6)), near: F.near, drop: F.drop, min: F.min || 0, long: F.long || 0, shots: (F.shots || 1) * both, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1) * (both > 1 ? 1.6 : 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? w.refund : 0 };
   if (w.pellets > 1) { g.pellets = w.pellets; g.fall = F.fall; g.stun *= 1.6; } if (F.blast) g.blast = F.blast + (w.boom >= 0.85 || w.act === 'well' ? 1 : 0);
   if (w.act === 'learn') { g.learn = w.learn; g.most = w.most; } if (w.act === 'link') g.share = w.share; if (w.act === 'echo') g.dmg = g.dmg.map((v) => v * 0.8);
   if (WAYS[w.special]) Object.assign(g, WAYS[w.special](w, g), { way: w.special }); return g;
 }
-export const IRON = { id: 'iron', name: 'TYRE IRON', ap: 3, aim: 14, dmg: [17, 25], stun: 0.9, reach: 1, type: 'kinetic' }; // everybody who rides has one
+export const IRON = blowOf('iron'); // everybody who rides has one. The others: melee.js
 
 // ---- them
 const claws = (ap, a, b, o = {}) => ({ ap, aim: 0, dmg: [a, b], stun: 0.35, reach: 1, type: 'kinetic', ...o });
@@ -54,7 +56,7 @@ export const KINDS = {
   rusher: { name: 'RUSHER', shape: 'man', mind: 'gang', ideal: 2, ap: 9, quick: 8, skill: 58, dodge: 6, hp: 66, armor: 50, limb: 24, runs: 0.2, gun: gun('scatter', [6, 9], 0.35), fist: { ...IRON, dmg: [12, 18] } },
   marksman: { name: 'MARKSMAN', shape: 'man', mind: 'gang', ideal: 9, ap: 7, quick: 4, skill: 62, dodge: 0, hp: 56, armor: 40, limb: 22, runs: 0.35, gun: gun('rail', [34, 44], 1.6, { ap: 5 }), fist: { ...IRON, dmg: [8, 12] } },
   // ---- one on his own: slow, shut in iron, and he tells you where the next one lands
-  heavy: { name: 'THE HEAVY', shape: 'man', mind: 'heavy', heavy: 1, ap: 8, quick: 3, skill: 66, dodge: -8, hp: 120, armor: 160, limb: 60, runs: 0, steady: 0.4, gun: gun('thumper', [20, 28], 0.9, { ap: 4, near: 6, drop: 4, cost: 5, blast: 0, long: 0 }), lob: { ap: 2, dmg: [46, 60], blast: 2, stun: 1.3, type: 'kinetic' }, fist: { id: 'hammer', name: 'SLEDGE', ap: 4, aim: 0, dmg: [28, 40], stun: 1.4, reach: 1, type: 'kinetic', push: 1 } },
+  heavy: { name: 'THE HEAVY', shape: 'man', mind: 'heavy', heavy: 1, ap: 8, quick: 3, skill: 66, dodge: -8, hp: 120, armor: 160, limb: 60, runs: 0, steady: 0.4, gun: gun('thumper', [20, 28], 0.9, { ap: 4, near: 6, drop: 4, cost: 5, blast: 0, long: 0 }), lob: { ap: 2, dmg: [46, 60], blast: 2, stun: 1.3, type: 'kinetic' }, fist: { ...blowOf('sledge'), ap: 4, dmg: [28, 40], stun: 1.4, floor: false } },
 };
 // k: a kind; o: what is different this time. Every fighter gets a gun of their own to empty
 export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind: k, ...K, ...o }; f.hpMax = f.hp = Math.round((o.hp ?? K.hp) * up); f.armorMax = f.armor = Math.round((o.armor ?? K.armor) * up); f.limb = K.limb * up; const hits = o.hits || 1; for (const k of ['fist', 'sting', 'lob']) if (f[k]) f[k] = { ...f[k], dmg: f[k].dmg.map((v) => v * hits) }; f.apMax = f.ap; f.gun = f.gun && { ...f.gun, dmg: f.gun.dmg.map((v) => v * hits), left: undefined }; return f; }
@@ -62,5 +64,5 @@ export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind:
 // ---- you. m: the same mods the road uses (perks, town gear and clothes), level: rpg.js, plate: levels of the armour upgrade
 export function rider(w, m = {}, { level = 1, plate = 0, bag = {} } = {}) {
   const armor = Math.max(0, 90 + 30 * plate + (m.plate || 0)), hp = 100 + (m.life || 0), lean = Math.round(((m.lean || 1) - 1) * 100);
-  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8, apMax: 8, quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: { ...IRON, dmg: IRON.dmg.map((v) => v + Math.min(8, level - 1)) }, bag: { ...bag } };
+  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8, apMax: 8, quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: blowOf('iron', 1, level), bag: { ...bag } };
 }

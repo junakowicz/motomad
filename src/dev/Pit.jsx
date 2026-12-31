@@ -24,6 +24,7 @@ import { dice } from '../game/brawl/hex.js';
 import { POWERS, bannerIn } from '../game/powers.js';
 import { mate, matesOf } from '../game/brawl/mates.js';
 import { loadArsenal } from '../game/weapons.js';
+import { BLOWS, MELEE } from '../game/melee.js';
 import { loadCareer } from '../game/career.js';
 import { FinishRow, Finishes } from './Finishes.jsx';
 import { HitRow, Hits } from './Hits.jsx';
@@ -80,6 +81,7 @@ export function PitStage({ pit, set, pick, go }) {
     {line('Start from', own ? 'Your gun, clothes, level, armour, life and bag from the wasteland. Nothing is used up.' : 'What riders usually have when they reach that town. Change anything below.', pick('Start from', [...KITS.map(([n], i) => [i, n]), ['mine', 'My own rider']], own ? 'mine' : KITS.findIndex(([, k]) => Object.keys(k).every((q) => k[q] === pit[q])), (v) => set(v === 'mine' ? { mine: true } : { mine: false, ...KITS[v][1] })))}
     {!own && <>
       {line('Gun', '', <><select aria-label="Gun" data-testid="pit-gun" value={pit.gun} onChange={(e) => set({ gun: e.target.value })}>{GUNS.map(([head, list]) => <optgroup key={head} label={head}>{Object.keys(list).map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>)}</select>{pick('Mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], pit.mark, (mark) => set({ mark }))}</>)}
+      {line('Melee weapon', `${MELEE[pit.blow || 'iron'].does}. The others are with you as well, and so are the guns every dealer sells: WEAPONS in the fight, or G.`, <><select aria-label="Melee weapon" data-testid="pit-blow" value={pit.blow || 'iron'} onChange={(e) => set({ blow: e.target.value })}>{BLOWS.map((id) => <option key={id} value={id}>{MELEE[id].name}</option>)}</select>{pick('Its mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], pit.edge || 1, (edge) => set({ edge }))}</>)}
       {line('Clothes', suit || 'Does nothing for you', <select aria-label="Clothes" data-testid="pit-suit" value={pit.suit} onChange={(e) => set({ suit: e.target.value })}>{Object.entries(SUITS).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}</select>)}
       {line('Level', 'The higher, the better you hit', pick('Level', [1, 4, 7, 10, 15].map((n) => [n, n]), pit.level, (level) => set({ level })))}
       {line('Tough', 'The skill a healer teaches', pick('Tough', LIKE.map((_, n) => [n, n || 'none']), pit.plate, (plate) => set({ plate })))}
@@ -113,7 +115,7 @@ function Made({ pit, set, go }) {
 }
 
 // at: { town, rung, seed }. end(how it went or null, where to next: a fight, or null for the sandbox)
-export const whoGoes = (pit) => (pit.mine ? { rpg: loadRpg() } : { rpg: { ...loadRpg(), xp: xpForLevel(pit.level), perks: [], pendingPerks: 0, gear: [], legsRidden: 0, bag: BAGS[pit.bag][0], life: { at: pit.life } }, gun: { id: pit.gun, mark: pit.mark }, plate: LIKE[pit.plate] || 0, style: { ...loadStyle(), suit: pit.suit === 'race' ? null : pit.suit, lid: undefined, wear: {} } });
+export const whoGoes = (pit) => (pit.mine ? { rpg: loadRpg() } : { rpg: { ...loadRpg(), xp: xpForLevel(pit.level), perks: [], pendingPerks: 0, gear: [], legsRidden: 0, bag: BAGS[pit.bag][0], life: { at: pit.life } }, gun: { id: pit.gun, mark: pit.mark }, guns: Object.keys(WEAPONS).filter((id) => id !== pit.gun).map((id) => ({ id, mark: pit.mark })), blow: { id: pit.blow || 'iron', mark: pit.edge || 1 }, plate: LIKE[pit.plate] || 0, style: { ...loadStyle(), suit: pit.suit === 'race' ? null : pit.suit, lid: undefined, wear: {} } });
 export const quiet = (volume) => (B) => { const A = B.stage.audio, on = A.ensure; A.ensure = (...a) => { const r = on.apply(A, a); if (A.master) A.master.gain.value = 0.5 * volume; return r; }; A.ensure(); };
 export function PitFight(props) { return props.at.ops ? <Ops {...props} /> : props.at.hits ? <Hits {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.finish ? <Finishes {...props} who={whoGoes(props.pit)} open={quiet(props.volume)} /> : props.at.road ? <RoadTrial {...props} /> : <InPit {...props} />; }
 function InPit({ at, pit, bike, volume, end }) {

@@ -1,3 +1,4 @@
+import { clean, hasBlow, meleePrice } from './melee.js';
 import { extras } from './career.js';
 import { missing } from './parts.js';
 
@@ -284,10 +285,13 @@ export function buyBikeGun(id, rpg) {
   a.mounts[id] = lvl + 1; if (!lvl) a.mount = id; // a new one goes straight on
   saveArsenal(a); return { arsenal: a, rpg: { ...rpg, scrap: rpg.scrap - cost } };
 }
+// the one you begin a fight on foot with, remembered from then on
+export function useBlow(id) { const a = loadArsenal(); if (!hasBlow(a, id) || a.blow === id) return null; a.blow = id; saveArsenal(a); return a; }
 export function fitBikeGun(id) { const a = loadArsenal(); if (id && !a.mounts[id]) return null; a.mount = id || null; saveArsenal(a); return a; }
 export const fittedBikeGun = (a = loadArsenal()) => (a.mounts?.[a.mount] && BIKE_GUNS[a.mount] ? { id: a.mount, lvl: Math.min(3, a.mounts[a.mount]) } : null);
 
 // gear visuals and slot keys care about the frame, not the name on it
+export const TINT = { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff }; // the colour a relic glows in, by what it does
 export const gunModel = (id) => (LOST[id] || UNIQUES[id]?.own ? id : weaponBase(id)); // what it looks like: every relic and every lost gun has a model of its own
 export function weaponBase(id) {
   return UNIQUES[id]?.base || LOST[id]?.base || id;
@@ -303,8 +307,8 @@ const KEY = 'motomad-arsenal';
 
 // owned, mounts: id -> level, the same for every one of that kind. extra: 'gun:second' or
 // 'auto:laser' -> how many more than one (career.js)
-const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {} };
-export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
+const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {}, melee: {}, blow: null };
+export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : kind === 'melee' ? a.melee : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
 const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || UNIQUES[id] || WEAPONS[id]?.price) && a.owned[id]); };
 
 export function loadArsenal() {
@@ -313,10 +317,10 @@ export function loadArsenal() {
     if (raw) {
       const a = JSON.parse(raw);
       const q = { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
-      return { ...q, extra: extras(a.extra, canBeMany(q)) };
+      return { ...q, melee: clean(a.melee), blow: typeof a.blow === 'string' ? a.blow : null, extra: extras(a.extra, canBeMany(q)) };
     }
   } catch { /* fresh rider */ }
-  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {} };
+  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {}, melee: {} };
 }
 
 export function saveArsenal(a) {
@@ -332,7 +336,7 @@ export const factoryPrice = (id, lvl, n = lvl ? gunCount(`gun:${id}`) || 1 : 1) 
 // the full price; with rpg it is what whoever built it asks, who does it for less for friends. null when there is none
 export function betterPrice(key, lvl, n = 1, rpg = null) {
   const [kind, id] = key.split(':'); if (!(lvl >= 1) || lvl >= 3) return null;
-  return kind === 'auto' ? (BIKE_GUNS[id] ? bikeGunPrice(id, lvl, rpg, n) : null) : WEAPONS[id] ? factoryPrice(id, lvl, n) : LOST[id] ? lostGunPrice(id, lvl, rpg, n) : UNIQUES[id] ? UNIQUES[id].more[lvl - 1] * n : null;
+  if (kind === 'melee') return meleePrice(id, lvl); return kind === 'auto' ? (BIKE_GUNS[id] ? bikeGunPrice(id, lvl, rpg, n) : null) : WEAPONS[id] ? factoryPrice(id, lvl, n) : LOST[id] ? lostGunPrice(id, lvl, rpg, n) : UNIQUES[id] ? UNIQUES[id].more[lvl - 1] * n : null;
 }
 // paid in scrap -> { arsenal, rpg }, or null
 export function buyGun(id, rpg) {

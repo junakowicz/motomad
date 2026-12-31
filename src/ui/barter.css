@@ -28,7 +28,7 @@
 /* clothes against clothes: what it is now, and what it would be */
 .bt-what.vs { flex-basis: calc(var(--u) * 25); padding-bottom: 0; } .bt-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * .35) calc(var(--u) * 1); margin: calc(var(--u) * .4) 0; padding: 0; list-style: none; } .bt-vs li { display: flex; align-items: baseline; gap: calc(var(--u) * .5); padding: calc(var(--u) * .1) calc(var(--u) * .7); background: rgba(255,255,255,.05); line-height: 1.1; white-space: nowrap; }
 .bt-vs small { flex: 1; font-size: calc(var(--u) * 2); color: #cdbb97; } .bt-vs span { color: #a99676; } .bt-vs i { font-style: normal; font-size: .75em; color: #8d7f68; } .bt-vs b { font-family: var(--heavy); font-weight: 400; } .bt-vs b::after { display: inline-block; width: 1.15em; margin-left: .25em; font-size: .72em; content: ''; }
-.bt-vs .good { background: rgba(191,224,122,.12); } .bt-vs .good b { color: #cfe89a; } .bt-vs .good b::after { content: '▲'; } .bt-vs .bad { background: rgba(255,139,94,.12); } .bt-vs .bad b { color: #ffa27c; } .bt-vs .bad b::after { content: '▼'; }
+.bt-vs .all { grid-column: 1 / -1; } .bt-vs .good { background: rgba(191,224,122,.12); } .bt-vs .good b { color: #cfe89a; } .bt-vs .good b::after { content: '▲'; } .bt-vs .bad { background: rgba(255,139,94,.12); } .bt-vs .bad b { color: #ffa27c; } .bt-vs .bad b::after { content: '▼'; }
 .bt-what p b { font-weight: 400; color: var(--amber); } .bt-what .warn { color: #ffa27c; } .bt-row .worn { font-size: calc(var(--u) * 1.6); }
 .bt .bars { margin: calc(var(--u) * .5) 0; }
 .bt-what .wl-need { margin: calc(var(--u) * .4) 0; width: auto; }

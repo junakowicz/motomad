@@ -8,9 +8,10 @@ import { TOWNSFOLK } from '../game/townTalk.js';
 import { GEAR } from '../game/gear.js';
 import { KEYS, mine, relic } from '../game/iron.js';
 import { card } from '../game/gunWords.js';
+import { BLOWS, MELEE, blowCard, blowLvl, blowsIn, chosen, meleePrice } from '../game/melee.js';
 import { heldBy, leftWith } from '../game/barter.js';
 import { IDS, SKILLS, TOP, does, freePoints, gain, inPoints, nextPrice } from '../game/skills.js';
-import { WEAPONS, UNIQUES, betterPrice, gunAt, gunModel, loadArsenal, factoryPrice, equipWeapon, gunCount, lvlOf, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun } from '../game/weapons.js';
+import { WEAPONS, UNIQUES, betterPrice, gunAt, gunModel, loadArsenal, factoryPrice, equipWeapon, gunCount, lvlOf, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun, useBlow } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
 import { shared, skin } from '../game/materials.js';
@@ -136,7 +137,7 @@ const TABS = [['bike', 'BIKE'], ['rider', 'RIDER'], ['paint', 'PAINT']];
 // the pages behind each of them, in the order the arrow keys walk through
 const PAGES = {
   bike: [['machine', 'BIKES', 'the one you ride'], ['work', 'UPGRADES', 'engine, tyres, brakes'], ['mounts', 'BIKE GUNS', 'they fire by themselves']],
-  rider: [['skills', 'SKILLS'], ['guns', 'GUNS'], ['relics', 'RELICS'], ['clothes', 'CLOTHES'], ['body', 'BODY']],
+  rider: [['skills', 'SKILLS'], ['guns', 'GUNS'], ['melee', 'MELEE'], ['relics', 'RELICS'], ['clothes', 'CLOTHES'], ['body', 'BODY']],
   paint: [['colours', 'COLOURS', 'body, trim, helmet and leathers'], ['draw', 'DECALS', 'pictures on your bike and back']],
 };
 const ORDER = Object.values(PAGES).flat().map((q) => q[0]), tabOf = (page) => Object.keys(PAGES).find((t) => PAGES[t].some((q) => q[0] === page));
@@ -159,7 +160,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
   const [career] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle), [failed, setFailed] = useState(false);
   const [at, setAt] = useState(page), [seen, setSeen] = useState({ bike: 'machine', rider: 'skills', paint: 'colours' }), tab = tabOf(at); // seen: the page a tab was left on
-  const firstOf = (p) => Math.max(0, p === 'machine' ? BIKES.indexOf(getBike(bikeId)) : p === 'guns' ? HANDS.indexOf(arsenal.equipped) : p === 'mounts' ? Object.keys(BIKE_GUNS).indexOf(arsenal.mount) : 0);
+  const firstOf = (p) => Math.max(0, p === 'machine' ? BIKES.indexOf(getBike(bikeId)) : p === 'guns' ? HANDS.indexOf(arsenal.equipped) : p === 'mounts' ? Object.keys(BIKE_GUNS).indexOf(arsenal.mount) : p === 'melee' ? BLOWS.indexOf(chosen(arsenal)) : 0);
   const [sel, setSel] = useState(() => firstOf(page)), [tier, setTier] = useState(null);
   const wd = useRef(null), clothes = at === 'clothes', drawing = at === 'draw', sub = clothes || drawing; // two pages that look after themselves
   const kit = useMemo(grunge, []), touch = useMemo(isTouchDevice, []);
@@ -211,6 +212,11 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => card(gunAt(id, v)),
         acts: hunt ? [] : [!lvl ? { label: `BUILT ONLY IN ${built}`, off: true } : on ? { label: 'CARRIED', off: true } : { label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => carry(id) }, ...toBetter(`gun:${id}`, lvl)] };
     })];
+    if (at === 'melee') return BLOWS.map((id) => {
+      const M = MELEE[id], lvl = blowLvl(arsenal, id), on = chosen(arsenal) === id, gone = !lvl && heldBy(rpg, `melee:${id}`), here = blowsIn(town).includes(id), far = (M.towns || []).map(cap);
+      return { id, name: M.name, dim: !lvl, kind: `m:${id}`, lvl, max: M.price ? 3 : 1, tiers: true, on, note: on ? 'IN YOUR HAND FIRST' : lvl ? 'YOURS' : gone ? 'SOLD' : `${M.price} SCRAP`, text: `${M.blurb} ${M.does}.${lvl ? better(`melee:${id}`, lvl) : gone ? ` You sold it to ${cap(gone.who.name)} in ${cap(gone.town)}, and you can buy it back there.` : ` It costs ${meleePrice(id)} scrap from the dealer in ${far.slice(0, -1).join(', ')} or ${far.at(-1)}.`}`,
+        tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => blowCard(id, v), acts: [...(on ? [{ label: 'IN YOUR HAND FIRST', off: true }] : lvl ? [{ label: 'START WITH THIS ONE', test: `blow-${id}`, go: () => { const a = useBlow(id); if (a) setArsenal({ ...a }); return !!a; } }] : []), ...(!lvl && here && !gone ? seeThem('dealer', { put: `melee:${id}` }) : M.price ? toBetter(`melee:${id}`, lvl) : [])] };
+    });
     if (at === 'mounts') return Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; built and tuned out there, only fitted here
       const w = shelf.find((x) => x.id === id), lvl = arsenal.mounts[id] || 0, on = lvl > 0 && arsenal.mount === id, built = SETTLEMENTS[g.town].name, h = held('mount', id, on);
       const put = (want) => { const a = fitBikeGun(want); if (a) { if (want) mineAgain('mount', want); setArsenal({ ...a }); } return !!a; };
@@ -280,7 +286,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
       </header>
       <div className="mm-pts" data-testid="points"><b>{rpg.scrap.toLocaleString('en-US')}</b><span>SCRAP</span></div>{rpg.legsRidden > 0 && <LifeChip s={rpg} />}
 
-      <div className={`gx-board at-${at} ${['machine', 'mounts', 'guns'].includes(at) ? 'long' : ''} ${at === 'mounts' || at === 'guns' ? 'lean' : ''}`}>
+      <div className={`gx-board at-${at} ${['machine', 'mounts', 'guns', 'melee'].includes(at) ? 'long' : ''} ${['mounts', 'guns', 'melee'].includes(at) ? 'lean' : ''}`}>
         <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>
           {TABS.map(([id, name]) => <button key={id} className={`mm-pick ${tab === id ? 'on' : ''}`} data-testid={`tab-${id}`} onClick={press(() => { if (id !== tab) open(seen[id]); })}>{name}{id === 'rider' && at !== 'skills' && <PointsTag n={points} title="A healer in a town can teach you" />}</button>)}
           {onTown && <button className="mm-pick town" data-testid="to-town" title={cap(town)} onClick={press(toTown)}>TO TOWN <i>›</i></button>}
@@ -293,6 +299,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           <>
             {at === 'work' && <div className="gx-how" data-testid="work-how"><p>These upgrades are on the <b>{getBike(bikeId).name}</b> and stay with it{n > 1 ? ', and copies of the bike do not have them' : ''}. To see another bike, choose it under YOUR BIKES.{bolted.length > 0 && ` This gear is fitted too, and works in the wasteland only: ${bolted.slice(0, 4).join(', ')}${bolted.length > 4 ? ` and ${bolted.length - 4} more` : ''}.`}</p></div>}
             {at === 'skills' && <Purse n={freePoints(career, rpg.xp)} level={levelFromXp(rpg.xp)} xp={rpg.xp} />}
+            {at === 'melee' && <div className="gx-how" data-testid="melee-how"><p>These are only for fights on foot. You have all your weapons with you in a fight and can change between them there.</p></div>}
             {at === 'relics' && (
               <div className="gx-how" data-testid="relics-how">
                 <p>No shop sells relics. People give them as pay for hard work, and what they offer changes every few rides. You have <b>{rows.filter((r) => r.mine).length} of {KEYS.length}</b>.{levelFromXp(rpg.xp) < RELIC_LEVEL && ` They are offered from level ${RELIC_LEVEL} on, and you are at level ${levelFromXp(rpg.xp)}.`}</p>
@@ -313,10 +320,10 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
               {row.need && <PartRows item={row.need} rpg={rpg} />}
               {row.bike && <BikeBars bike={row.bike} then={row.then} big />}
               {row.tiers && (
-                <div className={`gx-tiers ${row.need || inHand ? 'low' : ''}`}>
+                <div className={`gx-tiers ${row.need || inHand || at === 'melee' ? 'low' : ''}`}>
                   {Array.from({ length: row.max }, (_, n) => n + 1).map((v) => (
                     <button key={v} className={`${v === view ? 'on' : ''} ${v > row.lvl ? 'locked' : ''}`} onClick={press(() => { play('move'); setTier(v); })}>
-                      <img src={gunPic(row.kind, v, 0.45 + v * 0.3)} alt="" draggable={false} /><b>MK{v}</b><span>{row.tierNote(v)}</span>
+                      <img className={/^m:(iron|knife|machete|spear|sledge|prod)$/.test(row.kind) ? 'thin' : ''} src={gunPic(row.kind, v, 0.45 + v * 0.3)} alt="" draggable={false} /><b>MK{v}</b><span>{row.tierNote(v)}</span>
                     </button>
                   ))}
                 </div>
@@ -340,7 +347,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           </div>
         )}
       </div>
-      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (at === 'colours' ? 'Colour' : 'Change') : 'Page'}</Key><Key k="↑↓">Select</Key>{sub && <Key k="ENTER">{clothes ? 'Colour' : 'Put it on'}</Key>}{row.acts?.[0] && !row.acts[0].off && <Key k="ENTER">{at === 'machine' ? 'Show the way' : at === 'mounts' ? 'Fit or take off' : inHand && row.lvl !== 0 ? 'Carry' : 'Go there'}</Key>}{onTown && <Key k="T">To town</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></footer>}
+      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (at === 'colours' ? 'Colour' : 'Change') : 'Page'}</Key><Key k="↑↓">Select</Key>{sub && <Key k="ENTER">{clothes ? 'Colour' : 'Put it on'}</Key>}{row.acts?.[0] && !row.acts[0].off && <Key k="ENTER">{at === 'machine' ? 'Show the way' : at === 'mounts' ? 'Fit or take off' : inHand && row.lvl !== 0 ? 'Carry' : at === 'melee' && row.lvl ? 'Choose' : 'Go there'}</Key>}{onTown && <Key k="T">To town</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></footer>}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import { Mold, fin, rod, loft } from './mold.js';
 import { createBikeMesh, applyGearVisuals, poseBike } from './bikeMesh.js';
 import { buildBlock } from './loot.js';
 import { buildGun, cycleGun } from './guns.js';
+import { MELEE } from './melee.js';
+import { showBlow } from './blowModels.js';
 import { GEAR, fitTownGear } from './gear.js';
 import { poseFolk } from './townsfolk.js';
 import { BIKES, getBike } from './bikes.js';
@@ -34,7 +36,7 @@ const wears = (id) => id.split('+').filter((x) => item(x)), yours = (you) => ({ 
 // is there anything to show for it
 export function canShow(key) {
   if (!key || typeof key !== 'string') return false; const [kind, id] = at(key), g = lvlOf(id)[0], is = (o, k) => Object.hasOwn(o, k);
-  return kind === 'bike' || kind === 'bare' || kind === 'mine' ? BIKES.some((b) => b.id === id) : kind === 'gun' ? is(WEAPONS, g) || is(UNIQUES, g) || is(LOST, g) : kind === 'auto' ? is(BIKE_GUNS, g) : kind === 'gear' ? is(GEAR, id) : kind === 'wear' ? wears(id).length > 0 : hasThing(kind, id);
+  return kind === 'bike' || kind === 'bare' || kind === 'mine' ? BIKES.some((b) => b.id === id) : kind === 'gun' ? is(WEAPONS, g) || is(UNIQUES, g) || is(LOST, g) : kind === 'auto' ? is(BIKE_GUNS, g) : kind === 'melee' ? is(MELEE, g) : kind === 'gear' ? is(GEAR, id) : kind === 'wear' ? wears(id).length > 0 : hasThing(kind, id);
 }
 // two pictures are the same as long as this is: what is yours changes how yours looks
 export function signOf(key, you) { const kind = at(key)[0]; if (!['mine', 'wear', 'auto', 'gear'].includes(kind)) return key; const Y = yours(you); return `${key}|${JSON.stringify([Y.style, Y.bikeId, kind === 'wear' ? wish().voxel : Y.gear])}`; }
@@ -70,6 +72,12 @@ function gun(id, lvl, mat) {
   return { root, az: 1.571 - 0.28, el: 0.1, quick: true, zoom: k, len: s.z, step: (dt) => cycleGun(g, dt) };
 }
 
+// something to hit with, side on as well
+function blow(id, lvl, mat) {
+  const b = showBlow(id, mat, lvl), root = new THREE.Group(); root.add(b.group); const s = new THREE.Box3().setFromObject(root).getSize(v3()), k = Math.max(1, (0.5 / Math.hypot(s.x, s.z)) ** 0.55);
+  return { root, az: 1.571 - (b.fist ? 0.7 : 0.28), el: b.fist ? 0.3 : 0.1, quick: true, zoom: k, len: s.z, step: (dt) => b.step(dt) };
+}
+
 // ---- clothes ---------------------------------------------------------------------
 // You, on your feet, in what you have on and this over it
 function person(ids, Y, L, skin) {
@@ -89,6 +97,7 @@ export function build(key, you, { mat, glass, bright, skin, livery }) {
   if (!canShow(key)) return null; const [kind, id] = at(key), Y = yours(you); let m;
   if (kind === 'bike' || kind === 'bare' || kind === 'mine') m = machine(kind, id, Y, livery);
   else if (kind === 'gun') m = gun(...lvlOf(id), mat);
+  else if (kind === 'melee') m = blow(...lvlOf(id), mat);
   else if (kind === 'auto') { const [g, lvl] = lvlOf(id); m = bolted(Y, livery, { auto: { id: g, lvl } }, null, (pm) => pm.autoGun.head, 0.5, 0.3); }
   else if (kind === 'gear') m = bolted(Y, livery, {}, [id], (pm) => pm.chassis.userData.townGear || pm.group, 0.66, 0.24);
   else if (kind === 'wear') m = person(wears(id), Y, livery, skin);

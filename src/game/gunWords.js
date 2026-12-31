@@ -1,4 +1,5 @@
 import { BIKE_GUNS, gunAt } from './weapons.js';
+import { blowGains } from './melee.js';
 
 // ---------------------------------------------------------------------------
 // The numbers of a gun, in words a rider has a use for. One table, so the garage,
@@ -18,5 +19,6 @@ const say = (list, w) => list.map(([name, of]) => [name, of(w)]).filter(([, v]) 
 export const card = (w) => [...say([damage, rate, charge], w), ...say(OWN, w).slice(0, 1)];
 export function gains(key, lvl) {
   const [kind, id] = key.split(':'); if (kind === 'auto') { const { cd } = BIKE_GUNS[id]; return cd[lvl] ? [{ name: 'A SHOT EVERY', was: sec(cd[lvl - 1]), is: sec(cd[lvl]) }] : []; }
+  if (kind === 'melee') return blowGains(id, lvl);
   const all = [...OWN, damage, rate, charge], a = say(all, gunAt(id, lvl)), b = say(all, gunAt(id, lvl + 1)); return b.map(([name, is]) => ({ name, was: a.find((q) => q[0] === name)?.[1] ?? '', is })).filter((q) => q.was !== q.is);
 }

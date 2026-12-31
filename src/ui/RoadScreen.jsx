@@ -124,7 +124,7 @@ function Plain({ items }) { // one way on, or what the sandbox offers
 
 // ---- like the barter table: what is lying there, and your bag beside it. Press a thing and it is on the other side
 const PICS = { scrap: 'M32 6l6 8 10-2 2 10 9 5-5 9 5 9-9 5-2 10-10-2-6 8-6-8-10 2-2-10-9-5 5-9-5-9 9-5 2-10 10 2zM40 32a8 8 0 1 1-16 0 8 8 0 1 1 16 0', hide: 'M20 8l6 5h12l6-5 4 8-4 9 6 9-5 6 2 14-8-5-7 7-7-7-8 5 2-14-5-6 6-9-4-9z' };
-function Pic({ t }) { if (t.kind === 'good') return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={GOODS[t.id].glyph} /></svg>; if (t.kind === 'wear') return <WearGlyph slot={item(t.id).slot} />; if (t.kind === 'gun' || t.kind === 'junk') return <img src={gunPic(gunKind(t.id), 1, 0.9)} alt="" draggable={false} />; return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={PICS[t.kind]} /></svg>; }
+function Pic({ t }) { if (t.kind === 'melee') return <img src={gunPic(`m:${t.id}`, 1, 0.9)} alt="" draggable={false} />; if (t.kind === 'good') return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={GOODS[t.id].glyph} /></svg>; if (t.kind === 'wear') return <WearGlyph slot={item(t.id).slot} />; if (t.kind === 'gun' || t.kind === 'junk') return <img src={gunPic(gunKind(t.id), 1, 0.9)} alt="" draggable={false} />; return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={PICS[t.kind]} /></svg>; }
 function Loot({ s, on, keep, write, onGo }) {
   const a = loadArsenal(), pile = (pileOf(s)?.things || []).map((t) => tell(t, s, a)), bag = bagged(s), full = bagCount(s), [at, setAt] = useState({ col: 0, i: 0 }), born = useRef(performance.now()), box = useRef(null), some = pile.some((t) => t.can);
   const cols = [pile, bag, [1, 2]], col = at.col < 2 && !cols[at.col].length ? 2 : at.col, i = Math.min(at.i, cols[col].length - 1), look = col === 0 ? pile[i] : col === 1 ? { name: GOODS[bag[i][0]].name, note: GOODS[bag[i][0]].text, back: 1 } : null;
@@ -140,7 +140,7 @@ function Loot({ s, on, keep, write, onGo }) {
   return (
     <div className="rr-right road-loot" data-testid="road-loot" ref={box}><div className="rr-sheet">
       <div className="road-two">
-        <section className="bt-shelf"><header><b>ON THE GROUND</b></header><div>{pile.length ? pile.map((t, k) => row(0, k, t, t.metal ? 0 : t.n, `${t.can ? '' : 'lock'} ${t.kind === 'gun' || t.kind === 'wear' ? 'fine' : ''}`, t.metal ? `${t.metal} SCRAP` : t.why ? t.why.replace('.', '') : '')) : <p>There is nothing left here.</p>}</div></section>
+        <section className="bt-shelf"><header><b>ON THE GROUND</b></header><div>{pile.length ? pile.map((t, k) => row(0, k, t, t.metal ? 0 : t.n, `${t.can ? '' : 'lock'} ${['gun', 'melee', 'wear'].includes(t.kind) ? 'fine' : ''}`, t.metal ? `${t.metal} SCRAP` : t.why ? t.why.replace('.', '') : '')) : <p>There is nothing left here.</p>}</div></section>
         <section className="bt-shelf"><header><b>YOUR BAG</b><span className={full >= bagSize(s) ? 'full' : ''} data-testid="road-room">{full} of {bagSize(s)}</span></header><div>{bag.length ? bag.map(([id, n], k) => row(1, k, { kind: 'good', id, name: GOODS[id].name }, n, '', '')) : <p>It is empty.</p>}</div></section>
       </div>
       <p className="road-note">{look ? <><b>{look.name}</b> {look.note}{look.back ? ' Click a thing to put it down.' : look.why ? ` ${look.why}` : ''}</> : `You have ${s.scrap} scrap.`}</p>

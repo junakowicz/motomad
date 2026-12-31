@@ -9,7 +9,7 @@ import { RECRUITS } from '../game/faction.js';
 import { loadCareer } from '../game/career.js';
 import { prizes } from '../game/brawl/pitTalk.js';
 import { USE as BAG, youOf } from '../game/brawl/you.js';
-import { gunModel, loadArsenal } from '../game/weapons.js';
+import { TINT, gunModel, loadArsenal } from '../game/weapons.js';
 import { SETTLEMENTS } from '../game/rpg.js';
 import { Flesh, percent } from '../game/life.js';
 import { listOf } from '../game/wounds.js';
@@ -50,7 +50,7 @@ const once = (told = new Set()) => (k) => !told.has(k) && !!told.add(k);
 
 export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial = null, open = null, alone = false }) {
   const mount = useRef(null), bout = useRef(null), was = useRef(trial && !open ? { ...rpg, location: town, pit: { rung: { [town]: trial.rung }, last: {} } } : rpg), told = useRef(false), P = useRef(null); P.current ||= open ? { R: open.R, i: 0, n: 1 } : (() => { const p = pitOf(was.current, town), side = pitWith(was.current, town, { bikeId, career: loadCareer(), arsenal: loadArsenal() }, { alone, trial }); return { ...p, side, R: { ...p.R, name: side.title } }; })();
-  const { R, i, n, side } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(false), [end, setEnd] = useState(null), home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
+  const { R, i, n, side } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(null), [end, setEnd] = useState(null), home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
 
   useEffect(() => {
     let B = null; const t = setTimeout(() => { // the card first, then the long build
@@ -63,11 +63,11 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
   }, [town, bikeId]);
 
   // how it ended, once. A moment to look at it, then the sheet
-  const over = (how) => { if (told.current) return; told.current = true; setBag(false); const B = bout.current; if (open) { const e = open.over(how, B); setTimeout(() => setEnd(e), how === 'won' ? 900 : 1100); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, mates: side.mates.length ? matesAfter(B.f) : null }, trial ? () => {} : undefined); if (!trial) setRpg(state); summary.fell = how === 'won' && B.you.out === 'down'; setTimeout(() => setEnd(summary), how === 'won' ? 900 : 1100); };
+  const over = (how) => { if (told.current) return; told.current = true; setBag(null); const B = bout.current; if (open) { const e = open.over(how, B); setTimeout(() => setEnd(e), how === 'won' ? 900 : 1100); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, mates: side.mates.length ? matesAfter(B.f) : null }, trial ? () => {} : undefined); if (!trial) setRpg(state); summary.fell = how === 'won' && B.you.out === 'down'; setTimeout(() => setEnd(summary), how === 'won' ? 900 : 1100); };
   const hold = (on) => { const B = bout.current; if (!B) return; B.world.paused = on; setPaused(on); }, quit = () => { hold(false); const B = bout.current; if (B && !B.over) { B.over = 'lost'; B.mine = false; B.hint(); over('lost'); } };
-  const keys = useRef(null); keys.current = (e) => { if (e.repeat || !up || end) return; if (e.key === 'Escape') { if (paused) return; if (bag) setBag(false); else if (bout.current?.mode !== 'act') bout.current.back(); else { e.stopPropagation(); hold(true); } } else if ((e.key === 'b' || e.key === 'B') && !paused && v?.mine) { setBag((q) => !q); play('move'); } };
+  const keys = useRef(null); keys.current = (e) => { if (e.repeat || !up || end) return; if (e.key === 'Escape') { if (paused) return; if (bag) setBag(null); else if (bout.current?.mode !== 'act') bout.current.back(); else { e.stopPropagation(); hold(true); } } else if (/^[bg]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !paused && v?.mine) { const k = /b/i.test(e.key) ? 'bag' : 'arms'; setBag((q) => (q === k ? null : k)); play('move'); } else if (bag === 'arms' && !paused && v?.mine && armsOf(v)[LETTERS.indexOf(e.key)]) { e.stopPropagation(); e.preventDefault(); const [kind, g] = armsOf(v)[LETTERS.indexOf(e.key)]; setBag(null); bout.current.draw(kind, g.id); } };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
-  useEffect(() => { if (!v?.mine) setBag(false); }, [v?.mine]);
+  useEffect(() => { if (!v?.mine) setBag(null); }, [v?.mine]);
   const B = bout.current, some = v ? BAG.filter((k) => v.bag[k] > 0) : [];
 
   return (
@@ -82,7 +82,8 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
           {v.aim && <Parts B={B} aim={v.aim} ap={v.ap} />}
           {v.mode === 'aim' && !v.aim && <div className="bw-say">Choose whom to aim at.</div>}
           {(v.mode === 'powder' || v.mode === 'cans') && <div className="bw-say">Choose where to throw it. {touch ? '' : 'Esc puts it back into the bag.'}</div>}
-          {bag && <div className="bw-bag" data-testid="brawl-bag">{BAG.map((k) => { const have = v.bag[k] || 0; return <button key={k} disabled={!have || v.ap < 3} data-testid={`use-${k}`} onClick={() => { setBag(false); if (k === 'powder' || k === 'cans') B.pick(k); else B.use(k); }}><b>{low(GOODS[k].name)}</b><i>{have}</i><small>{NOTES[k]}</small></button>; })}<p>Using an item costs 3 AP.{v.crew.length > 0 && ` All of you share one bag. This is for ${v.me.i ? Name(v.me.name) : 'you'}.`}</p></div>}
+          {bag === 'arms' && <Arms v={v} touch={touch} pick={(kind, id) => { setBag(null); B.draw(kind, id); }} />}
+          {bag === 'bag' && <div className="bw-bag" data-testid="brawl-bag">{BAG.map((k) => { const have = v.bag[k] || 0; return <button key={k} disabled={!have || v.ap < 3} data-testid={`use-${k}`} onClick={() => { setBag(null); if (k === 'powder' || k === 'cans') B.pick(k); else B.use(k); }}><b>{low(GOODS[k].name)}</b><i>{have}</i><small>{NOTES[k]}</small></button>; })}<p>Using an item costs 3 AP.{v.crew.length > 0 && ` All of you share one bag. This is for ${v.me.i ? Name(v.me.name) : 'you'}.`}</p></div>}
           <Panel v={v} B={B} bag={bag} setBag={setBag} some={some.length} touch={touch} />
           <div className="bw-side"><button onClick={() => hold(true)} aria-label="Pause" data-testid="brawl-hold"><svg viewBox="0 0 24 24"><path d="M7 4h3.6v16H7zM13.4 4H17v16h-3.6z" /></svg></button>{[-1, 1].map((d) => <button key={d} onClick={() => B.turn(d)} aria-label={d < 0 ? 'Turn the view left' : 'Turn the view right'}><svg viewBox="0 0 24 24" style={d < 0 ? null : { transform: 'scaleX(-1)' }}><path d="M4 9l5-5v3.2c6 .2 10 3.6 11 11.8-2.4-4.6-5.6-6.4-11-6.4V15z" /></svg></button>)}</div>
         </div>
@@ -99,7 +100,19 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
     </div>
   );
 }
-const TINT = { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosive: 0x9be02a, cryo: 0x9db4ff };
+
+// everything there is to change to: [guns or blows, one of them (bout.js arms)], in the order of the list and of its keys
+const LETTERS = '1234567890', armsOf = (v) => [...v.guns.map((g) => ['gun', g]), ...v.blows.map((g) => ['blow', g])];
+function Arms({ v, pick, touch }) {
+  const mates = v.crew.length > 0, L = armsOf(v), row = ([kind, g], k) => { const free = g.one, cant = !free && v.ap < 1, d = g.lo === g.hi ? g.lo : `${g.lo} to ${g.hi}`;
+    return <button key={g.id} className={g.now ? 'on' : ''} disabled={cant || g.now} aria-current={g.now || undefined} onClick={() => pick(kind, g.id)} data-testid={`arm-${g.id}`}>{!touch && k < 10 && <kbd>{LETTERS[k]}</kbd>}<b>{g.name}{g.lvl > 1 && <u>MK{g.lvl}</u>}</b><em>{g.now ? 'IN YOUR HAND' : free ? 'FREE' : '1 AP'}</em><small>{g.n > 1 ? `${g.n} × ` : ''}{d} damage, {g.ap} AP{kind === 'gun' ? `, ${g.left} ${g.left === 1 ? 'shot' : 'shots'} left` : g.reach > 1 ? `, reaches ${g.reach} hexes` : ''}</small></button>; };
+  return (
+    <div className="bw-bag bw-arms" data-testid="brawl-arms"><div className="bw-list">
+      {v.guns.length > 0 && <h3>GUNS</h3>}{L.map((x, k) => (x[0] === 'gun' ? row(x, k) : null))}
+      <h3>MELEE WEAPONS</h3>{L.map((x, k) => (x[0] === 'blow' ? row(x, k) : null))}
+    </div><p>{v.me.i ? `${Name(v.me.name)} uses the gun you lent them and the tyre iron. You can only change your own weapons.` : `Changing your weapon costs 1 AP. ${v.guns.length > 1 ? 'All your guns use the same charge. ' : ''}${mates ? 'Guns you lent to your crew are not here.' : ''}`}</p></div>
+  );
+}
 
 // where to hit: one press, or its number
 function Parts({ B, aim, ap }) {
@@ -142,13 +155,14 @@ function Panel({ v, B, bag, setBag, some, touch }) {
       </div>
       <div className="bw-mid">
         <div className="bw-ap" role="meter" aria-valuemin={0} aria-valuemax={v.apMax} aria-valuenow={v.ap} aria-label="Action points" data-testid="brawl-ap" data-ap={v.ap}><span>AP</span>{Array.from({ length: v.apMax }, (_, i) => <i key={i} className={i < v.ap ? (i >= v.ap - v.cost ? 'use' : 'on') : ''} />)}<b>{v.mine ? v.cost ? `${v.ap} - ${v.cost}` : v.ap : ''}</b></div>
-        <div className="bw-line">{l ? l.why ? <><b>{l.name}</b> {low(l.why)}</> : l.blast ? <><b>{low(l.name)}</b> {l.hit ? '' : `${l.name === 'FUEL' ? 'Explodes, and hurts' : 'Hurts'} everybody within two hexes`}{own(l)}</> : <><b>{l.name}</b> {l.fist ? 'with the tyre iron, ' : ''}{l.lo === l.hi ? l.lo : `${l.lo} to ${l.hi}`} damage{own(l)}{l.list.length > 0 && <small>{l.list.map(([t, n]) => `${low(t)} ${n > 0 ? '+' : ''}${n}`).join(', ')}</small>}</> : v.mine ? <span className="bw-quiet">{touch ? 'Tap an enemy to attack. To walk, tap the ground twice.' : 'Click an enemy to attack, or the ground to walk there.'}</span> : v.whose && v.whose !== 'YOU' && !v.over ? <button className={`bw-hurry ${v.hurry ? 'on' : ''}`} onPointerDown={() => B.hurry(true)} onPointerUp={() => B.hurry(false)} onPointerLeave={() => B.hurry(false)}>{touch ? 'HOLD TO MAKE IT FASTER' : 'HOLD SPACE TO MAKE IT FASTER'}</button> : null}</div>
+        <div className="bw-line">{l ? l.why ? <><b>{l.name}</b> {low(l.why)}</> : l.blast ? <><b>{low(l.name)}</b> {l.hit ? '' : `${l.name === 'FUEL' ? 'Explodes, and hurts' : 'Hurts'} everybody within two hexes`}{own(l)}</> : <><b>{l.name}</b> {l.fist ? `with ${/^THE /.test(v.iron.name) ? '' : 'the '}${v.iron.name.toLowerCase()}, ` : ''}{l.lo === l.hi ? l.lo : `${l.lo} to ${l.hi}`} damage{own(l)}{l.list.length > 0 && <small>{l.list.map(([t, n]) => `${low(t)} ${n > 0 ? '+' : ''}${n}`).join(', ')}</small>}</> : v.mine ? <span className="bw-quiet">{touch ? 'Tap an enemy to attack. To walk, tap the ground twice.' : 'Click an enemy to attack, or the ground to walk there.'}</span> : v.whose && v.whose !== 'YOU' && !v.over ? <button className={`bw-hurry ${v.hurry ? 'on' : ''}`} onPointerDown={() => B.hurry(true)} onPointerUp={() => B.hurry(false)} onPointerLeave={() => B.hurry(false)}>{touch ? 'HOLD TO MAKE IT FASTER' : 'HOLD SPACE TO MAKE IT FASTER'}</button> : null}</div>
       </div>
       <div className="bw-acts">
-        <button className={`bw-gun ${v.fist ? 'fist' : ''}`} disabled={off || !g} onClick={() => B.swap()} data-testid="brawl-swap" title="Gun or tyre iron (X)"><b>{v.fist ? v.iron.name : g?.name}</b><small>{v.fist ? `${v.iron.ap} AP, ONLY AT CLOSE RANGE` : `${g.ap} AP, ${g.shots} ${g.shots === 1 ? 'SHOT' : 'SHOTS'} LEFT`}</small>{g && <i><s style={{ width: pc(g.left, g.pool) }} /></i>}</button>
+        <button className={`bw-gun ${v.fist ? 'fist' : ''}`} disabled={off || !g} onClick={() => B.swap()} data-testid="brawl-swap" title={g ? `${g.name} or ${v.iron.name} (X)` : undefined}><b>{v.fist ? v.iron.name : g?.name}</b><small>{v.fist ? `${v.iron.ap} AP, ${v.iron.reach > 1 ? `REACHES ${v.iron.reach} HEXES` : 'ONLY AT CLOSE RANGE'}` : `${g.ap} AP, ${g.shots} ${g.shots === 1 ? 'SHOT' : 'SHOTS'} LEFT`}</small>{g && <i><s style={{ width: pc(g.left, g.pool) }} /></i>}{g && <kbd>X</kbd>}</button>
+        <button className={bag === 'arms' ? 'on' : ''} disabled={off} onClick={() => setBag(bag === 'arms' ? null : 'arms')} data-testid="brawl-arms-open" title="Take out another weapon (G)"><b>WEAPONS</b><kbd>G</kbd></button>
         <button className={v.mode === 'aim' ? 'on' : ''} disabled={off} onClick={() => B.aim()} data-testid="brawl-aim"><b>AIM</b><kbd>F</kbd></button>
         <button disabled={off || v.fist || !g || g.left >= g.pool || v.ap < 2} onClick={() => B.charge()} data-testid="brawl-charge"><b>CHARGE</b><small>2 AP</small><kbd>R</kbd></button>
-        <button className={bag ? 'on' : ''} disabled={off || !some} onClick={() => setBag(!bag)} data-testid="brawl-bag-open"><b>BAG</b><kbd>B</kbd></button>
+        <button className={bag === 'bag' ? 'on' : ''} disabled={off || !some} onClick={() => setBag(bag === 'bag' ? null : 'bag')} data-testid="brawl-bag-open"><b>BAG</b><kbd>B</kbd></button>
         <button className={(v.gate && v.turn > 1) || v.way ? 'hot' : ''} disabled={off} onClick={() => B.leave()} data-testid="brawl-leave"><b>{v.gate ? v.open ? 'RUN AWAY' : 'LEAVE THE PIT' : v.way ? v.open ? 'GO TO THE END OF THE ROAD' : 'GO TO THE GATE' : 'LEAVE'}</b><kbd>L</kbd></button>
         {v.crew.length > 0 && <button className={`bw-let ${v.auto && v.too ? 'on' : ''}`} disabled={!mates || v.orders !== 'all' || !(v.mine ? v.me.i : v.auto)} onClick={(e) => { e.currentTarget.blur(); B.handOver(); }} data-testid="brawl-let" title="This rider finishes the turn without you (T)"><b>{v.auto && !v.mine ? 'THE NEXT TURN AS WELL' : 'LET THEM DECIDE'}</b><small>{v.mine && v.me.i ? `${v.me.name}, THIS TURN` : ''}</small><kbd>T</kbd></button>}
         <button className="bw-end" disabled={off} onClick={() => B.end()} data-testid="brawl-end"><b>END TURN</b><small>{v.mine && v.ap ? `KEEP ${v.ap} AP` : ''}</small><kbd>SPACE</kbd></button>

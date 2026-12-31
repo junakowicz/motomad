@@ -7,7 +7,7 @@ import { buildFolk, legOf, poseFolk } from '../townsfolk.js';
 import { Gait, styleOf } from '../gait.js';
 import { machineMat, palette } from '../bikeParts.js';
 import { buildGun, cycleGun, fireGun } from '../guns.js';
-import { weaponBase } from '../weapons.js';
+import { gunModel, weaponBase } from '../weapons.js';
 import { fitTownGear } from '../gear.js';
 import { grunge } from '../materials.js';
 import { person } from '../physique.js';
@@ -18,7 +18,8 @@ import { peltOf } from './pelt.js';
 import { mend, putOn } from '../wounds.js';
 import { Herd, poseBeast, BODY } from '../beasts.js';
 import { now as lvl } from '../detail.js';
-import { stance, stand } from './stance.js';
+import { stance, stand, HOLD } from './stance.js';
+import { buildBlow, stepBlow } from '../blowModels.js';
 import { at } from './hex.js';
 import { bodyOf } from './roughs.js';
 import { Acting } from './acts.js';
@@ -57,9 +58,9 @@ class Body {
 
 // ---- on two legs
 export class Person extends Body {
-  constructor(w, a, r, gun, { muzzle = r.muzzle, iron = null, long = false, tall = 1.75 } = {}) {
-    super(w, a); this.r = r; this.gun = gun; this.muzzle = muzzle; this.iron = iron; this.long = long; this.tall = tall; this.wide = 0.44; this.gait = 1.5; this.g.add(r.group); r.gunMount.visible = true; if (iron) { iron.visible = false; r.gunMount.add(iron); }
-    this.up = this.upT = this.low = this.lowT = this.kick = this.flat = this.flatT = 0; this.A = new Acting(); this.worn = 0; this.heft = 5; this.aimAt = V(0, 1.2, 0); this.aim = V(0, 0, 1); this.bare = !gun; this.fists = false; this.arm = 0; this.G = new Gait({ ...styleOf({ seed: a.i * 7 + 3, her: !!r.feet, heavy: a.mind === 'heavy' }), arms: 0.8, ...(a.mind === 'heavy' ? { way: 'firm' } : {}) }); this.leg = legOf(r); const heavy = a.mind === 'heavy'; this.S = new Struck(this, { body: weigh(r.look?.build, { her: !!r.feet, heavy }), hip: this.leg }); this.off = { x: 0, z: 0 }; this.step(0);
+  constructor(w, a, r, gun, { muzzle = r.muzzle, mat = null, long = false, tall = 1.75 } = {}) {
+    super(w, a); this.r = r; this.gun = gun; this.muzzle = muzzle; this.mat = mat; this.iron = this.tool = null; this.long = long; this.tall = tall; this.wide = 0.44; this.gait = 1.5; this.g.add(r.group); r.gunMount.visible = true;
+    this.up = this.upT = this.low = this.lowT = this.kick = this.flat = this.flatT = 0; this.A = new Acting(); this.worn = 0; this.heft = 5; this.aimAt = V(0, 1.2, 0); this.aim = V(0, 0, 1); this.bare = !gun; this.fists = false; this.arm = 0; this.G = new Gait({ ...styleOf({ seed: a.i * 7 + 3, her: !!r.feet, heavy: a.mind === 'heavy' }), arms: 0.8, ...(a.mind === 'heavy' ? { way: 'firm' } : {}) }); this.leg = legOf(r); const heavy = a.mind === 'heavy'; this.S = new Struck(this, { body: weigh(r.look?.build, { her: !!r.feet, heavy }), hip: this.leg }); this.off = { x: 0, z: 0 }; this.hold(a.fist?.id, a.fist?.lvl); this.step(0);
     r.fly?.afoot(r); r.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); cubes(r, infight());
   }
   get at() { return _a.set(this.x, 1.15, this.z); }
@@ -79,7 +80,21 @@ export class Person extends Body {
   dodge(vx, vz, name = 'lean') { if (this.flat > 0.2 || this.lying) return; if (!this.busy) this.A.start(name, { rate: 0.9 + Math.random() * 0.25 }); this.S.dive(vx, vz); }
   // o: from, to, limb, push... (struck.js). Gives back where it was, for the wound
   struck(o) { return this.S.hit(o); }
-  drop() { this.arm = 1; this.fists = true; if (this.gun) this.gun.group.visible = false; }
+  // what they hit with, from now on (melee.js)
+  hold(id = 'iron', lvl = 1) {
+    const was = this.tool, r = this.r; if (was?.id === id && was.lvl === lvl) return; if (was) { was.group.removeFromParent(); was.parts.arm?.removeFromParent(); }
+    const t = (this.tool = buildBlow(id, this.mat, lvl)), on = this.fists && !this.arm; this.iron = t.group; t.group.rotation.x = -HOLD[t.id].tilt; t.group.visible = on; r.gunMount.add(t.group); t.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    if (t.arm) { const J = r.J, A = t.parts.arm, z = _a.subVectors(J.lowerarm_r, J.hand_r).normalize(), x = _b.set(0, 1, 0).cross(z).normalize(), y = _s.crossVectors(z, x); A.position.subVectors(J.hand_r, J.lowerarm_r); A.quaternion.setFromRotationMatrix(_m.makeBasis(x, y, z)); r.bones.lowerarm_r.add(A); A.visible = on; }
+  }
+  // another gun in the hand: out of the ones they have with them
+  carry(id, lvl = 1, tint = null) {
+    const r = this.r, key = `${id}:${lvl}`, all = (this.guns ||= {}); if (this.gun?.id && !this.key) all[(this.key = '')] = this.gun; this.gun?.group.removeFromParent(); const g = (all[key] ||= buildGun(gunModel(id), this.mat, lvl, tint)); this.key = key;
+    r.gunMount.add(g.group); g.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); r.muzzle.position.set(...g.muzzle); r.gun = this.gun = g; this.bare = false; this.long = LONG.has(weaponBase(id)); this.heft = HEFT[weaponBase(id)] || 6; g.group.visible = !this.fists && !this.arm;
+  }
+  // put one thing away and take another out. then: what happens while the hand is at the belt
+  change(then) { this.now(); this.next = then; if (this.lying || this.flat > 0.2) this.now(); else this.A.start('stow', { rate: 1.25 }); }
+  now() { const f = this.next; this.next = null; f?.(); }
+  drop() { this.now(); this.arm = 1; this.fists = true; if (this.gun) this.gun.group.visible = false; }
   take() { this.arm = 0; this.fists = false; if (this.gun) this.gun.group.visible = true; }
   fired() { this.kick = 1; if (this.gun?.id) fireGun(this.gun); if (this.flat < 0.3) this.S.recoil(this.heft, this.aim); }
   scuff(f, hit) { if (hit > 0.35) { this.w.puff(f.x, 0, f.z, 2 + Math.round(hit * 3), 0.7); this.w.sound?.('thud', Math.min(0.3, 0.06 + hit * 0.13), f); } }
@@ -89,7 +104,7 @@ export class Person extends Body {
   }
   // the bones, limp, in the world from here on
   loose(dir, k = 1) {
-    const r = this.r, S = this.S; this.g.updateMatrixWorld(true); this.w.scene.attach(r.group); r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; }); if (this.iron) this.iron.visible = false;
+    const r = this.r, S = this.S; this.g.updateMatrixWorld(true); this.w.scene.attach(r.group); r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     const g = S.B.on || S.g.on ? { leg: 0.2, head: 0.5, arm: 0.6, fore: 0.6 }[S.was] ?? 0.7 : 1, more = g < 1 ? S.speeds(Object.keys(r.bones).filter((n) => FALLS.test(n))) : null; // which way they go down follows from where it was: a leg goes from under them, a head goes first
     this.rag = new Limp(r, V(dir.x * 1.5 * k * g, 0.5 * k, dir.z * 1.5 * k * g), V(dir.z * 1.7 * k * g, (Math.random() - 0.5) * 1.6 * g, -dir.x * 1.7 * k * g), more); this.ragT = 0;
   }
@@ -111,17 +126,18 @@ export class Person extends Body {
     if (this.fell) { const R = this.fell; this.fellT += dt; if (dt > 0) R.step(dt, () => 0); this.flat = Math.min(1, this.flat + dt * 4); const p = this.r.bones.pelvis.position; if (R.hit > 2 && !this.thud) { this.thud = true; this.w.puff(p.x, 0, p.z, 12, 1.8); this.w.sound?.('thud', 0.5, p); } if (this.fellT > 0.85) { this.thud = false; this.gather(); } else return; }
     if (this.dying) { const D = this.dying; D.t += dt; this.S.limp = ss(0.05, D.s, D.t); if (D.t >= D.s) { this.dying = null; const v = this.S.B.v, l = Math.hypot(v[0], v[1]); this.loose(l > 0.35 ? V(v[0] / l, 0, v[1] / l) : D.dir, 0.45); return; } }
     this.pace(dt); this.up += (this.upT - this.up) * ease(13, dt); this.low += (this.lowT - this.low) * ease(8, dt); this.kick *= Math.exp(-dt * (this.long ? 9 : 13)); if (this.gun?.id) cycleGun(this.gun, dt);
-    const S = this.S, A = this.A, G = this.G; const act = A.step(dt); if (this.up4) { this.flat = 1 - ss(0.35, 0.9, A.name.startsWith('rise') ? A.u : 1); if (!A.name.startsWith('rise')) { this.up4 = false; this.flat = this.flatT = 0; this.hT = this.hTo; S.stand(); } }
+    const S = this.S, A = this.A, G = this.G; const act = A.step(dt); if (this.next && (A.name !== 'stow' || A.u > 0.42)) this.now(); if (this.up4) { this.flat = 1 - ss(0.35, 0.9, A.name.startsWith('rise') ? A.u : 1); if (!A.name.startsWith('rise')) { this.up4 = false; this.flat = this.flatT = 0; this.hT = this.hTo; S.stand(); } }
     let hit = S.step(dt); const off = S.off; let step = null; if (this.go4) { // in on somebody: all of them goes, the front foot goes further and gets there first, the back one is left behind and stretches
-      const L = this.go4, u = A.name === L.name ? A.u : 1, k = ss(0.2, 0.49, u) - ss(0.62, 0.95, u), f = ss(0.14, 0.43, u) - ss(0.66, 0.93, u), air = Math.max(Math.sin(Math.PI * clamp((u - 0.14) / 0.29, 0, 1)), 0.7 * Math.sin(Math.PI * clamp((u - 0.66) / 0.27, 0, 1))); this.reachX = L.x * L.far * k; this.reachZ = L.z * L.far * k; step = LUNGE; step.l[0] = L.far * (f - k) + 0.14 * f; step.l[1] = air * 0.1; step.l[2] = u < 0.5 ? 0.3 * ss(0.25, 0.4, u) * (1 - ss(0.43, 0.5, u)) : -0.2 * air; step.r[0] = -L.far * k; step.r[1] = 0; step.r[2] = -0.85 * k * Math.min(1, L.far * 1.6 + 0.35); if (u >= 1) { this.go4 = null; this.reachX = this.reachZ = 0; }
+      const L = this.go4, u = A.name === L.name ? A.u : 1, k = ss(0.2, 0.49, u) - ss(0.62, 0.95, u), f = ss(0.14, 0.43, u) - ss(0.66, 0.93, u), air = Math.max(Math.sin(Math.PI * clamp((u - 0.14) / 0.29, 0, 1)), 0.7 * Math.sin(Math.PI * clamp((u - 0.66) / 0.27, 0, 1))); this.reachX = L.x * L.far * k; this.reachZ = L.z * L.far * k; step = LUNGE; step.l[0] = L.far * (f - k) + 0.14 * f; step.l[1] = air * 0.1; step.l[2] = u < 0.5 ? 0.3 * ss(0.25, 0.4, u) * (1 - ss(0.43, 0.5, u)) : -0.2 * air; step.r[0] = -Math.min(L.far, 0.5) * k; step.r[1] = L.far > 0.5 ? air * 0.04 : 0; step.r[2] = -0.85 * k * Math.min(1, L.far * 1.6 + 0.35); if (u >= 1) { this.go4 = null; this.reachX = this.reachZ = 0; }
     }
     this.place(); if (this.away) return;
     // the line of the gun, in their own space, and how far it can be from where they stand
     const c = Math.cos(this.h), s = Math.sin(this.h), dx = this.aimAt.x - this.x - off.x, dz = this.aimAt.z - this.z - off.z; _b.set(dx * c - dz * s, this.aimAt.y - 1.36 + this.low * 0.3, dx * s + dz * c); if (_b.z < 0.3) _b.z = 0.3; _b.normalize(); this.aim.lerp(_b, ease(16, dt || 1)).normalize();
-    const iron = this.fists; if (this.iron) this.iron.visible = iron && !this.arm; if (this.gun) this.gun.group.visible = !iron && !this.arm;
+    const iron = this.fists && this.tool, on = !!iron && !this.arm; const T = this.tool; T.slid = (T.slid || 0) + ((this.choke || 0) - (T.slid || 0)) * ease(14, dt); this.iron.position.set(0, -Math.sin(HOLD[T.id].tilt), -Math.cos(HOLD[T.id].tilt)).multiplyScalar(T.slid); this.iron.visible = on; if (this.tool.arm) this.tool.parts.arm.visible = on; if (this.gun) this.gun.group.visible = !iron && !this.arm;
     const way = stand(this.r, this.lowT, this.upT || iron, iron), ax = G.px ?? this.x, az = G.pz ?? this.z, ah = G.ph ?? this.h, many = Math.max(1, Math.ceil(dt / 0.05)); // played at speed, a frame is a long time
     for (let i = 1; i <= many; i++) { const q = i / many; G.move(dt / many, { x: ax + (this.x + off.x - ax) * q, z: az + (this.z + off.z - az) * q, h: turnTo(ah, this.h, q), leg: this.leg, feet: this.r.feet || 0.115, stand: way, plant: S.plant, reel: this.flat > 0.02 }); } if (hit) hit = S.pose(G);
     stance(this.r, { g: G, low: this.low, up: this.up * (iron ? 0 : 1) * (1 - this.flat), aim: this.aim, long: this.long && !iron, kick: this.kick, flinch: this.flinch, side: this.side, limp: this.limp, arm: this.arm, iron, t: this.t, armed: !!this.gun || iron, give: hit, act, worn: this.worn, lunge: step });
+    if (on) stepBlow(this.tool, dt, this.work || 0);
     if (this.held) { const H = this.held, B = this.r.bones; H.t += dt; const k = 1 - ss(0, H.s, H.t); if (k <= 0) this.held = null; else for (const n in H.M) { B[n].position.lerp(H.M[n][0], k); B[n].quaternion.slerp(H.M[n][1], k); } if (this.held) this.r.solid?.settle(dt, this.r.walkBind, this.gun?.group.visible ? this.r.muzzle.position.z : 0); }
     const hang = this.r.fly; if (hang && dt > 0) { hang.step(this.r, dt, G.v); hang.place(this.r); }
   }
@@ -171,16 +187,15 @@ const HEAVY = { // one for each pit, so that you know them again
 };
 HEAVY['THE ONE IN IRON'] = { paint: [0x4a4a44, 0x8a7a5a, 0x3a3834], look: () => person({ who: 'm', build: { tall: 1.1, shoulder: 1.18, chest: [1.22, 1.2], waist: [1.14, 1.16], arms: 1.2, legs: 1.18, neck: 1.1 }, rider: 0x33322e, suit: 'power', lid: 'plate' }) }; // on the road, and nobody knows who it is
 const LONG = new Set(['smg', 'scatter', 'rail', 'thumper']), HEFT = { pistol: 6, smg: 3.5, scatter: 34, rail: 32, thumper: 36 }; // how hard each of them kicks, in kg m/s
-const bar = (mat) => { const m = new THREE.Mesh(IRON, mat); return m; }, IRON = new THREE.CylinderGeometry(0.011, 0.013, 0.56, 7).rotateX(Math.PI / 2).translate(0, 0, 0.2);
 
 // mates: your riders and whoever else is on your side, as mates.js hands them over, in the order they have in the fight
 export function castOf(w, f, { you, mates = [] }) {
-  const steel = new THREE.MeshStandardMaterial({ color: 0x5a5852, roughness: 0.55, metalness: 0.75 }), mat = machineMat(), fur = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 0.6, dust: 0.04, scale: 1.1, bump: 0.0012, worn: true }), herds = {}; fur.color.setScalar(0.74); // a shade darker than out on the road, where they are never seen against this sand
-  w.disp.push(steel, mat, fur, IRON.clone());
+  const mat = machineMat(), fur = grunge(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { attr: true, local: true, amt: 0.6, dust: 0.04, scale: 1.1, bump: 0.0012, worn: true }), herds = {}; fur.color.setScalar(0.74); // a shade darker than out on the road, where they are never seen against this sand
+  w.disp.push(mat, fur);
   const make = (a) => {
-    if (!a.i) return mine(w, a, you, steel); if (!a.foe) { const m = mates[a.i - 1], p = body(w, a, m.look, m.paint, m.gun, m.mark, mat, steel); if (m.wounds.length) { mend(p.r); putOn(p.r, m.wounds); } return p; }
+    if (!a.i) return mine(w, a, you, mat); if (!a.foe) { const m = mates[a.i - 1], p = body(w, a, m.look, m.paint, m.gun, m.mark, mat); if (m.wounds.length) { mend(p.r); putOn(p.r, m.wounds); } return p; }
     if (a.beast) { const H = (herds[a.beast] ||= new Herd(a.beast, fur)); const b = new Beast(w, a, H, a.beast, a.scale || 1); if (a.beast === 'scorpion' && a.scale > 2) saddle(b, w); if (wish().voxel) b.r = peltOf(b, H, infight()); return b; }
-    const heavy = a.mind === 'heavy' && (HEAVY[a.name] || HEAVY['THE DOORMAN']), who = heavy ? { look: heavy.look(), paint: heavy.paint } : bodyOf(a); return body(w, a, who.look, who.paint, a.gun.base, a.gun.lvl || 1, mat, steel);
+    const heavy = a.mind === 'heavy' && (HEAVY[a.name] || HEAVY['THE DOORMAN']), who = heavy ? { look: heavy.look(), paint: heavy.paint } : bodyOf(a); return body(w, a, who.look, who.paint, a.gun.base, a.gun.lvl || 1, mat);
   }, L = f.all.map(make); L.again = (i) => { L[i].dispose(); L[i] = make(f.all[i]); return L[i]; }; return L; // again: the same one, whole, for the sandbox
 }
 // the bag somebody lost to the big scorpion (roadTalk.js, carrier), stuck between the plates of its back
@@ -188,16 +203,16 @@ function saddle(b, w) {
   const hide = grunge(new THREE.MeshStandardMaterial({ color: 0x6b4526, roughness: 0.82 }), { amt: 0.5, dust: 0.2, scale: 3 }), strap = new THREE.MeshStandardMaterial({ color: 0x231a14, roughness: 0.7 }), on = b.p.body || b.o, put = (g, m, x, y, z, rz = 0) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.z = rz; q.castShadow = q.receiveShadow = true; on.add(q); }; w.disp.push(hide, strap);
   for (const s of [-1, 1]) { put(new THREE.BoxGeometry(0.07, 0.11, 0.17), hide, s * 0.115, 0.245, -0.02, s * 0.5); put(new THREE.BoxGeometry(0.076, 0.045, 0.176), hide, s * 0.125, 0.285, -0.02, s * 0.5); } for (const z of [-0.07, 0.03]) put(new THREE.BoxGeometry(0.2, 0.012, 0.022), strap, 0, 0.315, z);
 }
-function body(w, a, look, paint, base, mark, mat, steel) {
+function body(w, a, look, paint, base, mark, mat) {
   const colors = { body: paint[0], accent: paint[1], helmet: paint[2] ?? paint[0], rider: look.rider }, r = buildRider(colors, palette(colors), 'sport', look), gun = buildGun(base, mat, mark); r.gunMount.add(gun.group); r.muzzle.position.set(...gun.muzzle); r.gun = gun; r.afoot(); poseFolk(r);
-  const p = new Person(w, a, r, gun, { iron: bar(steel), long: LONG.has(weaponBase(base)), tall: 1.76 * (look.build?.tall || 1) }); p.heft = HEFT[weaponBase(base)] || 6; if (a.foe && a.armed === false) p.fists = true; return p; // somebody who only came with a tyre iron
+  const p = new Person(w, a, r, gun, { mat, long: LONG.has(weaponBase(base)), tall: 1.76 * (look.build?.tall || 1) }); p.heft = HEFT[weaponBase(base)] || 6; if (a.foe && a.armed === false) p.fists = true; return p; // somebody who only came with a tyre iron
 }
-function mine(w, a, you = {}, steel) {
+function mine(w, a, you = {}, mat) {
   const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
   w.livery = new Livery({ px: lvl.paint }); w.livery.dress(pm, 'me', 2); r.group.removeFromParent(); w.disp.push(pm.mat);
   if (w.def.open) { poseBike(pm, 0.4, 0, 0); pm.group.position.set(-1.9, 0, 11.4); pm.group.rotation.set(0, 2.7, -0.13); pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); w.scene.add(pm.group); } else pm.group.traverse((o) => { o.geometry?.dispose(); }); // out here it stands where you got off it
   r.afoot(); poseFolk(r);
-  const P = new Person(w, a, r, r.gun, { iron: bar(steel), long: LONG.has(a.gun?.base), tall: 1.76 * (r.look?.build?.tall || 1) }); P.heft = HEFT[a.gun?.base] || 6; mend(r); putOn(r, you.wounds || []); return P;
+  const P = new Person(w, a, r, r.gun, { mat, long: LONG.has(a.gun?.base), tall: 1.76 * (r.look?.build?.tall || 1) }); P.heft = HEFT[a.gun?.base] || 6; mend(r); putOn(r, you.wounds || []); return P;
 }
 
 // bikes that belong to the others, parked behind them or lying where they fell. A weak machine draws the first one only

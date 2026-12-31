@@ -3,7 +3,8 @@ import { STATS } from '../rack.js';
 import { gunAt } from '../weapons.js';
 import { DIRS, at as spot, dice, dist, hex, qOf, rOf } from './hex.js';
 import { lay } from './ground.js';
-import { IRON, KINDS, foe, footGun } from './kinds.js';
+import { KINDS, foe, footGun } from './kinds.js';
+import { blowOf } from '../melee.js';
 import { goalOf, moodOf, odds, tiltOf } from './match.js';
 import { PLAIN_CLOTH, ROUGHS, SIZE, callsOf } from './roughs.js';
 
@@ -32,11 +33,11 @@ const IDEAL = { pistol: 6, smg: 5, scatter: 2, rail: 9, thumper: 7 }, FIRST = { 
 const LIGHT = { suit: ['rags', 'jacket', 'robe'], lid: ['cap', 'wrap', 'open'] }, SUITS = ['rags', 'jacket', 'hide', 'scrap', 'combat'], LIDS = [['cap', 'wrap', 'open'], ['miner', 'riot', 'horn'], ['bucket', 'combat', 'plate']];
 export const seats = (n) => (n > 2 ? 9 : 8); // on the ground at once, you and yours among them, when n of yours come along: every one of them has to be drawn
 
-// p: { rough: which body, cloth, suit, lid, plate 0..3, stars 1..5, arm: a gun out of the shop or 'iron', mark, who: somebody with a name, beast: a kind out of kinds.js, up }
+// p: { rough: which body, cloth, suit, lid, plate 0..3, stars 1..5, arm: a gun out of the shop or 'iron', blow: what those with an iron have instead of one (melee.js), mark, who: somebody with a name, beast: a kind out of kinds.js, up }
 export function made(p) {
   if (p.beast) { const up = p.up || 1, K = KINDS[p.beast]; return { ...foe(p.beast, { up, hits: 0.6 + 0.4 * up, ...(p.beast !== 'heavy' && { scale: p.scale || (K.scale || 1) * Math.cbrt(up) }), ...(p.name && { name: p.name }), ...(p.hide != null && { hide: p.hide }), ...(p.dog && { dog: 1 }) }), up }; }
   const g = footGun(gunAt(p.arm === 'iron' ? 'pistol' : p.arm, p.mark || 1)), S = STATS[`suit:${p.suit}`] || {}, L = STATS[`lid:${p.lid}`] || {}, big = p.who ? 0 : SIZE[p.rough] || 0, hp = 76 + 18 * big + (p.who ? 4 : 0) + (S.life || 0) + (L.life || 0), armor = Math.max(0, (p.who ? 45 : (S.plate || 0) + (L.plate || 0)) + 25 * (p.plate || 0)), lean = Math.round(((S.lean || 1) * (L.lean || 1) - 1) * 100);
-  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: 52 + 3 * (p.stars || 1), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: { ...IRON }, name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
+  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: 52 + 3 * (p.stars || 1), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: blowOf((p.arm === 'iron' && p.blow) || 'iron'), name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
 }
 // one of the riders with a name, off the bike, with the gun and the plates they always have
 export function known(id, o = {}) { const R = POWER_RIDERS.find((q) => q.id === id); return { who: id, name: R.name, arm: ['smg', 'scatter', 'rail', 'thumper'].includes(R.gun) ? R.gun : 'pistol', mark: 1, stars: R.stars, plate: 1, cloth: R.power, ...o }; }
@@ -48,8 +49,10 @@ const SKINS = [0xc79a7c, 0xb98a6c, 0xa97a5e, 0x96694c, 0x7f573b, 0x6a452e, 0x523
 // n people who have next to nothing. The same body only once, and called after what you would notice first
 function poor(r, n, { arms, cloth, met = [] }) { // met: bodies you have seen already today, so somebody else comes first
   const A = ARMS[arms] || ARMS.pistols, body = ROUGHS.map((_, i) => i).sort(() => r() - 0.5).sort((a, b) => met.includes(a) - met.includes(b)), names = new Set();
-  return Array.from({ length: n }, (_, i) => { const p = { rough: body[i % body.length], cloth, skin: pick(r, SKINS), suit: pick(r, LIGHT.suit), lid: pick(r, LIGHT.lid), plate: 0, stars: 1 + Math.floor(r() * 2), arm: i ? (arms === 'mixed' ? A.rest[(i - 1) % 3] : pick(r, A.rest)) : A.first, mark: 1 }; return p; }).map((p) => ({ ...p, names }));
+  return Array.from({ length: n }, (_, i) => { const p = { rough: body[i % body.length], cloth, skin: pick(r, SKINS), suit: pick(r, LIGHT.suit), lid: pick(r, LIGHT.lid), plate: 0, stars: 1 + Math.floor(r() * 2), arm: i ? (arms === 'mixed' ? A.rest[(i - 1) % 3] : pick(r, A.rest)) : A.first, mark: 1 }; return p; }).map((p) => ({ ...p, blow: some(r()), names }));
 }
+// what they hit with, if that is all they have: most of them the iron every rider has. What costs more comes with better()
+const CHEAP = [['iron', 0.42], ['knuckles', 0.54], ['knife', 0.72], ['chain', 0.88], ['machete', 1]], DEAR = ['machete', 'spear', 'sledge', 'spear', 'sledge', 'prod', 'saw', 'piston'], some = (v) => CHEAP.find(([, m]) => v < m)?.[0] || 'iron';
 function christen(list) { const had = new Set(list.map((p) => p.name).filter(Boolean)); return list.map(({ names, ...p }) => { void names; if (p.name || p.beast) return p; const all = callsOf(p), name = all.find((q) => !had.has(q)) || callsOf({ rough: p.rough, lid: null }).find((q) => !had.has(q)) || ['THE OTHER ONE', 'THE THIRD ONE', 'THE FOURTH ONE', 'THE LAST ONE', 'ONE MORE'].find((q) => !had.has(q)) || 'SOMEBODY'; had.add(name); return { ...p, name }; }); }
 // one better thing for one of them, whatever there is still room for -> a new list, or null if they all have everything
 function better(r, list, arms) {
@@ -58,13 +61,13 @@ function better(r, list, arms) {
     if (p.beast) { if (p.up < (p.most || 1.9)) can.push([1.2, () => put(i, { up: p.up + 0.12 })]); return; } if (p.fixed) return;
     const tier = LIDS.findIndex((l) => l.includes(p.lid)), suit = SUITS.indexOf(p.suit);
     if (!p.who && p.stars < 5) can.push([1.5, () => put(i, { stars: p.stars + 1 })]); if (p.plate < 3) can.push([1.1, () => put(i, { plate: p.plate + 1 })]); if (!p.who && suit < 4) can.push([1.2, () => put(i, { suit: SUITS[Math.max(2, suit + 1)] })]); if (!p.who && tier < 2) can.push([1.1, () => put(i, { lid: pick(r, LIDS[tier + 1]) })]);
-    if (p.arm !== 'iron' && p.mark < 3) can.push([0.9, () => put(i, { mark: p.mark + 1 })]); if (p.arm === 'iron' && arms !== 'irons') can.push([1.2, () => put(i, { arm: 'pistol' })]); if (p.arm === 'pistol' && A.first !== 'pistol' && list.filter((q) => q.arm === A.first).length < A.most) can.push([0.8, () => put(i, { arm: A.first, mark: 1 })]);
+    if (p.arm !== 'iron' && p.mark < 3) can.push([0.9, () => put(i, { mark: p.mark + 1 })]); if (p.arm === 'iron' && !DEAR.includes(p.blow)) can.push([0.8, () => put(i, { blow: pick(r, DEAR) })]); if (p.arm === 'iron' && arms !== 'irons') can.push([1.2, () => put(i, { arm: 'pistol' })]); if (p.arm === 'pistol' && A.first !== 'pistol' && list.filter((q) => q.arm === A.first).length < A.most) can.push([0.8, () => put(i, { arm: A.first, mark: 1 })]);
   });
   if (!can.length) list.forEach((p, i) => { if (!p.beast && !p.fixed && (p.arm === 'iron' || p.arm === 'pistol')) can.push([1, () => put(i, { arm: p.arm === 'iron' ? 'pistol' : pick(r, ['smg', 'scatter']), mark: 1 })]); }); // everything they could have, and still no match for you: then somebody brings a bigger gun
   let at = r() * can.reduce((a, [w]) => a + w, 0); for (const [w, f] of can) if ((at -= w) < 0) return f(); return can.length ? can.at(-1)[1]() : null;
 }
 // for somebody who has next to nothing left: they are worse off themselves
-const worse = (list) => list.map((p) => (p.beast ? { ...p, up: Math.max(0.6, p.up * 0.86) } : p.fixed || p.who ? { ...p, plate: 0, mark: 1, stars: Math.max(1, p.stars - 1) } : { ...p, stars: 1, arm: p.arm === 'pistol' || p.arm === 'iron' ? 'iron' : 'pistol', mark: 1, suit: 'rags', lid: 'wrap' }));
+const worse = (list) => list.map((p) => (p.beast ? { ...p, up: Math.max(0.6, p.up * 0.86) } : p.fixed || p.who ? { ...p, plate: 0, mark: 1, stars: Math.max(1, p.stars - 1) } : { ...p, stars: 1, arm: p.arm === 'pistol' || p.arm === 'iron' ? 'iron' : 'pistol', blow: 'iron', mark: 1, suit: 'rags', lid: 'wrap' }));
 
 // draft(n, r): n of them at their poorest. least, most: how many it can be. many: as many as you can take on. -> { list, p }
 export function raise(draft, { least = 1, most = 4, many = 0, goal, arms, side, guests = [], tilt = 0, r }) {
@@ -141,7 +144,7 @@ export function friends(r, taken) {
 
 // ---- what can be seen of them from where you are, in numbers a page can print
 export function sight(foes) {
-  const men = foes.filter((f) => !f.beast && f.mind !== 'heavy'), big = foes.filter((f) => f.mind === 'heavy'), pets = foes.filter((f) => f.beast), arms = new Map(); for (const f of men) { const k = f.armed === false ? 'iron' : `${f.gun.base}${f.gun.lvl > 1 ? `:${f.gun.lvl}` : ''}`; arms.set(k, (arms.get(k) || 0) + 1); }
+  const men = foes.filter((f) => !f.beast && f.mind !== 'heavy'), big = foes.filter((f) => f.mind === 'heavy'), pets = foes.filter((f) => f.beast), arms = new Map(); for (const f of men) { const k = f.armed === false ? f.fist.id : `${f.gun.base}${f.gun.lvl > 1 ? `:${f.gun.lvl}` : ''}`; arms.set(k, (arms.get(k) || 0) + 1); }
   const plate = men.length ? men.reduce((a, f) => a + f.armorMax, 0) / men.length : 0, size = pets.length ? pets.reduce((a, f) => a + (f.up || 1), 0) / pets.length : 1; return { men: men.length, heavy: big.length, beasts: pets.length, kind: pets[0]?.kind || null, dogs: pets.some((f) => f.dog), arms: [...arms], plate, size };
 }
 export { DIRS, hex, qOf, rOf, lay };

@@ -323,6 +323,15 @@ whole scene draws in a few hundred calls.
   bodies and people in towns do the same. Armpits and thighs are soft and give way by a few
   centimetres. Hands, elbows and weapons speed up and slow down like something with a weight, so
   nothing trembles or jumps, and a swing goes round the body.
+- **Weapons in a fight on foot** — WEAPONS (G) lists every gun and melee weapon you own, with
+  what each does. Changing costs 1 action point and all guns share one charge. Guns lent to the
+  crew are not on the list, and the gun you carry on the road stays the same.
+- **Melee weapons** (`src/game/melee.js`, shapes in `blowModels.js`) — ten of them, from the free
+  tyre iron to a piston glove. Each fights its own way: reach, how often it hits, whether it
+  knocks down, throws back or stuns. Dealers in four or five towns sell each one, any dealer
+  upgrades it twice, and enemies carry them and leave them behind. The garage page MELEE says
+  which one you start a fight with. In `/devsandbox` they are under **Ordinary hits** → BY HAND
+  and in the pit page.
 - **What people do on purpose** (`acts.js`) — blows, throws, ducking, getting up, bandages and
   gestures are only guides: a few places a hand, the chest or a foot goes through. They go on top
   of the balance, so a hit in the middle of a blow still moves the person like any other hit.

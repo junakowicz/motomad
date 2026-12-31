@@ -1,3 +1,4 @@
+import { showBlow } from './blowModels.js';
 import * as THREE from 'three';
 import { Mold, fin, loft, tube, rod, turn, sheet, rbox, place } from './mold.js';
 import { S as X, wrapped, ammoBox, loom, stud } from './scrap.js';
@@ -260,6 +261,9 @@ export function makeVariantModel(kind, lvl) {
   const L = Math.max(1, ON_BIKE.includes(kind) ? stageOf(kind, lvl) : Math.min(3, Math.round(lvl) || 1));
   if (kind.startsWith('a:')) { // a gun for the bike, on the bench without its bracket
     const w = buildBikeGun(kind.slice(2), L, machineMat()).root, root = new THREE.Group(), t = new THREE.Group(); w.position.set(0, 0.005, -0.02); t.add(w); t.rotation.set(0.12, -Math.PI / 2 + 0.62, 0); t.scale.setScalar(2.75); root.add(t); return root;
+  }
+  if (kind.startsWith('m:')) { // for a fight on foot, side on like the guns
+    const b = showBlow(kind.slice(2), machineMat(), L), t = new THREE.Group(), root = new THREE.Group(), bb = new THREE.Box3().setFromObject(b.group), n = bb.getSize(new THREE.Vector3()); b.group.position.copy(bb.getCenter(new THREE.Vector3())).negate(); t.add(b.group); t.rotation.set(0, -Math.PI / 2 + (b.fist ? 0.75 : 0.35), 0); t.scale.setScalar(1.12 / Math.max(n.z * 0.96, n.y * 1.35)); root.add(t); return root;
   }
   const g = new THREE.Group(), frame = kind === 'gun' ? 'pistol' : kind.startsWith('w:') ? kind.slice(2) : null;
   if (frame) { // the very gun you will carry, side on
