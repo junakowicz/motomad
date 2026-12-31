@@ -36,7 +36,7 @@ const HOME = [
   { id: 'championship', name: 'CHAMPIONSHIP', line: 'A whole season of races, saved after each one', test: 'menu-championship' },
   { id: 'knockout', name: 'KNOCKOUT', line: 'One race. The last rider is out every fifteen seconds', test: 'menu-knockout' },
   { id: 'package', name: 'PACKAGE RUN', line: 'Bring the package over the line, but not in last place', test: 'menu-package' },
-  { id: 'garage', name: 'GARAGE', line: 'Your bikes, guns, clothes and paint', test: 'open-garage' },
+  { id: 'garage', name: 'GARAGE', line: 'Your bikes, guns, clothes, paint and saved games', test: 'open-garage' },
   { id: 'rider', name: 'RIDER', line: 'Your name, body and colours', test: 'open-rider' },
   { id: 'options', name: 'SETTINGS', line: 'Hazards, picture and controls', test: 'open-settings' },
 ];

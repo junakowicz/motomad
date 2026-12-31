@@ -21,7 +21,8 @@ const HANDLES = ['RUST', 'MAGPIE', 'DIESEL', 'SISTER ASH', 'NAILS', 'HALFTANK', 
 const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
-export default function RiderSetup({ bikeId, onBike, onDone, first }) {
+// first: there is no rider yet. onCancel: but there is another game to go back to (games.js)
+export default function RiderSetup({ bikeId, onBike, onDone, first, onCancel = null }) {
   const mount = useRef(null), shop = useRef(null), drag = useRef(null);
   const [step, setStep] = useState(0), [name, setName] = useState(() => loadProfile().name), [cell, setCell] = useState(() => (loadProfile().name ? NEXT : 0));
   const [sel, setSel] = useState(0), [style, setStyle] = useState(loadStyle), [failed, setFailed] = useState(false);
@@ -44,7 +45,7 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
 
   const to = (n) => {
     if (n > step && !named) { play('back'); setStep(0); setCell(0); return; }
-    if (n < 0) { if (!first) { play('back'); onDone(); } return; }
+    if (n < 0) { if (onCancel) { play('back'); onCancel(); } else if (!first) { play('back'); onDone(); } return; }
     if (n >= STEPS.length) { play('launch'); saveProfile({ name: name.trim(), bike: bikeId }); onDone(); return; }
     play(n > step ? 'pick' : 'back'); setStep(n); setSel(0);
   };
@@ -117,10 +118,10 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
           {step === 0 ? <button className={`gx-act ${cell === RANDOM ? 'hot' : ''}`} onClick={press(() => hit(RANDOM))} data-testid="setup-random">RANDOM NAME</button>
             : <button className="gx-act" onClick={press(() => to(step - 1))} data-testid="setup-back">BACK</button>}
           <button className={`gx-act ${(step || touch || cell === NEXT) && named ? 'hot' : ''} ${named ? '' : 'no'}`} onClick={press(() => to(step + 1))} data-testid="setup-next">{step < 2 ? 'NEXT' : first ? 'START THE GAME' : 'DONE'}</button>
-          {step === 0 && !first && <button className="gx-act" onClick={press(() => to(-1))} data-testid="setup-cancel">CANCEL</button>}
+          {step === 0 && (!first || onCancel) && <button className="gx-act" onClick={press(() => to(-1))} data-testid="setup-cancel">{onCancel ? 'BACK TO THE OLD GAME' : 'CANCEL'}</button>}
         </div>
       </div>
-      {!touch && <footer className="mm-keys gx-keys">{step === 0 ? <><Key k="A–Z">Type</Key><Key k="↑↓←→">Pick a letter</Key><Key k="ENTER">Press</Key></> : <><Key k="↑↓">Select</Key><Key k="←→">Change</Key><Key k="ENTER">{step === 2 ? 'Done' : 'Next'}</Key></>}{(step > 0 || !first) && <Key k="ESC">Back</Key>}</footer>}
+      {!touch && <footer className="mm-keys gx-keys">{step === 0 ? <><Key k="A–Z">Type</Key><Key k="↑↓←→">Pick a letter</Key><Key k="ENTER">Press</Key></> : <><Key k="↑↓">Select</Key><Key k="←→">Change</Key><Key k="ENTER">{step === 2 ? 'Done' : 'Next'}</Key></>}{(step > 0 || !first || onCancel) && <Key k="ESC">Back</Key>}</footer>}
     </div>
   );
 }

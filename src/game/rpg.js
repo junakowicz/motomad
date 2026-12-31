@@ -496,6 +496,7 @@ const DEFAULTS = {
   haul: { on: null, done: {}, again: {}, past: [], n: 0 }, // a job over several roads, while you are at it, and the ones you have done: haul.js
 };
 
+export const firstScrap = DEFAULTS.scrap;
 export function loadRpg() {
   try {
     const raw = localStorage.getItem(KEY);

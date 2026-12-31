@@ -28,6 +28,7 @@ import { STATS, statLines } from '../game/rack.js';
 import { PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import { Places, inOrder, rareNow, short, turnsUp } from './Relics.jsx';
 import { useHauls } from './HaulDoor.jsx';
+import { MOST, blank, canChange, deleteGame, full, games, newGame, playGame } from '../game/games.js';
 import { fitPixels } from '../game/settings.js';
 import { room, useLevel, levelOf } from '../game/detail.js';
 import { loadPaint } from '../game/decals.js';
@@ -89,10 +90,11 @@ export class Workshop {
     this.pm.group.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); if (o.material) mats.add(o.material); }); mats.forEach((m) => { m.map?.dispose(); m.dispose?.(); }); this.pm = null;
   }
   // as: somebody else, or yourself in something else: { look, colors, style, armour }
+  //     as.game: the rider of another saved game, with their own pictures, wounds and guns
   setBike(bikeId, career, arsenal, style, secret = false, as = null) {
-    this.drop(); this.secret = secret; const was = this.who; this.who = as?.who || 'me'; if (was !== this.who) this.livery?.dispose(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(as?.colors || styledColors(b.colors), as?.style || b.style, 7, as ? as.look : playerLook()));
+    this.drop(); this.secret = secret; this.guest = as?.game || null; const was = this.who; this.who = as?.who || 'me'; if (was !== this.who) this.livery?.dispose(); const b = getBike(bikeId), pm = (this.pm = createBikeMesh(as?.colors || styledColors(b.colors), as?.style || b.style, 7, as ? as.look : playerLook()));
     const id = arsenal.owned[arsenal.equipped] ? arsenal.equipped : 'pistol';
-    const up = upgradesOn(b.id, career); this.gear = { weaponId: gunModel(id), weaponLvl: lvlOf(arsenal.owned[id]), armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun(arsenal) }; if (as?.colors) this.gear = { weaponId: 'pistol', weaponLvl: 1, armourLvl: as.armour, engineLvl: 1 };
+    const up = upgradesOn(b.id, career); this.gear = { weaponId: gunModel(id), weaponLvl: lvlOf(arsenal.owned[id]), armourLvl: up.armour, engineLvl: up.engine, upgrades: up, auto: fittedBikeGun(arsenal) }; if (as?.colors && !as.game) this.gear = { weaponId: 'pistol', weaponLvl: 1, armourLvl: as.armour, engineLvl: 1 };
     this.dress();
     this.scene.add(pm.group); pm.group.updateMatrixWorld(true); this.ride = new RideBody(pm); this.ride.aimPt.set(-1.2, 1.75, 6); this.ride.wantGun = this.gun;
     for (let i = 0; i < 90; i++) this.ride.update(1 / 60, STILL);
@@ -102,11 +104,12 @@ export class Workshop {
   tryOn(gear) { this.trial = gear; if (this.pm) this.dress(); }
   dress() {
     applyGearVisuals(this.pm, { ...this.gear, ...this.trial });
-    const L = (this.livery ||= new Livery({ live: true })); L.paint = loadPaint(); L.team = inTeam(); L.dress(this.pm, this.who, 2); this.cubes(); this.pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    const L = (this.livery ||= new Livery({ live: true })); L.paint = this.guest ? this.guest.paint : loadPaint(); L.team = this.guest ? this.guest.team : inTeam(); L.dress(this.pm, this.who, 2); this.cubes(); this.pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   }
   repaint(paint, team) { const L = this.livery; if (!L || !this.pm) return; L.paint = paint; L.team = team; L.dress(this.pm, this.who, 2); this.cubes(); } // while somebody paints
-  cubes() { const r = this.pm.rider; cubes(r); mend(r); putOn(r, this.who === 'me' ? this.wounds : this.crew?.[this.who]); } // and what the last rides left on you
+  cubes() { const r = this.pm.rider; cubes(r); mend(r); putOn(r, this.guest ? this.guest.wounds : this.who === 'me' ? this.wounds : this.crew?.[this.who]); } // and what the last rides left on you
   hurt(list, crew) { this.wounds = list; this.crew = crew; if (this.pm) this.cubes(); }
+  showGame(g) { const b = getBike(g.bike); this.setBike(g.bike, g.career, g.arsenal, g.style, false, { look: playerLook(g.style), colors: styledColors(b.colors, g.style), game: g }); }
   near(k) { this.close = k; } // 0 the whole machine, 1 the rider, 2 the face
   face(a) { this.want = a; } // swing round to show one side; a drag takes over
   drag(dx) { this.want = null; this.spin += dx * 0.009; this.spinV = dx * 0.1; this.idle = 1.5; }
@@ -133,12 +136,13 @@ export class Workshop {
 }
 const STILL = { speed: 0, lean: 0, yaw: 0, top: 65, onRoad: true, look: 0 };
 
-const TABS = [['bike', 'BIKE'], ['rider', 'RIDER'], ['paint', 'PAINT']];
+const TABS = [['bike', 'BIKE'], ['rider', 'RIDER'], ['paint', 'PAINT'], ['saved', 'SAVED GAMES']];
 // the pages behind each of them, in the order the arrow keys walk through
 const PAGES = {
   bike: [['machine', 'BIKES', 'the one you ride'], ['work', 'UPGRADES', 'engine, tyres, brakes'], ['mounts', 'BIKE GUNS', 'they fire by themselves']],
   rider: [['skills', 'SKILLS'], ['guns', 'GUNS'], ['melee', 'MELEE'], ['relics', 'RELICS'], ['clothes', 'CLOTHES'], ['body', 'BODY']],
   paint: [['colours', 'COLOURS', 'body, trim, helmet and leathers'], ['draw', 'DECALS', 'pictures on your bike and back']],
+  saved: [['games', 'YOUR GAMES', 'each has its own rider and progress']],
 };
 const ORDER = Object.values(PAGES).flat().map((q) => q[0]), tabOf = (page) => Object.keys(PAGES).find((t) => PAGES[t].some((q) => q[0] === page));
 const HEAD = ['clothes', 'body', 'colours', 'draw']; // pages where the arrows change what you are on, so there is a row above the first where they turn the page
@@ -149,6 +153,8 @@ const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
 const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</span>;
 
 const WHAT = { incendiary: 'It sets riders on fire', shock: 'It shocks riders, even through armour', corrosive: 'Its acid destroys armour twice as fast', cryo: 'Its ice slows riders down', kinetic: 'When it takes out a rider, you get some charge back' };
+// how long ago a game was played, in words
+const lately = (at) => { if (!at) return ''; const day = (t) => new Date(t).setHours(0, 0, 0, 0), n = Math.round((day(Date.now()) - day(at)) / 864e5); return `You last played it ${n < 1 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? `${n} days ago` : `on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`}.`; };
 const RELIC_LEVEL = 3; // nobody pays with one before that (iron.js)
 // beside a machine you do not own
 const tagOf = (w) => (!w.known ? 'NOT YOURS YET' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : `${w.price} SCRAP`);
@@ -156,10 +162,10 @@ const HANDS = [...Object.keys(WEAPONS), ...Object.keys(LOST)], CALLED = { maker:
 
 // Look, choose, compare, wear, paint. Nothing is sold in here: whoever does the next step stands in a town,
 // and every page says who. onTown(to) takes you there: to = { id, page, put }, or nobody in particular
-export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 'machine', back = 'MENU', bikeId = 'mx250' }) {
+export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 'machine', back = 'MENU', bikeId = 'mx250', saves = false }) {
   const mount = useRef(null), shop = useRef(null), drag = useRef(null), listEl = useRef(null);
   const [career] = useState(loadCareer), [arsenal, setArsenal] = useState(loadArsenal), [style, setStyle] = useState(loadStyle), [failed, setFailed] = useState(false);
-  const [at, setAt] = useState(page), [seen, setSeen] = useState({ bike: 'machine', rider: 'skills', paint: 'colours' }), tab = tabOf(at); // seen: the page a tab was left on
+  const [at, setAt] = useState(page), [seen, setSeen] = useState({ bike: 'machine', rider: 'skills', paint: 'colours', saved: 'games' }), tab = tabOf(at), [may] = useState(() => saves && canChange()); // seen: the page a tab was left on
   const firstOf = (p) => Math.max(0, p === 'machine' ? BIKES.indexOf(getBike(bikeId)) : p === 'guns' ? HANDS.indexOf(arsenal.equipped) : p === 'mounts' ? Object.keys(BIKE_GUNS).indexOf(arsenal.mount) : p === 'melee' ? BLOWS.indexOf(chosen(arsenal)) : 0);
   const [sel, setSel] = useState(() => firstOf(page)), [tier, setTier] = useState(null);
   const wd = useRef(null), clothes = at === 'clothes', drawing = at === 'draw', sub = clothes || drawing; // two pages that look after themselves
@@ -184,7 +190,19 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   const toBetter = (key, lvl) => (lvl && lvl < 3 ? seeThem('dealer', { put: `up:${key}` }) : []);
   const mineAgain = (slot, id) => { const s = takeBack(rpg, slot, id, arsenal); if (s !== rpg) { saveRpg(s); setRpg(s); } }, carry = (id) => { const a = equipWeapon(id); if (a) { mineAgain('gun', id); setArsenal({ ...a }); } return !!a; };
   const H = useHauls(), now = useMemo(() => (at === 'relics' ? rareNow(rpg, H, arsenal) : []), [at, rpg, H, arsenal]);
+  // the games in this browser. What is asked before one is deleted stands where its story was
+  const [doomed, setDoomed] = useState(null), [stuck, setStuck] = useState(false), [cut, setCut] = useState(0), saved = useMemo(() => (at === 'games' ? games() : []), [at, cut]);
+  const change = (done) => { if (done) { play('launch'); window.location.reload(); } else { play('back'); setStuck(true); } };
   const rows = useMemo(() => {
+    if (at === 'games') {
+      const me = saved[0], NO = 'This browser has no room for another copy, so nothing was changed. Delete a game that you do not need, or remove large drawings under DECALS.', fresh = blank();
+      const nums = (g) => () => [['LEVEL', g.level], ['SCRAP', g.scrap.toLocaleString('en-US')], ['RIDES', g.rides], ['BIKES', g.bikes], ['YOUR TOWNS', `${g.flags} OF ${Object.keys(SETTLEMENTS).length}`], ['CREW', g.crew]];
+      return [...saved.map((g, i) => ({ id: g.id || 'now', name: g.name || 'NO NAME', tint: hexed(styledColors(getBike(g.bike).colors, g.style).body), note: i ? `LEVEL ${g.level}` : 'YOU PLAY IT', stats: nums(g), ...(i ? { game: g } : {}),
+        text: !i ? `This is the game you are playing. It is saved by itself after everything you do.` : doomed === g.id ? <>Do you want to delete the game of <b>{g.name || 'NO NAME'}</b>, level {g.level}? Everything in it is lost, and <b>you cannot get it back</b>.</> : <>{stuck && <b>{NO} </b>}{cap(g.name || 'NO NAME')} rides the {getBike(g.bike).name}{g.town && SETTLEMENTS[g.town] ? ` and is in ${cap(g.town)}` : ''}. {lately(g.at)} Your present game is kept when you change.</>,
+        acts: !i ? [] : doomed === g.id ? [{ label: 'KEEP IT', test: 'keep-game', go: () => { setDoomed(null); return true; } }, { label: 'DELETE FOR GOOD', test: 'delete-yes', go: () => { deleteGame(g.id); setDoomed(null); setSel(0); setCut((n) => n + 1); return true; } }] : [{ label: 'PLAY THIS GAME', test: 'play-game', quiet: true, go: () => { change(playGame(g.id)); return true; } }, { label: 'DELETE', test: 'delete-game', go: () => { setDoomed(g.id); return true; } }] })),
+      { id: 'new', name: 'NEW GAME', note: full() ? 'NO ROOM' : '', game: fresh, stats: nums(fresh), text: full() ? `You have ${MOST} games, and there is no room for more. Delete one that you do not need.` : <>{stuck && <b>{NO} </b>}Start from the beginning with a new rider. The game of <b>{me.name || 'NO NAME'}</b> stays here as it is now, and you can go on with it at any time.</>,
+        acts: full() ? [] : [{ label: 'START A NEW GAME', test: 'new-game', quiet: true, go: () => { change(newGame()); return true; } }] }];
+    }
     if (at === 'machine') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
       const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), n = bikeCount(b.id, career), who = own ? lentTo(rpg, 'bike', b.id, n) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
       return { id: b.id, bike: own ? applyUpgrades(b, upgradesOn(b.id, career)) : b, fit: own ? upgradesOn(b.id, career) : null, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'YOU RIDE IT' : who ? `WITH ${who}` : n > 1 ? `${n} OF THEM` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
@@ -236,15 +254,16 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
     });
     if (tab === 'rider') return FORM.filter(([id]) => id !== 'hair' && id !== 'scarf').map(([id, name]) => ({ id, name, opts: BODY[id], def: plainly(id, style) }));
     return [...(rpg.ended || style.finish ? [{ id: 'finish', name: 'FINISH', def: null, opts: [[null, 'PAINT'], ['gold', 'KINDCAP GOLD']] }] : []), ...SLOTS.map(([id, name]) => ({ id, name, def: null, opts: [[null, 'AS IT CAME'], ...SWATCHES[id].map((h) => [h])] }))];
-  }, [at, career, arsenal, bikeId, rpg, style.sex, now]);
+  }, [at, career, arsenal, bikeId, rpg, style.sex, now, saved, doomed, stuck]);
   const picks = HEAD.includes(at), inHand = at === 'guns' || at === 'relics';
   useEffect(() => { if (!shop.current) return; shop.current.gun = inHand; if (!sub) shop.current.face(at === 'mounts' ? -0.95 : null); }, [at]);
   const row = rows[Math.max(0, sel)] || rows[0], view = tier ?? Math.min(row.max || 1, Math.max(1, row.lvl || 1));
 
   // the machine page shows the one you look at; everywhere else, the one you ride
+  const guest = at === 'games' && row.game ? row.game : null;
   const shown = at === 'machine' ? row.id : bikeId, secret = at === 'machine' && !row.own && !row.sold;
   useEffect(() => { const l = lifeOf(rpg); shop.current?.hurt(l.wounds, l.crew); }, [rpg]);
-  useEffect(() => { if (sub) return; shop.current?.near(0); shop.current?.setBike(shown, career, arsenal, style, secret); }, [shown, secret, career, arsenal, style, sub]);
+  useEffect(() => { if (sub) return; shop.current?.near(0); if (guest) shop.current?.showGame(guest); else shop.current?.setBike(shown, career, arsenal, style, secret); }, [shown, secret, career, arsenal, style, sub, guest]);
   const skinned = at === 'body' && sel >= 0 && row.id === 'skin'; useEffect(() => { if (!skinned) return; const w = shop.current; w?.near(2); w?.face(FACING); return () => { w?.near(0); w?.face(null); }; }, [skinned, style, career, arsenal]); // a tone is picked looking them in the face
   const build = (as) => shop.current?.setBike(bikeId, career, arsenal, style, false, as);
 
@@ -253,9 +272,9 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   useEffect(() => { shop.current?.tryOn(slot === 'auto' ? { auto: { id: tried, lvl: view } } : slot === 'gun' ? { weaponId: gunModel(tried), weaponLvl: view } : null); }, [at, slot, tried, view]);
 
   const open = (p, head = false) => { play('pick'); setAt(p); setSeen((q) => ({ ...q, [tabOf(p)]: p })); setSel(head && HEAD.includes(p) ? -1 : firstOf(p)); setTier(null); setStyle(loadStyle()); };
-  const turnPage = (d) => open(ORDER[(ORDER.indexOf(at) + d + ORDER.length) % ORDER.length], true);
-  const pick = (i) => { if (i === sel) return; play('move'); setSel(i); setTier(null); if (at === 'machine' && rows[i].own) onBike(rows[i].id); };
-  const act = (a) => { if (!a || a.off) { play('back'); return; } if (a.go()) play('launch'); setTier(null); };
+  const pages = may ? ORDER : ORDER.filter((p) => p !== 'games'), turnPage = (d) => open(pages[(pages.indexOf(at) + d + pages.length) % pages.length], true);
+  const pick = (i) => { if (i === sel) return; play('move'); setSel(i); setTier(null); setDoomed(null); setStuck(false); if (at === 'machine' && rows[i].own) onBike(rows[i].id); };
+  const act = (a) => { if (!a || a.off) { play('back'); return; } if (a.go() && !a.quiet) play('launch'); setTier(null); };
   const paint = (slot, hex) => { play('move'); const st = { ...loadStyle(), [slot]: hex }; saveStyle(st); setStyle(st); };
   const leave = () => { play('back'); onBack(); }, toTown = () => { play('launch'); onTown(); };
 
@@ -288,7 +307,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
 
       <div className={`gx-board at-${at} ${['machine', 'mounts', 'guns', 'melee'].includes(at) ? 'long' : ''} ${['mounts', 'guns', 'melee'].includes(at) ? 'lean' : ''}`}>
         <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>
-          {TABS.map(([id, name]) => <button key={id} className={`mm-pick ${tab === id ? 'on' : ''}`} data-testid={`tab-${id}`} onClick={press(() => { if (id !== tab) open(seen[id]); })}>{name}{id === 'rider' && at !== 'skills' && <PointsTag n={points} title="A healer in a town can teach you" />}</button>)}
+          {TABS.filter(([id]) => may || id !== 'saved').map(([id, name]) => <button key={id} className={`mm-pick ${id} ${tab === id ? 'on' : ''}`} data-testid={`tab-${id}`} onClick={press(() => { if (id !== tab) open(seen[id]); })}>{name}{id === 'rider' && at !== 'skills' && <PointsTag n={points} title="A healer in a town can teach you" />}</button>)}
           {onTown && <button className="mm-pick town" data-testid="to-town" title={cap(town)} onClick={press(toTown)}>TO TOWN <i>›</i></button>}
         </div>
 
@@ -299,6 +318,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           <>
             {at === 'work' && <div className="gx-how" data-testid="work-how"><p>These upgrades are on the <b>{getBike(bikeId).name}</b> and stay with it{n > 1 ? ', and copies of the bike do not have them' : ''}. To see another bike, choose it under YOUR BIKES.{bolted.length > 0 && ` This gear is fitted too, and works in the wasteland only: ${bolted.slice(0, 4).join(', ')}${bolted.length > 4 ? ` and ${bolted.length - 4} more` : ''}.`}</p></div>}
             {at === 'skills' && <Purse n={freePoints(career, rpg.xp)} level={levelFromXp(rpg.xp)} xp={rpg.xp} />}
+            {at === 'games' && <div className="gx-how" data-testid="games-how"><p>Every game keeps its own rider, bikes, guns, scrap, crew, towns, skills, looks, best times and championship. The settings are the same for all of them. Your games are only in this browser on this device.</p></div>}
             {at === 'melee' && <div className="gx-how" data-testid="melee-how"><p>These are only for fights on foot. You have all your weapons with you in a fight and can change between them there.</p></div>}
             {at === 'relics' && (
               <div className="gx-how" data-testid="relics-how">
@@ -347,7 +367,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           </div>
         )}
       </div>
-      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (at === 'colours' ? 'Colour' : 'Change') : 'Page'}</Key><Key k="↑↓">Select</Key>{sub && <Key k="ENTER">{clothes ? 'Colour' : 'Put it on'}</Key>}{row.acts?.[0] && !row.acts[0].off && <Key k="ENTER">{at === 'machine' ? 'Show the way' : at === 'mounts' ? 'Fit or take off' : inHand && row.lvl !== 0 ? 'Carry' : at === 'melee' && row.lvl ? 'Choose' : 'Go there'}</Key>}{onTown && <Key k="T">To town</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></footer>}
+      {!touch && <footer className="mm-keys gx-keys"><Key k="←→">{picks && sel >= 0 ? (at === 'colours' ? 'Colour' : 'Change') : 'Page'}</Key><Key k="↑↓">Select</Key>{sub && <Key k="ENTER">{clothes ? 'Colour' : 'Put it on'}</Key>}{row.acts?.[0] && !row.acts[0].off && <Key k="ENTER">{at === 'machine' ? 'Show the way' : at === 'mounts' ? 'Fit or take off' : inHand && row.lvl !== 0 ? 'Carry' : at === 'melee' && row.lvl ? 'Choose' : at === 'games' ? (doomed ? 'Keep it' : row.id === 'new' ? 'Start' : 'Play') : 'Go there'}</Key>}{onTown && <Key k="T">To town</Key>}<Key k="DRAG">Turn</Key><Key k="ESC">Back</Key></footer>}
     </div>
   );
 }

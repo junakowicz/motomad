@@ -28,6 +28,7 @@ import { hauling, haulsHere } from './game/haul.js';
 import { Haul } from './ui/HaulDoor.jsx'; // a job over several roads
 import { hosted } from './game/net/link.js';
 import { count, forgetMe, place, takeHash } from './game/net/travel.js';
+import { canChange, lastGame, playGame, settle, watch } from './game/games.js';
 
 // whatever is full of townspeople waits for them (rider.js). As a rule they are here long before you are
 function Towns({ children }) {
@@ -40,6 +41,7 @@ const BrawlScreen = lazy(() => import('./ui/BrawlScreen.jsx')); // the pit is a 
 const TRIAL = import.meta.env.DEV && /^#arena=(\w+)/.exec(window.location.hash)?.[1]; // #arena=ember goes straight in, and saves nothing
 const PIT = import.meta.env.DEV && /^#brawl=(\w+)(?:\.(\d))?(?:\.(\d+))?/.exec(window.location.hash); // #brawl=ember.2 is the third fight of that pit, and saves nothing either
 
+settle(); // a change of games that was cut short, before anything is read
 const CAME = takeHash(), CALL = CAME?.what === 'join' ? CAME.text : null; // a rider from another page, or their pay: out of the address bar before anything else happens
 const NEAR = !!place(window.location.host, 80); // only a page on this very network can be one that hosts races
 
@@ -54,6 +56,7 @@ export default function App() {
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f);
   }, []);
   useEffect(() => { if (NEAR) hosted().then(setHost); }, []);
+  useEffect(() => watch(() => window.location.reload()), []); // another window plays another game now
   useEffect(() => { // a visitor's pay is counted as it comes in; and an address opened on top of this page starts it anew
     const iv = setInterval(count, 1000), f = () => { if (/^#(rider|home|lan|join)=/.test(window.location.hash)) window.location.reload(); };
     window.addEventListener('hashchange', f); return () => { clearInterval(iv); window.removeEventListener('hashchange', f); };
@@ -146,14 +149,15 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   if (screen === 'start') return <StartScreen onStart={() => setScreen('setup')} />;
 
   if (screen === 'setup') {
-    return <RiderSetup first={!loadProfile().name} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen(room.link || open || calling ? 'lan' : 'menu')} />;
+    const old = !loadProfile().name && canChange() && lastGame(); // a new game may be called off as long as it has no rider
+    return <RiderSetup first={!loadProfile().name} onCancel={old ? () => { if (playGame(old.id)) window.location.reload(); } : null} bikeId={bikeId} onBike={setBikeId} onDone={() => setScreen(room.link || open || calling ? 'lan' : 'menu')} />;
   }
 
   // in the middle of a long haul there is no map, no town and no garage, only the haul. The menu and the races from it are always open
   if (['world', 'townvisit', 'garage', 'hub', 'arena', 'brawl'].includes(screen) && !TRIAL && !PIT && hauling(rpg)) return <Towns><Suspense fallback={<div className="race-screen" />}><Haul rpg={rpg} setRpg={setRpg} bikeId={bikeId} onOut={() => setScreen('menu')} onDone={() => { setRpgLeg(null); setLastLeg(null); setStopped(false); setHunting(false); setMet(null); setScreen('world'); }} /></Suspense></Towns>;
 
   if (screen === 'garage') {
-    return <Garage back={{ world: 'MAP', townvisit: 'TOWN' }[fromMap]} bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap || (room.link ? 'lan' : 'menu')); }}
+    return <Garage saves={!room.link} back={{ world: 'MAP', townvisit: 'TOWN' }[fromMap]} bikeId={bikeId} onBike={setBikeId} onWorld={() => { room.leave(); setRpg(loadRpg()); setFromMap(false); setScreen('world'); }} onBack={() => { setRpg(loadRpg()); setFromMap(false); setScreen(fromMap || (room.link ? 'lan' : 'menu')); }}
       page={page} onTown={room.link ? null : (to) => { const s = loadRpg(); setRpg(s); setFromMap(false); setHunting(false); setMet(to ? { town: s.location, sent: true, ...to } : null); setScreen('townvisit'); }} />; // into the town you last stood in, without a ride; somebody with no save yet stands in the first one
   }
 

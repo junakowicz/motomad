@@ -7,7 +7,7 @@ import { BIKES } from './bikes.js';
 import { MOST_CREDIT, SKILLS, canLearn, cleanSkills, convert, freePoints, nextPrice, sound, worth } from './skills.js';
 
 const KEY = 'motomad-career', RIDER = 'motomad-rpg';
-const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts with these
+export const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts with these
 
 // What a mechanic does to a bike, a level at a time. Bolted to one machine, so every
 // bike starts with none of it and keeps its own; what you have learned comes along.
