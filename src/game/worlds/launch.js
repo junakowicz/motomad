@@ -120,7 +120,7 @@ export const LAUNCH_TRACKS = [
     margin: 6,
     railsAtBends: true, // the causeway and the crawlerway stand high, but nobody ever railed them
     points: launch.points,
-    bumps: null,
+    bumps: null, calm: true,
     jumps: [],
     tunnels: [],
     bridges: [],

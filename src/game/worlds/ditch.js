@@ -89,7 +89,7 @@ export const DITCH_TRACKS = [
     width: 13,
     margin: 6,
     points: mirrors.points,
-    bumps: null,
+    bumps: null, calm: true,
     jumps: [],
     tunnels: [],
     bridges: [],

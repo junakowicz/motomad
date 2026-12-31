@@ -44,7 +44,7 @@ export class Track {
     }
     // no crest sharper than the speed allows (roadline.js), and what is a hump on purpose on top of that
     const S = this.samples, far = S.slice(1).map((q, i) => Math.max(0.01, Math.hypot(q.x - S[i].x, q.z - S[i].z)));
-    const line = easeRoad(S.map((q) => q.y), far, def.surface, (def.jumps || []).map((j) => j.sFrac * this.length));
+    const line = easeRoad(S.map((q) => q.y), far, def.surface, (def.jumps || []).map((j) => j.sFrac * this.length), def.calm ? tans.map((a, i) => { const b = tans[Math.min(N - 1, i + 1)]; return (a.x * b.z - a.z * b.x) / this.ds; }) : null);
     S.forEach((q, i) => { q.y = line[i] + this.bump(q.s); });
     // signed curvature from tangent rotation between neighbours, lightly
     // smoothed; the open ends just copy their neighbour
