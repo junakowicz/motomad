@@ -1,7 +1,7 @@
 // Difficulty settings, persisted to localStorage. Each dial maps to a
 // rate multiplier the game consumes: 0 disables the hazard entirely.
 
-const KEY = 'motomad-settings';
+const KEY = 'motomad-settings', HARD = 'motomad-difficulty';
 
 // 0 is OFF, 5 is the game as tuned, 10 is two and a half times that
 export const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -47,17 +47,24 @@ const level = (v) => {
   return LEVELS.includes(n) ? n : NORMAL;
 };
 
+// How hard it is belongs to the game that is played, so it has a record of its own (games.js). All the
+// rest belongs to the computer. In saves from before that, these three stand among the settings
+export const DIFFICULTY = ['riding', 'missiles', 'aggression'];
+export const difficulty = (d) => ({ riding: level(d?.riding) || NORMAL, missiles: level(d?.missiles), aggression: level(d?.aggression) });
+
 export function loadSettings() {
   let s = {};
   try {
     s = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
   } catch { /* unreadable save: fall back to normal */ }
-  return { ...s, missiles: level(s.missiles), aggression: level(s.aggression), riding: level(s.riding) || NORMAL,
+  let d = s; try { d = JSON.parse(localStorage.getItem(HARD)) || s; } catch { /* the same */ }
+  return { ...s, ...difficulty(d),
     res: RES_STOPS.includes(s.res) ? s.res : 'auto', detail: DETAIL_STOPS.includes(s.detail) ? s.detail : 'auto', fps: s.fps === true,
     bodies: BODY_STOPS.includes(s.bodies) ? s.bodies : 'voxel', wounds: WOUND_STOPS.includes(s.wounds) ? s.wounds : 'full' };
 }
 
 export function saveSettings(s) {
-  localStorage.setItem(KEY, JSON.stringify(s));
+  const { riding, missiles, aggression, ...rest } = s;
+  localStorage.setItem(HARD, JSON.stringify(difficulty(s))); localStorage.setItem(KEY, JSON.stringify(rest));
   globalThis.dispatchEvent?.(new Event('motomad-settings')); // the FPS meter is on every screen and hears it at once
 }

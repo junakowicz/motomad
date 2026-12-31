@@ -402,8 +402,9 @@ whole scene draws in a few hundred calls.
   the line wins. Riders who are out and your own crew don't count as somebody
   behind you (`package.js`). The HUD tracks the carrier and the minimap marks
   the crate.
-- **Settings** — difficulty dials (main menu): missile fire rate and
-  opponent gunfire, each OFF / LOW / NORMAL / HIGH, saved to localStorage.
+- **Settings** — difficulty dials (main menu): rival skill from 1 to 10,
+  missile fire rate and rival gunfire from OFF to 10, and 5 is normal. Every
+  saved game keeps its own three numbers. All other settings are shared.
 - **Detail** — AUTO, HIGH, MEDIUM, LOW, LOWEST and POTATO (`detail.js`). AUTO
   finds out what the machine can take and remembers it. POTATO is for weak
   laptops: rivals exist only as their simplified copies (`Double.only()` in

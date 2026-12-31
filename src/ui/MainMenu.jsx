@@ -243,7 +243,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
                   <div className={`mm-notches ${stops.length === 5 || key === 'detail' || key === 'wounds' || key === 'bodies' ? 'wide' : key === 'view' ? 'wide views' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{key === 'view' ? VIEWS.find((v) => v.id === lv).name : lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : lv === 'dry' ? 'NO BLOOD' : String(lv || 'off').toUpperCase()}</button>)}</div>
                 </div>
               ))}
-              <p className="mm-note">For riders and dangers, 5 is normal and 10 is the hardest. OFF removes the danger. Changes apply from the next race on.</p>
+              <p className="mm-note">For riders and dangers, 5 is normal and 10 is the hardest. OFF removes the danger. {!cabinet && 'Every saved game keeps its own numbers for these three. '}Changes apply from the next race on.</p>
               <p className="mm-note">{cabinet ? 'Cabinet mode is on. Players cannot see this page, but F2 opens it. OFF brings your own game back.' : 'In cabinet mode the game starts anew after a minute without input. Your own game is kept safe meanwhile, and F2 opens this page.'}</p>
             </div>
             <div className="mm-sheet mm-controls">
