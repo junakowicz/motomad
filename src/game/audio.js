@@ -43,9 +43,15 @@ export class GameAudio {
   }
 
   ensure() {
-    if (this.ready || typeof AudioContext === 'undefined') return;
+    if (this.ready) { // on already. If the browser has stopped it, or never let it start without a press of its own, this is that press
+      const c = this.ctx; if (c.state === 'running' || c.state === 'closed') return;
+      if (c.currentTime > 0 || performance.now() - this.born < 1000) { c.resume().catch(() => {}); return; }
+      this.dispose(); // it never ran, and everything meant to be heard since would come out of it at once: a new one instead
+      this.crashes = this.tyres = this.whine = this.autos = this.aiEngines = null; // what was only made when it was needed
+    }
+    if (typeof AudioContext === 'undefined') return;
     try {
-      const ctx = (this.ctx = new AudioContext());
+      const ctx = (this.ctx = new AudioContext()); this.born = performance.now();
       coarse(ctx.listener); this.pulse = new Pulse(ctx); this.shots = new Ring(ctx, 14);
       const p = this.profile;
       this.master = ctx.createGain();

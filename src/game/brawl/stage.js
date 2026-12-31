@@ -27,9 +27,9 @@ const Cap = (s) => s[0].toUpperCase() + s.slice(1), PART = { head: 'the head', a
 
 export class Stage {
   constructor(world, fight, { gun = 'pistol', gunLvl = 1, tell = () => {}, show = () => {} } = {}) {
-    this.w = world; this.f = fight; this.tell = tell; this.show = show; this.gun = gun; this.gunLvl = gunLvl; this.audio = new GameAudio('volt'); this.audio.arm([gun, ...fight.all.filter((a) => a.gun && a.i).map((a) => a.gun.base), 'launcher']); world.sound = (k, v, p) => this.audio[k]?.(v, p);
+    this.w = world; this.f = fight; this.tell = tell; this.show = show; this.gun = gun; this.gunLvl = gunLvl; this.audio = new GameAudio('volt'); this.audio.arm([gun, ...fight.all.filter((a) => a.gun && a.i).map((a) => a.gun.base), 'launcher']); world.sound = (k, v, p) => this.audio[k]?.(v, p); if (globalThis.navigator?.userActivation?.hasBeenActive) this.audio.ensure(); // while the card is up, so that every gun is there for the first shot, whoever fires it
     this.shown = fight.all.map((a) => ({ hp: a.hp, hpMax: a.hpMax, armor: a.armor, armorMax: a.armorMax, out: false, tags: [] })); this.marks = []; this.voices = fight.all.map((a, i) => (a.shape === 'man' ? { id: `pit${i}`, own: !i, ...voiceOf(world.cast[i].r.look?.build), at: () => ({ x: world.cast[i].x, y: 1.6, z: world.cast[i].z }) } : null));
-    this.layer = document.createElement('div'); this.layer.className = 'bw-layer'; world.container.appendChild(this.layer); this.floats = []; this.tags = new Map(); this.o = { x: 0, y: 0 }; world.onFrame = (dt) => this.frame(dt); this.last = 0; this.busy = false; this.E = new Endings(world, this.audio);
+    this.layer = document.createElement('div'); this.layer.className = 'bw-layer'; world.container.appendChild(this.layer); this.floats = []; this.tags = new Map(); this.o = { x: 0, y: 0 }; world.onFrame = (dt) => this.frame(dt); this.last = 0; this.busy = false; this.airT = Infinity; this.E = new Endings(world, this.audio);
   }
   dispose() { this.w.onFrame = null; this.layer.remove(); this.E.dispose(); this.audio.dispose(); }
 
@@ -41,12 +41,13 @@ export class Stage {
   frame(dt) {
     const w = this.w, o = this.o, sp = Math.max(1, w.rate * 0.6); this.E.frame(dt); for (const q of this.floats) { q.t += dt * sp; w.spot(q.x, q.y + q.t * 0.55, q.z, o); q.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; q.el.style.opacity = q.t < 1 ? 1 : Math.max(0, 1 - (q.t - 1) / 0.45); if (q.t > 1.5) q.el.remove(); } this.floats = this.floats.filter((q) => q.t <= 1.5);
     for (const t of this.tags.values()) { if (t.on) { t.x = t.on.x; t.z = t.on.z; t.y = t.on.tall + 0.2; } w.spot(t.x, t.y, t.z, o); if (t.on) { const W = w.container.clientWidth; o.x = Math.min(W - 26, Math.max(26, o.x)); o.y = Math.max(34, o.y); } t.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; }
-    if ((this.airT = (this.airT || 0) - dt) < 0) { this.airT = 0.3; this.audio.setWind?.(0.3); } // a little wind over the wall, so that nothing is ever dead quiet
+    if ((this.airT -= dt) < 0) { this.airT = 0.3; this.audio.setWind?.(0.3); } // a little wind over the wall, so that nothing is ever dead quiet
     const C = w.camera, F = w.focus; this.audio.updateListener(_p.copy(C.position).sub(F).normalize().multiplyScalar(5).add(F), C.getWorldDirection(_q));
   }
   // whoever is watching has something to say about it
   yell(k = 0.6) { const q = this.w.crowd[Math.floor(Math.random() * this.w.crowd.length)]; if (!q || Math.random() > k) return; q.voice ||= { id: `watch${q.x}`, ...voiceOf(Math.random() < 0.5 ? null : { bust: 1 }), at: () => ({ x: q.x, y: 1.6, z: q.z }) }; this.audio.say('shout', q.voice, 0.35); }
   gesture() { this.audio.ensure(); }
+  open() { this.gesture(); this.airT = 0; } // the card is gone. The press on it was meant for the card, so this is what switches the sound on, before anybody has moved
 
   // ---- the lens goes where it happens, and you are always in it. On the turn of one of yours it is them (bout.js), and once you are down whoever still stands
   get lead() { const up = (a) => a && !a.foe && !this.w.cast[a.i].lying && !this.w.cast[a.i].away, A = this.f.all, on = A[this.whose]; return this.w.cast[((up(on) && this.led?.(on)) ? on : A.find(up) || A[0]).i]; }

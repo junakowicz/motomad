@@ -69,7 +69,7 @@ export class ArenaSound {
   }
   crowd(k) { if (this.people) this.people.level = 0.32 + 0.68 * clamp(k, 0, 1); }
   update() {
-    if (!this.a.ready || !this.a.blasts) return; if (!this.jobs) { this._bake(); this.people = this.voice('crowd', { level: 0.3, gain: 0.3 }); }
+    if (!this.a.ready || !this.a.blasts) return; if (this.on !== this.ctx) { this.on = this.ctx; for (const v of this.voices) v.n = null; } if (!this.jobs) { this._bake(); this.people = this.voice('crowd', { level: 0.3, gain: 0.3 }); }
     const c = this.ctx, t = c.currentTime, mute = this.a.muted || this.quiet; for (const v of this.voices) {
       if (!v.n) { const b = this.buf[v.kind]; if (!b || v.off) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopEnd = b.duration - 0.2; g.gain.value = 0; let to = this.a.master, pan = null; if (v.pos) { pan = coarse(c.createPanner()); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = v.ref; pan.rolloffFactor = 1.1; pan.connect(to); to = pan; } s.connect(g); g.connect(to); s.start(t, Math.random() * 2); v.n = { s, g, pan }; }
       const n = v.n; n.g.gain.setTargetAtTime(mute ? 0 : clamp(v.level, 0, 1.5) * v.gain * 2, t, 0.09); n.s.playbackRate.setTargetAtTime(clamp(v.rate, 0.3, 3), t, 0.12); if (n.pan && v.pos) { n.pan.positionX.setTargetAtTime(v.pos.x, t, 0.05); n.pan.positionY.setTargetAtTime(v.pos.y || 0, t, 0.05); n.pan.positionZ.setTargetAtTime(v.pos.z, t, 0.05); } }

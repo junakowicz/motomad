@@ -51,7 +51,7 @@ export class Bout {
   markedAt(h) { return (this.stage?.marks || []).some((m) => dist(m.at, h) <= m.r); }
 
   // ---- how it goes
-  async begin() { const W = this.world; if (W.camera.aspect < 0.8) W.along(W.cast[0], W.cast.filter((c) => c.a.foe)); this.stage.all(); W.framed(9, W.camera.aspect); W.focus.copy(W.want); W.paused = false; await this.world.wait(this.world.still ? 0.1 : 1.5); await this.pass(this.f.take()); }
+  async begin() { const W = this.world; this.stage.open(); if (W.camera.aspect < 0.8) W.along(W.cast[0], W.cast.filter((c) => c.a.foe)); this.stage.all(); W.framed(9, W.camera.aspect); W.focus.copy(W.want); W.paused = false; await this.world.wait(this.world.still ? 0.1 : 1.5); await this.pass(this.f.take()); }
   // play it out, let the others have their turns, and give it back
   async pass(list) {
     if (!list) return false; const f = this.f, was = this.led; this.mine = false; this.way = false; this.cost = 0; this.mode = 'act'; this.aimed = null; this.hint(); this.changed(); await this.stage.play(list); if (this.world.disposed) return true; this.fallen();

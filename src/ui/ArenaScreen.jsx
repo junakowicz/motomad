@@ -75,7 +75,7 @@ function Bout({ town, bikeId, rpg, setRpg, onDone, trial = false, again: anew })
         </div></div>
       )}
       {dark && <Dark what={dark} place={`THE ARENA OF ${home}`} note="This does not cost you an attempt." onExit={onDone} exitName="LEAVE" again={anew} />}
-      {!stuck && !dark && <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) game.current.paused = false; }} /></div>}
+      {!stuck && !dark && <div className="mm arena-card" style={grunge().vars}><LoadTip at="arena" ready={ready} title={boss.name} image={`town-${town}`} go="GO IN" onOpen={() => { opened.current = true; setUp(true); if (game.current) { game.current.audio.ensure(); game.current.paused = false; } }} /></div>}
       {paused && !dark && (
         <div className="mm rr rr-pause" style={grunge().vars} data-testid="arena-pause"><div className="rr-left">
           <div className="mm-tag">THE ARENA OF {home}</div><h2 className="mm-title">{paused === 'sure' ? 'LEAVE NOW?' : 'PAUSED'}</h2>
