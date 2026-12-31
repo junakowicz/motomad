@@ -36,8 +36,18 @@ each browser also asks a public service of Cloudflare (`stun.cloudflare.com`)
 how it looks from outside; that service sees your IP address, and so do the
 people you ride with. The race itself goes straight from one browser to the
 other. Some networks allow no such direct way (mobile data, offices, guest
-Wi-Fi), and then the game says so. On one Wi-Fi, macOS may first want the
-browser allowed under **Privacy & Security, Local Network**.
+Wi-Fi). Then a relay can pass the race on, if the website has one, and if not,
+the game says so. On one Wi-Fi, macOS may first want the browser allowed under
+**Privacy & Security, Local Network**.
+
+#### The relay
+
+It is optional and is only used where no direct way works. In the Cloudflare
+dashboard, under **Realtime, TURN Server**, create a key. Put its two values
+into the environment variables of the website (in Vercel: **Settings,
+Environment Variables**) as `TURN_KEY_ID` and `TURN_KEY_SECRET`, and deploy
+again. The secret stays on the server: players only get a password that is good
+for a day (`lan/ways.mjs`).
 
 Everybody's own computer decides about their own bike, so this is for people who
 trust each other: a changed game could cheat.
@@ -54,6 +64,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 
 | File | What it does |
 | --- | --- |
+| `lan/ways.mjs` | asks for the relay's password |
 | `lan/room.mjs` | the room: who is there, who said what, the time, the season |
 | `src/game/net/peer.js` | hosts a room in the page, and calls one by its number |
 | `lan/meet.mjs`, `api/meet.js` | introduces two browsers; the second is how the website does it (a Vercel function) |

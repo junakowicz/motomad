@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { SEATS, Room } from './room.mjs';
 import { answer, meeting, shelf } from './meet.mjs';
+import { ways } from './ways.mjs';
 
 // ---------------------------------------------------------------------------
 // The room of a shared race (room.mjs) on a computer of its own, for browsers
@@ -84,7 +85,7 @@ export default function lan({ store = null } = {}) {
   const put = (s) => {
     if (!s.httpServer) return; const relay = new Relay({ store }).attach(s.httpServer);
     s.middlewares.use(`${PATH}/who`, (req, res) => { res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(relay.who())); });
-    const meet = meeting(shelf()); s.middlewares.use('/api/meet', (req, res) => { answer(meet, req, res); }); // what api/meet.js is on the website
+    const meet = meeting(shelf(), ways()); s.middlewares.use('/api/meet', (req, res) => { answer(meet, req, res); }); // what api/meet.js is on the website
   };
   return { name: 'motomad-lan', configureServer: put, configurePreviewServer: put };
 }

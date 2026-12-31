@@ -49,3 +49,6 @@
 
 /* the number of a room: read out loud across a table, so it is big */
 .ln-door b.ln-code { font-size: clamp(26px, 3.4vw, 46px); letter-spacing: .06em; white-space: nowrap; }
+.ln-one { white-space: nowrap; }
+/* in a narrow window the words shrink with their picture, so that the first line is never cut off */
+.ln-road { container-type: inline-size; } .ln-road h3 { font-size: min(calc(var(--u) * 4.6), 13cqw); } .ln-road p { font-size: min(calc(var(--u) * 2.2), 7.4cqw); }

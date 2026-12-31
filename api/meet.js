@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getCache } from '@vercel/functions';
 import { meeting, shelf } from '../lan/meet.mjs';
+import { ways } from '../lan/ways.mjs';
 
 // The only thing the website does for a race among friends: it introduces their
 // browsers to each other (lan/meet.mjs). What it is told is kept for a minute
@@ -12,7 +13,7 @@ const store = {
   async set(k, v, s) { const o = box(v); await Promise.all([near.set(k, o, s), far()?.set(k, o, { ttl: s }).catch(() => {})]); },
   async del(k) { await this.set(k, null, 100); }, // written down as gone, so that an older copy elsewhere does not bring it back
 };
-const meet = meeting(store), say = (status, o) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
+const meet = meeting(store, ways()), say = (status, o) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function POST(request) {
   let same = false; try { same = new URL(request.headers.get('origin')).host === (request.headers.get('x-forwarded-host') || request.headers.get('host')); } catch { /* from nowhere */ } if (!same) return say(403, { error: 'only for the game' });

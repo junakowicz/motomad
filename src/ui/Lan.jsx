@@ -246,7 +246,7 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
     <div className="mm ready ln-page ln-lobby" style={grunge().vars} data-testid="lobby" data-state={state}>
       <img className="rr-back" key={scene} src={plateFull(scene)} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><div className="mm-shade" /><div className="mm-grain" />
       <div className="ln-all">
-        <header><h2 className="mm-title">WITH FRIENDS</h2><p className={ask || state !== 'on' ? 'ask' : ''} data-testid="lan-say" role="status">{say}</p></header>
+        <header><h2 className="mm-title">WITH FRIENDS</h2><p className={ask || state !== 'on' ? 'ask' : ''} data-testid="lan-say" role="status">{whole(say)}</p></header>
         <div className="ln-seats">{[1, 2, 3, 4].map((n, i) => { const r = state !== 'lost' && riders.find((q) => q.id === n); return <Seat key={n} i={i} r={r} f={r && fs.find((f) => f.seat === n)} c={r && cards.get(n)} me={n === link?.id} boss={n === link?.boss} v={v} riding={!!racing && out.has(n)} none={state === 'full' ? 'TAKEN' : state === 'on' ? 'FREE' : ''} />; })}</div>
         <aside className="mm-sheet ln-door" data-testid="lan-door">
           {link?.code ? (state === 'lost' || state === 'full' ? <div><small>THE NUMBER</small><b className="ln-code">{spell(link.code)}</b></div> : <RoomNumber link={link} />) : url ? <><Code text={url} /><div><small>THE OTHERS OPEN</small><b data-testid="lan-address">{short(url)}</b><span>in a browser on the same Wi-Fi, or point a phone at the code.</span></div></>
@@ -269,6 +269,8 @@ function Lobby({ link, host, onSit, onGarage, onRider, onLeave, onWay }) {
   );
 }
 
+// 'Wi-Fi' stays on one line
+const whole = (t) => (typeof t === 'string' ? t.split('Wi-Fi').flatMap((s, i) => (i ? [<span key={i} className="ln-one">Wi-Fi</span>, s] : [s])) : t);
 // why there is no line, when the line knows
 const LOST = {
   nobody: (c) => `Nobody answers at ${spell(c)}. Check the number, and ask whether the host’s page is still open.`,
