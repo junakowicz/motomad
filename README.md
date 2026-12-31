@@ -236,6 +236,9 @@ whole scene draws in a few hundred calls.
   the place of regulars, on the bikes you cannot see anywhere else.
 - **Winning a road** — a road into a town only counts for its flag if you come
   first yourself on its own contract, WIN THE ROAD TO … (`roadClaim` in `rpg.js`).
+  In that race nobody rides less than a VIPERA SENIOR with every upgrade
+  (`roadReady` in `keepup.js`), so the first bike has no chance. The map says how
+  far off yours is.
   No other ride and no win by your crew counts. Banner races and saving a town
   under attack stay team jobs.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS

@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import { AI_NAMES } from './Game.js';
+import { ROAD_BIKE, getBike } from './bikes.js';
 import { GEAR } from './gear.js';
 import { PARTS, partJobs } from './parts.js';
 import { hotRoad } from './threat.js';
@@ -303,7 +304,7 @@ export function errand(key, state, at = state.location) {
 export function roadClaim(road, s) {
   if (s.flags?.[road.dest] || s.won?.[legKey(road.trackId, road.dest)]) return null; const to = SETTLEMENTS[road.dest].name, name = low(to).replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase());
   return { type: 'milkrun', pos: 1, claim: road.dest, road, reward: 60, xp: 90, title: `WIN THE ROAD TO ${to}`, goal: 'Finish first yourself',
-    desc: `All the rivals race against you. If you cross the line first, the road to ${name} belongs to you. Your crew rides with you, but they cannot win it for you.` };
+    desc: `All the rivals race against you, on bikes at least as fast as a ${getBike(ROAD_BIKE).name} with every upgrade. If you cross the line first, the road to ${name} belongs to you. Your crew cannot win it for you.` };
 }
 
 // one road, one thing to do on it

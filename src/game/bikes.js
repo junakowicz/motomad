@@ -46,6 +46,8 @@ export const BIKES = [
   B('ten', 'VERSION TEN', 'The fastest bike there is. It is electric, with a motor in each wheel and a honeycomb frame, in which small squares are still moving into place.', 'ten', 0, [105, 21, 38, 1.48, 1.03, 3.2], { price: 3800, town: 'bitomer', stock: true, electric: true, trail: 1.6, rider: 'A. BIT', tag: 0xf4f1ea, clue: 'At Bitomer’s head office there is a bike that the company never released.' }, 0xeeeae0, 0x2a2b2e, 0xeeeae0, 0x2a2b2e),
 ];
 
+export const ROAD_BIKE = 'senior'; // with every upgrade, the least that anybody brings to a race for a road (roadReady in keepup.js)
+
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];
 export const bikesIn = (town) => BIKES.filter((b) => b.town === town);
 // what one person sells -> [[machine, what they say about it]]. `ride` is one talk or a list of them; `bike` says which, where a town has more than one
@@ -68,13 +70,14 @@ export function surfaceMods(def, b) {
 // RIVAL SKILL and the machine. Up to 5 the field is a little behind you. From there
 // it closes in, and at 8 there is no handicap left (even: 1): your machine, with
 // everything on it. 9 and 10 go past that: more engine, tyre and brake than you have.
+// In a race for a road there is also a least they come on, whatever you ride: roadReady in keepup.js.
 export const EDGE = 0.03; // for each step above 8
 export const dial = (level = 5) => ({ even: Math.min(1, Math.max(0, (level - 5) / 3)), edge: 1 + EDGE * Math.max(0, level - 8) });
 export const sharpen = (b, edge) => { const o = { ...b }; for (const k of ['topSpeed', 'accel', 'brake', 'grip']) o[k] = b[k] * edge; return o; };
 
 // What the whole field rides against you, whatever their machines look like:
 // halfway between your own (without your upgrades) and the one a step below it.
-// Moving up is felt at once, and nobody else on the grid gets more than you.
+// Moving up is felt at once, and nobody else on the grid gets more than you (but for a race for a road).
 // What you bolt on afterwards they follow later, and never quite all the way: keepup.js.
 export function packSpec(b, def, even = 0) {
   const lo = b.below ? getBike(b.below) : BIKES[Math.max(0, BIKES.findIndex((x) => x.id === b.id) - 1)], o = { ...b };

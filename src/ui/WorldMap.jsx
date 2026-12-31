@@ -8,8 +8,9 @@ import {
 import { TRACKS } from '../game/tracks.js';
 import { formatTime } from '../game/Game.js';
 import { bestOn } from '../game/best.js';
-import { toSpend } from '../game/career.js';
-import { getBike } from '../game/bikes.js';
+import { applyUpgrades, loadCareer, toSpend, upgradesOn } from '../game/career.js';
+import { ROAD_BIKE, getBike } from '../game/bikes.js';
+import { behindRoad } from '../game/keepup.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, betterPrice, bikeGunIn, gunCount, lostGunIn, loadArsenal } from '../game/weapons.js';
 import { relic } from '../game/iron.js';
@@ -132,9 +133,15 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
   return i >= 0 ? i : Math.max(0, jobs.findIndex((j) => !j.haul && affords(s, j.road)));
 }
 
+// is what you ride good enough for a race for a road? (roadReady in keepup.js)
+function RoadBike({ id, track }) {
+  const bike = getBike(id), slow = Math.round(100 * behindRoad(applyUpgrades(bike, upgradesOn(bike.id, loadCareer())), track));
+  return <p className={`wl-goods ${slow > 1 ? 'slow' : ''}`} data-testid="road-bike">{slow > 1 ? `Your ${bike.name} is about ${slow}% too slow for this race. ${bike.id === ROAD_BIKE ? 'Upgrade its engine.' : 'Buy a better bike or upgrade the engine.'}` : `Your ${bike.name} is fast enough for this race.`}</p>;
+}
+
 // The overworld: towns on a painted map, the stages as the roads between
 // them. Travel IS the race stage.
-export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit, onArena, onGarage, onExit }) {
+export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul, onVisit, onArena, onGarage, onExit }) {
   const H = useHauls(), board = useMemo(() => boardOf(rpg, H), [H, rpg.location, rpg.legsRidden, rpg.flags, rpg.parts, rpg.asked, rpg.vouch, rpg.powers, rpg.freed, rpg.owed, rpg.haul, rpg.bag, rpg.siege, rpg.iron]), rare = useMemo(() => rareNow(rpg, H).filter((q) => q.kind !== 'tale'), [H, board]), { contracts, roads, jobs, fast, hauls } = board;
   const canRide = (road) => affords(rpg, road), goal = useMemo(() => goalOf(rpg), [rpg, H]), towards = goal?.way?.trackId;
   const [sel, setSel] = useState(() => firstRow(rpg, board, goal)), came = useRef(rpg.location), [trip, setTrip] = useState(null); // trip: on the way without a race
@@ -309,7 +316,8 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
           <div className="wl-text">
             {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}{c.relicId && <p className="wl-goods hunt" data-testid="relic-left">{c.left > 1 ? `This contract stays on the board for ${c.left} more rides.` : 'This contract is gone after your next ride.'}</p>}{c.trust && <p className="wl-goods hunt">Pays with the trust of {cap(SETTLEMENTS[c.trust].name)}</p>}<p>{c.by && <b className="by">{c.by} </b>}{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Both towns are yours, so you do not have to race here.'}</p><p>{dest.blurb}</p></>}
-            {road && !rpg.flags[to] && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `This road is won for ${cap(to)}. To win it for ${cap(rpg.location)} as well, take the contract in ${cap(to)}.`) : c?.claim ? `If you come first, you win this road for ${cap(to)}.` : `This ride does not win the road for ${cap(to)}. For that you need the contract.`}</p>}
+            {road && !rpg.flags[to] && !c?.claim && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `This road is won for ${cap(to)}. To win it for ${cap(rpg.location)} as well, take the contract in ${cap(to)}.`) : `This ride does not win the road for ${cap(to)}. For that you need the contract.`}</p>}
+            {c?.claim && <RoadBike id={bikeId} track={track} />}
             {road && party.length > 0 && <p className="wl-goods crew">Your crew: {both(party.map(cap))}</p>}{c?.type === 'duel' && rpg.crew.length > 0 && <p className="wl-goods crew">Only the two of you race. Your crew stays at home.</p>}
             {!c?.partId && partsIn(to).length > 0 && <p className="wl-goods hunt">You need from {cap(to)}: {few(partsIn(to), 1)}</p>}
             {!c && rareIn(rare, to).length > 0 && <p className="wl-goods hunt" data-testid="rare-there">Somebody in {cap(to)} pays with {both(rareIn(rare, to))}</p>}

@@ -18,7 +18,7 @@ import { getBike, noBetter, packSpec, dial, sharpen } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, gunModel, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
-import { Field, RivalGuns } from './keepup.js';
+import { Field, RivalGuns, roadReady } from './keepup.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
@@ -209,10 +209,12 @@ export class Game {
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
     let packBike = packSpec(getBike(bikeId), this.trackDef, this.dial.even); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = sharpen(this.field.bike(packBike, dirt), this.dial.edge);
+    const claim = !!contract?.claim && !this.net && !arena; if (claim) packBike = roadReady(packBike, this.trackDef, false, this.dial.edge); // for a road they come on something good, whatever you ride
     const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(packBike);
     if (this.net) packBike = this.net.pack(this.trackDef, this.rain);
     else if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
     if (this.field && !this.net) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef, this.dial.edge); // heavy clothes slow you down, not them
+    const crewBike = packBike; if (claim) packBike = roadReady(packBike, this.trackDef, this.rain, this.dial.edge); // your crew rides what you could have
     // what they turn up on: every regular has a machine of their own, and
     // nobody else on the grid has one like it
     for (let i = 0; i < this.cast.length; i++) {
@@ -220,7 +222,7 @@ export class Game {
       const style = coach(who.style, this.rivalLevel);
       const skill = clamp(skillFor(style.pace + (dirt ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
       const slot = this.gridSlot(i);
-      const ai = this.net && (who.human || !this.net.boss) ? this.net.rider(i, who, packBike, slot, style) : new AIRider(this.track, packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
+      const ai = this.net && (who.human || !this.net.boss) ? this.net.rider(i, who, packBike, slot, style) : new AIRider(this.track, who.friend ? crewBike : packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
       if (this.net) ai.nid = this.net.order[i];
       Object.assign(ai, { cast: who, slot: i, side: who.side, id: who.id, i: who.i, friend: who.friend, name: who.name, bikeName: who.bike.name, machine: who.bike.style });
       ai.voice = { id: i, ...(who.look?.voice || voiceOf(who.look?.build)), ...(who.robot && { sex: 'none' }), out: () => ai.eliminated, at: () => { const g = this.aiMeshes[i].group.position; return { x: g.x, y: g.y + 1.2, z: g.z }; } }; // a machine has nothing to scream with

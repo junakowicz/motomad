@@ -184,6 +184,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
   if (screen === 'world') {
     return (
       <WorldMap
+        bikeId={bikeId}
         rpg={rpg}
         setRpg={setRpg}
         lastLeg={lastLeg}
