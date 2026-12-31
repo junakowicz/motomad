@@ -54,15 +54,16 @@ export class Gait {
   // feet: half the distance between the feet when they stand. ground(x, z): how high it is there, if it is not flat
   // stand: [left, right] = [x, z, turned out], for somebody who wants their feet somewhere else than people have them (brawl/stance.js)
   // reel: pushed about, not going anywhere. The feet take quick steps to stay under them
-  move(dt, { x, z, h, y = 0, leg, k = 1, feet = 0.115, ground = null, stand = null, reel = false }) {
+  // plant: { l, r } = { x, z, yaw, lift, pitch }, for as long as somebody else says where the feet are (brawl/balance.js)
+  move(dt, { x, z, h, y = 0, leg, k = 1, feet = 0.115, ground = null, stand = null, reel = false, plant = null }) {
     const S = this.st, F = this.f, L = leg * k; if (this.first) { this.px = x; this.pz = z; this.ph = h; } dt = clamp(dt, 1e-4, 0.05); this.t += dt;
-    const dx = x - this.px, dz = z - this.pz, went = Math.hypot(dx, dz), jump = went > 1.2; this.px = x; this.pz = z; const now = jump ? 0 : went / dt, v0 = this.v; this.v += (now - this.v) * (1 - Math.exp(-dt * 16)); const v = this.v, spin = near(h - this.ph) / dt; this.ph = h;
+    const dx = x - this.px, dz = z - this.pz, went = plant ? 0 : Math.hypot(dx, dz), jump = went > 1.2; this.px = x; this.pz = z; const now = jump ? 0 : went / dt, v0 = this.v; this.v += (now - this.v) * (1 - Math.exp(-dt * 16)); const v = this.v, spin = near(h - this.ph) / dt; this.ph = h;
     if (went > 1e-5 && !jump) this.dir = near(Math.atan2(dx, dz) - h); const way0 = this.dir || 0, c = Math.cos(h), s = Math.sin(h);
     this.push += (clamp((v - v0) / dt, -9, 9) * 0.016 - this.push) * (1 - Math.exp(-dt * 7)); this.bank += (clamp((spin * v) / 9.81, -0.5, 0.5) * 0.45 - this.bank) * (1 - Math.exp(-dt * 7));
 
     // ---- how fast, how long a step
     const W = way(S.way), J = way('jog'), fr = v / Math.sqrt(9.81 * L), jog = (this.jog = ss(0.66, 0.9, fr)), sw = clamp(W.s * Math.sqrt(fr / W.v), 0.35, 2.1) * S.step, sj = J.s * (fr / J.v) ** 0.55, stride = mix(sw, sj, jog) * L, duty = mix(W.duty, J.duty, jog), amp = clamp(sw / S.step / W.s, 0.4, 1.12), was = this.on;
-    this.on = !reel && v > (was ? 0.1 : 0.16); this.go += ((this.on ? 1 : 0) - this.go) * (1 - Math.exp(-dt * (this.on ? 9 : 6))); if (this.go < 0.002 && !this.on) this.go = 0;
+    this.on = !reel && !plant && v > (was ? 0.1 : 0.16); this.go += ((this.on ? 1 : 0) - this.go) * (1 - Math.exp(-dt * (this.on ? 9 : 6))); if (this.go < 0.002 && !this.on) this.go = 0;
     const wl = (px, pz) => [((px - x) * c - (pz - z) * s) / k, ((px - x) * s + (pz - z) * c) / k], lw = (a, b) => [x + (a * c + b * s) * k, z + (-a * s + b * c) * k];
     const homeX = Math.min(feet, 0.125) + S.wide * 0.6, home = (sd) => stand?.[sd > 0 ? 0 : 1] || [sd * homeX, -0.02 + (sd * S.side > 0 ? 0.035 : -0.03)], out = (sd) => sd * S.out + (stand?.[sd > 0 ? 0 : 1][2] || 0);
     if (this.first || jump) { for (const [b, sd] of LEGS) { const f = F[b]; [f.x, f.z] = lw(...home(sd)); f.yaw = h + out(sd); f.down = true; f.step = -1; f.lift = f.pitch = f.ox = f.oz = f.oy = f.ol = f.op = f.gy = 0; } this.first = false; }
@@ -74,8 +75,8 @@ export class Gait {
     // ---- feet
     const fd = clamp(way0, -1.9, 1.9), fs = Math.sin(fd), fc = Math.cos(fd); let busy = false; const air = [F.l, F.r].some((f) => f.lift > 0.012 || Math.abs(f.pitch) > 0.12); for (const b of ['l', 'r']) if (F[b].step >= 0 && F[b].step < 0.7) busy = true;
     for (const [b, sd, o] of LEGS) {
-      const f = F[b];
-      if (this.on) {
+      const f = F[b], P = plant?.[b];
+      if (P) { f.x = P.x; f.z = P.z; f.yaw = P.yaw; f.lift = P.lift; f.pitch = P.pitch; f.down = P.down; f.step = -1; f.ox = f.oz = f.oy = f.ol = f.op = 0; } else if (this.on) {
         const u = one(this.u + o), fz = mix(at(W, 'fz', u), at(J, 'fz', u), jog) * stride / k, fx = sd * (mix(at(W, 'fx', u) * leg + S.wide, at(J, 'fx', u) * leg * 0.7 + 0.015, jog)), lift = mix(at(W, 'lift', u) * mix(0.5, 1, amp), at(J, 'lift', u), jog) * leg, pitch = mix(at(W, 'pitch', u) * amp, at(J, 'pitch', u), jog), [ax, az] = lw(fx + fz * fs, fz * fc), yaw = h + clamp(way0, -0.6, 0.6) * 0.5 + sd * (S.out * 0.55), down = u < duty;
         if (f.fresh) { f.ox = f.x - ax; f.oz = f.z - az; f.oy = near(f.yaw - yaw); f.ol = f.lift - lift; f.op = f.pitch - pitch; f.fresh = false; }
         if (down) { // it stands where it came down

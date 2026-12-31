@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Tumble, corners, reachOf, rot, back, mul } from './tumble.js';
+import { Tumble, asTurn, between, corners, reachOf, rot, back, mul } from './tumble.js';
+import { Solid } from '../solid.js';
 import { INK, REG, airs, bare, ball, born, branch, harm, hash, ink4, inside, lump, main, nearest, opened, paint, send, spill, take, touch } from '../wounds.js';
 
 // ---------------------------------------------------------------------------
@@ -29,6 +30,7 @@ const partOf = (b) => { const [a, s] = b.split('_'); return /^(pelvis|spine_01)$
 const BENDS = { waist: ['hips', 'chest', 'spine_02', [-0.5, -0.5, -0.45], [1.2, 0.5, 0.45]], neck: ['chest', 'head', 'head', [-0.6, -0.9, -0.5], [0.8, 0.9, 0.5]], ...Object.fromEntries(SIDES.flatMap((s) => [
   [`shoulder_${s}`, ['chest', `arm_${s}`, `upperarm_${s}`, [-2.6, -0.9, -0.25], [0.9, 0.9, 2.1]]], [`elbow_${s}`, [`arm_${s}`, `fore_${s}`, `lowerarm_${s}`, [-2.3, -0.9, -0.12], [0.05, 0.9, 0.12]]],
   [`hip_${s}`, ['hips', `thigh_${s}`, `thigh_${s}`, [-2, -0.8, -0.3], [0.4, 0.8, 0.9]]], [`knee_${s}`, [`thigh_${s}`, `shin_${s}`, `calf_${s}`, [-0.02, -0.25, -0.08], [2.4, 0.25, 0.08]]]])) };
+const ARMS = [['upperarm_r', [0.6, 0.88], 0.045], ['lowerarm_r', [0.1, 0.45, 0.8], 0.008], ['upperarm_l', [0.6, 0.88], 0.045], ['lowerarm_l', [0.1, 0.45, 0.8], 0.008]], HIT = { d: 0, n: V(), s: null }, DEEPEST = V(), RUB = { d: 0, n: V(), i: 0, j: 0, u: 0, v: 0 };
 const M = new THREE.Matrix4(), q_ = new THREE.Quaternion(), p_ = V(), s_ = V(), O = [0, 0, 0];
 
 // ---- before it happens ----------------------------------------------------------------
@@ -63,7 +65,7 @@ export class Torn {
     r.group.updateMatrixWorld(true); const parts = PARTS.map((n, i) => { const b = B.indexOf(r.bones[leadOf(n)]), k = K.parts[i] || { m: 1, box: [0.05, 0.05, 0.05], c: [0, 1, 0], pts: [0, 0, 0], reach: 0.05 }; M.copy(B[b].matrixWorld).multiply(K.ref[b]).decompose(p_, q_, s_); p_.set(...k.c).applyQuaternion(q_).add(V().setFromMatrixPosition(M)); return { ...k, name: n, p: p_.toArray(), q: q_.toArray() }; });
     this.bones = []; B.forEach((b, i) => { if (!b.name && r.fly?.L.some((q) => q.a === b || q.b === b)) return; const p = parts[K.own[i]]; b.getWorldPosition(p_); b.getWorldQuaternion(q_); const at = back(p.q, p_.x - p.p[0], p_.y - p.p[1], p_.z - p.p[2], [0, 0, 0]), [x, y, z, w] = p.q; this.bones.push({ b, p, at, q: mul([-x, -y, -z, w], q_.toArray()) }); });
     const joints = Object.entries(BENDS).map(([name, [a, b, at, lo, hi]]) => { const e = r.bones[at].getWorldPosition(V()), A = parts[NO[a]], D = parts[NO[b]], in_ = (p) => back(p.q, e.x - p.p[0], e.y - p.p[1], e.z - p.p[2], [0, 0, 0]), right = name.endsWith('_r'); return { name, a: NO[a], b: NO[b], pa: in_(A), pb: in_(D), lo: right ? [lo[0], -hi[1], -hi[2]] : [...lo], hi: right ? [hi[0], -lo[1], -lo[2]] : [...hi], tone: 60 }; });
-    this.body = new Tumble({ parts, joints, posts, inside: open }); for (const j of joints) for (let i = 0; i < 3; i++) { j.lo[i] = Math.min(j.lo[i], j.pose[i]); j.hi[i] = Math.max(j.hi[i], j.pose[i]); }
+    this.body = new Tumble({ parts, joints, posts, inside: open }); this.whole = true; for (const j of joints) for (let i = 0; i < 3; i++) { j.lo[i] = Math.min(j.lo[i], j.pose[i]); j.hi[i] = Math.max(j.hi[i], j.pose[i]); }
     r.group.position.set(0, 0, 0); r.group.quaternion.identity(); r.group.scale.set(1, 1, 1); r.group.updateMatrixWorld(true); this.pose();
   }
   part(n) { return this.body.parts[NO[n]]; }
@@ -76,7 +78,24 @@ export class Torn {
   way(n, d) { back(this.part(n).q, d.x, d.y, d.z, O); return V(...O).normalize(); }
   // and out again: a cell on part n, in the world
   out(n, c, o = V()) { const W = this.v.W, p = this.part(n), dz = W.nx * W.ny, z = (c / dz) | 0, y = ((c - z * dz) / W.nx) | 0; rot(p.q, (c % W.nx + W.x0 + 0.5) * W.cell - p.c[0], (y + W.y0 + 0.5) * W.cell - p.c[1], (z + W.z0 + 0.5) * W.cell - p.c[2], O); return o.set(O[0] + p.p[0], O[1] + p.p[1], O[2] + p.p[2]); }
-  step(dt) { if (!this.body.still) { this.body.step(dt); this.r.fly?.step(this.r, dt, 0); this.pose(); } if (this.dirty) { this.dirty = false; send(this.v); } }
+  step(dt) { if (!this.body.still) { this.body.step(dt); if (dt > 0) this.beside(dt); this.r.fly?.step(this.r, dt, 0); this.pose(); } if (this.dirty) { this.dirty = false; send(this.v); } }
+  // an arm that falls lies on them or beside them and not in them, and so do the legs: as thick as solid.js knows them to be. What has come off is tumble.js's business
+  beside(dt) {
+    const B = this.body, J = B.joints, S = (this.r.solid ||= new Solid(this.r)); if (!this.whole || !J.length) return; S.floor = -9; const least = 0.004 + 0.007 * ss(1.6, 3, B.t), hurt = new Set(); /* the longer they lie there, the less it matters */
+    for (let n = 0; n < 3; n++) {
+      this.pose(); S.begin(null); let any = false; for (const [b] of ARMS) S.set(S.of[b]);
+      const off = (a, b, p, nrm, d) => { const A = [p.x - a.p[0], p.y - a.p[1], p.z - a.p[2]], C = [p.x - b.p[0], p.y - b.p[1], p.z - b.p[2]], N = [nrm.x, nrm.y, nrm.z], e = B.ease(a, A, N) + B.ease(b, C, N), l = Math.min(d, B.t < 0.1 ? 0.05 : Math.max(d * 0.45, 0.022 - 0.016 * ss(1.6, 3, B.t))) / e; B.shift(a, A, N, l); B.shift(b, C, N, -l); any = true; hurt.add(a); if (b.name.length > 5) hurt.add(b);
+        if (n) return; for (let i = 0; i < 3; i++) { const g = (a.v[i] * a.m + b.v[i] * b.m) / (a.m + b.m), k = 0.12 + 0.3 * ss(1, 2.4, B.t); a.v[i] += (g - a.v[i]) * k; b.v[i] += (g - b.v[i]) * k; a.w[i] *= 1 - k; } /* cloth on cloth */ const v = (q, R) => [q.v[0] + q.w[1] * R[2] - q.w[2] * R[1], q.v[1] + q.w[2] * R[0] - q.w[0] * R[2], q.v[2] + q.w[0] * R[1] - q.w[1] * R[0]], va = v(a, A), vb = v(b, C), s = (va[0] - vb[0]) * N[0] + (va[1] - vb[1]) * N[1] + (va[2] - vb[2]) * N[2]; if (s >= 0) return; for (const [q, R, k] of [[a, A, -s / e], [b, C, s / e]]) { for (let i = 0; i < 3; i++) q.v[i] += N[i] * k * q.im; B.spin(q, (R[1] * N[2] - R[2] * N[1]) * k, (R[2] * N[0] - R[0] * N[2]) * k, (R[0] * N[1] - R[1] * N[0]) * k, O); for (let i = 0; i < 3; i++) q.w[i] += O[i]; } }; // and stops going in
+      for (const [b, ks, soft] of ARMS) { const s = S.of[b], a = B.parts[partOf(b)], L = S.groups[b.at(-1)].filter((q) => B.parts[partOf(q.b)].group === a.group); for (const k of ks) for (const leg of soft > 0.02 ? [false, true] : [null]) { p_.copy(s.O).addScaledVector(s.A, k * s.len); const d = S.deep(p_, s.mean[Math.min(5, Math.floor(k * 6))] - (leg ? 0.01 : soft), leg === null ? L : L.filter((q) => (q.kind === 'leg') === leg), HIT); if (d > least && HIT.s) off(a, B.parts[partOf(HIT.s.b)], p_, HIT.n, d); }
+        if (!b.startsWith('lower')) continue; const H = this.r.bones[`hand_${b.at(-1)}`]; let most = least + 0.002, on = null; for (const c of S.hands[b.at(-1)]) { s_.copy(c).applyQuaternion(H.quaternion).add(H.position); const d = S.deep(s_, 0.004, L, HIT); if (d > most) { most = d; on = HIT.s; p_.copy(s_); DEEPEST.copy(HIT.n); } } if (on) off(a, B.parts[partOf(on.b)], p_, DEEPEST, most); }
+      const [l, r] = ['l', 'r'].map((s) => ['thigh', 'calf', 'foot'].map((q) => this.r.bones[`${q}_${s}`].position)); if (B.parts[NO.thigh_l].group === B.parts[NO.thigh_r].group && S.legs(l, r, RUB) > least) { const a = B.parts[NO[RUB.i ? 'shin_l' : 'thigh_l']], b = B.parts[NO[RUB.j ? 'shin_r' : 'thigh_r']]; if ((!RUB.i || a.group === b.group) && (!RUB.j || a.group === b.group)) off(a, b, p_.lerpVectors(l[RUB.i], l[RUB.i + 1], RUB.u), RUB.n, RUB.d); }
+      if (!any) break; for (let i = 0; i < 2; i++) for (const j of J) B.hold(j, 0, true);
+    } S.floor = 0;
+    // a body that only sinks into itself a little more has come to rest: slower and slower, and then it stays like that
+    let most = 0; const was = (this.were ||= B.parts.map((p) => [...p.p])); B.parts.forEach((p, i) => { most = Math.max(most, Math.hypot(p.p[0] - was[i][0], p.p[1] - was[i][1], p.p[2] - was[i][2]) / dt); for (let k = 0; k < 3; k++) was[i][k] = p.p[k]; }); this.calm = B.t > 2.9 && most < 0.2 && !B.awake && !B.tilt ? (this.calm || 0) + dt : 0;
+    if (this.calm) { const k = Math.exp(-dt * 30 * this.calm); for (const p of B.parts) for (let i = 0; i < 3; i++) { p.v[i] *= k; p.w[i] *= k; } if (this.calm > 0.45) { B.still = true; for (const p of B.parts) { p.v.fill(0); p.w.fill(0); } } }
+    if (hurt.size) for (const j of J) { if (!hurt.has(B.parts[j.b]) && !(j.name.startsWith('shoulder') && hurt.has(B.parts[NO[`fore_${j.name.at(-1)}`]]))) continue; asTurn(between(B.parts[j.a].q, B.parts[j.b].q, O4), O); if (O.every((x, i) => Math.abs(x - j.pose[i]) < 1.5)) for (let i = 0; i < 3; i++) j.pose[i] += (Math.min(j.hi[i], Math.max(j.lo[i], O[i])) - j.pose[i]) * 0.35; } // and they do not try to get there any more
+  }
   pose() { for (const { b, p, at, q } of this.bones) { rot(p.q, at[0], at[1], at[2], O); b.position.set(p.p[0] + O[0], p.p[1] + O[1], p.p[2] + O[2]); mul(p.q, q, O4); b.quaternion.set(O4[0], O4[1], O4[2], O4[3]); } this.r.fly?.place(this.r); }
 
   // ---- what comes off ------------------------------------------------------------------

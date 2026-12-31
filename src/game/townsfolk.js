@@ -7,6 +7,7 @@ import { cutBody, ss, tailor } from './fit.js';
 import { Dummy, cloak, dress, worn as cloths } from './folkDress.js';
 import { grunge } from './materials.js';
 import { dice, faceOf, handsOf, whois } from './folkKit.js';
+import { Solid } from './solid.js';
 
 // ---------------------------------------------------------------------------
 // People off their bikes. Same body as the riders, stood up straight: the
@@ -90,7 +91,7 @@ export function buildFolk({ who = null, suit = 0x4a4034, trim = 0x5c4630, dark =
 const qP = new THREE.Quaternion(), qC = new THREE.Quaternion(), qH = new THREE.Quaternion(), qF = new THREE.Quaternion(), hip = V(), foot = V(), hand = V(), sh = V(), pole = V(), k_ = V(), e_ = V(), off = V();
 // group origin between the feet, +z forward. g: how they move (gait.js), or nothing for somebody who stands still.
 // sit = seat height or 0; arms hang|warm|gun|work|point; t seconds
-export const PALM = -0.8, SPINE = [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]], SIDES = [['l', 1], ['r', -1]], qT = new THREE.Quaternion(), foots = { l: V(), r: V() }, hips = { l: V(), r: V() };
+export const PALM = -0.8, SPINE = [['spine_01', 0.3], ['spine_02', 0.65], ['spine_03', 1], ['neck_01', 1]], SIDES = [['r', -1], ['l', 1]], qT = new THREE.Quaternion(), foots = { l: V(), r: V() }, hips = { l: V(), r: V() };
 export const legOf = (r) => { if (!r.walkBind) poseFolk(r); return r.walkBind.gl.L1 + r.walkBind.gl.L2; };
 export function poseFolk(r, { g = null, sit = 0, arms = 'hang', t = 0, headY = 0, headP = 0, talk = 0 } = {}) {
   const J = r.J || riderModel().J, B = r.bones, br = Math.sin(t * 1.7) * 0.012; if (sit) g = null;
@@ -120,6 +121,9 @@ export function poseFolk(r, { g = null, sit = 0, arms = 'hang', t = 0, headY = 0
       pole.set(s * 0.22, 0.1, 1); limb(r, `thigh_${sd}`, `calf_${sd}`, r.walkBind['g' + sd], hip, foot, pole, k_, e_); E3(-0.46, s * 0.12, 0, qF);
     }
     B[`foot_${sd}`].position.copy(e_); B[`foot_${sd}`].quaternion.copy(qF);
+  }
+  const body = r.skel && (r.lods || r.suit) ? (r.solid ||= new Solid(r)) : null; if (body) { body.begin(t, !!t); if (g) body.stride(r.walkBind); } // next to themselves, not in themselves
+  for (const [sd, s] of SIDES) {
     const cl = B[`clavicle_${sd}`]; cl.position.subVectors(J[`clavicle_${sd}`], J.spine_03).applyQuaternion(qC).add(B.spine_03.position); cl.quaternion.copy(qC).multiply(E3(0, s * 0.244, 0, qF)).premultiply(E3(0, s * 0.122, 0, qF)); // shoulders back from the bars
     sh.subVectors(J[`upperarm_${sd}`], J[`clavicle_${sd}`]).applyQuaternion(cl.quaternion).add(cl.position);
     hand.set(s * 0.085, -0.497, 0.05); pole.set(s * 0.35, -0.1, -1);
@@ -129,9 +133,11 @@ export function poseFolk(r, { g = null, sit = 0, arms = 'hang', t = 0, headY = 0
     }
     if (arms === 'warm') hand.set(-s * 0.06, -0.24 + Math.sin(t * 1.3 + s) * 0.015, 0.36); else if (arms === 'gun') { hand.set(s > 0 ? -0.1 : 0.03, s > 0 ? -0.2 : -0.36, s > 0 ? 0.3 : 0.22); pole.set(s, -0.4, -0.3); } else if (arms === 'work') hand.set(-s * 0.05 + Math.sin(t * 5 + s) * 0.035, -0.3 + Math.sin(t * 7) * 0.02, 0.42); else if (sit) hand.set(-s * 0.03, -0.36, 0.26);
     if (talk && s < 0) hand.lerp(off.set(0.02 + Math.sin(t * 2.3) * 0.05, -0.2 + Math.sin(t * 3.1) * 0.05, 0.33), talk);
-    hand.multiplyScalar(ka).add(sh); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, r.walkBind['a' + sd], sh, hand, pole, k_, e_);
+    hand.multiplyScalar(ka).add(sh); const A2 = r.walkBind['a' + sd]; limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_);
+    if (body) { hand.copy(e_); pole.subVectors(k_, sh); body.arm(sd, sh, hand, pole, A2); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_); }
     const turn = (arms === 'hang' ? PALM : 0) * (talk && s < 0 ? 1 - talk * 0.6 : 1); // off the bars the palm turns in to the thigh, and takes the forearm along half of the way
     if (turn) { off.subVectors(e_, k_).normalize(); B[`lowerarm_${sd}`].quaternion.premultiply(qT.setFromAxisAngle(off, s * turn * 0.45)); }
     B[`hand_${sd}`].position.copy(e_); B[`hand_${sd}`].quaternion.copy(B[`lowerarm_${sd}`].quaternion); if (turn) B[`hand_${sd}`].quaternion.premultiply(qT.setFromAxisAngle(off, s * turn * 0.55));
+    if (body) { const H = B[`hand_${sd}`]; if (body.palm(sd, H.position, H.quaternion, true) > 0.001) { hand.copy(H.position); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A2, sh, hand, pole, k_, e_); H.position.copy(e_); } }
   }
 }

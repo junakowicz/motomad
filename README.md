@@ -305,11 +305,27 @@ whole scene draws in a few hundred calls.
   LET THEM DECIDE hands over one turn, YOU CONTROL: ONLY YOURSELF lets them think for
   themselves, and
   if you go down, whoever is left can still win it.
-- **Ordinary hits** (`impact.js`, `struck.js`) — a body is a chain of weights and joints, and a
-  hit is a push at the place of the wound. A shoulder turns them, the belly folds them, a leg
-  goes from under them, armour takes the edge off, and a big push makes them step to stay up.
-  Animals work the same way. `/devsandbox` → Pit fights → **Ordinary hits** has who, where,
-  with what, from which side and how strong. `PUSH` in `impact.js` holds the strengths.
+- **Ordinary hits** (`impact.js`, `balance.js`, `struck.js`) — nothing here is a recording. A
+  body is a chain of weights and joints, and a hit is a push at the place of the wound. The
+  whole weight goes the way it was pushed until a foot gets under it: one step for a small
+  push, two or three for a big one. The arms swing against the fall, the body bends towards the
+  pain, a free hand goes to the wound, and a hard hit puts them on one knee. Then they walk back
+  to their place. Weight, height, legs, strength and how much life is left come from the person,
+  so no two hits look the same. Animals have the chain of weights and no steps.
+  `/devsandbox` → Pit fights → **Ordinary hits** has who, where, with what, from which side and
+  how strong. `PUSH` in `impact.js` holds the strengths.
+- **Falling and getting up** (`limp.js`) — whoever is knocked down or dies falls as loose joints
+  with limits for the back, the hips and the knees. Whoever is still alive gets up from the place
+  and the side they landed on.
+- **Nobody goes through themselves** (`src/game/solid.js`) — every body has a solid shape, taken
+  from its own skin and clothes. An arm that would go through it finds another way: the hand
+  stays on the outside, the elbow swings round, the shoulder comes along. Legs, long guns, falling
+  bodies and people in towns do the same. Armpits and thighs are soft and give way by a few
+  centimetres. Hands, elbows and weapons speed up and slow down like something with a weight, so
+  nothing trembles or jumps, and a swing goes round the body.
+- **What people do on purpose** (`acts.js`) — blows, throws, ducking, getting up, bandages and
+  gestures are only guides: a few places a hand, the chest or a foot goes through. They go on top
+  of the balance, so a hit in the middle of a blow still moves the person like any other hit.
 - **Finishing hits** (`finish.js`, `endings.js`) — in fights on foot the last hit, and any
   other very bad one, takes somebody down in a way that fits the weapon: strangers, animals,
   your riders and you. WOUNDS in the settings turns it down or off, and nobody dies of it.

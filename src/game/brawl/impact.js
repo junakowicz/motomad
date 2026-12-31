@@ -13,7 +13,9 @@
 //        most: how far it can turn. hinge: the only way it turns (an elbow)
 //   g.hit(i, p, [x, y, z])    a push in kg m/s, at p on number i
 //   g.step(dt)                g.on: false once it is all over, and then it costs nothing
-//   g.t                       how far the whole of it is off, in metres
+//   g.t                       how far the hips are off, in metres, from where the feet have them (balance.js)
+//   g.jolt = [x, y, z]        what they stand on speeds up or stops, in m/s2: everything above it swings on
+//   g.N[i].goal = [x, y, z]   the muscles do not hold this one straight, they hold it turned like that
 //   g.turn(i, o)              how number i is turned against what it hangs on: x, y, z as one turning
 // All places and ways in the axes of whoever it is. The pose may change from one
 // hit to the next: fill in c, at, dir (and hinge) again and call g.weigh().
@@ -22,8 +24,8 @@ const H = 1 / 120, G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export class Give {
   constructor(nodes, { stand = [5.2, 9.5, 0.85] } = {}) { // stand: how fast they are back over their feet to the side, and up and down, and how much that is braked
-    this.N = nodes; const n = (this.n = 3 + nodes.length * 3); this.q = new Float64Array(n); this.v = new Float64Array(n); this.f = new Float64Array(n); this.r = new Float64Array(n); this.M = new Float64Array(n * n); this.A = new Float64Array(n * n); this.stand = stand; this.over = [0, 0, 0]; this.on = false; this.acc = 0;
-    nodes.forEach((b, i) => { b.i = i; b.chain = []; for (let k = i; k >= 0; k = nodes[k].up) b.chain.push(k); b.slack = 0; b.late = 0; }); this.legs = []; // legs: [{ at, lost }], what does not hold them up at the moment
+    this.N = nodes; const n = (this.n = 3 + nodes.length * 3); this.q = new Float64Array(n); this.v = new Float64Array(n); this.f = new Float64Array(n); this.r = new Float64Array(n); this.M = new Float64Array(n * n); this.A = new Float64Array(n * n); this.stand = stand; this.jolt = [0, 0, 0]; this.on = false; this.acc = 0;
+    nodes.forEach((b, i) => { b.i = i; b.chain = []; for (let k = i; k >= 0; k = nodes[k].up) b.chain.push(k); b.slack = 0; b.late = 0; b.goal = [0, 0, 0]; }); this.legs = []; // legs: [{ at, lost }], what does not hold them up at the moment
   }
   get t() { return this.q; }
   // how hard everything is to move from where it is now
@@ -57,17 +59,18 @@ export class Give {
 
   step(dt) { if (!this.on) return; this.acc = Math.min(0.1, this.acc + dt); while (this.acc >= H && this.on) { this.acc -= H; this.tick(); } }
   tick() {
-    const { N, n, M, A, q, v, f, r, stand } = this; f.fill(0); A.set(M); const all = this.kg;
+    const { N, n, M, A, q, v, f, r, stand, jolt } = this; f.fill(0); A.set(M); const all = this.kg;
     for (const L of this.legs) { L.t += H; const k = L.k * Math.min(1, L.t / 0.05) * Math.max(0, 1 - Math.max(0, L.t - L.s) / 0.25), F = -G * all * 0.5 * k, x = L.at[0] - N[0].at[0], z = L.at[2] - N[0].at[2]; f[1] += F; f[3] += -z * F; f[5] += x * F * 0.6; } if (this.legs.length) this.legs = this.legs.filter((L) => L.t < L.s + 0.25);
-    for (let i = 0; i < 3; i++) { const w = i === 1 ? stand[1] : stand[0], K = all * w * w, C = 2 * all * w * stand[2], F = f[i] - K * (q[i] - this.over[i]); A[i * n + i] += H * C + H * H * K; r[i] = H * F; }
+    if (jolt[0] || jolt[1] || jolt[2]) for (const b of N) { const x = -b.m * jolt[0], y = -b.m * jolt[1], z = -b.m * jolt[2]; f[0] += x; f[1] += y; f[2] += z; for (const j of b.chain) { const a = b.c[0] - N[j].at[0], e = b.c[1] - N[j].at[1], c = b.c[2] - N[j].at[2], J = 3 + j * 3; f[J] += e * z - c * y; f[J + 1] += c * x - a * z; f[J + 2] += a * y - e * x; } }
+    for (let i = 0; i < 3; i++) { const w = i === 1 ? stand[1] : stand[0], K = all * w * w, C = 2 * all * w * stand[2], F = f[i] - K * q[i]; A[i * n + i] += H * C + H * H * K; r[i] = H * F; }
     for (const b of N) {
       const J = 3 + b.i * 3; if (b.late > 0) b.late -= H; else b.slack *= Math.exp(-H * 6.5); const w = b.w * (1 - 0.72 * b.slack), kk = w * w, cc = 2 * b.z * b.w * (1 - 0.45 * b.slack); // the further it is bent, the harder it is held: nothing turns further than it goes
-      const far = Math.hypot(q[J], q[J + 1], q[J + 2]) / b.most, hard = 1 + Math.max(0, far - 0.55) ** 2 * 26; for (let x = 0; x < 3; x++) { let s = 0; for (let y = 0; y < 3; y++) { const D = M[(J + x) * n + J + y]; A[(J + x) * n + J + y] += D * (H * cc + H * H * kk * hard); s += D * q[J + y]; } r[J + x] = H * (f[J + x] - kk * hard * s); } if (b.hinge) this.only(b, 60, 12);
+      const far = Math.hypot(q[J], q[J + 1], q[J + 2]) / b.most, hard = 1 + Math.max(0, far - 0.55) ** 2 * 26; for (let x = 0; x < 3; x++) { let s = 0; for (let y = 0; y < 3; y++) { const D = M[(J + x) * n + J + y]; A[(J + x) * n + J + y] += D * (H * cc + H * H * kk * hard); s += D * (q[J + y] - b.goal[y]); } r[J + x] = H * (f[J + x] - kk * hard * s); } if (b.hinge) this.only(b, 60, 12);
     }
     for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < n; k++) s += M[i * n + k] * v[k]; r[i] += s; } this.solve(A, r); let much = 0, fast = 0; for (let i = 0; i < n; i++) { v[i] = r[i]; q[i] += H * r[i]; const k = i < 3 ? 1 : 0.35; much = Math.max(much, Math.abs(q[i]) * k); fast = Math.max(fast, Math.abs(r[i]) * k); }
-    if (much < 0.0012 && fast < 0.01 && !this.legs.length && !this.over[0] && !this.over[2]) this.stop();
+    if (much < 0.0012 && fast < 0.01 && !this.legs.length && !jolt[0] && !jolt[2]) this.stop(); // with a goal it is never that little
   }
-  stop() { this.on = false; this.q.fill(0); this.v.fill(0); this.legs = []; this.over.fill(0); this.acc = 0; for (const b of this.N) b.slack = b.late = 0; }
+  stop() { this.on = false; this.q.fill(0); this.v.fill(0); this.legs = []; this.jolt.fill(0); this.acc = 0; for (const b of this.N) { b.slack = b.late = 0; b.goal.fill(0); } }
   // never quite as far as it goes, however hard it was
   turn(i, o) { const J = 3 + i * 3, q = this.q, l = Math.hypot(q[J], q[J + 1], q[J + 2]), m = this.N[i].most, k = l < 1e-6 ? 1 : (m * Math.tanh(l / m)) / l; o[0] = q[J] * k; o[1] = q[J + 1] * k; o[2] = q[J + 2] * k; return o; }
   // how fast the place p on number i goes at the moment
