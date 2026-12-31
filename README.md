@@ -180,9 +180,9 @@ whole scene draws in a few hundred calls.
   from people in towns. Every race gives experience, every level a skill point
   (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
   seven levels, each dearer than the one before. The mechanic works on engine, tyres
-  and brakes in six levels, which belong to one bike, and the dealer sells the
+  and brakes in five levels, which belong to one bike, and the dealer sells the
   factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
-  with the engine at level 6: a bike is sold slower than that. The garage sells nothing: it shows what
+  with the engine at level 4: a bike is sold slower than that. The garage sells nothing: it shows what
   you have and takes you to whoever does the next step.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of

@@ -15,13 +15,14 @@
 // electric      one gear, no petrol engine to hear. `fluid`: it has that too, but a
 //               turbine turns the wheel, so the gear on the screen is a 1 and no E
 // style         body, seat, sound and wheels (bikeMesh.js, customs.js)
-// The first two numbers, speed and pull, are what the bike does with its engine finished: level 6
-// of 6 (UPGRADES in career.js). It is sold without any of that. So nobody ever rides faster than
-// what stands in this list, and what the engine work costs is paid for with something you feel.
+// The first two numbers, speed and pull, are what the bike does with its engine at level 4 of 5
+// (UPGRADES in career.js). It is sold without any of that, so what the engine work costs is paid
+// for with something you feel. One level more and it is a little faster than what stands in this list.
 const r2 = (v) => Math.round(v * 100) / 100;
-export const DONE = { topSpeed: 1.18, accel: 1.24 }; // how much six levels add to what it is sold with
+export const DONE = { topSpeed: 1.18, accel: 1.24 }; // how much five levels add to what it is sold with
+const SOLD = { topSpeed: 1.036 / DONE.topSpeed, accel: 1.048 / DONE.accel }; // what it is sold with: one level above a bike that has all of the list only at level 5. Without that one the first races were too slow
 const B = (id, name, tagline, style, soil, [top, pull, brake, grip, maxLean, leanSpeed], deal, body, accent, helmet = body, rider = 0x2a2826) => ({
-  id, name, tagline, style, soil, topSpeed: r2(top / DONE.topSpeed), accel: r2(pull / DONE.accel), brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
+  id, name, tagline, style, soil, topSpeed: r2(top * SOLD.topSpeed), accel: r2(pull * SOLD.accel), brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
 });
 
 export const BIKES = [
@@ -55,7 +56,7 @@ export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
 // just under the weakest one there is and ends at the best with its engine finished, so two bikes next to each
 // other in the list hardly ever look the same.
 export const LEVELS = 24;
-export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 105], ['ACCEL', 'accel', (b) => b.accel, 8.8, 21], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.65, 2.65], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
+export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 108.8], ['ACCEL', 'accel', (b) => b.accel, 8.8, 22], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.65, 2.65], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
 export const bikeLevels = (b) => Object.fromEntries(BARS.map(([, key, of, low, high]) => [key, Math.min(LEVELS, Math.max(1, Math.round(((of(b) - low) / (high - low)) * LEVELS)))]));
 
 // what this road's surface does to this machine

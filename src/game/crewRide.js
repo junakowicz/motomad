@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RIVALS } from './rivals.js';
 import { LOOKS } from './physique.js';
+import { levelOf } from './career.js';
 import { bikeOf, getBike } from './bikes.js';
 import { UNIQUES, weaponBase } from './weapons.js';
 import { FACTION } from './faction.js';
@@ -35,14 +36,14 @@ export function castOf(e) {
     // you have to chew through.
     const tier = i < 2 ? 3 : i < 5 ? 2 : i < 9 ? 1 : 0;
     return { side: 'foe', id: i, i, friend: false, name: R.name, tag: R.tag, stars: R.stars, style: R.style, look, bike, colors, number: i,
-      dot: `#${(bike.stock ? new THREE.Color(bike.tag || bike.colors.body) : body).getHexString()}`, tier, rank: tier, armorMax: 70 + 30 * tier, engine: i < 3 ? 6 : i < 7 ? 4 : i < 10 ? 2 : 0,
+      dot: `#${(bike.stock ? new THREE.Color(bike.tag || bike.colors.body) : body).getHexString()}`, tier, rank: tier, armorMax: 70 + 30 * tier, engine: levelOf('engine', i < 3 ? 3 : i < 7 ? 2 : i < 10 ? 1 : 0),
       gun: AI_GUNS[(i * 3 + 1) % AI_GUNS.length], gunLvl: 1, power: 1, mount: null, robot: false };
   }
   const k = e.kit, bike = getBike(k.bike), relic = !!UNIQUES[k.gun];
   // a lent machine looks like itself; their own wears their paint. Plate counts as yours does.
   return { side: e.side, id: e.id, i: null, friend: true, name: e.name, tag: e.tag, stars: e.stars, style: e.style, says: e.says, look: { ...e.look, band: 0xc4893a }, bike, number: 20 + e.name.length,
     colors: { ...(k.lent ? bike.colors : { body: e.paint[0], accent: e.paint[1] }), helmet: e.paint[0], rider: e.look.rider },
-    dot: ochre(), tier: k.plate, rank: 0, armorMax: 90 + 30 * k.plate + (k.worn || 0), engine: 2, gun: k.gun, gunLvl: k.gunLvl || 1,
+    dot: ochre(), tier: k.plate, rank: 0, armorMax: 90 + 30 * k.plate + (k.worn || 0), engine: levelOf('engine', 1), gun: k.gun, gunLvl: k.gunLvl || 1,
     power: k.gun && k.gun !== 'pistol' ? 1.15 + (relic ? 0.2 + 0.05 * ((k.gunLvl || 1) - 1) : 0.1 * ((k.gunLvl || 1) - 1)) : 1 + 0.1 * ((k.gunLvl || 1) - 1), mount: k.mount, robot: !!e.robot };
 }
 

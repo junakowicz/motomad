@@ -13,16 +13,17 @@ const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts
 // bike starts with none of it and keeps its own; what you have learned comes along.
 // How many levels there are is how many costs there are, and nobody else counts them.
 export const MONEY = 'scrap'; // things cost scrap, skills cost points
-export const UPGRADES = { // gives: what each level adds, as a part of what the bike has from the factory. All six of the engine come to DONE in bikes.js
-  engine: { name: 'ENGINE', gives: { topSpeed: 0.03, accel: 0.04 }, desc: '+3% top speed and +4% acceleration for each level', costs: [100, 150, 200, 250, 300, 350] },
-  tires: { name: 'TYRES', gives: { grip: 0.025, leanSpeed: 0.03 }, desc: '+2.5% grip and a quicker lean for each level', costs: [60, 100, 140, 180, 220, 260] },
-  brakes: { name: 'BRAKES', gives: { brake: 0.05 }, desc: '+5% braking power for each level', costs: [40, 70, 100, 130, 160, 190] },
+export const UPGRADES = { // gives: what each level adds, as a part of what the bike has from the factory. All five of the engine come to DONE in bikes.js
+  engine: { name: 'ENGINE', gives: { topSpeed: 0.036, accel: 0.048 }, desc: '+3.6% top speed and +4.8% acceleration for each level', costs: [150, 210, 270, 330, 390] },
+  tires: { name: 'TYRES', gives: { grip: 0.03, leanSpeed: 0.036 }, desc: '+3% grip and a quicker lean for each level', costs: [90, 140, 190, 240, 300] },
+  brakes: { name: 'BRAKES', gives: { brake: 0.06 }, desc: '+6% braking power for each level', costs: [60, 100, 140, 180, 210] },
 };
 export const ON_BIKE = Object.keys(UPGRADES);
 export const topOf = (key) => UPGRADES[key].costs.length;
-export const STAGES = 3; // that you can see on a bike (bikeMesh.js): of six levels, one and two are the first
+export const STAGES = 3; // that you can see on a bike (bikeMesh.js): of five levels one is the first, two and three the second, four and five the third
 export const stageOf = (key, lvl) => Math.min(STAGES, Math.ceil((STAGES * (lvl || 0)) / topOf(key)));
-const WERE = 3; // levels there used to be. A save from then had steps of double the size
+export const levelOf = (key, stage) => Math.floor((stage * topOf(key)) / STAGES); // the other way round, for riders who are only given a look
+const WERE = 3; // levels there used to be, a long time ago: a save from then is counted up to the next full level. Later there were six, just as good as the five now: whoever had the sixth has the fifth, and everybody else keeps their number
 const BARE = { engine: 0, tires: 0, brakes: 0 };
 
 // How many there are of a thing you own: one, and whatever extra says on top.
@@ -41,7 +42,7 @@ export function racePayout(pos) {
 export const PAY = { hits: 3, bikeHits: 1, tankers: 8, armour: 15, gunners: 10, gunships: 25, launchers: 5, barrels: 2, kills: 12, intercepts: 2, drones: 10 };
 
 const plain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const fitted = (t, old) => Object.fromEntries(ON_BIKE.map((k) => { const most = old ? WERE : topOf(k), v = Number.isFinite(t?.[k]) ? Math.min(most, Math.max(0, Math.floor(t[k]))) : 0; return [k, old ? (v * topOf(k)) / WERE : v]; }));
+const fitted = (t, old) => Object.fromEntries(ON_BIKE.map((k) => { const most = old ? WERE : topOf(k), v = Number.isFinite(t?.[k]) ? Math.min(most, Math.max(0, Math.floor(t[k]))) : 0; return [k, old ? Math.ceil((v * topOf(k)) / WERE) : v]; }));
 const experience = () => { try { return sound(JSON.parse(localStorage.getItem(RIDER))?.xp); } catch { return 0; } }; // it lives in the wasteland's save, and rpg.js reads this file
 
 function defaults() {

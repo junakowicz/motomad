@@ -2,6 +2,7 @@
 // starts with seventeen. Described like the twelve in rivals.js and riding under
 // the same rules: same machine underneath, same limits, no help.
 import { person } from './physique.js';
+import { levelOf } from './career.js';
 import { getBike, bikeOf } from './bikes.js';
 import { RIVALS } from './rivals.js';
 
@@ -83,5 +84,5 @@ const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 export function wildCast(who) {
   const own = typeof who === 'object', n = own ? ALL.length : ALL.findIndex((w) => w.id === who), w = own ? who : ALL[n], [body, accent, helmet] = w.paint;
   return { side: 'foe', id: w.id, i: null, friend: false, name: w.name, tag: w.tag, stars: w.stars, style: w.style, look: w.look, bike: getBike(w.bike), number: RIVALS.length + n, colors: { body, accent, helmet, rider: w.look.rider }, dot: hex(body),
-    tier: w.plate, rank: w.plate, armorMax: 70 + 30 * w.plate, engine: 2 * w.plate, gun: w.gun, gunLvl: 1, power: 1, mount: null, robot: false, side2: w.power || null };
+    tier: w.plate, rank: w.plate, armorMax: 70 + 30 * w.plate, engine: levelOf('engine', w.plate), gun: w.gun, gunLvl: 1, power: 1, mount: null, robot: false, side2: w.power || null };
 }

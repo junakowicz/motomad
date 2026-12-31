@@ -38,7 +38,7 @@ export function SkillLine({ s: { id, lvl, cost, dear } }) {
   );
 }
 
-// the same for a job on the bike: six steps of it, and what one more changes
+// the same for a job on the bike: five steps of it, and what one more changes
 export function WorkLine({ name, w: { key, lvl, max, cost, dear, does } }) {
   return (
     <span className={`pt-skill ${dear ? 'dear' : ''} ${cost === null ? 'full' : ''}`} data-testid={`work-${key}`}>
