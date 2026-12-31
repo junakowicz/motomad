@@ -42,7 +42,7 @@ export const PIPE_TRACKS = [
     zones: chain(road, [['pdFarm', 0], ['pdBore', 'b1'], ['pdBreak', 'gap'], ['pdValve', 'slit'], ['pdBack', 'hallE'], ['pdAmber', 'am'], ['pdSort', 'amE']]),
     landmarks: [],
     name: 'PIPE DREAM',
-    subtitle: `Straight through the main, and mind the valves, ${(road.length / 1000).toFixed(1)} km`,
+    subtitle: `Through the inside of a great pipeline, ${(road.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
     width: 13.5,
     margin: 5,

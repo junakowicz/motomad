@@ -7,7 +7,7 @@ import { isTouchDevice } from './TouchControls.jsx';
 import './chatter.css';
 
 const STAY = 5000, OPEN = 5000, HINT = 12000, LINES = 4;
-const WHY = { denied: 'The browser blocked the microphone. Allow it next to the address, then try again.', none: 'No microphone found.', page: 'Voice works only on the website, not on this address.' };
+const WHY = { denied: 'The browser does not allow the microphone. Allow it next to the address, and then try again.', none: 'There is no microphone.', page: 'Voice works only on the website, not at this address.' };
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
 
 // The keys at the bottom left of a page, with whatever else belongs next to them
@@ -57,8 +57,8 @@ export default function Chatter({ link, gameRef = null, keys = [] }) {
         {loud.map((id) => <p key={`t${id}`} className="loud" data-testid="talker"><i /><b>{name(id)}</b> TALKING</p>)}
         {voice.speaking && <p className="loud me"><i /><b>YOU</b> TALKING</p>}
         {no && (road ? hint : touch) && <p className="no">{no}</p>}
-        {cut.length > 0 && (!road || hint) && <p className="no">No direct line to {cut.join(', ')}, so you cannot hear each other.</p>}
-        {need > 0 && !on && <p className="how">Voice is off. Turn it on in the lobby.</p>}
+        {cut.length > 0 && (!road || hint) && <p className="no">There is no direct connection to {cut.join(', ')}, so you cannot hear each other.</p>}
+        {need > 0 && !on && <p className="how">Your voice is off. You can turn it on in the lobby.</p>}
       </div>
       {(road || touch) && list}
       {touch && <div className="chat-do">
@@ -68,9 +68,9 @@ export default function Chatter({ link, gameRef = null, keys = [] }) {
       </div>}
     </div>
     {!touch && (road
-      ? <div className="chat-keys" data-testid="chat-keys"><span className="mm-key"><b>Q</b>Say something</span>{on && <span className={`mm-key ${voice.speaking ? 'hot' : ''}`}><b>V</b>Hold to talk</span>}</div>
+      ? <div className="chat-keys" data-testid="chat-keys"><span className="mm-key"><b>Q</b>Send a message</span>{on && <span className={`mm-key ${voice.speaking ? 'hot' : ''}`}><b>V</b>Hold to talk</span>}</div>
       : <Legend keys={keys}>
-        <span className="chat-q">{list}<button className="mm-key" onClick={quiet(() => setOpen(!open))} data-testid="chat-open"><b>Q</b>Say something</button></span>
+        <span className="chat-q">{list}<button className="mm-key" onClick={quiet(() => setOpen(!open))} data-testid="chat-open"><b>Q</b>Send a message</button></span>
         {on ? <><button className={`mm-key ${voice.speaking ? 'hot' : ''}`} {...hold} data-testid="chat-talk"><b>V</b>Hold to talk</button><button className="mm-key off" onClick={quiet(() => voice.shut())} data-testid="chat-off">Turn off voice</button></>
           : <button className="mm-key" onClick={quiet(() => voice.open())} disabled={voice.state === 'asking'} data-testid="chat-voice"><b>V</b>{voice.state === 'asking' ? 'Allow the microphone' : 'Turn on voice'}</button>}
         {no && <span className="no">{no}</span>}

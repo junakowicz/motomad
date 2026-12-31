@@ -14,8 +14,8 @@ import './setup.css';
 
 // First run: name, body, machine. Every step works with a stick and one button
 // (the cabinet), a keyboard, a mouse or a thumb.
-const STEPS = ['NAME', 'BODY', 'MACHINE'], TITLES = ['YOUR NAME', 'YOUR RIDER', 'YOUR MACHINE'];
-const LINES = ['It goes on the results board. Make them remember it.', 'You will see this back for a lot of miles.', 'Better machines stand in the towns of the wasteland, and they cost scrap.'];
+const STEPS = ['NAME', 'BODY', 'BIKE'], TITLES = ['YOUR NAME', 'YOUR RIDER', 'YOUR BIKE'];
+const LINES = ['It appears in the results of every race.', 'This is how you look on the road. You can change it later in the garage.', 'This is your first bike. Better ones are sold in the towns of the wasteland.'];
 const CELLS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.', ' ', 'DEL'], COLS = 10, RANDOM = CELLS.length, NEXT = RANDOM + 1;
 const HANDLES = ['RUST', 'MAGPIE', 'DIESEL', 'SISTER ASH', 'NAILS', 'HALFTANK', 'CROW', 'SPARKPLUG', 'GRAVEL', 'LAST CALL', 'TWO STROKE', 'MOTH EATER', 'OLD NEWS', 'KEROSENE', 'BAD WEATHER', 'JACKAL'];
 const hexed = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -37,7 +37,7 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
   const own = useMemo(() => ownedBikes(save.career), [save]);
   const rows = useMemo(() => (step === 1
     ? FORM.map(([id, label]) => ({ id, label, opts: BODY[id], def: plainly(id, style) }))
-    : [...(own.length > 1 ? [{ id: 'bike', label: 'MACHINE', opts: own.map((b) => [b.id, b.name]) }] : []), ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'STOCK'], ...SWATCHES[id].map((h) => [h])] }))]), [step, own, style.sex]);
+    : [...(own.length > 1 ? [{ id: 'bike', label: 'BIKE', opts: own.map((b) => [b.id, b.name]) }] : []), ...SLOTS.map(([id, label]) => ({ id, label, def: null, opts: [[null, 'AS IT CAME'], ...SWATCHES[id].map((h) => [h])] }))]), [step, own, style.sex]);
   const skinned = step === 1 && rows[sel]?.id === 'skin'; useEffect(() => { shop.current?.near(skinned ? 2 : 0); shop.current?.face(skinned ? FACING : null); }, [skinned]); // a tone is picked looking them in the face
   const valueOf = (r) => (r.id === 'bike' ? bikeId : style[r.id] ?? r.def);
   const set = (r, v) => { play('move'); if (r.id === 'bike') onBike(v); else { const st = { ...style, [r.id]: v }; saveStyle(st); setStyle(st); } };
@@ -114,9 +114,9 @@ export default function RiderSetup({ bikeId, onBike, onDone, first }) {
           </div>
         )}
         <div className="gx-acts">
-          {step === 0 ? <button className={`gx-act ${cell === RANDOM ? 'hot' : ''}`} onClick={press(() => hit(RANDOM))} data-testid="setup-random">NAME ME</button>
+          {step === 0 ? <button className={`gx-act ${cell === RANDOM ? 'hot' : ''}`} onClick={press(() => hit(RANDOM))} data-testid="setup-random">RANDOM NAME</button>
             : <button className="gx-act" onClick={press(() => to(step - 1))} data-testid="setup-back">BACK</button>}
-          <button className={`gx-act ${(step || touch || cell === NEXT) && named ? 'hot' : ''} ${named ? '' : 'no'}`} onClick={press(() => to(step + 1))} data-testid="setup-next">{step < 2 ? 'NEXT' : first ? 'START RIDING' : 'DONE'}</button>
+          <button className={`gx-act ${(step || touch || cell === NEXT) && named ? 'hot' : ''} ${named ? '' : 'no'}`} onClick={press(() => to(step + 1))} data-testid="setup-next">{step < 2 ? 'NEXT' : first ? 'START THE GAME' : 'DONE'}</button>
           {step === 0 && !first && <button className="gx-act" onClick={press(() => to(-1))} data-testid="setup-cancel">CANCEL</button>}
         </div>
       </div>

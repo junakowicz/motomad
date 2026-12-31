@@ -13,11 +13,11 @@ import './copier.css';
 //   hub: the town. onMade({ rpg, career, arsenal, … }): paid and saved. onLend: the crew page
 const BIKE = 'M25 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M61 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M14 44l10-18h18l8 18M24 26l10 18h16M42 26l-4-10h8M18 22h12';
 const Pic = ({ r }) => (r.kind === 'bike' ? <svg viewBox="0 0 64 64" aria-hidden="true"><path d={BIKE} /></svg> : <img src={gunPic(r.kind === 'auto' ? `a:${r.id}` : gunKind(r.id), r.lvl, 0.9)} alt="" draggable={false} />);
-const SECS = { bike: 'MACHINES', gun: 'GUNS FOR THE HAND', auto: 'GUNS FOR THE BIKE' }, nameOf = (r) => `${r.name}${r.kind !== 'bike' ? ` MK${r.lvl}` : ''}`;
+const SECS = { bike: 'BIKES', gun: 'GUNS', auto: 'BIKE GUNS' }, nameOf = (r) => `${r.name}${r.kind !== 'bike' ? ` MK${r.lvl}` : ''}`;
 // who has them now, in a sentence
 function whose(r) {
   const riders = r.crew.map((id) => cap(RECRUITS[id].name)), spare = r.free ? (r.n === 1 ? 'Nobody is using it.' : r.free === r.n ? 'Nobody is using them.' : `${cap(inWords(r.free))} ${r.free > 1 ? 'are' : 'is'} spare.`) : '';
-  return [`You have ${inWords(r.n)}.`, r.you && riders.length ? `You use one, ${both(riders)} ${riders.length > 1 ? 'have the others' : 'has another'}.` : r.you ? (r.n > 1 ? 'You use one.' : 'You use it.') : riders.length ? `${both(riders)} ${riders.length > 1 ? 'have one each' : r.n > 1 ? 'has one' : 'has it'}.` : '', spare].filter(Boolean).join(' ');
+  return [`You have ${inWords(r.n)}.`, r.you && riders.length ? `You use one, and ${both(riders)} ${riders.length > 1 ? 'have the others' : 'has another'}.` : r.you ? (r.n > 1 ? 'You use one.' : 'You use it.') : riders.length ? `${both(riders)} ${riders.length > 1 ? 'have one each' : r.n > 1 ? 'has one' : 'has it'}.` : '', spare].filter(Boolean).join(' ');
 }
 
 export default function Copier({ hub, rpg, ctx, onMade, onLend, onClose }) {
@@ -45,7 +45,7 @@ export default function Copier({ hub, rpg, ctx, onMade, onLend, onClose }) {
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); };
 
-  let sec = null; const said = busy ? 'READING.' : made ? `DONE. NOW YOU HAVE ${inWords(row.n).toUpperCase()}.` : row?.lock ? 'NO.' : 'READY.'; // it has very little to say
+  let sec = null; const said = busy ? 'READING THE ORIGINAL' : made ? `FINISHED. YOU NOW HAVE ${inWords(row.n).toUpperCase()}.` : row?.lock ? 'NOT POSSIBLE' : 'READY'; // it has very little to say
   return (
     <div className="cp" ref={box} data-testid="copier">
       <div className="bt-who"><b>{COPIER.name}</b><span>{COPIER.role}</span></div>
@@ -57,10 +57,10 @@ export default function Copier({ hub, rpg, ctx, onMade, onLend, onClose }) {
           </React.Fragment>); })}
       </div>
       {row && <div className={`cp-what ${row.lock ? 'lock' : ''}`} data-testid="cp-what"><b>{nameOf(row)}</b><p data-testid="cp-whose">{whose(row)}</p>
-        <p className="small">{row.lock ? row.why : row.kind === 'bike' ? 'The copy is as it came from the factory. Engine, tyres and brakes that you paid for stay on yours.' : `${row.lvl > 1 ? `The copy is MK${row.lvl}, the same as yours. ` : ''}Making them better later costs the price once for each one.`}</p></div>}
+        <p className="small">{row.lock ? row.why : row.kind === 'bike' ? 'The copy is like a new bike from the factory. The upgrades of engine, tyres and brakes that you paid for stay on yours.' : `${row.lvl > 1 ? `The copy is MK${row.lvl}, the same as yours. ` : ''}If you improve this gun later, you pay the price once for each one you have.`}</p></div>}
       <div className="cp-acts">
-        <button className={`go ${off || busy ? 'off' : ''}`} onClick={press(copy)} aria-disabled={off || busy} data-testid="cp-copy"><b>{busy ? 'MAKING IT' : 'MAKE A COPY'}</b><span>{!row || row.lock ? 'not of this one' : short ? `${row.cost} scrap, and you have ${purse}` : `${row.cost} of your ${purse} scrap`}</span></button>
-        {rpg.crew.length > 0 && <button className={made ? 'hot' : ''} onClick={press(onLend)} data-testid="cp-lend">LEND TO THE CREW</button>}
+        <button className={`go ${off || busy ? 'off' : ''}`} onClick={press(copy)} aria-disabled={off || busy} data-testid="cp-copy"><b>{busy ? 'COPYING' : 'MAKE A COPY'}</b><span>{!row || row.lock ? 'this one cannot be copied' : short ? `${row.cost} scrap, and you have ${purse}` : `${row.cost} of your ${purse} scrap`}</span></button>
+        {rpg.crew.length > 0 && <button className={made ? 'hot' : ''} onClick={press(onLend)} data-testid="cp-lend">LEND IT TO YOUR CREW</button>}
         <button onClick={press(onClose)} data-testid="cp-leave">LEAVE</button>
       </div>
       <footer className="bt-keys"><span><b>↑↓</b>Look</span><span><b>ENTER</b>Make a copy</span>{rpg.crew.length > 0 && <span><b>L</b>Lend</span>}<span><b>ESC</b>Leave</span></footer>

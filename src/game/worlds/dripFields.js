@@ -47,7 +47,7 @@ export function rags(W, a, b) {
   snag(W, 8, 226, -1, { plenty: 0.3, wood: true }); snag(W, 12, 340, 1, { plenty: 0.35, wood: true }); snag(W, 360, 620, 1, { plenty: 0.5 }); snag(W, 640, b, -1, { plenty: 0.6 });
   // somebody lives here for the quiet, and collects
   W.at(388, 1, 8, () => { X.hut(K, r, { w: 5.4, d: 4.4 }); K.box('kit', 1.7, 0.9, 1.1, { x: 3.9, y: -0.1, z: 0.2, ...WOOD }); P.heap(K, r, { x: 3.9, y: 0.78, z: 0.2, w: 0.75, d: 0.5, h: 0.42 }); K.beam([-3.6, -0.3, 2.4], [-3.6, 3, 2.4], 0.1, WOOD); K.cable([-3.6, 2.9, 2.4], [-2.4, 2.5, 0], 0.3, 0.015, 6); for (let k = 0; k < 4; k++) { const u = 0.15 + k * 0.2; P.rag(K, r, [-3.6 + 1.2 * u, 2.75 - 0.4 * u, 2.4 - 2.4 * u], [-3.6 + 1.2 * (u + 0.15), 2.7 - 0.4 * u, 2.4 - 2.4 * (u + 0.15)], 0.8, { nu: 3, nv: 3 }); } });
-  board(W, 196, 1, 2.2, 7.6, 2.9, [['BITOMER WORKS', 0.26, 0.36], ['ALL VISITORS REPORT TO SOMEBODY', 0.12, 0.68]], { mk: 1 }); board(W, 806, -1, 2, 4.6, 2.2, [['NOT SNOW', 0.36, 0.36], ['DO NOT EAT', 0.2, 0.72]], { bg: '#a8772e' });
+  board(W, 196, 1, 2.2, 7.6, 2.9, [['BITOMER WORKS', 0.26, 0.36], ['VISITORS REPORT AT THE GATE', 0.12, 0.68]], { mk: 1 }); board(W, 806, -1, 2, 4.6, 2.2, [['PLASTIC, NOT SNOW', 0.36, 0.36], ['DO NOT EAT', 0.2, 0.72]], { bg: '#a8772e' });
 }
 
 // ------------------------------------------------------------------ 2. the bead dunes
@@ -64,7 +64,7 @@ export function beads(W, a, b) {
   for (const [S0, side, dd, up] of [[1010, -1, 3, 2.3], [1050, -1, 3.2, 1.8], [1090, -1, 3.4, 1.4], [1300, 1, 4, 2.0], [1344, 1, 4, 1.4]]) on(S0, side, dd, () => K.at(0, up - 9, 0, 0, () => B.lampPost(K, () => 0.5, { h: 9 })), { rad: 0.6, rx: R(r, -0.06, 0.1) });
   on(1408, 1, 7, () => { K.at(0, -2.0, 0, 0, () => X.hut(K, r, { w: 6, d: 5, h: 2.9 })); K.box('kit', 1.6, 0.12, 2.6, { x: -1.6, y: 0.0, z: 1.6, rx: 0.6, ...WOOD }); for (const x of [-2.6, -0.6]) K.beam([x, -1, 2.6], [x, 1.5, 2.6], 0.1, WOOD); K.box('kit', 0.2, 0.3, 0.2, { x: -2.6, y: 1.5, z: 2.6, ...lamp(8) }); K.beam([3.4, 0.2, 1.4], [3.9, 1.7, 0.9], 0.06, WOOD); K.box('kit', 0.4, 0.5, 0.05, { x: 3.3, y: -0.1, z: 1.45, rx: -0.3, ...STEEL }); }, { rad: 4, turn: 0.2 });
   for (const [S0, side, dd, turn] of [[1530, -1, 9, 0.5], [1606, 1, 8, -0.4]]) on(S0, side, dd, () => X.hopper(K, r, { load: false, wheels: false }), { y: -2.4, rx: 0.12, rz: 0.16, turn, rad: 5 });
-  board(W, 902, -1, 2.4, 6.4, 2.5, [['UNLOADING', 0.3, 0.34], ['TUESDAYS ONLY', 0.2, 0.7]], { bg: '#a8772e', y: 1.6, lean: -0.06 });
+  board(W, 902, -1, 2.4, 6.4, 2.5, [['UNLOADING', 0.3, 0.34], ['ONCE A WEEK', 0.2, 0.7]], { bg: '#a8772e', y: 1.6, lean: -0.06 });
   // the silos. Fibre holds up what the footings gave up on; one opened, one lay down
   const s0 = m.silos, A = (S0, side, dd) => { const [x, z] = W.pos(S0, side, dd); return [x, W.duneY(S0, side, dd, amp(S0)), z]; };
   const L = [[s0 + 34, 1, 14.5, 0.33, 0.03, {}], [s0 + 58, -1, 15.5, -0.06, -0.05, { split: true }], [s0 + 74, 1, 26, -0.05, 0.10, {}], [s0 + 92, 1, 11, 0.02, -0.17, { h: 34 }], [s0 + 104, -1, 23, 0.10, 0.06, {}], [s0 + 8, -1, 34, 0.02, 0.12, {}]], tops = {};
@@ -73,7 +73,7 @@ export function beads(W, a, b) {
   W.key(s0 + 40); const post = (S0, side, dd) => { const p = A(S0, side, dd); K.box('kit', 2.6, 2.6, 2.6, { x: p[0], y: p[1] - 1.4, z: p[2], ry: 0.4, col: COL.concD }); return [p[0], p[1] + 1.1, p[2]]; };
   X.sinew(K, r, tops[0], post(s0 + 20, 1, 46), { rad: 0.42, tan: 0.3 }); X.sinew(K, r, tops[0], post(s0 + 60, 1, 50), { rad: 0.42, tan: 0.6 }); X.sinew(K, r, tops[0], tops[1], { rad: 0.3, sag: 0.05, tan: 0.7 }); X.sinew(K, r, tops[3], post(s0 + 128, 1, 9), { rad: 0.36, tan: 0.4 });
   W.at(s0 + 34, 1, 5.5, () => { for (const x of [-3.4, 3.4]) { K.beam([x, -1, 0], [x * 0.4, 15.5, -8.6], 0.7, DWOOD); K.beam([x, 5, -2.8], [-x * 0.9, 9, -5], 0.3, DWOOD); } K.box('kit', 9, 0.6, 1.6, { y: -0.3, ...DWOOD }); }); // timber where there was no fibre left
-  board(W, s0 - 6, 1, 2, 5.2, 2.2, [['LEANING IS NORMAL', 0.22, 0.36], ['LEANING MORE IS NOT', 0.17, 0.7]], { bg: '#cfc4a6' });
+  board(W, s0 - 6, 1, 2, 5.2, 2.2, [['TOWERS MAY LEAN', 0.22, 0.36], ['REPORT ANY MOVEMENT', 0.17, 0.7]], { bg: '#cfc4a6' });
   // small stuff that sticks out, and heaps where the wind drops them
   const put = (types, n, lo, hi, o = {}) => { for (let i = 0; i < n * W.dr.density; i++) { const S0 = R(r, a - 10, b), side = r() < 0.5 ? 1 : -1, dd = lo + r() * r() * (hi - lo), [x, z] = W.pos(S0, side, dd); if (!W.free(x, z, 0.5) || W.g.query(x, z).d < wd + lo * 0.8) continue; W.inst(pick(r, types), S0, x, W.duneY(S0, side, dd, amp(S0)) - (o.dy || 0.1), z, { sc: R(r, 0.7, 1.5), ...o }); } };
   put(['bagTreeA', 'bagTreeB'], 26, 5, 50, { dy: 1.4 }); put(['scrap'], 46, 0.6, 14); put(['stalk'], 10, 3, 20, { dy: 0.4 }); put(['heapM'], 26, 0.8, 9, { dy: 0.3 });

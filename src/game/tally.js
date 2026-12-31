@@ -12,9 +12,9 @@ import { addMods, statLines } from './rack.js';
 const KEY = 'motomad-tally', STEPS = [1, 5, 10];
 export const TALLY = { // the same kinds the results page pays for (PAY in career.js). mod: what level n of the perk does
   tankers: { label: 'Trucks', every: 10, one: 'TRUCK', many: 'TRUCKS', perk: 'ROAD TOLL', mod: (n) => ({ plate: 5 * n }) },
-  armour: { label: 'Armoured', every: 5, one: 'ARMOURED', many: 'ARMOURED', perk: 'TIN OPENER', mod: (n) => ({ breach: 1 + 0.05 * n }) },
+  armour: { label: 'Armoured vehicles', every: 5, one: 'ARMOURED', many: 'ARMOURED', perk: 'TIN OPENER', mod: (n) => ({ breach: 1 + 0.05 * n }) },
   gunships: { label: 'Aircraft', every: 5, one: 'AIRCRAFT', many: 'AIRCRAFT', perk: 'CLEAR SKIES', mod: (n) => ({ focus: 1 + 0.05 * n }) },
-  launchers: { label: 'Launchers', every: 10, one: 'LAUNCHER', many: 'LAUNCHERS', perk: 'QUIET NIGHT', mod: (n) => ({ skyfire: 1 - 0.05 * n }) },
+  launchers: { label: 'Rocket towers', every: 10, one: 'ROCKET TOWER', many: 'ROCKET TOWERS', perk: 'QUIET NIGHT', mod: (n) => ({ skyfire: 1 - 0.05 * n }) },
   drones: { label: 'Drones', every: 10, one: 'DRONE', many: 'DRONES', perk: 'SPARE BATTERIES', mod: (n) => ({ recharge: 1 + 0.04 * n }) },
   gunners: { label: 'Door gunners', every: 5, one: 'GUNNER', many: 'GUNNERS', perk: 'STEADY HAND', mod: (n) => ({ gunStun: 1 + 0.05 * n }) },
 };

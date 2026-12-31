@@ -10,8 +10,8 @@ import * as B from '../structures.js';
 // what it is: ride inside it and it stays on full lock, bends a little further
 // every second, and folds up. The hindmost coupling is then the way in.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), LANE = [COL.red, COL.white], DT = 1 / 60;
-export const says = ['It has lost its tail. It is not sorry about the weight.', 'No more trailers. Now it is only an engine with a grudge.'];
-export const nudge = 'Stay on the inside of its turn until it folds. Then the last coupling, and nothing else.';
+export const says = ['The engine covers are off. Go on with the last coupling.', 'The trailers are gone. Make it skid, then shoot the engine.'];
+export const nudge = 'Stay on the inside of its turn until it folds up. Then shoot the last coupling and nothing else.';
 
 // ---- the place: the hole in the middle of an interchange that nobody maintains ----------------------
 export const arena = {

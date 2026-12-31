@@ -30,81 +30,81 @@ const KEY = 'motomad-rpg';
 export const SETTLEMENTS = {
   lastlight: {
     name: 'LASTLIGHT', pop: 29, x: 42, y: 72,
-    blurb: 'A lighthouse on white cliffs. No ships for decades. They light it anyway.',
+    blurb: 'The last lighthouse on the coast. No ship has passed for decades, but the lamp is lit every night.',
   },
   oracle: {
     name: 'ORACLE', pop: 47, x: 61, y: 58,
-    blurb: 'Monks in a dead data centre. Every dawn they ask the machine one question.',
+    blurb: 'Monks live in a dead data centre. Every morning they ask the machine there one question.',
   },
   ember: {
     name: 'EMBER FLAT', pop: 34, x: 44, y: 46,
-    blurb: 'A crossroads town living off road tolls and burned coffee.',
+    blurb: 'This town at a crossroads lives on road tolls and burned coffee.',
   },
   brine: {
     name: 'BRINEWORKS', pop: 61, x: 18, y: 38,
-    blurb: 'Salt evaporators and boat wrecks. Smells like rust and dinner.',
+    blurb: 'Salt is made here in wide pans, and wrecked ships are cut up for scrap.',
   },
   pinehollow: {
     name: 'PINE HOLLOW', pop: 27, x: 38, y: 14,
-    blurb: 'Loggers under the big trees. They do not like helicopters.',
+    blurb: 'A camp of loggers under big trees. One of them always listens for helicopters.',
   },
   highcliff: {
     name: 'HIGHCLIFF', pop: 38, x: 8, y: 12,
-    blurb: 'A village stacked up a sea hill. The climb kills more than the raiders.',
+    blurb: 'A village on a steep hill by the sea. The climb kills more people than the raiders do.',
   },
   gullport: {
     name: 'GULLPORT', pop: 19, x: 10, y: 66,
-    blurb: 'Three piers, one working. Gulls own the other two.',
+    blurb: 'A harbour with three piers. One still works, and gulls live on the others.',
   },
   verde: {
     name: 'ISLA VERDE', pop: 12, x: 26, y: 88,
-    blurb: 'Jungle ruin. Twelve people, four hundred parrots, one runway.',
+    blurb: 'A ruin in the jungle with one runway, twelve people and four hundred parrots.',
   },
   neon: {
     name: 'NEO-CITY', pop: 208, x: 78, y: 40,
-    blurb: 'The old city still hums at night. Nobody asks what powers it.',
+    blurb: 'The old city. It still has power at night, and nobody asks where it comes from.',
   },
   gorge: {
     name: 'GORGE CAMP', pop: 22, x: 68, y: 12,
-    blurb: 'Miners squatting in the red rocks. Paid in dust, twice on Fridays.',
+    blurb: 'A miners’ camp in the red rocks. The wages are paid in dust, and on Fridays twice.',
   },
   kampong: {
     name: 'KAMPONG', pop: 45, x: 88, y: 74,
-    blurb: 'Stilt houses over brown water. Best fish and worst roads in the belt.',
+    blurb: 'Houses on stilts over a brown river, with the best fish and the worst roads around.',
   },
   // ---- the south and the east
   lowwater: {
     name: 'LOW WATER', pop: 71, x: 100, y: 103,
-    blurb: 'A town in the bottom of a ship lock. Somebody still opens the gates on time, for no ships.',
+    blurb: 'A town on the floor of a ship lock. The gates are still opened on time every day, although no ships come.',
   },
   mothercap: {
     name: 'MOTHERCAP', pop: 33, x: 74, y: 121,
-    blurb: 'Houses under one enormous mushroom. Nobody here has raised their voice in years.',
+    blurb: 'Houses under one enormous mushroom. People here are calm, and nobody has raised their voice in years.',
   },
   noon: {
     name: 'NOON', pop: 54, x: 109, y: 31,
-    blurb: 'A town in the only shade for forty miles. The mirrors make the light. Nobody has a clock.',
+    blurb: 'The only shade for forty miles. Mirrors keep the town bright day and night, so nobody here needs a clock.',
   },
   gantry: {
     name: 'GANTRY', pop: 88, x: 129, y: 71,
-    blurb: 'Built around the foot of a cable that goes straight up. Some days it moves.',
+    blurb: 'The town stands around the foot of a cable that goes straight up. On some days the cable moves.',
   },
   tomorrow: {
     name: 'TOMORROW', pop: 6, x: 125, y: 117,
-    blurb: 'A show town for a better life. The lawns are perfect. Six people live here, and they whisper.',
+    blurb: 'A model town, built to show people a better life. The lawns are perfect, but only six people live here, and they whisper.',
   },
   // ---- below Mothercap: the works of BITOMER, where bits were mixed with polymers
   monomer: {
     name: 'MONOMER', pop: 41, x: 53.5, y: 141,
-    blurb: 'A plant that makes plastic beads, and has not been told to stop. It snows here all year. It is not snow.',
+    blurb: 'A factory that makes plastic beads, because nobody has told it to stop. The beads come down like snow all year.',
   },
   marrow: {
     name: 'MARROW', pop: 26, x: 84, y: 152,
-    blurb: 'A town inside the ribs of something that was grown for a job. Nobody remembers the job. It is still warm.',
+    blurb: 'People live inside the ribs of a creature that was grown for some kind of work, which nobody remembers. The ribs are still warm.',
   },
   bitomer: {
     name: 'BITOMER', pop: 9, x: 62.5, y: 166,
-    blurb: 'Head office. Everybody went home sixty years ago. The building kept working, and it has got rather good.',
+    blurb: 'A company’s head office. The staff went home sixty years ago, and the machines they left on have been improving themselves ever since.',
   },
 };
 
@@ -158,35 +158,35 @@ export function fuelCost(road, state) {
 export const PERKS = {
   tailgater: {
     name: 'TAILGATER', mods: { draft: 1.45 },
-    desc: 'You live in other people’s wake. Slipstream pulls 45% harder.',
+    desc: 'The slipstream behind another bike pulls you 45% harder.',
   },
   deadeye: {
     name: 'DEADEYE', mods: { gunCd: 0.78 },
-    desc: 'The pistol comes up before you decide to draw it. Fire 22% faster.',
+    desc: 'All your guns fire 22% faster.',
   },
   ironhide: {
     name: 'IRONHIDE', mods: { armour: 0.82 },
-    desc: 'Scar tissue counts as armour out here. Hits rattle you 18% less.',
+    desc: 'Hits and rocket blasts stun you for 18% less time.',
   },
   deadmans: {
     name: 'DEAD MAN’S THROTTLE', mods: { selfStun: 0.6 },
-    desc: 'You have crashed enough to stop caring. Your stuns last 40% shorter.',
+    desc: 'When another rider shoots you, you are stunned for 40% less time.',
   },
   scraprat: {
     name: 'SCRAP RAT', mods: {},
-    desc: 'You can smell solder through a wall. Earn 30% more scrap.',
+    desc: 'You earn 30% more scrap.',
   },
   coldfocus: {
     name: 'COLD FOCUS', mods: { focus: 1.35 },
-    desc: 'The world slows down easier for you. 35% more bullet time.',
+    desc: 'You have 35% more bullet time.',
   },
   leadwrist: {
     name: 'LEAD WRIST', mods: { gunStun: 1.25 },
-    desc: 'You hit like a dropped engine block. Your stuns last 25% longer.',
+    desc: 'The riders you hit are stunned for 25% longer.',
   },
   wastelander: {
     name: 'WASTELANDER', mods: {},
-    desc: 'You know which ruts hold a straight line. Legs cost 25% less fuel.',
+    desc: 'Every ride costs 25% less fuel.',
   },
 };
 
@@ -237,17 +237,17 @@ export function perkOffer(level, owned) {
 // whoever fails can come back. A tougher goal, half the scrap, and the thing itself.
 const HARD = ['delivery', 'assassin', 'kills', 'purge', 'drones', 'gunships', 'vertibirds', 'hunters', 'launchers'], PLACE = 5; // what they ask for, and where you have to finish when it is about shooting something down
 function relicify(c, q) {
-  const r = relic(q.key), top = `, and finish in the top ${PLACE}`;
-  if (c.type === 'delivery') { c.needHits = 5; c.goal = 'Get the package there, but not in last place, and land 5 hits on riders'; }
-  else if (c.type === 'gunships') { c.n = 2; c.top = PLACE; c.goal = `Down 2 gunships on the leg${top}`; c.title = c.title.replace('THE BIRD', 'BOTH BIRDS'); }
-  else if (c.type === 'vertibirds') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 vertibirds on the leg${top}`; c.title = c.title.replace('VERTIBIRD', 'TWO VERTIBIRDS'); }
-  else if (c.type === 'hunters') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 hunter drones on the leg${top}`; c.title = c.title.replace('HUNTER', 'TWO HUNTERS'); }
-  else if (c.type === 'kills') { c.n = 3; c.title = c.title.replace(/^\S+ RIDERS?/, 'THREE RIDERS'); c.goal = 'Take out any 3 riders on the leg'; }
-  else if (c.type === 'drones') { c.n = 6; c.goal = 'Shoot down 6 bomb drones on the leg'; }
-  else if (c.type === 'launchers') { c.n = 3; c.top = PLACE; c.goal = `Destroy 3 launchers on the leg${top}`; }
-  else if (c.type === 'assassin') { c.top = 3; c.goal = `Eliminate ${c.targetName} AND finish top 3`; c.title += ', AND PLACE'; }
+  const r = relic(q.key), top = ` on the way to ${named(SETTLEMENTS[c.road.dest].name)} and finish in the top ${PLACE}`;
+  if (c.type === 'delivery') { c.needHits = 5; c.goal = 'Bring the package over the line, but not in last place, and hit riders 5 times'; }
+  else if (c.type === 'gunships') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 gunships${top}`; c.title = c.title.replace('GUNSHIP', 'TWO GUNSHIPS'); }
+  else if (c.type === 'vertibirds') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 vertibirds${top}`; c.title = c.title.replace('VERTIBIRD', 'TWO VERTIBIRDS'); }
+  else if (c.type === 'hunters') { c.n = 2; c.top = PLACE; c.goal = `Shoot down 2 hunter drones${top}`; c.title = c.title.replace('HUNTER', 'TWO HUNTERS'); }
+  else if (c.type === 'kills') { c.n = 3; c.title = c.title.replace(/^\S+ RIDERS?/, 'THREE RIDERS'); c.goal = 'Take out any 3 riders on the way'; }
+  else if (c.type === 'drones') { c.n = 6; c.goal = 'Shoot down 6 bomb drones on the way'; }
+  else if (c.type === 'launchers') { c.n = 3; c.top = PLACE; c.goal = `Destroy 3 rocket towers${top}`; }
+  else if (c.type === 'assassin') { c.top = 3; c.goal = `Take out ${c.targetName} and finish in the top 3`; c.title += ' AND REACH THE TOP 3'; }
   Object.assign(c, { relicId: q.key, relicName: r.name, relicColor: r.color, again: q.again, turn: q.turn, left: q.left, xp: Math.round(c.xp * 1.4) });
-  c.desc += q.again ? ` They aren’t paying scrap this time. They’re paying with another ${r.name}, just like yours. One of your riders could use it.` : ` They aren’t paying scrap this time. They’re paying with ${r.name}. ${r.text}`;
+  c.desc += q.again ? ` Instead of the full pay in scrap you get another ${r.name}. One of your riders could use it.` : ` Instead of the full pay in scrap you get ${r.name}. ${r.text}`;
   return c;
 }
 function ironJob(loc, state) {
@@ -260,24 +260,24 @@ function ironJob(loc, state) {
 // ---- small fields: a handful of riders instead of twelve, and what you have to
 // do about them. foes are indices in rivals.js; your crew rides along (not in a
 // duel) and never counts as one of them.
-const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'], low = (t) => t.toLowerCase();
+const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'], low = (t) => t.toLowerCase(), named = (t) => low(t).replace(/(^| |-)\w/g, (q) => q.toUpperCase());
 function fieldJob(type, road, rnd, n = 3 + Math.floor(rnd() * 3)) {
   const to = SETTLEMENTS[road.dest].name, all = AI_NAMES.map((_, i) => i), foes = [];
   const draw = (k, pool) => { for (let i = 0; i < k; i++) foes.push(...pool.splice(Math.floor(rnd() * pool.length), 1)); };
   if (type === 'duel') {
     draw(1, all.slice(0, 8)); const name = AI_NAMES[foes[0]];
-    return { type, road, foes, targetName: name, reward: 110, xp: 150, title: `SETTLE IT WITH ${name}`,
-      desc: `Nobody else on the road, and half of ${to} at the other end with money on it. No crew, no excuses. First one through the gate is right.`, goal: `Finish before ${name}` };
+    return { type, road, foes, targetName: name, reward: 110, xp: 150, title: `BEAT ${name} TO ${to}`,
+      desc: `There is nobody else on the road, and your crew stays behind. Half of the town at the other end has bet on the result.`, goal: `Finish before ${name}` };
   }
   draw(type === 'purge' ? n : 5, all); foes.sort((a, b) => a - b);
   if (type === 'escort') {
     const guest = GUESTS[Math.floor(rnd() * GUESTS.length)];
     return { type, road, foes, guest, reward: 170, xp: 210, title: `BRING ${guest.name} TO ${to}`,
-      desc: `Five riders have been paid to stop ${guest.name} from getting there. They will be shooting at somebody who cannot shoot back. Stay close, and do not hit the wrong bike.`, goal: `Keep ${guest.name} alive to the finish` };
+      desc: `Five riders have been paid to stop ${guest.name}, who has no gun. Stay close, shoot at the five and take care not to hit ${guest.name}. You have to finish as well.`, goal: `Bring ${guest.name} to the finish alive` };
   }
   return { type: 'purge', road, foes, n, reward: 60 + n * 32, xp: 90 + n * 34, title: `CLEAR THE ROAD TO ${to}`,
-    desc: `${n === 5 ? 'Five' : n === 4 ? 'Four' : 'Three'} riders have been stopping everything that moves on this road. Stop them. All of them, before the gate. Yours do not count, so look before you shoot.`,
-    goal: `Take out all ${low(COUNT[n])} before the finish. Never your own` };
+    desc: `${n === 5 ? 'Five' : n === 4 ? 'Four' : 'Three'} riders have been stopping everybody on this road. If one of them reaches the finish, the contract fails. Riders of your crew do not count, so look before you shoot.`,
+    goal: `Take out all ${low(COUNT[n])} riders before the finish` };
 }
 
 // ---- what somebody in a town wants done on the road (keepers.js) ------------------
@@ -290,11 +290,11 @@ export function errand(key, state, at = state.location) {
   const k = roadJob(key), road = k && roadsFrom(at).find((r) => r.trackId === k.on); if (!road) return null;
   let seed = [...key].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7 + state.legsRidden * 7919); const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; rnd();
   const to = SETTLEMENTS[road.dest].name, mark = AI_NAMES.indexOf(k.mark), by = k.town ? Object.values(TOWNSFOLK[k.town]).find((p) => p?.test).name : k.name; let c;
-  if (k.job === 'gang') { c = fieldJob('purge', road, rnd, k.n); c.title = k.things ? `GET BACK THE ${k.things[1].toUpperCase()}` : `STOP ALL ${COUNT[k.n]}`; c.things = k.things || null; c.goal = `Take out all ${low(COUNT[k.n])} riders before the finish`; c.short = k.things ? `Get the ${k.things[1]} back from ${low(COUNT[k.n])} riders` : `Stop all ${low(COUNT[k.n])} riders`; }
-  else if (k.job === 'guest') { const guest = GUESTS.find((g) => g.id === k.guest); c = { ...fieldJob('escort', road, rnd), guest, title: `BRING ${guest.name} TO ${to}`, goal: `Keep ${guest.name} alive to the finish`, short: `Get ${guest.name} through` }; }
+  if (k.job === 'gang') { c = fieldJob('purge', road, rnd, k.n); c.title = k.things ? `GET BACK THE ${k.things[1].toUpperCase()}` : `STOP ALL ${COUNT[k.n]} RIDERS`; c.things = k.things || null; c.goal = `Take out all ${low(COUNT[k.n])} riders before the finish`; c.short = k.things ? `Get the ${k.things[1]} back from ${low(COUNT[k.n])} riders` : `Stop all ${low(COUNT[k.n])} riders`; }
+  else if (k.job === 'guest') { const guest = GUESTS.find((g) => g.id === k.guest); c = { ...fieldJob('escort', road, rnd), guest, title: `BRING ${guest.name} TO ${to}`, goal: `Bring ${guest.name} to the finish alive`, short: `Protect ${guest.name}` }; }
   else if (k.job === 'duel') c = { ...fieldJob('duel', road, rnd), foes: [mark], targetName: k.mark, title: `BEAT ${k.mark} TO ${to}`, goal: `Finish before ${k.mark}`, short: `Beat ${k.mark}` };
-  else if (k.job === 'thief') c = { type: 'assassin', road, targetIdx: mark, targetName: k.mark, top: k.top || null, reward: 150, xp: 180, title: `STOP ${k.mark}`, goal: `Take out ${k.mark} before they cross the line${k.top ? `, and finish in the top ${k.top}` : ''}`, short: `Stop ${k.mark}` };
-  else c = { type: 'delivery', road, reward: 90, xp: 120, title: `${k.what} TO ${to}`, goal: PACK, short: `Get ${/^(THE|A) /.test(k.what) ? '' : 'the '}${low(k.what)} through` };
+  else if (k.job === 'thief') c = { type: 'assassin', road, targetIdx: mark, targetName: k.mark, top: k.top || null, reward: 150, xp: 180, title: `STOP ${k.mark}`, goal: `Take out ${k.mark} before they reach the finish${k.top ? `, and finish in the top ${k.top}` : ''}`, short: `Stop ${k.mark}` };
+  else c = { type: 'delivery', road, reward: 90, xp: 120, title: `${k.what} TO ${to}`, goal: PACK, short: `Deliver ${/^(THE|A) /.test(k.what) ? '' : 'the '}${low(k.what)}` };
   return { ...c, key, by, desc: k.ask, reward: Math.round(c.reward * 0.4), ...(k.town ? { trust: k.town } : { partId: key, partName: PARTS[key].name }) };
 }
 
@@ -302,8 +302,8 @@ export function errand(key, state, at = state.location) {
 // until you have come first on it yourself; no other ride counts (afterLeg in faction.js).
 export function roadClaim(road, s) {
   if (s.flags?.[road.dest] || s.won?.[legKey(road.trackId, road.dest)]) return null; const to = SETTLEMENTS[road.dest].name, name = low(to).replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase());
-  return { type: 'milkrun', pos: 1, claim: road.dest, road, reward: 60, xp: 90, title: `WIN THE ROAD TO ${to}`, goal: 'Come first yourself',
-    desc: `Everybody races for this one. If you cross the line first, the road into ${name} is yours. Your crew rides with you, but they can’t win it for you.` };
+  return { type: 'milkrun', pos: 1, claim: road.dest, road, reward: 60, xp: 90, title: `WIN THE ROAD TO ${to}`, goal: 'Finish first yourself',
+    desc: `All the rivals race against you. If you cross the line first, the road to ${name} belongs to you. Your crew rides with you, but they cannot win it for you.` };
 }
 
 // one road, one thing to do on it
@@ -312,58 +312,58 @@ function plainJob(type, road, rnd, state) {
   if (type === 'delivery') {
     return {
       type, road, reward: 90, xp: 120,
-      title: `RUN A CRATE TO ${destName}`,
-      desc: 'Medicine, if anyone asks. Grab the package on the road and bring it through the gate. If you’re the last one through, it doesn’t count.',
+      title: `TAKE A PACKAGE TO ${destName}`,
+      desc: 'A package of medicine is lying on the road. Pick it up and bring it over the line. If you come in last, it does not count.',
       goal: PACK,
     };
   }
   if (type === 'gunships') {
     return {
       type, road, n: 1, reward: 120, xp: 150,
-      title: `BRING DOWN THE BIRD OVER ${destName} ROAD`,
-      desc: 'A gunship has been taxing the convoys with rockets. The Guild pays for wreckage.',
-      goal: 'Down 1 gunship on the leg',
+      title: `GUNSHIP OVER ${destName} ROAD`,
+      desc: 'Gunships have been firing rockets at the convoys on this road. The Guild pays to have them shot down.',
+      goal: `Shoot down 1 gunship on the way to ${named(destName)}`,
     };
   }
   if (type === 'vertibirds') {
     return {
       type, road, n: 1, reward: 130, xp: 160,
       title: `VERTIBIRD OVER ${destName} ROAD`,
-      desc: 'It comes up low from behind with a gunner in the open door. Drop the gunner and it stops shooting. Drop the bird and you get paid.',
-      goal: 'Shoot down 1 vertibird on the leg',
+      desc: 'Vertibirds come up low from behind, with a gunner in the open door. If you hit the gunner, the shooting stops, but only the aircraft counts.',
+      goal: `Shoot down 1 vertibird on the way to ${named(destName)}`,
     };
   }
   if (type === 'hunters') {
     return {
       type, road, n: 1, reward: 125, xp: 155,
       title: `HUNTER OVER ${destName} ROAD`,
-      desc: 'Four fans, one red beam and nobody inside to feel sorry for. When the beam stops moving, leave the line. Then shoot back.',
-      goal: 'Shoot down 1 hunter drone on the leg',
+      desc: 'A hunter drone is a gun on four fans. It aims with a red beam, and when the beam stops moving, you have to get out of its line.',
+      goal: `Shoot down 1 hunter drone on the way to ${named(destName)}`,
     };
   }
   if (type === 'drones') {
     return {
       type, road, n: 4, reward: 110, xp: 140,
       title: `DRONES OVER ${destName} ROAD`,
-      desc: 'Somebody is flying bombs over the pack, and sends up a new one for every one that falls. Bring down enough and they run out of patience.',
-      goal: 'Shoot down 4 bomb drones on the leg',
+      desc: 'The drones drop bombs on the riders from above. Whenever one is shot down, another takes its place.',
+      goal: `Shoot down 4 bomb drones on the way to ${named(destName)}`,
     };
   }
   if (type === 'kills') {
     const n = 1 + Math.floor(rnd() * 3); // anybody will do, unlike the assassin's mark
     return {
       type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
-      title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} FEWER TO ${destName}`,
-      desc: 'Too many bikes on this road, and the Guild does not care which ones go missing. Strip the armour, then finish the rider.' + (state.founded ? ' Whoever your crew takes out counts as well.' : ''),
-      goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the leg`,
+      title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} TO STOP ON ${destName} ROAD`,
+      desc: 'The Guild wants fewer riders on this road and does not mind which ones you take out. Shoot away the armour first, then the life under it.' + (state.founded ? ' Riders that your crew takes out count as well.' : ''),
+      goal: `Take out any ${n === 1 ? 'rider' : `${n} riders`} on the way to ${named(destName)}`,
     };
   }
   if (type === 'launchers') {
     return {
       type, road, n: 2, reward: 100, xp: 130,
-      title: `CLEAR THE BATTERIES ON ${destName} ROAD`,
-      desc: 'Rocket towers went up overnight. Two pistol hits each and they stay down.',
-      goal: 'Destroy 2 launchers on the leg',
+      title: `ROCKET TOWERS ON ${destName} ROAD`,
+      desc: 'Rocket towers were built here overnight. Two pistol hits destroy a tower for the rest of the ride.',
+      goal: `Destroy 2 rocket towers on the way to ${named(destName)}`,
     };
   }
   if (type === 'assassin') {
@@ -371,16 +371,16 @@ function plainJob(type, road, rnd, state) {
     const targetName = AI_NAMES[targetIdx];
     return {
       type, road, targetIdx, targetName, reward: 150, xp: 180,
-      title: `PUT ${targetName} IN THE DIRT`,
-      desc: 'The Guild wants this rider gone before the next toll audit. How is your business — just make sure they never see the finish arch.',
-      goal: `Eliminate ${targetName} before they cross the line`,
+      title: `TAKE OUT ${targetName}`,
+      desc: 'The Guild wants this rider off the road before the next toll audit, and it does not ask how you do it.',
+      goal: `Take out ${targetName} before they reach the finish`,
     };
   }
   return {
     type, road, pos: 5, reward: 55, xp: 80,
-    title: `ESCORT SEAT TO ${destName}`,
-    desc: 'A trader wants a fast wheel beside the convoy. Keep pace, get paid.',
-    goal: 'Finish the leg top 5',
+    title: `CONVOY GUARD TO ${destName}`,
+    desc: 'A trader pays for a fast guard beside the convoy. To earn the money, finish in the top 5.',
+    goal: 'Finish in the top 5',
   };
 }
 

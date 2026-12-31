@@ -17,7 +17,7 @@ const Rival = ({ at, mark, color, who }) => (at && who && at.gap < 400 ? (
   <div className={`rival-row ${who.human ? 'pal' : who.side === 'foe' ? '' : 'own'}`}>
     <i style={{ background: color }} />
     <b>{mark} {who.name}</b>
-    <em>{who.human ? 'PLAYER' : who.side === 'foe' ? '★'.repeat(who.stars) : who.side === 'crew' ? 'YOURS' : 'WITH YOU'}</em>
+    <em>{who.human ? 'PLAYER' : who.side === 'foe' ? '★'.repeat(who.stars) : who.side === 'crew' ? 'YOURS' : 'YOUR CREW'}</em>
     <span><Num>{`${Math.round(at.gap)} m`}</Num></span>
     <small>{who.tag}</small>
   </div>
@@ -47,7 +47,7 @@ export const Ready = ({ hud, keys }) => {
 const REVS = 22;
 const PAID = /SCORE\s\+\d/; // something went down, and it counts
 const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
-const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIDERS', kills: 'TAKE OUT RIDERS' };
+const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIVALS', kills: 'TAKE OUT RIVALS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
 
 export default function HUD({ gameRef, onRestart, onExit, season, place, leg, net = null }) {
@@ -82,44 +82,44 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
   const jobs = [], home = hud.net?.home && !hud.finished ? hud.net : null, run = hud.package?.home && !hud.finished ? hud.package : null; // home: over the line or out, while others still ride. run: the same in the package run
   if (hud.mode === 'race') {
     const p = hud.package, o = hud.objective, h = hud.hunt, k = hud.knockout, f = hud.job;
-    if (p) jobs.push(p.last === 3 ? ['EVERYBODY ELSE IS HOME', 'THE PACKAGE WON’T COUNT', 1] : p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1]
-      : p.carrier === 'YOU' ? [['YOU HAVE THE PACKAGE', 'DELIVER IT'], ['YOU HAVE THE PACKAGE', 'LAST PLACE WON’T COUNT'], ['YOU ARE LAST', 'PASS SOMEBODY OR IT WON’T COUNT', 1]][p.last]
-        : [`${p.carrier} HAS THE PACKAGE`, p.last === 2 ? 'LAST, SO IT WON’T COUNT' : `STUN THEM, ${Math.abs(p.distM)} m ${p.distM >= 0 ? 'AHEAD' : 'BEHIND'}`, p.last !== 2]);
+    if (p) jobs.push(p.last === 3 ? ['ALL OTHERS HAVE FINISHED', 'THE PACKAGE WILL NOT COUNT', 1] : p.carrier === null ? [p.distM < -3 ? 'PACKAGE BEHIND YOU' : 'PACKAGE AHEAD', `${Math.abs(p.distM)} m`, 1]
+      : p.carrier === 'YOU' ? [['YOU HAVE THE PACKAGE', 'BRING IT OVER THE LINE'], ['YOU HAVE THE PACKAGE', 'DO NOT COME LAST WITH IT'], ['YOU ARE LAST', 'PASS A RIDER OR IT WILL NOT COUNT', 1]][p.last]
+        : [`${p.carrier} HAS THE PACKAGE`, p.last === 2 ? 'IN LAST PLACE, IT WILL NOT COUNT' : `STUN THEM, ${Math.abs(p.distM)} m ${p.distM >= 0 ? 'AHEAD' : 'BEHIND'}`, p.last !== 2]);
     if (o) {
       const won = o.done && !(o.kind === 'hits' && p?.carrier !== 'YOU') && !(o.top && hud.position > o.top);
       jobs.push(o.kind === 'milkrun' ? [o.label, `NOW P${o.have}`, !won]
-        : o.kind === 'hits' && o.done ? ['BLOOD PAID', 'NOW BRING THE PACKAGE IN', !won]
-          : o.done && o.top ? ['ALL OF THEM ARE DOWN', won ? `HOLD TOP ${o.top}` : `FINISH TOP ${o.top}, NOW P${hud.position}`, !won]
-            : [o.done ? 'CONTRACT FILLED' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
+        : o.kind === 'hits' && o.done ? ['ENOUGH HITS', 'NOW BRING THE PACKAGE IN', !won]
+          : o.done && o.top ? ['ALL TARGETS ARE OUT', won ? `STAY IN THE TOP ${o.top}` : `FINISH IN THE TOP ${o.top}, NOW P${hud.position}`, !won]
+            : [o.done ? 'CONTRACT DONE' : JOB[o.kind] || o.label, `${o.done ? o.need : o.have} / ${o.need}`, !won]);
     }
     if (h) {
       const held = !h.needPos || hud.position <= h.needPos;
-      jobs.push(h.down ? [`${h.name} IS DOWN`, !h.needPos ? 'CONTRACT FILLED' : held ? `HOLD TOP ${h.needPos}` : `FINISH TOP ${h.needPos}, NOW P${hud.position}`, !held]
+      jobs.push(h.down ? [`${h.name} IS OUT`, !h.needPos ? 'CONTRACT DONE' : held ? `STAY IN THE TOP ${h.needPos}` : `FINISH IN THE TOP ${h.needPos}, NOW P${hud.position}`, !held]
         : h.failed ? ['CONTRACT FAILED', `${h.name} FINISHED`, 1]
-          : [`ELIMINATE ${h.name}`, h.dist != null ? `${Math.abs(h.dist)} m ${h.dist >= 0 ? 'AHEAD' : 'BEHIND'}` : '', 1]);
+          : [`TAKE OUT ${h.name}`, h.dist != null ? `${Math.abs(h.dist)} m ${h.dist >= 0 ? 'AHEAD' : 'BEHIND'}` : '', 1]);
     }
-    if (o?.foesLeft != null) jobs.push(o.foesLeft ? ['ALL OF THEM OUT PAYS MORE', `${o.foesLeft} LEFT`] : ['NOT ONE OF THEM LEFT', 'NOW WIN IT']);
-    if (hud.net?.limit != null && !home && !hud.finished) jobs.push(['SOMEBODY IS HOME', `${left(hud.net.limit)} LEFT TO FINISH`, hud.net.limit <= 30]);
-    if ((season || net?.setup)?.kind === 'last' && !home && hud.time > 15 && hud.position === hud.racers) jobs.push(['YOU ARE LAST', 'LAST GOES HOME', 1]); // once somebody is wrecked, nobody can be
+    if (o?.foesLeft != null) jobs.push(o.foesLeft ? ['TAKE THEM ALL OUT FOR MORE PAY', `${o.foesLeft} LEFT`] : ['ALL OF THEM ARE OUT', 'NOW COME FIRST']);
+    if (hud.net?.limit != null && !home && !hud.finished) jobs.push(['THE WINNER IS IN', `${left(hud.net.limit)} LEFT TO FINISH`, hud.net.limit <= 30]);
+    if ((season || net?.setup)?.kind === 'last' && !home && hud.time > 15 && hud.position === hud.racers) jobs.push(['YOU ARE LAST', 'THE LAST RIDER IS OUT', 1]); // once somebody is wrecked, nobody can be
     if (f) {
       const where = (m) => `${Math.abs(m)} m ${m >= 0 ? 'AHEAD' : 'BEHIND'}`;
       jobs.push(f.failed ? ['CONTRACT FAILED', f.why, 1]
-        : f.kind === 'chased' ? ['THEY ARE AFTER YOU', 'JUST GET THERE']
-        : f.kind === 'purge' ? (f.done ? [f.things ? `ALL THE ${f.things[1].toUpperCase()}` : 'THE ROAD IS CLEAR', 'CONTRACT FILLED'] : [f.things ? `GET BACK THE ${f.things[1].toUpperCase()}` : 'TAKE THEM ALL OUT', `${f.things ? `${f.n - f.left} / ${f.n}` : `${f.left} LEFT`}${Math.abs(f.gap) > 80 ? `, ${where(f.gap)}` : ''}`, 1])
-          : f.kind === 'duel' ? (f.done ? [`${f.name} IS OUT`, 'NOW GET THERE'] : [`BEAT ${f.name}`, where(f.gap), f.gap > 0])
-            : f.done ? [`${f.name} IS THROUGH`, 'NOW GET THERE'] : [`KEEP ${f.name} ALIVE`, where(f.gap), f.life < 0.4, f.life]);
+        : f.kind === 'chased' ? ['THEY ARE HUNTING YOU', 'REACH THE FINISH']
+        : f.kind === 'purge' ? (f.done ? [f.things ? `ALL THE ${f.things[1].toUpperCase()}` : 'THE ROAD IS CLEAR', 'CONTRACT DONE'] : [f.things ? `GET BACK THE ${f.things[1].toUpperCase()}` : 'TAKE THEM ALL OUT', `${f.things ? `${f.n - f.left} / ${f.n}` : `${f.left} LEFT`}${Math.abs(f.gap) > 80 ? `, ${where(f.gap)}` : ''}`, 1])
+          : f.kind === 'duel' ? (f.done ? [`${f.name} IS OUT`, 'NOW REACH THE FINISH'] : [`FINISH BEFORE ${f.name}`, where(f.gap), f.gap > 0])
+            : f.done ? [`${f.name} HAS FINISHED`, 'NOW REACH THE FINISH'] : [`KEEP ${f.name} ALIVE`, where(f.gap), f.life < 0.4, f.life]);
     }
     if (hud.haul && !hud.finished) { // a road out of a long haul: who you must not lose, what is strapped to the bike, and the clock
       const H = hud.haul, c = H.chase, L = H.load;
-      if (c) jobs.push(c.out ? [`${c.name} IS DOWN`, 'NOW GET THERE'] : c.home ? [`${c.name} IS THROUGH`, c.done > 0 ? `${c.done} s LEFT TO CATCH UP` : 'YOU HAVE LOST THEM', 1] : [`DON’T LOSE ${c.name}`, `${Math.abs(c.gap)} m ${c.gap >= 0 ? 'AHEAD' : 'BEHIND'}`, c.gap > 250]);
-      if (H.among) jobs.push([`AGAINST THE OTHER ${['', 'ONE', 'TWO', 'THREE', 'FOUR'][H.among.of - 1] || H.among.of - 1}`, H.among.at === H.among.of ? 'LAST' : ['FIRST', 'SECOND', 'THIRD', 'FOURTH'][H.among.at - 1], H.among.at === H.among.of]);
-      if (H.clock != null) jobs.push([H.late ? 'TOO LATE ONCE ALREADY' : 'TIME LEFT', left(Math.ceil(H.clock)), H.clock < 30]);
+      if (c) jobs.push(c.out ? [`${c.name} IS OUT`, 'NOW REACH THE FINISH'] : c.home ? [`${c.name} HAS FINISHED`, c.done > 0 ? `${c.done} s LEFT TO CATCH UP` : 'THEY GOT AWAY', 1] : [`STAY CLOSE TO ${c.name}`, `${Math.abs(c.gap)} m ${c.gap >= 0 ? 'AHEAD' : 'BEHIND'}`, c.gap > 250]);
+      if (H.among) jobs.push([`AGAINST ${['', 'ONE RIDER', 'TWO RIDERS', 'THREE RIDERS', 'FOUR RIDERS'][H.among.of - 1] || `${H.among.of - 1} RIDERS`}`, H.among.at === H.among.of ? 'LAST' : ['FIRST', 'SECOND', 'THIRD', 'FOURTH'][H.among.at - 1], H.among.at === H.among.of]);
+      if (H.clock != null) jobs.push([H.late ? 'TOO LATE ONCE BEFORE' : 'TIME LEFT', left(Math.ceil(H.clock)), H.clock < 30]);
       if (L) jobs.push([L.name.toUpperCase(), `${L.n} OF ${L.of}`, hud.time - L.at < 2.5 || L.n < L.of * 0.6]);
     }
     if (k) jobs.push([`${k.remaining} RIDERS LEFT`, `LAST PLACE OUT IN ${k.nextIn} s`, k.nextIn <= 5]);
   }
   const own = hud.targetInfo && hud.targetInfo.side !== 'foe', marks = hud.job?.marks || [], mark = !own && hud.targetInfo && (hud.targetInfo.name === hud.hunt?.name || marks.length > 0), at = { left: hud.mouseX, top: hud.mouseY };
-  const prey = hud.gunshipInfo ? [hud.gunshipInfo.name || 'GUNSHIP', hud.gunshipInfo] : hud.launcherInfo ? ['LAUNCHER', hud.launcherInfo] : null;
+  const prey = hud.gunshipInfo ? [hud.gunshipInfo.name || 'GUNSHIP', hud.gunshipInfo] : hud.launcherInfo ? ['ROCKET TOWER', hud.launcherInfo] : null;
   const pkgAt = hud.package && hud.mini.pkg && gameRef.current ? gameRef.current.miniTransform(hud.mini.pkg) : null;
   const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
 
@@ -184,7 +184,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
           </div>
           {hud.targetInfo && (
             <div className={`h-chip ${own ? 'own' : mark ? 'mark' : ''}`} style={at}>
-              <b>{hud.targetInfo.name}{own && `, ${hud.targetInfo.side === 'crew' ? 'YOURS' : 'WITH YOU'}`}</b>
+              <b>{hud.targetInfo.name}{own && `, ${hud.targetInfo.side === 'crew' ? 'YOURS' : 'YOUR CREW'}`}</b>
               {hud.targetInfo.rides && <small>{hud.targetInfo.rides}</small>}
               <i className="arm"><u style={{ transform: `scaleX(${hud.targetInfo.armor / hud.targetInfo.armorMax})` }} /></i>
               <i className="life"><u style={{ transform: `scaleX(${hud.targetInfo.hp / hud.targetInfo.hpMax})` }} /></i>
@@ -193,9 +193,9 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
           {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}
         </>
       )}
-      {home ? <div className="h-home" data-testid="net-home"><b>{home.out ? 'YOU ARE OUT' : home.place ? `HOME, ${nth(home.place)}` : 'HOME'}</b>{home.waiting?.length > 0 && <span>STILL RIDING: {home.waiting.join(', ')}{home.limit != null && `, ${left(home.limit)} LEFT`}</span>}{home.watch && <small>You are watching {home.watch}</small>}</div>
-        : run ? <div className="h-home" data-testid="run-home"><b>HOME, {nth(run.home.place)}</b><span>{run.carrier ? <>{run.carrier} HAS THE PACKAGE, <Num>{run.home.left}</Num> m TO GO</> : 'THE PACKAGE IS STILL ON THE ROAD'}</span><small>{!run.carrier ? 'Somebody can still pick it up.' : run.last ? 'They’re last. Like this it won’t count.' : 'They’re not last, so it counts.'}</small></div> : <Ready hud={hud} keys />}
-      {hud.bt && !(hud.net && hud.btTop) && <div className="h-rear">{hud.btTop ? 'SLOW TIME' : 'REAR VIEW'}{!hud.net && <i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i>}</div>}
+      {home ? <div className="h-home" data-testid="net-home"><b>{home.out ? 'YOU ARE OUT' : home.place ? `FINISHED, ${nth(home.place)}` : 'FINISHED'}</b>{home.waiting?.length > 0 && <span>STILL RIDING: {home.waiting.join(', ')}{home.limit != null && `, ${left(home.limit)} LEFT`}</span>}{home.watch && <small>You are watching {home.watch}</small>}</div>
+        : run ? <div className="h-home" data-testid="run-home"><b>HOME, {nth(run.home.place)}</b><span>{run.carrier ? <>{run.carrier} HAS THE PACKAGE, <Num>{run.home.left}</Num> m TO GO</> : 'THE PACKAGE IS STILL ON THE ROAD'}</span><small>{!run.carrier ? 'Any rider can still pick it up.' : run.last ? 'They are last, so it will not count.' : 'They are not last, so it counts.'}</small></div> : <Ready hud={hud} keys />}
+      {hud.bt && !(hud.net && hud.btTop) && <div className="h-rear">{hud.btTop ? 'BULLET TIME' : 'REAR VIEW'}{!hud.net && <i><u style={{ transform: `scaleX(${hud.btMeter})` }} /></i>}</div>}
 
       {hud.note && hud.mode === 'race' && <div className="h-note" key={hud.note.text}><span>{hud.note.text}</span></div>}
       {hud.mode === 'countdown' && <div className="h-big count" key={hud.countdown}>{hud.countdown}</div>}

@@ -40,7 +40,7 @@ export const DRIP_TRACKS = [
     zones: [...chain(drip, ZONES), { kind: 'lake', from: drip.frac('lakeA'), to: drip.frac('lakeB') }],
     landmarks: [],
     name: 'THE DRIP',
-    subtitle: `It snows plastic, and the hill has set, ${(drip.length / 1000).toFixed(1)} km`,
+    subtitle: `Plastic falls like snow and hardens on the hill, ${(drip.length / 1000).toFixed(1)} km`,
     surface: 'dirt',
     width: 13,
     margin: 5,

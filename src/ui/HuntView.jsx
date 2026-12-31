@@ -7,9 +7,9 @@ import { folk } from '../game/wares.js';
 import { play } from './uiSound.js';
 
 // What changes in a town on the day it starts to trust you.
-const gains = (town, s) => ['Everybody here gives you a friend’s price now.',
-  ...Object.entries(PARTS).filter(([id, p]) => p.trust && p.town === town && !s.parts?.[id]).map(([, p]) => `${cap(folk(p.who).name)} will give you ${the(p.name)}.`),
-  ...Object.entries(RECRUITS).filter(([id, r]) => s.founded && r.joins.trust && r.town === town && !s.crew?.some((m) => m.id === id)).map(([, r]) => `${cap(r.name)} is ready to ride with you.`)];
+const gains = (town, s) => ['Everything in this town is now a quarter cheaper for you.',
+  ...Object.entries(PARTS).filter(([id, p]) => p.trust && p.town === town && !s.parts?.[id]).map(([, p]) => `${cap(folk(p.who).name)} will now give you ${the(p.name)}.`),
+  ...Object.entries(RECRUITS).filter(([id, r]) => s.founded && r.joins.trust && r.town === town && !s.crew?.some((m) => m.id === id)).map(([, r]) => `${cap(r.name)} is now ready to join your crew.`)];
 
 // Words and sights over the first-person hunt (game/hunt.js does the rest).
 const TOUCH = () => !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -55,7 +55,7 @@ export default function HuntView({ hunt, rpg, setRpg, town, townId, onAgain, onD
       <i className="hunt-hurt" />
       {s.phase === 'on' && <>
         <div className="hunt-goal"><b>SHOOT THE {q.many}</b><span><s>{s.hits}</s> hit, <s>{s.left}</s> left</span>
-          {trial && <div className={`hunt-tally ${made ? 'made' : ''}`} data-testid="hunt-tally"><p>{Array.from({ length: q.n }, (_, i) => <i key={i} className={`${i < s.hits ? 'on' : ''} ${i === need - 1 ? 'need' : ''}`} />)}</p><em>{made ? 'Enough for their trust' : `${need - s.hits} more for their trust`}</em></div>}
+          {trial && <div className={`hunt-tally ${made ? 'made' : ''}`} data-testid="hunt-tally"><p>{Array.from({ length: q.n }, (_, i) => <i key={i} className={`${i < s.hits ? 'on' : ''} ${i === need - 1 ? 'need' : ''}`} />)}</p><em>{made ? 'You have earned the town’s trust' : `${need - s.hits} more to earn the town’s trust`}</em></div>}
         </div>
         <svg ref={sight} className={`hunt-sight ${s.hot ? 'hot' : ''}`} viewBox="-20 -20 40 40" aria-hidden="true"><circle r="1.3" /><path d="M0-15V-8M0 8V15M-15 0H-8M8 0H15" /></svg>
         <button className={`hunt-ammo ${s.reload ? 'dry' : ''}`} onPointerDown={(e) => { e.stopPropagation(); hunt.reload(); }} aria-label="Reload"><span>{Array.from({ length: s.clip }, (_, i) => <i key={i} className={i < s.ammo ? 'on' : ''} />)}</span><b>{s.reload ? 'RELOADING' : s.gun}</b></button>
@@ -64,9 +64,9 @@ export default function HuntView({ hunt, rpg, setRpg, town, townId, onAgain, onD
       {s.phase === 'ready' && (
         <div className="hunt-card" data-testid="hunt-brief">
           <h2>SHOOT THE {q.many}</h2>
-          {trial ? <><p>{q.n} of them are loose in {town}. Hit {need} or more, and the town trusts you.</p><p>{pays ? `Each one also pays ${each} scrap.` : 'No scrap this time. You were paid after your last ride.'} {q.hint}</p></>
-            : <><p>{q.n} of them are loose in {town}. Each one you hit pays {each} scrap.</p><p>{q.hint}</p></>}
-          <button className="mm-start" onClick={() => { play('pick'); hunt.begin(); }} data-testid="hunt-go"><span>START</span></button>
+          {trial ? <><p>{q.n} of them are running around near {town}. Hit {need} or more, and the town trusts you.</p><p>{pays ? `Each one also pays ${each} scrap.` : 'This hunt pays no scrap, because you have already been paid since your last ride.'} {q.hint}</p></>
+            : <><p>{q.n} of them are running around near {town}. Each one that you hit pays {each} scrap.</p><p>{q.hint}</p></>}
+          <button className="mm-start" onClick={() => { play('pick'); hunt.begin(); }} data-testid="hunt-go"><span>START THE HUNT</span></button>
           <small>{TOUCH() ? 'Tap an animal to shoot at it. Tap the gun’s name to reload.' : 'Mouse or arrows to aim. Click or Enter to shoot. R to reload.'}</small>
         </div>
       )}
@@ -77,8 +77,8 @@ export default function HuntView({ hunt, rpg, setRpg, town, townId, onAgain, onD
           {!end.won && (pays || !trial) && <p className="pay">+{end.scrap} SCRAP</p>}
           {trial && who && <p className="says">“{end.won ? who.test.won : who.test.lost}” <b>{who.name}</b></p>}
           {end.won ? end.gains.map((g) => <p className="gain" key={g}>{g}</p>)
-            : end.lost ? <p>{need - s.hits} more, and the town would have trusted you.{pays && end.scrap > 0 ? ' The next try pays no scrap.' : ''}</p>
-              : <p>{s.hits >= q.n ? 'Not one got away.' : s.hits ? `The ${q.many.toLowerCase()} will be back after your next ride.` : 'Nothing hit, nothing paid. They will be back after your next ride.'}</p>}
+            : end.lost ? <p>{need - s.hits} more, and the town would trust you.{pays && end.scrap > 0 ? ' If you try again now, it pays no scrap.' : ''}</p>
+              : <p>{s.hits >= q.n ? 'You hit every one of them.' : s.hits ? `The ${q.many.toLowerCase()} return after your next ride.` : 'You hit none of them. They return after your next ride.'}</p>}
           <div className="hunt-acts">
             {end.lost && <button className={`mm-start ${sel ? 'dim' : ''}`} onPointerEnter={() => setSel(0)} onClick={retry} data-testid="hunt-again"><span>TRY AGAIN</span></button>}
             <button className={`mm-start ${end.lost && !sel ? 'dim' : ''}`} onPointerEnter={() => setSel(1)} onClick={leave} data-testid="hunt-leave"><span>BACK TO TOWN</span></button>

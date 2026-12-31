@@ -89,7 +89,7 @@ const LEAFY = new Set(['valley', 'isla', 'kampong', 'mangrove']);
 const tree = hinge({
   H: 27, lat: 0.16, foot: 1.15, rest: 1.1, r: 1.2, crown: 3, wide: 7, weight: 1.5,
   build(sp, make, r) {
-    this.say = sp.t.def.id === 'sporewood' ? 'IT IS COMING DOWN' : 'TREE COMING DOWN'; if (sp.t.def.id === 'sporewood') return drumstick(make, r);
+    this.say = sp.t.def.id === 'sporewood' ? 'MUSHROOM COMING DOWN' : 'TREE COMING DOWN'; if (sp.t.def.id === 'sporewood') return drumstick(make, r);
     const id = sp.t.def.id, burnt = id === 'firebreak', snow = id === 'ascent', bark = { col: burnt ? hex(0x15110e) : hex(snow ? 0x54483e : 0x4e3f31), surf: [0.95, 0, 0, 0] }, leaf = LEAFY.has(id), greens = [0x3c4a22, 0x4c5a2a, 0x5a6230, 0x2f3d1f, 0x6b6433].map(hex);
     const stump = make((K) => { K.lathe('kit', [[4.3, -1.2], [3.7, 0.05], [2.7, 0.75], [1.2, 0.95], [0.02, 0.9]], 20, { col: hex(0x3b2e22), surf: S.rock }); for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, q = rr(r, 2.1, 3.9); K.rock(rr(r, 0.3, 0.75), r, { x: Math.cos(a) * q, y: 0.05 + Math.max(0, 3.6 - q) * 0.5, z: Math.sin(a) * q, col: hex(0x4a3a2a), surf: S.rock }); } });
     const shaft = make((K) => {

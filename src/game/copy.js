@@ -18,7 +18,7 @@ import { BIKE_GUNS, LOST, UNIQUES, WEAPONS, gunCount, handGun, loadArsenal, lvlO
 import { listPrice } from './barter.js';
 import { SLOTS, share } from './faction.js';
 
-export const COPIER = { id: 'copier', town: 'tomorrow', name: 'COPY MACHINE', role: 'makes another one of what you have' };
+export const COPIER = { id: 'copier', town: 'tomorrow', name: 'COPY MACHINE', role: 'makes copies of your bikes and guns' };
 export const MOST = 1 + SLOTS.length; // one for you and one for every rider you can have
 const NUMBER = ['none', 'one', 'two', 'three', 'four', 'five', 'six'];
 export const inWords = (n) => NUMBER[n] || String(n);
@@ -30,10 +30,10 @@ export function copyPrice(key, lvl = 1) { const [kind, id] = split(key); return 
 // why it hands a thing back, or null
 function refuses(key, n) {
   const [kind, id] = split(key);
-  if (kind === 'gun' && UNIQUES[id]) return { lock: 'MADE BY HAND', why: 'Whoever built these never wrote down how. The machine can’t read it and gives it back. If you want another one, somebody has to pay you with it.' };
-  if (kind === 'bike' && !getBike(id).price) return { lock: 'HAS NO PRICE', why: 'Everybody starts on one of these, so nobody ever put a price on it. No price, no copy.' };
-  if (kind === 'gun' && !WEAPONS[id]?.price && !LOST[id]) return { lock: 'HAS NO PRICE', why: 'Everybody carries one of these already, your riders too.' };
-  if (n >= MOST) return { lock: `YOU HAVE ${inWords(n).toUpperCase()}`, why: `That is one for you and one for each of the ${inWords(SLOTS.length)} riders you can have. Nobody is left to use another.` };
+  if (kind === 'gun' && UNIQUES[id]) return { lock: 'MADE BY HAND', why: 'This gun is a relic. Whoever built it left no plans, so the machine cannot read it and gives it back. You can only get another one as the pay for a job.' };
+  if (kind === 'bike' && !getBike(id).price) return { lock: 'HAS NO PRICE', why: 'Every rider starts on this bike, so it has no price, and the machine can only copy what has one.' };
+  if (kind === 'gun' && !WEAPONS[id]?.price && !LOST[id]) return { lock: 'HAS NO PRICE', why: 'Everybody already carries this gun, your riders too, so it has no price.' };
+  if (n >= MOST) return { lock: `YOU HAVE ${inWords(n).toUpperCase()}`, why: `That is one for you and one for each of the ${inWords(SLOTS.length)} riders who can join your crew. Nobody is left to use another.` };
   return null;
 }
 

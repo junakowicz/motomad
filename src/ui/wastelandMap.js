@@ -235,7 +235,7 @@ export function mapSheet() {
       for (const [a, b] of [[164, 139.4], [201.4, 139.4], [201.4, 170.6], [9, 170.6]]) { g.lineWidth = 0.1; g.strokeStyle = 'rgba(36,30,22,.7)'; g.beginPath(); g.arc(a, b, 0.9, 0, 7); g.moveTo(a - 1.6, b); g.lineTo(a + 1.6, b); g.moveTo(a, b - 1.6); g.lineTo(a, b + 1.6); g.stroke(); } ['#2c3a3a', '#8a3a24', '#b98a3c', '#1c1814'].forEach((c2, k) => bit(192.4 + k * 1.7, 170.6, 1.3, c2)); }
     // air that got under it, and the hand that smoothed it down
     for (const [x, y, r] of [[44, 138.6, 1.1], [112, 137.4, 0.8], [147, 160, 1.4], [60, 168, 0.9], [184, 164.6, 1.2], [104.6, 150, 0.7]]) { g.strokeStyle = 'rgba(255,255,245,.4)'; g.lineWidth = 0.16; g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, 2.6, 5.2); g.stroke(); g.strokeStyle = 'rgba(30,22,12,.3)'; g.beginPath(); g.ellipse(x, y, r, r * 0.8, 0.4, -0.4, 2.1); g.stroke(); }
-    write('PLEASE WAIT', 172.6, 149.6, 1.9, { col: 'rgba(40,34,26,.85)' }); write('IT PRINTED THIS BY ITSELF', 165.2, 161.6, 1.4, { turn: -0.03, col: 'rgba(120,34,14,.9)' }); write('SOMEBODY WAVED', 24, 163.8, 1.5, { turn: -0.03, col: 'rgba(232,226,204,.8)' }); write('SNOW?', 100.4, 138.8, 1.5, { turn: 0.04 }); write('DO NOT WAKE IT', 134, 160.4, 1.5, { turn: -0.04, col: 'rgba(120,34,14,.9)' });
+    write('NO WAY THROUGH', 172.6, 149.6, 1.9, { col: 'rgba(40,34,26,.85)' }); write('PRINTED LAST WEEK', 165.2, 161.6, 1.4, { turn: -0.03, col: 'rgba(120,34,14,.9)' }); write('PEOPLE SEEN HERE', 24, 163.8, 1.5, { turn: -0.03, col: 'rgba(232,226,204,.8)' }); write('PLASTIC, NOT SNOW', 100.4, 138.8, 1.5, { turn: 0.04 }); write('KEEP QUIET HERE', 134, 160.4, 1.5, { turn: -0.04, col: 'rgba(120,34,14,.9)' });
   }
 
   // ---- what happened to the paper
@@ -249,8 +249,8 @@ export function mapSheet() {
   turned(13, 89.5, 0, () => { ink(0.75); g.lineWidth = 0.16; g.beginPath(); g.arc(0, 0, 4.4, 0, 7); g.stroke(); for (let k = 0; k < 8; k++) { g.rotate(Math.PI / 4); const L = k % 2 ? 4.2 : 6.2; poly([[0, -L], [0.8, -0.9], [0, 0]], 'rgba(40,22,10,.85)'); poly([[0, -L], [-0.8, -0.9], [0, 0]], 'rgba(214,184,134,.85)'); } });
 
   // ---- and what somebody wrote on it
-  write('NEW PIECE. NOT CHECKED', 154, 5.4, 1.6, { turn: 0.015 }); write('DO NOT LOOK', 185.4, 6, 1.7, { turn: -0.04, col: 'rgba(120,34,14,.85)' });
-  write('NO WATER SINCE THURSDAY', 108.6, 131.6, 1.4, { turn: -0.02 }); write('IT HUMS', 79, 107.6, 1.9, { turn: -0.12 }); write('TOO TIDY', 181.4, 132.6, 1.8, { turn: -0.03 }); write('CAME DOWN IN ONE PIECE', 164.5, 96.6, 1.4, { turn: -0.06 });
-  write('SEA, PROBABLY', 26, 113.4, 2.2, { turn: -0.04, col: 'rgba(222,212,184,.6)' }); write('PAD 6', 168.6, 71.6, 1.6, { col: 'rgba(120,34,14,.85)' });
+  write('NEW LAND. NOT CHECKED', 154, 5.4, 1.6, { turn: 0.015 }); write('STRONG LIGHT', 185.4, 6, 1.7, { turn: -0.04, col: 'rgba(120,34,14,.85)' });
+  write('NO WATER HERE', 108.6, 131.6, 1.4, { turn: -0.02 }); write('GROUND HUMS', 79, 107.6, 1.9, { turn: -0.12 }); write('NOBODY LIVES HERE', 181.4, 132.6, 1.8, { turn: -0.03 }); write('ROCKET STAGE', 164.5, 96.6, 1.4, { turn: -0.06 });
+  write('SEA', 26, 113.4, 2.2, { turn: -0.04, col: 'rgba(222,212,184,.6)' }); write('PAD 6', 168.6, 71.6, 1.6, { col: 'rgba(120,34,14,.85)' });
   sheet = c.toDataURL('image/webp', 0.9); return sheet;
 }

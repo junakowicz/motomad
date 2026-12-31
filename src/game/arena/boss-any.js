@@ -9,11 +9,11 @@ import { Belt, Hot, Lamps, Signs, Spring, stretch, rod, go, goA, tint, rr, S, CO
 // winch at the back stands open.
 // ---------------------------------------------------------------------------
 export const def = {
-  name: 'THE UNDERSTUDY', size: 34, life: 42, what: 'A demolition crane that knows the part by heart', intro: 'TONIGHT THE PART IS PLAYED BY SOMEBODY ELSE.', hint: 'It has one heavy thing. While that lies on the floor, it has nothing.',
-  beaten: 'It takes a bow. The bow goes on for quite a long time.', lost: 'It only stands in, and it was good enough.',
+  name: 'THE UNDERSTUDY', size: 34, life: 42, what: 'A demolition crane that stands in when a town has no machine of its own', intro: 'TONIGHT A REPLACEMENT MACHINE WILL FIGHT.', hint: 'When its ball is stuck in the floor, ride behind the cab and shoot the open winch.',
+  beaten: 'The crane bends down to the floor and does not get up again.', lost: 'It is only a replacement, but it was good enough.',
 };
-export const says = ['There goes the counterweight. It leans on its own ball now.', 'It has forgotten its lines. It has not forgotten you.'];
-export const nudge = 'Let the ball come down beside you. While it is stuck, get behind the cab: the winch is open.';
+export const says = ['The counterweight is off. It leans on its own ball now.', 'Now it swings the ball twice in a row.'];
+export const nudge = 'Let the ball come down beside you. While it is stuck, ride behind the cab and shoot the winch.';
 export const arena = { shape: { r: 96 }, floor: 'slab', crowd: 0.9, banners: ['REPLACEMENT SERVICE', 'NO REFUNDS', 'THE SHOW GOES ON', 'STANDING ROOM ONLY'] };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), DT = 1 / 60, LEN = 25, HIP = 4.4, FRONT = 3.4;

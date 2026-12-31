@@ -142,7 +142,7 @@ export const LAUNCH_TRACKS = [
     zones: chain(model, [['mcCanal', 0], ['mcHomes', 'homes'], ['mcDome', 'dome'], ['mcBoulevard', 'boulevard'], ['mcHotel', 'hotel'], ['mcBacks', 'backs'], ['mcPlaza', 'plaza']]),
     landmarks: [],
     name: 'MODEL CITY',
-    subtitle: `The town of tomorrow, still open, still empty, ${(model.length / 1000).toFixed(1)} km`,
+    subtitle: `A town built as an exhibition, where nobody has ever lived, ${(model.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
     width: 13,
     margin: 6,

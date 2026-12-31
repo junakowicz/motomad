@@ -113,7 +113,7 @@ const backPrice = (key, lvl, town, s, ctx) => Math.ceil((another(key, s, ctx) ? 
 
 // ---- what a thing is ------------------------------------------------------------------
 const split = (key) => { const i = key.indexOf(':'); return i < 0 ? [key, ''] : [key.slice(0, i), key.slice(i + 1)]; };
-export const SECS = [['money', null], ['part', 'PARTS'], ['bike', 'MACHINES'], ['gun', 'GUNS'], ['up', 'UPGRADES FOR YOUR GUNS'], ['gear', 'FOR THE BIKE'], ['wear', 'CLOTHES'], ['good', 'GOODS'], ['keep', 'NOT FOR TRADE']];
+export const SECS = [['money', null], ['part', 'PARTS'], ['bike', 'BIKES'], ['gun', 'GUNS'], ['up', 'UPGRADES FOR YOUR GUNS'], ['gear', 'GEAR FOR THE BIKE'], ['wear', 'CLOTHES'], ['good', 'GOODS'], ['keep', 'NOT FOR TRADE']];
 const several = (key) => ['bike', 'auto', 'gun'].includes(split(key)[0]); // there can be more than one of it
 const levels = (g, lvl, one = g.price) => one + g.more.slice(0, Math.max(0, lvl - 1)).reduce((a, b) => a + b, 0);
 export function listPrice(key, lvl = 1) {
@@ -151,14 +151,14 @@ const place = (town) => SETTLEMENTS[town].name.toLowerCase().replace(/(^|[ -])\p
 export function theirs(s, town, id, ctx, give = null) {
   const c = folkOf(town, id), S = shelf(s, town, id), purse = S.purse + tinFor(give), out = [], add = (key, o, lvl) => out.push({ ...thing(key, lvl), ...o }), held = (key) => !!S.hold[key];
   if (purse > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'SCRAP', n: purse, price: 1, lvl: 0 });
-  const needs = (what) => { const l = missing(what, s).length; return l ? { lock: `NEEDS ${l} PART${l > 1 ? 'S' : ''}`, why: 'It is built to order. Bring the parts first.' } : {}; };
+  const needs = (what) => { const l = missing(what, s).length; return l ? { lock: `NEEDS ${l} PART${l > 1 ? 'S' : ''}`, why: 'It is built to order, so you have to bring the parts first.' } : {}; };
   const pid = partWith(id);
   if (pid && !s.parts?.[pid]) {
     const d = partDeal(pid, s), p = PARTS[pid];
-    if (d.cost) add(`part:${pid}`, { price: d.cost, why: d.left ? `Or ${d.left} more ${DEEDS[p.deed[0]]}, and it costs you nothing.` : '' });
-    else if (d.fuel) add(`part:${pid}`, { price: 0, fuel: d.fuel, why: `Not for scrap. It is a swap: ${d.fuel} fuel out of your tank.` });
-    else if (d.open) add(`part:${pid}`, { price: 0, gift: true, why: 'You earned it. Just take it.' });
-    else add(`part:${pid}`, { price: 0, lock: p.trust ? 'FOR FRIENDS ONLY' : 'EARN IT', why: p.trust ? `Only for friends of the town. To be one, ${howTrust(town, 'here')}.` : `First ${d.left} more ${DEEDS[p.deed[0]]}.` });
+    if (d.cost) add(`part:${pid}`, { price: d.cost, why: d.left ? `It costs you nothing after ${d.left} more ${DEEDS[p.deed[0]]}.` : '' });
+    else if (d.fuel) add(`part:${pid}`, { price: 0, fuel: d.fuel, why: `They do not want scrap for it. They want ${d.fuel} fuel out of your tank.` });
+    else if (d.open) add(`part:${pid}`, { price: 0, gift: true, why: 'You have earned it, so it costs you nothing.' });
+    else add(`part:${pid}`, { price: 0, lock: p.trust ? 'THEY DO NOT TRUST YOU' : 'EARN IT FIRST', why: p.trust ? `The town has to trust you first. To earn its trust, ${howTrust(town, 'here')}.` : `You still need ${d.left} more ${DEEDS[p.deed[0]]}.` });
   }
   for (const [b] of offers(c, town)) if (!heldBy(s, `bike:${b.id}`) && !owned(`bike:${b.id}`, s, ctx)) add(`bike:${b.id}`, { price: bikePrice(b, s), ...needs(b.id) });
   const deals = TOWNSFOLK[town]?.dealer?.id === id, g = c?.gun && bikeGunIn(town), a = c?.arm && lostGunIn(town), builds = [g && `auto:${g}`, a && `gun:${a}`];
@@ -167,16 +167,16 @@ export function theirs(s, town, id, ctx, give = null) {
   for (const [key, lvl] of shooting(s, ctx)) { // whoever built it makes it better, and so does every dealer, whatever it is
     const n = count(key, ctx), own = builds.includes(key), price = own || deals ? betterPrice(key, lvl, n, own ? s : null) : null; if (price == null) continue;
     const from = !own && (BIKE_GUNS[split(key)[1]] || LOST[split(key)[1]])?.town, less = from && s.vouch?.[from] ? betterPrice(key, lvl, n, s) : price;
-    add(`up:${key}`, { price, why: [n > 1 ? `You have ${n} of them. All ${n} get better, and that is the price for all ${n}.` : '', less < price ? `Whoever built it in ${place(from)} does it for ${less}, because you’re a friend there.` : ''].filter(Boolean).join(' ') }, lvl + 1);
+    add(`up:${key}`, { price, why: [n > 1 ? `You have ${n} of them. All ${n} get better, and this price covers all of them.` : '', less < price ? `In ${place(from)}, where it was built, it costs ${less}, because the town trusts you.` : ''].filter(Boolean).join(' ') }, lvl + 1);
   }
-  if (c?.gear && !held(`gear:${c.gear}`) && !s.gear.includes(c.gear)) { const left = deedLeft(c.gear, s), d = GEAR[c.gear].deed; add(`gear:${c.gear}`, { price: gearPrice(c.gear, s), ...(left ? { lock: `${d[1] - left}/${d[1]} ${DEEDS[d[0]].toUpperCase()}`, why: `They want to see ${d[1]} ${DEEDS[d[0]]} first. You have ${d[1] - left}.` } : {}) }); }
+  if (c?.gear && !held(`gear:${c.gear}`) && !s.gear.includes(c.gear)) { const left = deedLeft(c.gear, s), d = GEAR[c.gear].deed; add(`gear:${c.gear}`, { price: gearPrice(c.gear, s), ...(left ? { lock: `${d[1] - left}/${d[1]} ${DEEDS[d[0]].toUpperCase()}`, why: `They only sell it after ${d[1]} ${DEEDS[d[0]]}. You have ${d[1] - left}.` } : {}) }); }
   if (deals) for (const x of Object.keys(WEAPONS)) if (!ctx.arsenal.owned[x]) add(`gun:${x}`, { price: factoryPrice(x, 0) }, 1); // the five that come out of a factory: the same crate and the same price everywhere, for friends too
   if (deals) for (const q of stock(town)) if (!owns(s, q.id) && !held(`wear:${q.id}`)) add(`wear:${q.id}`, { price: wearPrice(q, town, s) });
   for (const [key, v] of Object.entries(S.hold)) {
     const l = levelsOf(v), lvl = l[0]; if (!l.length || !real(key)) continue; const have = owned(key, s, ctx), row = { ...thing(key, lvl), key: `held:${key}`, held: true, price: backPrice(key, lvl, town, s, ctx) };
-    if (!several(key)) { out.push({ ...row, ...(have ? { lock: 'YOU HAVE ONE', why: 'This one was yours. You have another one now.' } : { why: 'It was yours. They would like to keep it.' }) }); continue; }
+    if (!several(key)) { out.push({ ...row, ...(have ? { lock: 'YOU HAVE ONE', why: 'This one used to be yours. You have another one now.' } : { why: 'You sold it to them, and you can buy it back.' }) }); continue; }
     const same = l.filter((x) => x === lvl).length, { to, extra } = alike(key, lvl, ctx), up = extra && to === lvl, rest = l.length - same; // the best ones first, and one at a time while they make yours better
-    out.push({ ...row, n: up ? 1 : same, to, price: row.price + extra, why: [!have ? (same > 1 ? 'They were yours. They would like to keep them.' : 'It was yours. They would like to keep it.') : up ? 'This one is better than yours. All of a kind are the same level, so the price brings yours up to it.' : extra ? `Yours are MK${to} by now. The price brings this one up to them.` : 'It was yours, and you still have one like it.', rest ? `They have ${rest} more, MK${l.at(-1)}.` : ''].filter(Boolean).join(' ') });
+    out.push({ ...row, n: up ? 1 : same, to, price: row.price + extra, why: [!have ? (same > 1 ? 'You sold them to these people, and you can buy them back.' : 'You sold it to them, and you can buy it back.') : up ? 'This one has a higher level than yours. All of a kind share one level, so the price also improves yours.' : extra ? `Yours are MK${to} by now, so the price includes improving this one to the same level.` : 'You sold it to them, and you still have another one like it.', rest ? `They have ${rest} more of them, MK${l.at(-1)}.` : ''].filter(Boolean).join(' ') });
   }
   for (const [k, n] of Object.entries(S.goods)) if (n > 0) add(`good:${k}`, { n, price: askFor(k, town, s) });
   return order(out);
@@ -189,17 +189,17 @@ export function yours(s, town, id, ctx) {
   const pid = partWith(id), want = pid && !s.parts?.[pid] ? partDeal(pid, s).fuel : 0; if (want && s.fuel > 0) out.push({ key: 'fuel', id: 'fuel', kind: 'fuel', sec: 'money', name: 'FUEL', n: s.fuel, price: 0, lvl: 0 });
   for (const [k, n] of bagged(s)) add(`good:${k}`, { n, price: payFor(k, town, id) });
   // you sell the ones that are not out with your riders; the one you use yourself goes last
-  const some = (slot, key, x, on) => { const have = count(key, ctx), out2 = lentCount(s, slot, x), n = Math.max(slot === 'bike' && on ? 1 : 0, have - out2), who = lentTo(s, slot, x); return n ? { n, have, ...(out2 && have > 1 ? { why: `You have ${have}, and ${out2 === 1 ? `${who.toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase())} is using one` : `your riders are using ${out2}`}.` } : {}) } : { have, lock: out2 > 1 ? 'WITH YOUR RIDERS' : `WITH ${who}`, why: 'You lent it out. Take it back in the ledger first.' }; };
-  const few = (key, o) => (!o.lock && another(key, s, ctx) ? { ...o, why: [o.why, 'There is more than one of these now, so nobody pays much for another. One of your riders could use it.'].filter(Boolean).join(' ') } : o);
+  const some = (slot, key, x, on) => { const have = count(key, ctx), out2 = lentCount(s, slot, x), n = Math.max(slot === 'bike' && on ? 1 : 0, have - out2), who = lentTo(s, slot, x); return n ? { n, have, ...(out2 && have > 1 ? { why: `You have ${have}, and ${out2 === 1 ? `${who.toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase())} is using one` : `your riders are using ${out2}`}.` } : {}) } : { have, lock: out2 > 1 ? 'WITH YOUR RIDERS' : `WITH ${who}`, why: 'You have lent it to one of your riders. Take it back in the ledger first.' }; };
+  const few = (key, o) => (!o.lock && another(key, s, ctx) ? { ...o, why: [o.why, 'You have several of these, so nobody pays much for one. One of your riders could use it.'].filter(Boolean).join(' ') } : o);
   for (const x of ctx.career.bikes) {
-    const b = BIKES.find((q) => q.id === x), key = `bike:${x}`, under = x === ctx.bikeId; if (!b) continue; if (!b.price) { add(key, { lock: 'NOBODY WANTS IT', why: 'Everybody out here started on one of these.', under }); continue; }
-    const o = { ...some('bike', key, x, under), under }; if (under && !rideHome(s, ctx, { [key]: o.n })) { if (o.n > 1) o.n--; else Object.assign(o, { lock: 'YOU CAME ON IT', why: 'Your riders have all the others, and it is a long walk home.' }); } add(key, o);
+    const b = BIKES.find((q) => q.id === x), key = `bike:${x}`, under = x === ctx.bikeId; if (!b) continue; if (!b.price) { add(key, { lock: 'NOBODY BUYS THIS ONE', why: 'Every rider starts on a bike like this, so nobody pays for one.', under }); continue; }
+    const o = { ...some('bike', key, x, under), under }; if (under && !rideHome(s, ctx, { [key]: o.n })) { if (o.n > 1) o.n--; else Object.assign(o, { lock: 'YOU RIDE THIS ONE', why: 'Your riders are using all the others, so you need this one to get home.' }); } add(key, o);
   }
-  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, few(`gun:${x}`, some('gun', `gun:${x}`, x)), lvlOf(a.owned[x])); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'EVERYBODY HAS ONE', why: 'It comes out of a factory, and every dealer has a crate of them. Nobody pays for a used one.' }, lvlOf(a.owned[x])); }
+  for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, few(`gun:${x}`, some('gun', `gun:${x}`, x)), lvlOf(a.owned[x])); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'EVERYBODY HAS ONE', why: 'A factory makes these guns and every dealer has plenty of them, so nobody pays for a used one.' }, lvlOf(a.owned[x])); }
   for (const x of Object.keys(a.mounts)) if (a.mounts[x] && BIKE_GUNS[x]) add(`auto:${x}`, some('mount', `auto:${x}`, x), lvlOf(a.mounts[x]));
   for (const x of s.gear) if (GEAR[x]) add(`gear:${x}`);
-  for (const x of s.wear || []) if (item(x)?.price || item(x)?.from) { const m = (s.crew || []).find((q) => worn(q.dress).includes(x)); add(`wear:${x}`, m && RECRUITS[m.id] ? { lock: `ON ${RECRUITS[m.id].name}`, why: 'One of your riders has it on. Change them in the garage first.' } : {}); }
-  for (const x of Object.keys(PARTS)) if (s.parts?.[x] && !built(PARTS[x].for, s, ctx)) add(`part:${x}`, { lock: 'SOMEBODY NEEDS IT', why: 'It goes into something you want to have. You will be glad you kept it.' });
+  for (const x of s.wear || []) if (item(x)?.price || item(x)?.from) { const m = (s.crew || []).find((q) => worn(q.dress).includes(x)); add(`wear:${x}`, m && RECRUITS[m.id] ? { lock: `ON ${RECRUITS[m.id].name}`, why: 'One of your riders is wearing it. Change their clothes in the garage first.' } : {}); }
+  for (const x of Object.keys(PARTS)) if (s.parts?.[x] && !built(PARTS[x].for, s, ctx)) add(`part:${x}`, { lock: 'YOU WILL NEED IT', why: 'This part belongs to something that a builder can make for you, so keep it until then.' });
   return order(out);
 }
 const built = (what, s, ctx) => ctx.career.bikes.includes(what) || !!ctx.arsenal.mounts[what] || !!ctx.arsenal.owned[what] || !!heldBy(s, `bike:${what}`); // a machine you sold is built all the same
@@ -276,19 +276,19 @@ export function market(g, s) {
 // ---- what they say -----------------------------------------------------------------------------
 const pick = (l, seed) => l[hash(seed) % l.length];
 const LINES = {
-  hello: ['Have a look. Tell me if you want something.', 'Put what you’ve got on the table and we’ll see.', 'Hello. Buying or selling?', 'Take your time, I’m not going anywhere.', 'I’ll take most things, if they still work.', 'Let’s see what you’ve brought.', 'If you don’t see it here, I haven’t got it.', 'Good timing. It’s been a slow day.'],
-  deal: ['Deal.', 'Good, that’s fair.', 'Done. Nice doing business with you.', 'All right, it’s yours.', 'That works for me.', 'Shake on it.', 'Sold. Look after it.'],
+  hello: ['Have a look, and tell me if you want something.', 'Put what you want to trade on the table and we’ll see.', 'Hello. Buying or selling?', 'Take your time, I’m not going anywhere.', 'I’ll take most things if they still work.', 'Let’s see what you’ve brought.', 'If you don’t see it here, I haven’t got it.', 'I’m glad you came. It’s been a slow day.'],
+  deal: ['Deal.', 'Good, that’s fair.', 'Done. Nice doing business with you.', 'All right, it’s yours.', 'That’s fine with me.', 'Let’s shake on it.', 'Sold. Look after it.'],
   gift: ['For me? Thank you!', 'You don’t want anything for it? That’s kind of you.', 'Thanks. I won’t forget that.'],
   take: ['It’s yours. Look after it.', 'Go on, take it. You’ve earned it.'],
   fuelswap: ['Thanks. I was nearly out.', 'Good, that’s a fair swap.'],
-  empty: ['You haven’t put anything on the table.', 'So what are you offering?'],
+  empty: ['You haven’t put anything on the table.', 'What are you offering?'],
   short: ['No, that’s not enough.', 'You’re close, but I need a bit more.', 'I’d lose money on that. Add something.', 'Sorry, I can’t do it for that.', 'Put a little more down and we’ve got a deal.'],
-  far: ['You can’t be serious. That’s nowhere near enough.', 'No. It’s worth a lot more than that.', 'Come on. Make me a real offer.'],
+  far: ['You can’t be serious. That’s nowhere near enough.', 'No. It’s worth a lot more than that.', 'Please make me a real offer.'],
   fuel: ['I don’t want scrap for that one. I need fuel.'],
   bag: ['You can’t carry all that. Your bags are full.'],
   both: ['Do you want to upgrade it or trade it? You can’t do both at once.'],
-  walk: ['That’s your only bike. How would you get home? Keep one.', 'All of them? No. You’d be stuck here.'],
-  sold: ['I’ll keep it here. You can buy it back if you change your mind.', 'Thanks. I’ll take good care of it.', 'Leave it there. If you miss it, come back with scrap.', 'It’ll be right here if you want to see it.'],
+  walk: ['That’s your only bike. How would you get home? Keep one.', 'If you give me all of them, you’ll be stuck here.'],
+  sold: ['I’ll keep it here. You can buy it back if you change your mind.', 'Thanks. I’ll take good care of it.', 'I’ll put it over there. If you miss it, come back with scrap.', 'It’ll be right here if you want to see it.'],
   over: ['That’s too much, and I’ve got no scrap left for change. Take something else as well.'],
   gone: ['Sorry, that’s gone.'],
   locked: ['I can’t sell you that one yet.'],

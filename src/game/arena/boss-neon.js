@@ -35,8 +35,8 @@ const PTS = [[TL, -1], [TL + RL * (Math.PI + TH), 1], [HALF + TL, -1], [HALF + T
 });
 const dead = (k, u, o) => { const p = PTS[k]; o.x = p.x + Math.sin(p.h) * u; o.z = p.z + Math.cos(p.h) * u; o.h = p.h; return o; };
 
-export const says = ['One third of it has arrived. The rest is running late.', 'That is the old one, underneath. It still has its lights on.'];
-export const nudge = 'The rails light up where it is going to go. Ride over a yellow plate just before it gets there, and it goes somewhere else.';
+export const says = ['Three of the nine cars are gone. The rest go on.', 'Only three cars are left, and they are the oldest.'];
+export const nudge = 'The rails light up where the tram will go. Ride over a yellow plate just before it gets there, and it turns off into a buffer.';
 
 const NEON = [[1, 0.12, 0.32], [0.08, 0.72, 1], [1, 0.55, 0.1], [0.55, 0.14, 1], [0.1, 1, 0.5]];
 const tube = (c, k = 7) => ({ col: c, surf: [0.5, 0, 0, k] });
@@ -193,7 +193,7 @@ class Tram extends Boss {
   build() {
     { const R = this.floor.reach + 9; this.g.scene.traverse((m) => { if (!m.isMesh || m.isInstancedMesh || !m.castShadow) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 9) if (Math.hypot(p.getX(i) + m.position.x, p.getZ(i) + m.position.z) < R) return; m.castShadow = false; }); } // the city behind the wall throws no shadow that anybody could see at night
     const { make, root, disp } = this, r = this.r; this.points = this.place.levers; this.way = new Way(this.root, disp, this.floor); this.beads = new Beads(root, disp, 190); this.arcs = new Arcs(root, disp);
-    const signs = new Signs(disp, r, [['MIND THE GAP', '#17150f', '#d9b13a'], ['NO STANDING', '#7b2418', '#e4d8b8'], ['LINE 9   DOES NOT STOP', '#1d2a3a', '#cfd6d8'], ['WE HAVE STOPPED ASKING', '#2a2622', '#c0b69c'], ['HATS FROM 4/-   HOLLIS & SON', '#7a1f28', '#e8d9ae'], ['9   TERMINUS', '#e8d6a0', '#1a130a'], ['ALL CHANGE', '#10222c', '#e0c878']]);
+    const signs = new Signs(disp, r, [['MIND THE GAP', '#17150f', '#d9b13a'], ['NO STANDING', '#7b2418', '#e4d8b8'], ['LINE 9   DOES NOT STOP', '#1d2a3a', '#cfd6d8'], ['TICKETS ON BOARD ONLY', '#2a2622', '#c0b69c'], ['HATS FROM 4/-   HOLLIS & SON', '#7a1f28', '#e8d9ae'], ['9   TERMINUS', '#e8d6a0', '#1a130a'], ['ALL CHANGE', '#10222c', '#e0c878']]);
     this.cars = Array.from({ length: 9 }, (_, i) => {
       const style = Math.floor(i / 3), k = i % 3, o = new THREE.Group(); o.add(make((K) => [armour, burnt, first][style](K, r, k))); root.add(o); const c = { i, style, k, o, x: 0, z: 0, h: 0, on: true, fall: 0, roll: new Spring(0, 0.8, 0.24), pitch: new Spring(0, 1.5, 0.22), give: new Spring(0, 1.9, 0.3), yaw: new Spring(0, 1.2, 0.3) };
       for (const s of [-1, 1]) { if (style === 0 && k) signs.put(o, k - 1, 3.4, 0.56, s * (HW + 0.24), 3.9, -0.2, s * Q); if (style === 1 && k) signs.put(o, k + 1, 3.8, 0.55, s * (HW + 0.03), 3.96, 0, s * Q); if (style === 2) signs.put(o, 4, 4.0, 0.5, s * (HW + 0.03), 4.05, -0.4, s * Q); } if (style === 2 && k === 0) signs.put(o, 5, 1.6, 0.42, 0, 4.03, LEN / 2 + 0.09);
@@ -237,8 +237,8 @@ class Tram extends Boss {
 
   // ---- the points ------------------------------------------------------------------------------------------------------------
   flip(p) {
-    if (!this.fight.live || p.thrown) return; const under = mod(this.S - p.m, LOOP) < this.len + 2 || this.sid === p.k; if (p.dead || p.lock || this.rest > 0 || under || this.sid >= 0) { if (p.blink <= 0) { p.blink = 0.8; this.sound.at('lock', { x: p.lx, y: 1, z: p.lz }, 0.35, 1.3); if (!this._why && !p.dead) { this._why = true; this.fight.line(p.lock || this.rest > 0 ? 'Red means it is still stuck. Try another one.' : 'It is standing on them.', 2.6); } } return; }
-    p.thrown = true; p.t = p.T = [9, 7.5, 6.5][this.level]; this.sound.at('lock', { x: p.lx, y: 1, z: p.lz }, 1.2); this.sound.at('step', { x: p.x, y: 0, z: p.z }, 0.5); this.g.sparks.burst({ x: p.x, y: 0.2, z: p.z }, 14, 6); if (!this._told) { this._told = true; this.fight.line('The points are over. They will not stay over.', 2.8); }
+    if (!this.fight.live || p.thrown) return; const under = mod(this.S - p.m, LOOP) < this.len + 2 || this.sid === p.k; if (p.dead || p.lock || this.rest > 0 || under || this.sid >= 0) { if (p.blink <= 0) { p.blink = 0.8; this.sound.at('lock', { x: p.lx, y: 1, z: p.lz }, 0.35, 1.3); if (!this._why && !p.dead) { this._why = true; this.fight.line(p.lock || this.rest > 0 ? 'A red lamp means locked. Try another plate.' : 'The tram is standing on these points.', 2.6); } } return; }
+    p.thrown = true; p.t = p.T = [9, 7.5, 6.5][this.level]; this.sound.at('lock', { x: p.lx, y: 1, z: p.lz }, 1.2); this.sound.at('step', { x: p.x, y: 0, z: p.z }, 0.5); this.g.sparks.burst({ x: p.x, y: 0.2, z: p.z }, 14, 6); if (!this._told) { this._told = true; this.fight.line('The points are switched, for a few seconds.', 2.8); }
   }
   _points(dt) {
     const P = this.g.player, live = this.fight.live && !P.crashed; if (this.rest > 0 && this.sid < 0) this.rest -= dt; for (const p of this.points) {
@@ -283,7 +283,7 @@ class Tram extends Boss {
   }
   *crash() { // it arrives. It has never had to do that before
     const F = this.fight, k = this.sid, v = this.v, c0 = this.cars[this.lead], G = this.g; this.mode = 'hit'; dead(k, SIDE, _q); const x = _q.x, z = _q.z; this.v = 0; this.to = 0; F.slam(x, z, 1.35); F.quake(x, z, 1); F.cloud(x, z, 5, 10, 5); G.wreckage.blast({ x, y: 1.6, z }, 0, 1); G.audio.explosion?.({ x, y: 2, z }, 0.8, 'collapse'); this.sound.at('snap', c0, 1.2); this.place.cheer = 1; for (const p of this.points) { p.thrown = false; p.lock = p.k === k ? 2 : 0; }
-    for (let i = this.lead; i < 9; i++) this.run(this.jolt(this.cars[i], (i - this.lead) * 0.055, v), 'jolt'); if (!this._arr) { this._arr = true; F.line('It has arrived. Nobody was ready for that.', 2.8); } this.dim = 0.15; yield 0.5; this.sound.at('hiss', c0, 1.1); this.sound.at('lock', this.cars[this.lead + 1], 1); this.lost = false; if (this.due) { yield 0.5; yield* this.lose(); return; }
+    for (let i = this.lead; i < 9; i++) this.run(this.jolt(this.cars[i], (i - this.lead) * 0.055, v), 'jolt'); if (!this._arr) { this._arr = true; F.line('It is in the buffer. Shoot the motors.', 2.8); } this.dim = 0.15; yield 0.5; this.sound.at('hiss', c0, 1.1); this.sound.at('lock', this.cars[this.lead + 1], 1); this.lost = false; if (this.due) { yield 0.5; yield* this.lose(); return; }
     for (const m of this.motor) m.w.open = true; const t0 = this.t, T = 8.6 - 0.4 * this.level; yield () => { if (Math.random() < 0.09) { const m = this.motor[Math.floor(Math.random() * 3)]; G.sparks.burst(m.w.pos, 5, 4); G.smoke.column(m.w.pos, 1, 0.7); } return this.due || this.t - t0 > T; }; if (this.due) { yield* this.lose(); return; }
     F.tell('the tram', 1); this.dim = 1; this.sound.at('inhale', c0, 0.9, 1.4); this.back = 34; yield 1.0; if (this.due) { this.back = 0; yield* this.lose(); return; } this.mode = 'back'; this.to = -13; this.sound.at('groan', c0, 0.9, 1.3); yield () => this.due || this.S < this.sp + 26; for (const m of this.motor) m.w.open = false; this.sound.at('lock', c0, 0.9); if (this.due) { yield* this.lose(); return; } yield* this.leave();
   }

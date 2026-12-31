@@ -29,7 +29,7 @@ import { opOf } from './ops.js';
 export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
 
 // ---- rank ------------------------------------------------------------------
-export const RANKS = [[1, 'NOBODY'], [2, 'DRIFTER'], [3, 'COURIER'], [5, 'ROAD HAND'], [6, 'OUTRIDER'], [8, 'ROAD CAPTAIN'], [10, 'WARDEN'], [13, 'NAME PEOPLE KNOW'], [16, 'LEGEND OF THE BELT']];
+export const RANKS = [[1, 'NEWCOMER'], [2, 'DRIFTER'], [3, 'COURIER'], [5, 'ROAD HAND'], [6, 'OUTRIDER'], [8, 'ROAD CAPTAIN'], [10, 'WARDEN'], [13, 'FAMOUS RIDER'], [16, 'LEGEND OF THE BELT']];
 export const FOUND_AT = 3, SLOTS = [3, 6, 10]; // the level that brings the letter, and one more rider at each of these
 export function rankOf(xp, ended) { // ended: the whole map was yours once, and nobody takes that name away
   const level = levelFromXp(xp), i = RANKS.findLastIndex((r) => r[0] <= level), up = RANKS[i + 1];
@@ -49,9 +49,9 @@ const S = (o) => ({ pace: 1.1, dirt: 0, wet: 0, brake: 0.7, exit: 0.9, tight: 0,
 export const RECRUITS = {
   pip: { name: 'PIP', town: 'ember', tag: 'TOO YOUNG TO BE SCARED', stars: 2, bike: 'mx250', paint: [0x4e7a78, 0xe0c060], joins: { scrap: 50 }, style: S({ pace: 1.12, brake: 0.86, exit: 1, line: 0.8, weave: 1.5, slip: 0.1, react: 0, form: 0.02 }),
     look: person({ who: 'm', build: { tall: 0.88, shoulder: 0.88, chest: [0.78, 0.8], waist: [0.74, 0.76], seat: [0.8, 0.84], arms: 0.68, legs: 0.72, neck: 0.8 }, rider: 0x4e7a78, lid: 'cap', scarf: 0xe0c060, wear: [['feathers', 0x8d8a82]] }) },
-  birch: { name: 'BIRCH', town: 'pinehollow', tag: 'SHOOTS AT THE SKY', stars: 3, bike: 'mx250', paint: [0x4a5138, 0xc8b890], joins: { trust: 1 }, style: S({ pace: 1.105, dirt: -0.035, brake: 0.66, line: 0.75, weave: 1.1 }),
+  birch: { name: 'BIRCH', town: 'pinehollow', tag: 'LOOKOUT, SHOOTS AT HELICOPTERS', stars: 3, bike: 'mx250', paint: [0x4a5138, 0xc8b890], joins: { trust: 1 }, style: S({ pace: 1.105, dirt: -0.035, brake: 0.66, line: 0.75, weave: 1.1 }),
     look: person({ who: 'w', build: { tall: 1.06, shoulder: 0.94, arms: 0.92, legs: 1.04 }, rider: 0x5c5a44, suit: 'hide', lid: 'cross', braid: 0xc8b890, loose: true, wear: [['antlers'], ['rope']] }) },
-  magpie: { name: 'MAGPIE', town: 'gullport', tag: 'TAKES WHAT IS LOOSE', stars: 3, bike: 'rat', paint: [0x1e2026, 0xe4e0d6], joins: { scrap: 150 }, style: S({ pace: 1.085, brake: 0.78, tow: 1, line: 1, weave: 0.5, slip: 0.04 }),
+  magpie: { name: 'MAGPIE', town: 'gullport', tag: 'STEALS WHAT IS NOT TIED DOWN', stars: 3, bike: 'rat', paint: [0x1e2026, 0xe4e0d6], joins: { scrap: 150 }, style: S({ pace: 1.085, brake: 0.78, tow: 1, line: 1, weave: 0.5, slip: 0.04 }),
     look: person({ who: 'w', build: { tall: 0.94, waist: [0.58, 0.7], arms: 0.7 }, rider: 0x1e2026, suit: 'jacket', lid: 'road', skin: 0x9a6a4a, scarf: 0xe4e0d6, braid: 0x0e0d0c, wear: [['feathers', 0x1a1816], ['chain']] }) },
   flicker: { name: 'FLICKER', town: 'neon', tag: 'HAS NOT SLEPT SINCE SPRING', stars: 4, bike: 'rat', paint: [0x18a0c0, 0xd84a9a], joins: { deed: ['wins', 3], or: 220 }, style: S({ pace: 1.066, dirt: 0.04, brake: 0.86, exit: 1, line: 1.05, weave: 1.2, slip: 0.08, react: 0, form: 0.025, hang: 1 }),
     look: person({ who: 'm', build: { tall: 1.08, shoulder: 0.92, chest: [0.76, 0.76], waist: [0.7, 0.72], seat: [0.78, 0.8], arms: 0.64, legs: 0.68, neck: 0.8 }, rider: 0x23303a, lid: 'road', scarf: 0xd84a9a, wear: [['lamp'], ['aerials']] }) },
@@ -59,9 +59,9 @@ export const RECRUITS = {
     look: person({ who: 'w', build: { tall: 0.9, hip: 1.3, waist: [0.9, 0.98], seat: [1.5, 1.4], arms: 1.1, legs: 1.2, belly: 0.01, bust: 0.07 }, rider: 0x4a5a4c, suit: 'robe', lid: 'wrap', scarf: 0xa85a30, wear: [['rope'], ['pots']] }) },
   sluice: { name: 'SLUICE', town: 'lowwater', tag: 'STRONG, SLOW, NEVER FALLS', stars: 3, bike: 'bob', paint: [0x2f5a6a, 0xc07a2a], joins: { deed: ['contracts', 5], or: 220 }, style: S({ pace: 1.1, dirt: -0.03, brake: 0.72, exit: 0.95, line: 0.8, weave: 0.6, slip: 0.01, block: 0.6, push: 0.2, hang: 0.75 }),
     look: person({ who: 'm', build: { tall: 1.1, shoulder: 1.3, hip: 1.1, chest: [1.4, 1.34], waist: [1.24, 1.26], seat: [1.24, 1.2], arms: 1.6, legs: 1.36, neck: 1.4 }, rider: 0x2f3a44, suit: 'hazard', lid: 'miner', wear: [['tyre'], ['tools']] }) },
-  ten: { name: 'COUNT TEN', town: 'gantry', tag: 'COUNTS OUT LOUD', stars: 4, bike: 'mx250', paint: [0xe4e0d6, 0xd9571a], joins: { scrap: 260 }, style: S({ pace: 1.062, brake: 0.8, exit: 1, line: 1.1, weave: 0.1, slip: 0.005, react: 0, form: 0.004, hang: 0.95 }),
+  ten: { name: 'COUNT TEN', town: 'gantry', tag: 'RESERVE PILOT, COUNTS ALOUD', stars: 4, bike: 'mx250', paint: [0xe4e0d6, 0xd9571a], joins: { scrap: 260 }, style: S({ pace: 1.062, brake: 0.8, exit: 1, line: 1.1, weave: 0.1, slip: 0.005, react: 0, form: 0.004, hang: 0.95 }),
     look: person({ who: 'm', build: { tall: 1.02, chest: [0.94, 0.94], waist: [0.9, 0.92], arms: 0.92, legs: 0.96 }, rider: 0xc8c2b4, suit: 'combat', lid: 'road', wear: [['aerials'], ['grille']] }) },
-  seven: { name: 'MODEL SEVEN', town: 'tomorrow', tag: 'STILL UNDER WARRANTY', stars: 5, bike: 'rat', paint: [0xd8dcdc, 0x7ff0d0], joins: { trust: 1 }, robot: true, style: S({ pace: 1.052, wet: 0.03, brake: 0.88, exit: 1, line: 1.12, weave: 0, slip: 0.01, react: 0, form: 0.002, hang: 1 }),
+  seven: { name: 'MODEL SEVEN', town: 'tomorrow', tag: 'ROBOT, STILL UNDER WARRANTY', stars: 5, bike: 'rat', paint: [0xd8dcdc, 0x7ff0d0], joins: { trust: 1 }, robot: true, style: S({ pace: 1.052, wet: 0.03, brake: 0.88, exit: 1, line: 1.12, weave: 0, slip: 0.01, react: 0, form: 0.002, hang: 1 }),
     look: person({ who: 'w', build: { tall: 1.04, waist: [0.6, 0.72], arms: 0.74, legs: 0.96, bust: 0.03 }, rider: 0xd8dcdc, lid: 'road', hump: false }) },
 };
 // the three who led the others (powers.js), if you gave them another chance and they took it

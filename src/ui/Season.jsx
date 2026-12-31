@@ -16,7 +16,7 @@ const place = (id) => TRACKS.find((t) => t.id === id).name;
 export function whereAt(kind, v) {
   if (!v) return kind === 'full' ? `${TRACKS.length} races, 13 riders` : '16 races, 17 riders';
   if (kind === 'full') return v.over ? (v.place === 1 ? `You are the champion, with ${v.pts} points` : `Finished ${ord(v.place)} with ${v.pts} points`) : `Race ${v.race + 1} of ${v.total}${v.race ? `, ${ord(v.place)} with ${v.pts} point${v.pts === 1 ? '' : 's'}` : ''}`;
-  if (v.over) return v.champion === ME ? 'You were the last one standing' : v.champion ? `Lost the duel with ${v.champion}, 2nd of 17` : `Went home after race ${v.race}, ${ord(v.place)} of 17`;
+  if (v.over) return v.champion === ME ? 'You were the last one standing' : v.champion ? `Lost the duel with ${v.champion}, 2nd of 17` : `Out after race ${v.race}, ${ord(v.place)} of 17`;
   return `Race ${v.race + 1} of ${v.total}, ${v.left === 2 ? `you and ${v.field.find((n) => n !== ME)}` : `${v.left} riders left`}`;
 }
 
@@ -73,9 +73,9 @@ export function Formats({ first, onGo, onLan, onBack }) {
                 <div className="sn-where" data-testid={`where-${k}`}><b>{whereAt(k, v)}</b>{run && <span>Next: {place(v.tracks[v.race])}</span>}</div>
                 {asking ? (
                   <nav className="sn-ask" role="alertdialog" aria-label="Reset this season?" data-testid="ask-reset">
-                    <p>Throw this season away? It cannot be brought back.</p>
+                    <p>Do you want to delete this season? You cannot get it back.</p>
                     <button className={ask === 'keep' ? 'on' : ''} onPointerEnter={() => setAsk('keep')} onClick={press(keep)} data-testid="reset-no">KEEP IT</button>
-                    <button className={ask === 'reset' ? 'on' : ''} onPointerEnter={() => setAsk('reset')} onClick={press(wipe)} data-testid="reset-yes">THROW IT AWAY</button>
+                    <button className={ask === 'reset' ? 'on' : ''} onPointerEnter={() => setAsk('reset')} onClick={press(wipe)} data-testid="reset-yes">DELETE IT</button>
                   </nav>
                 ) : (
                   <nav>
@@ -89,21 +89,21 @@ export function Formats({ first, onGo, onLan, onBack }) {
         })}
       </div>
       <button className={`sn-lan ${at === 'lan' ? 'on' : ''}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') aim('lan'); }} onFocus={() => aim('lan')} onClick={press(() => { if (ask) return; play('pick'); onLan(); })} data-testid="with-friends">
-        <svg viewBox="0 0 68 24" aria-hidden="true">{[0, 22, 44].map((x) => <path key={x} d={LID} fillRule="evenodd" transform={`translate(${x})`} />)}</svg><b>WITH FRIENDS</b><span>Two to four of you on the same Wi-Fi, each on your own screen, in one championship</span>
+        <svg viewBox="0 0 68 24" aria-hidden="true">{[0, 22, 44].map((x) => <path key={x} d={LID} fillRule="evenodd" transform={`translate(${x})`} />)}</svg><b>WITH FRIENDS</b><span>Two to four friends in one championship, each on their own screen, on one network or over the internet</span>
       </button>
     </section>
   );
 }
 
 // ---- after a race ------------------------------------------------------------
-const FIRST = ['Wrecked before anybody else. The others are being patched up.', 'First one to be scraped off the road today.', 'The bike is still burning. The season is not.'];
-const LATE = ['Last over the line. Somebody had to be.', 'Everybody else was already drinking when they came in.', 'Not slow. Just slower than all the others.', 'The road was longer for some than for others.'];
+const FIRST = ['They were the first to be wrecked. All others who were wrecked ride again.', 'They were wrecked before anybody else, and that counts as last place.', 'Their bike was the first to be wrecked in this race.'];
+const LATE = ['They came last in this race.', 'They were the last rider to reach the finish.', 'All other riders were faster.', 'They crossed the line behind everybody else.'];
 export function GoesHome({ v, mine = ME }) { // the one line that matters
-  const me = v.home.name === mine, last = v.left === 1 && (v.champion ?? mine) === mine && !me, say = me ? (v.home.wrecked ? 'You were the first one wrecked, and that is last place.' : 'You came last, and last goes home.') : last ? 'Which leaves you.' : (v.home.wrecked ? FIRST : LATE)[v.race % (v.home.wrecked ? FIRST : LATE).length];
-  return <div className={`sn-home ${me ? 'me' : ''}`} data-testid="goes-home"><h3><b>{me ? 'YOU' : v.home.name}</b> <span>{me ? 'GO HOME' : 'GOES HOME'}</span></h3><p>{say}</p></div>;
+  const me = v.home.name === mine, last = v.left === 1 && (v.champion ?? mine) === mine && !me, say = me ? (v.home.wrecked ? 'You were the first one to be wrecked, and that counts as last place.' : 'You came last, and the last rider is out.') : last ? 'You are the only one left.' : (v.home.wrecked ? FIRST : LATE)[v.race % (v.home.wrecked ? FIRST : LATE).length];
+  return <div className={`sn-home ${me ? 'me' : ''}`} data-testid="goes-home"><h3><b>{me ? 'YOU' : v.home.name}</b> <span>{me ? 'ARE OUT' : 'IS OUT'}</span></h3><p>{say}</p></div>;
 }
 // what the table says about somebody in a season of LAST ONE STANDING
-export const fateOf = (v, r, alone = true) => (v?.home && (alone && r.isPlayer ? ME : r.name) === v.home.name ? 'GOES HOME' : r.out ? 'WRECKED' : null);
+export const fateOf = (v, r, alone = true) => (v?.home && (alone && r.isPlayer ? ME : r.name) === v.home.name ? 'IS OUT' : r.out ? 'WRECKED' : null);
 
 // a season for several people as a table: the front, and everybody who is one of them
 export function rowsOf(v, mine, most = 99) {
@@ -117,8 +117,8 @@ export function SeasonEnd({ kind, onAgain, onDone }) {
   const won = v.champion === ME, { prize } = v;
   const title = won ? 'CHAMPION' : kind === 'full' ? v.champion : `${nth(v.place)} OF 17`;
   const say = kind === 'full'
-    ? (won ? `${v.total} roads, 13 riders, one name on the plate.` : `Takes the title. You finished ${ord(v.place)} overall.`)
-    : won ? 'Sixteen riders have gone home. You are the last one standing.' : v.place === 2 ? `It came down to two, and ${v.table[0].name} was the other one.` : `You are out, and the season goes on without you. ${v.table.filter((r) => !r.place).length} are still riding.`;
+    ? (won ? `${v.total} races, 13 riders, one champion.` : `They win the championship. You came ${ord(v.place)}.`)
+    : won ? 'Sixteen riders are out, and you are the last one left. You win the championship.' : v.place === 2 ? `In the last race it was only you and ${v.table[0].name}, and ${v.table[0].name} won.` : `You are out, and the season goes on without you. ${v.table.filter((r) => !r.place).length} riders are still in it.`;
   return (
     <div className="mm rr rr-champ sn-end" style={grunge().vars} data-testid="season-end">
       <img className="rr-back" src={plateFull(v.tracks[Math.min(v.race, v.total) - 1])} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /><div className="mm-shade" /><div className="mm-grain" />
@@ -127,9 +127,9 @@ export function SeasonEnd({ kind, onAgain, onDone }) {
         <h2 className="mm-title">{title}</h2>
         <p className="mm-sub">{say}</p>
         {prize > 0 && <p className="sn-prize" data-testid="prize"><b>+{many(prize)}</b> XP {won ? 'for the title' : `for ${ord(v.place)} place`}</p>}
-        <Choices items={[{ name: 'START AGAIN', line: kind === 'full' ? 'From the first race' : 'Same riders, new roads', go: onAgain, test: 'season-again' }, { name: 'MENU', go: onDone, test: 'season-done' }]} onEsc={onDone} />
+        <Choices items={[{ name: 'START AGAIN', line: kind === 'full' ? 'From the first race' : 'The same riders on new roads', go: onAgain, test: 'season-again' }, { name: 'MENU', go: onDone, test: 'season-done' }]} onEsc={onDone} />
       </div>
-      <div className="rr-right"><div className="rr-sheet"><h3>{kind === 'last' ? 'WHO WENT HOME, AND WHEN' : 'POINTS'}</h3><Board rows={v.table.map((r, i) => ({ n: kind === 'full' ? i + 1 : r.place || '', name: r.name, me: r.name === ME, gone: kind === 'last' && r.place > 1, value: kind === 'full' ? r.pts : r.place === 1 ? 'STANDING' : r.place ? `RACE ${r.race + 1}` : 'STILL RIDING', rival: riderOf(r.name), bare: kind === 'last' }))} /></div></div>
+      <div className="rr-right"><div className="rr-sheet"><h3>{kind === 'last' ? 'WHO IS OUT, AND SINCE WHEN' : 'POINTS'}</h3><Board rows={v.table.map((r, i) => ({ n: kind === 'full' ? i + 1 : r.place || '', name: r.name, me: r.name === ME, gone: kind === 'last' && r.place > 1, value: kind === 'full' ? r.pts : r.place === 1 ? 'STANDING' : r.place ? `RACE ${r.race + 1}` : 'STILL RIDING', rival: riderOf(r.name), bare: kind === 'last' }))} /></div></div>
     </div>
   );
 }

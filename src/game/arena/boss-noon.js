@@ -24,9 +24,9 @@ const N = 5, HIP = 5.6, REST = 19.5, TALL = 15.5, L1 = 13, L2 = 24, NEAR = 24, L
 const LIME = hex(0xd8cfba), BLUE = hex(0x3f7088), GLASS = [0.3, 0.38, 0.46], SHINE = [0.14, 0.92, 0.05, 0], LINEN = [hex(0xe2dac6), hex(0xd6ccb4), hex(0xb9c2bd), hex(0xc9a98a)], WHT = { col: WHITE, surf: PAINT }, FRM = { col: FRAME, surf: PAINT };
 const _a = V(), _b = V(), _c = V(), _p = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _col = new THREE.Color(), pick = (r, l) => l[Math.floor(r() * l.length)];
 
-export const says = ['A piece of its crown is down here now. It has opened the other eye.', 'The cover came off. That is all the light there is. Find some shade.'];
-export const nudge = 'The beam burns whatever it meets first. Get one of its legs between you and the lamp, and stay there until it smokes.';
-export const restless = { from: 'the shady seats', lines: ['The shady seats are getting bored.', 'Now they throw things. It is too hot to aim.'] };
+export const says = ['Part of the crown fell off. There are two beams now.', 'The cover is off. The full light comes often now, so stay near shade.'];
+export const nudge = 'The beam burns the first thing it meets. Get one of its legs between you and the lamp, and stay there until the leg smokes.';
+export const restless = { from: 'the shady seats', lines: ['The shady seats are getting bored.', 'The shady seats are throwing things at you.'] };
 
 // one of the glasses the town puts up everywhere: w by h, in panes, a frame behind it
 function glass(K, r, w, h, nx, ny, { gone = 0.08, z = 0 } = {}) {
@@ -36,7 +36,7 @@ function glass(K, r, w, h, nx, ny, { gone = 0.08, z = 0 } = {}) {
 const rig = (P) => ({ k: P.K, scene: P.scene, g: { height: (x, z) => P.height(x, z) }, t: { disposables: P.disp, skyDome: P.sky.dome } });
 
 export const arena = {
-  shape: { hx: 30, hz: 30, r: 62 }, floor: 'slab', floorCol: 0xb09e78, sun: [-152, 47], fogDist: 1100, masts: 0, noLights: true, crowd: 0.9, stone: 0xcfc4aa, bannerCount: 0, gateSign: 'NOON', crowdCols: [0xe2dac6, 0xcfc6b2, 0x9fb4b8, 0xc9a98a, 0xb8a888, 0x6f8a94, 0xd8c08a], banners: ['SHADE IS NOT FREE', 'IT IS TWELVE', 'BRING A HAT', 'NO REFLECTING'],
+  shape: { hx: 30, hz: 30, r: 62 }, floor: 'slab', floorCol: 0xb09e78, sun: [-152, 47], fogDist: 1100, masts: 0, noLights: true, crowd: 0.9, stone: 0xcfc4aa, bannerCount: 0, gateSign: 'NOON', crowdCols: [0xe2dac6, 0xcfc6b2, 0x9fb4b8, 0xc9a98a, 0xb8a888, 0x6f8a94, 0xd8c08a], banners: ['SHADE IS NOT FREE', 'IT IS TWELVE', 'BRING A HAT', 'NO MIRRORS'],
   land: (x, z, d) => -0.4 + 1.6 * Math.sin(x * 0.03 + 1) * Math.sin(z * 0.026) * ease((d - 14) / 40) + 9 * ease((d - 120) / 260),
   paint(g, r, f) { // a sundial as wide as the square. Every hour on it is the same one
     const C = 'rgba(70,92,104,'; g.strokeStyle = C + '.5)'; for (const [R, w] of [[20, 0.5], [62, 0.9], [65, 0.35], [80, 0.35]]) { g.lineWidth = w; for (let i = 0; i < 48; i++) { if (r() < 0.14) continue; g.beginPath(); g.arc(0, 0, R, i / 48 * TAU, (i + 0.96) / 48 * TAU); g.stroke(); } }
@@ -211,7 +211,7 @@ export class Sun extends Boss {
   get need() { return 1.15 + 0.2 * this.level; }
   scald(l) { const k = clamp(1 - 0.75 * Math.max(l.burnt ? 0.85 : 0, l.heat / this.need), 0.2, 1); for (const m of [this.mT, this.mS]) for (const q of m.me) { q.setColorAt(l.i, _col.setRGB(k, k * 0.93, k * 0.88)); q.instanceColor.needsUpdate = true; } }
   unwing(l) { // a wing gone is a wing it cannot use, and shade you cannot use either
-    if (l.gone) return; l.gone = true; this.wings--; const a = Math.atan2(l.at.x - this.x, l.at.z - this.z); this.sound.at('snap', l.knee, 1.1); this.sX.v -= Math.sin(a) * 0.25; this.sZ.v -= Math.cos(a) * 0.25; this.shed(l.wing, { vx: Math.sin(a) * 5, vz: Math.cos(a) * 5, up: 1.5, spin: [0.5, 0.15, 0.1], low: 0.4, rest: { x: -1.02, z: 0 }, weight: 0.9, smoke: 1 }); if (!this._wingSaid) { this._wingSaid = true; this.fight.line('It burned its own mirror off. That was shade, too.', 3); } this.wound(3, l, 'burn', l.knee);
+    if (l.gone) return; l.gone = true; this.wings--; const a = Math.atan2(l.at.x - this.x, l.at.z - this.z); this.sound.at('snap', l.knee, 1.1); this.sX.v -= Math.sin(a) * 0.25; this.sZ.v -= Math.cos(a) * 0.25; this.shed(l.wing, { vx: Math.sin(a) * 5, vz: Math.cos(a) * 5, up: 1.5, spin: [0.5, 0.15, 0.1], low: 0.4, rest: { x: -1.02, z: 0 }, weight: 0.9, smoke: 1 }); if (!this._wingSaid) { this._wingSaid = true; this.fight.line('It burned its own mirror off. That shade is gone.', 3); } this.wound(3, l, 'burn', l.knee);
   }
   cut(l) { // through the knee: the leg gives, and everything on top of it comes down to look
     this.down = l; l.burnt++; l.heat = 0; this.scald(l); this.dark(); const a = Math.atan2(l.at.x - this.x, l.at.z - this.z); this.leanA = a; this.sound.at('snap', l.knee, 1.4); this.sound.at('groan', this.heart(), 1.3, 0.7); this.g.sparks.burst(l.knee, 40, 14); this.fight.quake(l.at.x, l.at.z, 0.7); for (let i = 0; i < 12; i++) this.g.smoke._emit(l.knee.x, l.knee.y, l.knee.z, rr(Math.random, -3, 3), rr(Math.random, -1, 4), rr(Math.random, -3, 3), 2, 3 + Math.random() * 2, 0, 1); if (!l.gone && l.burnt > 0) { l.wheat += 0.6; }

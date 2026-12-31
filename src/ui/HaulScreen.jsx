@@ -21,7 +21,7 @@ import './haul.css';
 // ---------------------------------------------------------------------------
 export default function HaulScreen({ v, s, over = false, onPick, onOut = null, trial = null }) {
   const { said, over: end } = v, [sure, setSure] = useState(false), title = end ? end.title : said?.title || v.title || v.name;
-  const items = end ? [...(trial?.out ? [] : v.opts), ...(trial?.out || [])] : sure ? [{ key: 'stay', label: 'NO, GO ON', line: '' }, { key: 'quit', kind: 'quit', label: 'YES, GIVE UP', line: 'THE JOB FAILS, AND YOU GET NOTHING MORE FOR IT' }] : [...v.opts, ...(trial?.out || [])];
+  const items = end ? [...(trial?.out ? [] : v.opts), ...(trial?.out || [])] : sure ? [{ key: 'stay', label: 'NO, CONTINUE', line: '' }, { key: 'quit', kind: 'quit', label: 'YES, GIVE UP', line: 'THE LONG HAUL FAILS, AND YOU ARE NOT PAID FOR IT' }] : [...v.opts, ...(trial?.out || [])];
   const press = (o) => { if (o.go) { o.go(); return; } if (o.locked) { play('back'); return; } if (o.key === 'stay') { play('back'); setSure(false); return; } if (o.key === 'quit' && !sure) { play('move'); setSure(true); return; } onPick(o.key); };
   const now = !end && (v.text || v.goal || (said?.title && v.title));
   return (
@@ -33,9 +33,9 @@ export default function HaulScreen({ v, s, over = false, onPick, onOut = null, t
         {!sure && (said?.lines.length > 0 || end?.got.length > 0) && <ul className="road-facts" data-testid="haul-facts">{[...(said?.lines || []), ...(end?.got || [])].map(([k, t], i) => <li key={i} className={k}>{t}</li>)}</ul>}
         {!sure && !end && said?.life?.was !== undefined && <LifeNews n={said.life} />}
         {now && !sure && <section className="hl-now" data-testid="haul-now">{said?.title && v.title && <h3>{v.title}</h3>}{v.text && <p>{v.text}</p>}{v.goal && <p className="goal">{v.goal}</p>}{v.F && <p className="odds"><b>{v.F.stands}.</b> {v.F.facts.join(' ')}</p>}</section>}
-        {sure && <p className="a-line">If you give up now, the job has failed. You keep what the roads have brought you so far, and nothing else.</p>}
+        {sure && <p className="a-line">If you give up now, the long haul has failed. You keep only what you have earned on the roads so far.</p>}
         <Opts key={`${sure}-${items.length}`} items={items} onPick={press} onEsc={end ? null : sure ? () => setSure(false) : onOut} />
-        {!end && !sure && onOut && <button className="hl-later" onClick={onOut} data-testid="haul-menu">TO THE MENU. The job waits, and goes on from this page. <kbd>Esc</kbd></button>}
+        {!end && !sure && onOut && <button className="hl-later" onClick={onOut} data-testid="haul-menu">TO THE MENU. You can continue from this page later. <kbd>Esc</kbd></button>}
       </div>
       <div className="rr-right"><div className="hl-bill">
         <header><b>{v.name}</b><span>{v.n} OF {v.legs} DONE</span></header>

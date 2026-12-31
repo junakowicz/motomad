@@ -25,9 +25,9 @@ const RED = hex(0x7a2f1e), CREAM = hex(0xb7a888), BARK = hex(0x4a3826), WOOD = {
 const _a = V(), _b = V(), _p = V(), _m = new THREE.Matrix4(), _w = { d: 0, nx: 0, nz: 0 }, _c = new THREE.Color(), _d = new THREE.Color(), _q0 = new THREE.Quaternion(), _e0 = new THREE.Euler(), RAGE = new THREE.Color(0xff4a10), CALM = new THREE.Color(0x7fd6a8);
 const pick = (r, l) => l[Math.floor(r() * l.length)];
 
-export const says = ['It has noticed the puffballs. It goes round them now.', 'It is walking in its sleep. It has bad dreams.'];
-export const nudge = 'Keep a ripe puffball between you and it when it lowers its head. Later on, burst one beside it as it goes past.';
-export const restless = { from: 'the farmhands', lines: ['The farmhands are getting bored.', 'Now they throw things. It was a quiet town until you came.'] };
+export const says = ['It has noticed the puffballs and drives round them now.', 'It is asleep now, but it is still walking.'];
+export const nudge = 'Keep a ripe puffball between you and it when it lowers its head. Later on, burst one beside it as it drives past.';
+export const restless = { from: 'the farmhands', lines: ['The farmhands are getting bored.', 'The farmhands are throwing things at you.'] };
 
 export const arena = {
   shape: { hx: 14, hz: 0, r: 66 }, floor: 'dirt', floorCol: 0x55432f, fogDist: 620, masts: 0, noLights: true, bannerCount: 5, banners: ['PLEASE DO NOT WAKE IT', 'HARVEST SUPPER CANCELLED', 'STIPE', 'MIND THE SPORES'], bannerCols: ['#5a4326', '#3f4a2c', '#6b2f1c', '#4a3f33'], stone: 0x4a3826, gateSign: 'THE LOWER FIELD', sun: [-104, 35], crowdCols: [0x6b5a3c, 0x7a6a4c, 0x4d4a30, 0x8a7a58, 0x5a3f2a, 0x39402c, 0x8d5a34],
@@ -160,11 +160,11 @@ export class Grudge extends Boss {
   wound(d, weak, kind, point) {
     if (weak || !this.alive) return super.wound(d, weak, kind, point); // nothing on it is a weak spot: only the bench hangs one on it
     const k = d / 0.03; this.fury = Math.min(1, this.fury + 0.045 * k); this.life = Math.min(this.lifeMax, this.life + 0.03 * k); const F = this.fight, H = F.hud; if (Math.random() < 0.3) this.black(2);
-    if (F.t > this._angry) { this._angry = F.t + 7; F.line(['It felt that. It is faster now.', 'That made it worse.', 'It is keeping count.', 'It remembers every one of those.'][this._said++ % 4], 2.4); this.sound.at('rev', this.heart(), 0.9, 1.2); } else if (H.note === 'It does not feel that.') F.line('It is keeping count.', 2);
+    if (F.t > this._angry) { this._angry = F.t + 7; F.line(['It felt that, and it is faster now.', 'Shooting makes it worse.', 'Every bullet makes it faster.', 'Do not shoot it. Use the puffballs.'][this._said++ % 4], 2.4); this.sound.at('rev', this.heart(), 0.9, 1.2); } else if (H.note === 'Shots there do almost nothing.') F.line('Do not shoot it.', 2);
   }
   affect(kind, k = 1) { const ok = super.affect(kind, k); if (ok && kind === 'turn') this.dose(0.5); return ok; } // the one gun that shoots what it needs
   dose(k) {
-    if (!this.alive) return; const F = this.fight; this.cough = 1.7 + 0.5 * k; this.calmT = 0; this.fury = Math.max(0, this.fury - 0.6); this.dash = false; this.sP.v += 0.35; this.sR.v += rr(Math.random, -0.4, 0.4); this.sY.v -= 2.4; this.sound.at('inhale', this.heart(), 1, 0.8); this.sound.at('groan', this.heart(), 1.1, 0.8); if (!this._dosed) { this._dosed = true; F.line('It breathed that in. The grudge got smaller.', 3); } super.wound(k, this.balls, 'spores', this.root.position); /* a cloud it breathed in is a proper hit: the crowd saw it */
+    if (!this.alive) return; const F = this.fight; this.cough = 1.7 + 0.5 * k; this.calmT = 0; this.fury = Math.max(0, this.fury - 0.6); this.dash = false; this.sP.v += 0.35; this.sR.v += rr(Math.random, -0.4, 0.4); this.sY.v -= 2.4; this.sound.at('inhale', this.heart(), 1, 0.8); this.sound.at('groan', this.heart(), 1.1, 0.8); if (!this._dosed) { this._dosed = true; F.line('It breathed that in. It is calmer now.', 3); } super.wound(k, this.balls, 'spores', this.root.position); /* a cloud it breathed in is a proper hit: the crowd saw it */
   }
   stagger() { this.sR.v += 0.5; this.sP.v -= 0.4; }
 

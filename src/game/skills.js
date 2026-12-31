@@ -34,9 +34,9 @@ export const costTo = (lvl) => PRICE.slice(0, lvl).reduce((a, b) => a + b, 0); /
 export const LIKE = [0, 0.5, 1, 2, 2.5, 3, 10 / 3, 11 / 3];
 const WAS = [0, 2, 3, 5]; // a level from back then, in today's: never weaker than it was
 export const SKILLS = {
-  armour: { name: 'TOUGH', short: 'how much you can take', learn: 'Your plate takes more, and you are back on the gas sooner.' },
-  gun: { name: 'QUICK HANDS', short: 'how fast you shoot', learn: 'Whatever is in your hand fires faster, and hits harder.' },
-  focus: { name: 'FOCUS', short: 'how long bullet time lasts', learn: 'Bullet time lasts longer, and comes back sooner.' },
+  armour: { name: 'TOUGH', short: 'how much damage you can take', learn: 'Your armour takes more damage, and hits stun you for less time.' },
+  gun: { name: 'QUICK HANDS', short: 'how fast you shoot', learn: 'The gun in your hand fires faster, and its hits stun riders for longer.' },
+  focus: { name: 'FOCUS', short: 'how long bullet time lasts', learn: 'Bullet time lasts longer, and it comes back sooner.' },
 };
 export const IDS = Object.keys(SKILLS);
 const lvlOf = (v) => (Number.isFinite(v) ? Math.min(TOP, Math.max(0, Math.floor(v))) : 0);
@@ -46,13 +46,13 @@ export const worth = (skills) => Object.fromEntries(IDS.map((k) => [k, LIKE[lvlO
 const pct = (x) => Math.round((x - 1) * 100);
 export const facts = (k, lvl) => ({ armour: (v) => [Math.round(90 + 30 * v), Math.round(18 * v)], gun: (v) => [pct(1 / 0.8 ** v), pct((1.8 + 0.25 * v) / 1.8)], focus: (v) => [pct(1 + 0.3 * v)] })[k](LIKE[lvl]);
 export function does(k, lvl) {
-  const [a, b] = facts(k, lvl); if (!lvl) return { armour: 'Plate 90. Every hit counts in full.', gun: 'As fast as the gun is.', focus: 'As long as it lasts for everybody.' }[k];
-  return { armour: `Plate ${a}. A hit holds you up ${b}% less.`, gun: `Fires ${a}% faster. A hit stops them ${b}% longer.`, focus: `Bullet time goes ${a}% further.` }[k];
+  const [a, b] = facts(k, lvl); if (!lvl) return { armour: 'Armour 90. Hits stun you for the full time.', gun: 'The gun fires at its normal speed.', focus: 'Bullet time lasts for its normal length.' }[k];
+  return { armour: `Armour ${a}. Hits stun you ${b}% less.`, gun: `Your gun fires ${a}% faster. Hits stun riders ${b}% longer.`, focus: `Bullet time lasts ${a}% longer.` }[k];
 }
 // and what one more would change
 export function gain(k, lvl) {
   const [a, b] = facts(k, lvl), [c, d] = facts(k, lvl + 1), to = (x, y) => (x ? `${x} → ${y}` : y);
-  return { armour: `Plate ${a} → ${c}. A hit holds you up ${to(b, d)}% less.`, gun: `Fires ${to(a, c)}% faster. A hit stops them ${to(b, d)}% longer.`, focus: `Bullet time goes ${to(a, c)}% further.` }[k];
+  return { armour: `Armour ${a} → ${c}. Hits stun you ${to(b, d)}% less.`, gun: `Your gun fires ${to(a, c)}% faster. Hits stun riders ${to(b, d)}% longer.`, focus: `Bullet time lasts ${to(a, c)}% longer.` }[k];
 }
 export const spent = (skills) => IDS.reduce((a, k) => a + costTo(lvlOf(skills?.[k])), 0);
 // what is left to spend. credit: from the time before there were points (career.js)
@@ -79,6 +79,6 @@ export function convert(upgrades, pts, xp) {
 // and what they are told about it, once, on the first page they see (MainMenu.jsx)
 export function toldText(t) {
   const NAMES = ['armour', 'pistol', 'focus'], n = (t.is || []).map((v, i) => v && [`${NAMES[i]} ${t.was[i]}`, `${SKILLS[IDS[i]].name} ${v}`]).filter(Boolean), list = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
-  const a = t.pts ? `your ${t.pts.toLocaleString('en-US')} PTS are now ${t.points} skill ${t.points === 1 ? 'point' : 'points'}` : '', b = n.length ? `your ${list(n.map((q) => q[0]))} ${n.length > 1 ? 'are' : 'is'} now ${list(n.map((q) => q[1]))} of 7` : '';
-  return `Races give experience instead of PTS: ${[a, b].filter(Boolean).join(', and ')}.`;
+  const a = t.pts ? `your ${t.pts.toLocaleString('en-US')} PTS are now ${t.points} skill ${t.points === 1 ? 'point' : 'points'}` : '', b = n.length ? `your ${list(n.map((q) => q[0]))} ${n.length > 1 ? 'skills are' : 'skill is'} now at level ${list(n.map((q) => q[1]))} of 7` : '';
+  return `Races now give experience instead of PTS: ${[a, b].filter(Boolean).join(', and ')}.`;
 }

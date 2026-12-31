@@ -23,9 +23,9 @@ export const TOP_RANK = 'KEEPER OF THE BELT';
 // foes are places in rivals.js: who rides for them
 export const GANGS = { // the three come first, with riders of their own (wildcards.js)
   get red() { return big('red'); }, get cut() { return big('cut'); }, get toll() { return big('toll'); },
-  dust: { name: 'THE DUST CHOIR', foes: [2, 4, 5, 8, 11], say: 'They sing before they burn things down. It is not good singing.' },
-  chrome: { name: 'THE CHROME WIDOWS', foes: [0, 3, 5, 7, 9], say: 'Very clean bikes, very old quarrel. They say that your mushroom is bad for the shine.' },
-  meter: { name: 'THE METER READERS', foes: [1, 3, 4, 6, 9], say: 'They want everything counted again, and this time in their favour.' },
+  dust: { name: 'THE DUST CHOIR', foes: [2, 4, 5, 8, 11], say: 'They burn towns down, and before they start they sing together, very badly.' },
+  chrome: { name: 'THE CHROME WIDOWS', foes: [0, 3, 5, 7, 9], say: 'They keep their bikes very clean, and they have an old quarrel with us. They say that kindcaps spoil the chrome.' },
+  meter: { name: 'THE METER READERS', foes: [1, 3, 4, 6, 9], say: 'They want everything in the town counted again, and more of it for themselves this time.' },
 };
 function big(id) { const P = POWERS[id]; return { name: P.name, say: P.say, foes: [...P.riders, P.boss] }; }
 export const gangsNow = (s) => [...IDS.filter((id) => !isGone(s, id)), ...(s.ended ? ['dust', 'chrome', 'meter'] : [])];
@@ -56,10 +56,10 @@ const pause = (s) => { const [a, b] = s.ended ? PAUSE : EARLY; return a + (s.leg
 export function defence(s, loc) {
   const g = gangOf(s), road = g && roadsFrom(loc).find((r) => r.dest === s.siege.town); if (!road) return null; const to = SETTLEMENTS[road.dest].name;
   return { type: 'milkrun', pos: 1, defend: true, road, foes: [...g.foes], banner: POWERS[s.siege.gang] ? s.siege.gang : null, reward: 280, xp: 260, title: `DEFEND ${to}`,
-    desc: `${g.name} are on the way to ${to}. ${g.say} Five of them. You have ${ridesLeft(s.siege.left)}, and this would be one of them. ${SWEEP_TEXT}`, goal: 'Come first, you or one of yours' };
+    desc: `${g.name} are on the way to ${to}, five of them. ${g.say} You have ${ridesLeft(s.siege.left)} to stop them${s.siege.left === 1 ? '' : ', this one included'}. ${SWEEP_TEXT}`, goal: 'Come first, you or one of your crew' };
 }
 // Won, and not one of them got home: half as much again, and after an attack they need
 // twice as long before anybody comes back. However each of them came to grief
-export const SWEEP = 0.5, SWEEP_TEXT = 'Take all of them out as well, and it pays half as much again.';
+export const SWEEP = 0.5, SWEEP_TEXT = 'If you also take out all of them during the race, it pays half as much again.';
 export const swept = (c, results) => { if (!c?.defend && !c?.team) return false; const them = results.filter((r) => r.side === 'foe'); return them.length > 0 && them.every((r) => r.out) && defended(results); };
 export const defended = (results) => { const f = results.find((r) => r.pos === 1 && !r.out); return !!f && (!!f.isPlayer || f.side === 'crew'); };

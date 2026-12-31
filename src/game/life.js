@@ -85,10 +85,10 @@ export const crewFit = (s, fit) => put(s, { fit: { ...lifeOf(s).fit, ...shares(f
 
 // ---- out of your own bag
 export function cannot(s, id) { // why not, in a sentence, or null
-  const l = lifeOf(s), n = s.bag?.[id] > 0; if (!CARE.includes(id) || !n) return 'You have none.';
-  if (id === 'cream') return l.cream ? `There is still some on you. It needs ${l.cream} more ${l.cream === 1 ? 'ride' : 'rides'}.` : null;
-  if (id === 'bandage') return l.hold ? 'One is on already, and it still holds.' : null;
-  return l.at >= 1 ? 'There is nothing to fill.' : null;
+  const l = lifeOf(s), n = s.bag?.[id] > 0; if (!CARE.includes(id) || !n) return 'You do not have one.';
+  if (id === 'cream') return l.cream ? `The last one is still working, for ${l.cream} more ${l.cream === 1 ? 'ride' : 'rides'}.` : null;
+  if (id === 'bandage') return l.hold ? 'You already wear one, and it has not been used yet.' : null;
+  return l.at >= 1 ? 'You have lost no life.' : null;
 }
 export function use(s, id) { // -> new state, or null
   if (cannot(s, id)) return null; const bag = { ...s.bag }; bag[id] -= 1; if (!(bag[id] > 0)) delete bag[id]; const q = { ...s, bag };
@@ -110,12 +110,12 @@ export class Flesh {
   reset() { const { g, life } = this; g.hp = g.hpMax * (life ? num(life.share, LOW, 1, 1) : 1); this.hold = life?.hold ? 1 : 0; this.held = this.spared = false; this.last = this.beads ? 1 : 0; this.left = this.shut ? 1 : 0; this.open = 0; this.calm = CALM; this.say = null; }
   tick(dt) {
     const g = this.g; if (g.playerDowned || g.hp <= 0) return; if (this.say) { g.flash?.(this.say); this.say = null; } this.calm += dt; if (this.regen && this.calm > CALM) g.hp = Math.min(g.hpMax, g.hp + this.regen * this.pace * dt);
-    if (this.left && g.armor < 1) { this.open += dt; if (this.open >= SHUTS) { this.left = 0; g.armor = Math.min(g.armorMax, g.armor + this.shut); g.flash?.('YOUR SUIT HAS CLOSED'); } } // once a race
+    if (this.left && g.armor < 1) { this.open += dt; if (this.open >= SHUTS) { this.left = 0; g.armor = Math.min(g.armorMax, g.armor + this.shut); g.flash?.('YOUR SUIT HAS CLOSED THE WOUND'); } } // once a race
   }
   hit(dmg) { // whatever got through the armour -> what it does to you
-    this.calm = 0; const g = this.g; this.spared = false; if (!this.hold && this.last && dmg >= g.hp) { this.last = 0; this.spared = true; if (g.btMeter != null) g.btMeter = 1; this.say = 'NOT YET. SLOW TIME IS READY'; return Math.max(0, g.hp - LAST); } // the string of beads: once a ride, and once in a fight on foot
+    this.calm = 0; const g = this.g; this.spared = false; if (!this.hold && this.last && dmg >= g.hp) { this.last = 0; this.spared = true; if (g.btMeter != null) g.btMeter = 1; this.say = 'STILL ALIVE. BULLET TIME IS READY'; return Math.max(0, g.hp - LAST); } // the string of beads: once a ride, and once in a fight on foot
     if (!this.hold || !(dmg >= g.hpMax * BANDAGE.bad || dmg >= g.hp)) return dmg;
-    this.hold = 0; this.held = true; this.say = 'THE BANDAGE HELD'; return 0; // said a moment later: whatever hit you has its own word first
+    this.hold = 0; this.held = true; this.say = 'THE BANDAGE CLOSED IT'; return 0; // said a moment later: whatever hit you has its own word first
   }
   out() { const g = this.g; return this.life ? { left: g.hp / g.hpMax, held: this.held, on: this.hold, grow: this.grow, wounds: g.harm?.list(), crew: g.harm?.crew?.() } : null; }
 }

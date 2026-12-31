@@ -66,7 +66,7 @@ export function beach(W, a, b) {
   // the airstrip on the road itself
   paint(W, m.strip + 6, 30, 13, (g, w, h) => { g.fillStyle = '#dcd8ca'; for (let i = 0; i < 8; i++) g.fillRect(w * (0.04 + i * 0.119 + (i > 3 ? 0.03 : 0)), 0, w * 0.066, h); }, { wear: 0.9 });
   paint(W, m.strip + 46, 11, 7, (g, w, h) => { g.fillStyle = '#dcd8ca'; g.font = `900 ${h * 0.86}px Arial Narrow, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('05', w / 2, h * 0.54, w * 0.96); }, { wear: 0.8 }); for (let S0 = m.strip + 70; S0 < m.lights + 6; S0 += 26) paint(W, S0, 14, 0.7, (g, w, h) => { g.fillStyle = '#d6d2c4'; g.fillRect(0, 0, w, h); }, { px: 64, wear: 0.3 });
-  W.at(m.skraft - 26, -1, 0.9, (K) => { for (const x of [-1.9, 1.9]) K.beam([x, -1, -0.1], [x, 3.5, -0.1], 0.18, GREY); K.at(0, 3.3, 0.02, 0, () => W.sign(4.4, 2.1, (g, w, h) => { g.fillStyle = '#c9c3b0'; g.fillRect(0, 0, w, h); g.fillStyle = '#31403f'; g.textAlign = 'center'; g.font = `900 ${h * 0.27}px Arial`; g.fillText('LAND ENDS HERE', w / 2, h * 0.36, w * 0.9); g.fillStyle = '#8a4a34'; g.fillText('IT HOLDS. KEEP MOVING.', w / 2, h * 0.74, w * 0.9); })); }, { turn: 0.25 * -W.dir });
+  W.at(m.skraft - 26, -1, 0.9, (K) => { for (const x of [-1.9, 1.9]) K.beam([x, -1, -0.1], [x, 3.5, -0.1], 0.18, GREY); K.at(0, 3.3, 0.02, 0, () => W.sign(4.4, 2.1, (g, w, h) => { g.fillStyle = '#c9c3b0'; g.fillRect(0, 0, w, h); g.fillStyle = '#31403f'; g.textAlign = 'center'; g.font = `900 ${h * 0.27}px Arial`; g.fillText('LAND ENDS HERE', w / 2, h * 0.36, w * 0.9); g.fillStyle = '#8a4a34'; g.fillText('DO NOT STOP. IT SINKS.', w / 2, h * 0.74, w * 0.9); })); }, { turn: 0.25 * -W.dir });
 }
 // the lights go on where the road does not. Who changes the bulbs, nobody has asked
 function strip(W) {

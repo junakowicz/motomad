@@ -44,7 +44,7 @@ export const DRAFT_TRACKS = [
     dig, // this road shapes its own ground
     landmarks: [],
     name: 'FIRST DRAFT',
-    subtitle: `They are still printing it, ${(draft.length / 1000).toFixed(1)} km`,
+    subtitle: `The machine is still printing it, ${(draft.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
     width: 14,
     margin: 5,

@@ -34,7 +34,7 @@ export const SPINE_TRACKS = [
     zones: chain(spine, [['plots', 0], ['tailroad', 'tail'], ['longback', 'back'], ['ribhall', 'hall'], ['prints', 'plain'], ['hipbone', 'hip'], ['shoulder', 'shoulder']]),
     landmarks: [],
     name: 'THE LONG BACK',
-    subtitle: `Up the back of something that lay down, ${(spine.length / 1000).toFixed(1)} km`,
+    subtitle: `Along the back of a very large body, ${(spine.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
     width: 13.5,
     margin: 5,

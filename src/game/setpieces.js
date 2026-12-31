@@ -253,7 +253,7 @@ export class SetPieces {
   start(p) {
     p.state = 'live'; const g = this.g, D = this.acts[p.kind]; saw(p.kind);
     if (D) { g.flash(`${D.say} — ${D.way || 'KEEP'}${D.shut ? '' : p.gap > 0 ? ' LEFT' : ' RIGHT'}`); g.hud.messageT = 3.4; D.start?.(this, p); return; }
-    const name = { stack: 'CHIMNEY COMING DOWN', sphere: 'GAS SPHERE LOOSE', plane: 'AIRLINER GOING DOWN', station: 'LOOK UP' }[p.kind];
+    const name = { stack: 'CHIMNEY COMING DOWN', sphere: 'GAS SPHERE LOOSE', plane: 'AIRLINER GOING DOWN', station: 'STATION COMING DOWN' }[p.kind];
     g.flash(`${name} — KEEP ${p.gap > 0 ? 'LEFT' : 'RIGHT'}`); g.hud.messageT = 3.2;
     if (p.kind === 'stack') { const b = this.stump.position; p.w = 0.14; g.audio.omen(b, 'groan'); this.dust(b, 10, 1.6); g.smoke.haze({ x: b.x, y: b.y + 2, z: b.z }, 8, 2, 1.4); }
     else if (p.kind === 'sphere') { const b = this.ball.position; g.audio.omen(b, 'groan'); this.dust(b, 8, 1.4); g.sparks.burst(b, 40, 9); }

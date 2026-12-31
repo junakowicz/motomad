@@ -52,10 +52,10 @@ export function worth(t) { const [kind, id] = split(t.k); return kind === 'scrap
 // what the screen says about one: { kind, id, name, note, n, metal: scrap it turns into, can: how many of it you can take now, why }
 export function tell(t, s, a = loadArsenal()) {
   const [kind, id] = split(t.k), had = kind === 'gun' ? gunCount(t.k, a) : 0, metal = kind === 'scrap' || kind === 'junk' || kind === 'hide' ? t.n : 0;
-  const name = kind === 'scrap' ? 'SCRAP' : kind === 'good' ? GOODS[id].name : kind === 'gun' ? handGun(id)?.name || id.toUpperCase() : kind === 'wear' ? item(id).name : kind === 'junk' ? `${(handGun(id)?.name || id).toUpperCase()}, SHOT TO PIECES` : `${(KINDS[id]?.name || id).toUpperCase()}${t.n > HIDE[id] ? ' HIDES' : ' HIDE'}`;
+  const name = kind === 'scrap' ? 'SCRAP' : kind === 'good' ? GOODS[id].name : kind === 'gun' ? handGun(id)?.name || id.toUpperCase() : kind === 'wear' ? item(id).name : kind === 'junk' ? `${(handGun(id)?.name || id).toUpperCase()}, BROKEN` : `${(KINDS[id]?.name || id).toUpperCase()}${t.n > HIDE[id] ? ' HIDES' : ' HIDE'}`;
   const own = kind === 'wear' && owns(s, id), full = kind === 'gun' && had >= MOST, can = kind === 'good' ? Math.min(t.n, room(s)) : own || full ? 0 : t.n;
-  const note = kind === 'good' ? GOODS[id].text : kind === 'gun' ? (had ? `It still works. That makes ${had + 1}, so you can lend one.` : 'It still works.') : kind === 'wear' ? 'Not a hole in it.' : kind === 'junk' ? 'Good for the metal.' : kind === 'hide' ? 'Somebody always wants one.' : '';
-  return { ...t, kind, id, name, note, metal, can, why: can ? null : own ? 'You’ve got one.' : full ? 'You’ve got enough of these.' : 'Your bag is full.' };
+  const note = kind === 'good' ? GOODS[id].text : kind === 'gun' ? (had ? `It still works. You would have ${had + 1} of them then, so you could lend one.` : 'It still works.') : kind === 'wear' ? 'It is not damaged.' : kind === 'junk' ? 'It is only worth its metal.' : kind === 'hide' ? 'You can sell it for scrap.' : '';
+  return { ...t, kind, id, name, note, metal, can, why: can ? null : own ? 'You already have one.' : full ? 'You already have enough.' : 'Your bag is full.' };
 }
 // take n of what is at place i, or everything there is room for. keep: writes the save down; without one nothing is written anywhere. Guns go to where your guns are kept -> { state, took: [{ k, n }] }
 export function takeOne(s, i, n = 1e9, keep = null) {

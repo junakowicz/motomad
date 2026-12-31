@@ -14,10 +14,10 @@ const wait = (g) => (g.btMeter < 1 && !g.btActive ? g.btMeter : null); // it onl
 
 // say(g, touch) → [what to do, why]; done(g, seen) → true once it has been done
 export const STEPS = [
-  { id: 'draw', title: 'TAKE OUT YOUR GUN', say: (g, t) => [t ? 'Touch the right stick' : 'RIGHT CLICK', t ? 'Let go and the gun goes away again.' : 'The same click puts it away again.'], done: (g) => g.gunOut },
+  { id: 'draw', title: 'TAKE OUT YOUR GUN', say: (g, t) => [t ? 'Touch the right stick' : 'RIGHT CLICK', t ? 'Let go, and the gun goes away again.' : 'The same click puts it away again.'], done: (g) => g.gunOut },
   { id: 'shoot', title: 'SHOOT', say: (g, t) => [t ? 'Push the right stick further' : g.gunOut ? 'Aim with the mouse, LEFT CLICK' : 'RIGHT CLICK, then LEFT CLICK', 'Hit the rider, not the bike.'], done: (g, seen) => seen.shots >= SHOTS, count: (seen) => seen.shots },
-  { id: 'slow', title: 'BULLET TIME', say: (g, t) => (wait(g) != null ? ['Wait for it to fill', 'It works only when it is full.'] : [t ? 'Hold FOCUS and the right stick' : g.gunOut ? 'Hold SHIFT or the mouse wheel' : 'Hold the mouse wheel down', 'Everything slows down, so you can aim.']), fill: wait, done: (g, seen) => seen.slow > 0.5 },
-  { id: 'behind', title: 'SHOOT BEHIND YOU', say: (g, t) => (wait(g) != null ? ['Wait for it to fill', 'Bullet time also turns you round.'] : g.btActive ? [t ? 'Push the right stick further' : 'Keep holding, LEFT CLICK', 'You are looking at whoever follows you.'] : [t ? 'Hold FOCUS and shoot' : 'Hold bullet time and LEFT CLICK', 'It turns you round to whoever follows you.']), fill: wait, done: (g, seen) => seen.back > 0 },
+  { id: 'slow', title: 'BULLET TIME', say: (g, t) => (wait(g) != null ? ['Wait for it to fill', 'It works only when the bar is full.'] : [t ? 'Hold FOCUS and the right stick' : g.gunOut ? 'Hold SHIFT or the mouse wheel' : 'Hold the mouse wheel down', 'Everything slows down, so you can aim.']), fill: wait, done: (g, seen) => seen.slow > 0.5 },
+  { id: 'behind', title: 'SHOOT BEHIND YOU', say: (g, t) => (wait(g) != null ? ['Wait for it to fill', 'You need bullet time to look behind you.'] : g.btActive ? [t ? 'Push the right stick further' : 'Keep holding and LEFT CLICK', 'You are looking at the riders behind you.'] : [t ? 'Hold FOCUS and push the right stick' : 'Hold the mouse wheel and LEFT CLICK', 'It turns you round to the riders behind you.']), fill: wait, done: (g, seen) => seen.back > 0 },
 ];
 
 export class Lesson {
@@ -27,7 +27,7 @@ export class Lesson {
   // looks at the game a few times a second and gives what to show, or null
   look(g, dt, touch) {
     if (this.over || g.paused || g.over || g.hud.finished || g.hud.mode !== 'race' || g.raceT < WAIT || g.player.crashed) { this.cd = g.shootCd; return null; }
-    if (this.bye > 0) { if ((this.bye -= dt) <= 0) { this.over = true; return null; } return { id: 'bye', title: 'THAT IS ALL', what: !g.gunOut ? 'Good hunting' : touch ? 'Let go of the right stick to ride' : 'RIGHT CLICK puts the gun away', why: 'With both hands on the bars you corner better.', at: STEPS.length }; }
+    if (this.bye > 0) { if ((this.bye -= dt) <= 0) { this.over = true; return null; } return { id: 'bye', title: 'LESSON FINISHED', what: !g.gunOut ? 'Your gun is put away' : touch ? 'Let go of the right stick to ride' : 'RIGHT CLICK puts the gun away', why: 'With both hands on the bars you corner better.', at: STEPS.length }; }
     const s = STEPS[this.i], n = this.seen, shot = g.shootCd > (this.cd ?? 0) + 0.001; this.cd = g.shootCd; // it only ever goes up when a shot leaves
     if (shot) { n.shots++; if (g.btActive) n.back++; }
     if (g.btActive) n.slow += dt;

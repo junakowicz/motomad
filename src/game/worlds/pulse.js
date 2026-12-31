@@ -38,7 +38,7 @@ export const PULSE_TRACKS = [
     zones: chain(pulse, [['cord', 0], ['warmstacks', 'warmstacks'], ['junction', 'junction'], ['plain', 'plain'], ['bridge', 'bridge'], ['park', 'park'], ['avenue', 'avenue']]),
     landmarks: [],
     name: 'LIVE WIRE',
-    subtitle: `Everything it knows runs along this road, ${(pulse.length / 1000).toFixed(1)} km`,
+    subtitle: `Along the cables that lead into the machine, ${(pulse.length / 1000).toFixed(1)} km`,
     surface: 'asphalt', fine: true,
     night: true, neon: false, // dark, with lamps of its own; the signs of the city stay in the city
     newRoad: ['cord', 'warmstacks', 'junction', 'avenue'], // looked after to the last day, except where nobody important ever drove

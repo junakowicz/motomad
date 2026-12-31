@@ -17,7 +17,7 @@ const ENTER = 6.2, _v = new THREE.Vector3(), _h = new THREE.Vector3(), Y = new T
 const BITE = { pistol: 0.42, smg: 0.72, scatter: 0.78, rail: 1.05, thumper: 1.35, push: 0.5, laser: 0.9, shock: 0.9, ice: 0.8, acid: 1.1, plasma: 1.1 };
 const SKIN = 0.03; // and next to nothing where it is thick
 // Riding round is not a fight. A minute without hurting the machine and the stands begin to throw: wide at first, a minute and a half later close and on both sides of you
-const GUESS = [1, 0.5, 1.3, 0.75], PATIENCE = 60, THROW = { kind: 'junk', from: 'the stands', lines: ['The crowd is getting bored.', 'Now they throw things. Not at the machine, though.'] };
+const GUESS = [1, 0.5, 1.3, 0.75], PATIENCE = 60, THROW = { kind: 'junk', from: 'the stands', lines: ['The crowd is getting bored.', 'The crowd is throwing things at you.'] };
 
 export class Fight {
   constructor(G, file, { crew = [], stake = null, tries = 0 } = {}) {
@@ -152,8 +152,8 @@ export class Fight {
   hit(zone, o, dmg, end, mine) {
     const G = this.g, B = this.boss, gun = mine ? G.weapon : G.autoGun?.def || { id: G.autoGun?.id || 'laser' }, k = this.bite(gun) * G.breachMul; if (zone === 'launcher') zone = 'weak'; if (!mine) this.fired(0.12); if (mine) { this.log.shots++; if (gun.act && zone !== 'stone' && zone !== 'cover') B.affect(gun.act, 0.7); }
     if (zone === 'weak') { const d = dmg * k, ok = o.hit(d, gun.damageType || gun.id, end); if (!ok) zone = 'skin'; else { const weak = d < 0.55; if (mine) { this.log.hits++; G.hud.hitT = weak ? 0.14 : 0.32; } this.hud.hot = 1; this.sound.at('bite', end, clamp(0.25 + d * 0.5, 0.25, 1)); if (weak) this.sound.at('dull', end, 0.7); G.sparks.burst(end, Math.round(7 + 16 * Math.min(1.4, d)), 5 + 4 * Math.min(1.4, d)); if (d > 0.7) G.smoke.haze(end, 2, 0.4, 0.5);
-      if (mine && (gun.base || gun.id) === 'pistol') { this._blunt++; if (this._blunt === 9 || this._blunt === 60) this.line('The pistol is scratching it.', 2.6); } return true; } }
-    if (zone === 'skin') { if (mine) { this.hud.blunt = 1; if (++this._skin % 11 === 0 && !this.hud.note) this.line('It does not feel that.', 2); } if (B.alive && this.live) B.wound(dmg * k * SKIN, null, gun.id, end); this.sound.at('dull', end, 0.8); _v.copy(end).sub(G.camera.position).normalize(); _v.set(-_v.x * 0.5 + (Math.random() - 0.5), 0.7 + Math.random() * 0.5, -_v.z * 0.5 + (Math.random() - 0.5)); G.sparks.spray(end, _v, 4, 9, 0.3); return true; }
+      if (mine && (gun.base || gun.id) === 'pistol') { this._blunt++; if (this._blunt === 9 || this._blunt === 60) this.line('The pistol does very little damage.', 2.6); } return true; } }
+    if (zone === 'skin') { if (mine) { this.hud.blunt = 1; if (++this._skin % 11 === 0 && !this.hud.note) this.line('Shots there do almost nothing.', 2); } if (B.alive && this.live) B.wound(dmg * k * SKIN, null, gun.id, end); this.sound.at('dull', end, 0.8); _v.copy(end).sub(G.camera.position).normalize(); _v.set(-_v.x * 0.5 + (Math.random() - 0.5), 0.7 + Math.random() * 0.5, -_v.z * 0.5 + (Math.random() - 0.5)); G.sparks.spray(end, _v, 4, 9, 0.3); return true; }
     if (zone === 'cover') { this.hitCover(o, dmg * k); this.sound.at('dull', end, 0.9); G.sparks.burst(end, 5, 5); G.dust.spawn(end, 0.5); return true; }
     if (zone === 'stone') { this.sound.at('dull', end, 0.6); G.sparks.burst(end, 5, 5); G.dust.spawn(end, 0.4); return true; } return false;
   }

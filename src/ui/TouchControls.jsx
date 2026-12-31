@@ -122,7 +122,7 @@ export default function TouchControls({ gameRef }) {
       <button className="tbtn tswap" onPointerDown={swap}>GUN</button>
       <button className="tbtn tview" onPointerDown={view}>VIEW</button>
       <button className="tbtn tfocus" onPointerDown={focusDown}
-        onPointerUp={focusUp} onPointerLeave={focusUp}>{gameRef.current?.net ? 'REAR' : 'FOCUS'}</button>
+        onPointerUp={focusUp} onPointerLeave={focusUp}>{gameRef.current?.net ? 'REAR' : 'BULLET TIME'}</button>
       <button className="tbtn tpause" onPointerDown={pause}>II</button>
       <div className="tpad tleft" ref={leftPad}><div className="tknob" ref={leftKnob} /></div>
       <div className="tpad tright" ref={rightPad}><div className="tknob" ref={rightKnob} /></div>

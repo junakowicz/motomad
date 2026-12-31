@@ -37,7 +37,7 @@ export default function Haul({ rpg, setRpg, bikeId: riding, onDone, onOut, trial
     const q = choose(s, key, real); if (!q) { play('back'); return; } play(key === 'done' ? 'back' : 'pick'); if (key === 'done') { if (trial) trial.onSave?.(q); else { saveRpg(q); setRpg(q); } onDone(q); return; } keep(q);
   };
   const giveUp = () => { play('back'); keep(quit(s)); setAt({ k: 'page' }); }, screen = (over) => <HaulScreen key={`${o.at}-${o.n}-${o.m}-${o.left}-${!!o.over}`} v={v} s={s} over={over} onPick={pick} onOut={trial ? null : () => { play('back'); onOut(); }} trial={trial} />;
-  const stop = { name: 'QUIT THE JOB', line: 'It fails, and you get nothing more for it', sure: 'YES, GIVE UP', go: giveUp };
+  const stop = { name: 'GIVE UP THE LONG HAUL', line: 'It counts as failed, and you are not paid for it', sure: 'YES, GIVE UP', go: giveUp };
 
   if (at.k === 'ride') {
     const { leg } = at, { road } = leg, over = (results, earned) => { keep(rode(s, leg, results, earned, real)); setAt((a) => ({ ...a, told: 1 })); };

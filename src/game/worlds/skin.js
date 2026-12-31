@@ -88,7 +88,7 @@ export const SKIN_TRACKS = [
     zones: chain(skin, KINDS.map((k, i) => [k, i ? k : 0])),
     landmarks: [],
     name: 'THE SKIN',
-    subtitle: `Sixty years of rubbish, and it holds, ${(skin.length / 1000).toFixed(1)} km`,
+    subtitle: `Over sixty years of floating rubbish that carries a road, ${(skin.length / 1000).toFixed(1)} km`,
     surface: 'dirt',
     width: 15,
     margin: 5,

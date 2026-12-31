@@ -14,7 +14,7 @@ export const GATE = 'M3 21.5V11a9 9 0 0 1 18 0v10.5M7.6 19.5V8M12 19.5V6.2M16.4 
 const ROAD = 'M8.5 3 4 21M15.5 3 20 21M12 3.5v3M12 10.5v3M12 17.5v3', FLAG = 'M6 22V3M6 4h14l-4 4.5L20 13H6';
 export function Ways({ f, words = false, onAsk = null }) { // with onAsk it's a button, and says what the three are for
   const row = [[ROAD, f.roads ? 'done' : f.won ? 'now' : '', words ? `ROADS ${f.won} OF ${f.need}` : `${f.won}/${f.need}`], [GATE, f.boss ? 'done' : f.roads ? 'now' : '', words && 'ARENA'], [FLAG, f.flag ? 'done' : f.ready ? 'now' : '', words && 'FLAG']];
-  const label = `${f.won} of ${f.need} roads won, ${f.boss ? 'arena beaten' : f.roads ? 'arena open' : 'arena shut'}, ${f.flag ? 'our flag' : 'no flag yet'}`, marks = row.map(([d, state, text]) => <i key={d} className={state}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{text}</i>);
+  const label = `${f.won} of ${f.need} roads won, ${f.boss ? 'boss beaten' : f.roads ? 'arena open' : 'arena closed'}, ${f.flag ? 'your flag is up' : 'no flag yet'}`, marks = row.map(([d, state, text]) => <i key={d} className={state}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{text}</i>);
   if (onAsk) return <button className={`ways ask ${words ? 'words' : ''}`} aria-label={`${label}. How does this work?`} onClick={(e) => { e.currentTarget.blur(); play('pick'); onAsk(); }} data-testid="ways">{marks}<i className="q" aria-hidden="true">?</i></button>;
   return <span className={`ways ${words ? 'words' : ''}`} role="img" aria-label={label} data-testid="ways">{marks}</span>;
 }
@@ -30,26 +30,26 @@ export function HowOurs({ rpg, town, onClose }) {
         <h2>{SETTLEMENTS[town].name}</h2>
         <div className="cols"><div>
         <h3>1. WIN THE ROADS <em>{f.won} OF {f.need}</em></h3>
-        {!f.roads && <p>Go to the town at the other end, take the contract for the road there, and come first yourself.{own && ' Your riders can’t win it for you.'}</p>}
+        {!f.roads && <p>Each road has its own contract, in the town where it starts. Go to the town at the other end, take that contract, and come first yourself.{own && ' Your crew cannot win it for you.'}</p>}
         <ul>{roads.map((q) => line(q, false))}</ul>
         </div><div>
         <h3>2. {f.held ? 'THE BANNER, THE ARENA AND THE FLAG' : 'THE ARENA AND THE FLAG'}</h3>
-        <ul>{rest.map((q) => line(!own && q.key === 'banner' ? { ...q, note: 'The job for it comes once you have your own faction.' } : q, true))}{!own && [
-          { key: 'letter', text: 'Start your own faction.', note: canFound(rpg) ? 'There is a letter for you on the map. Open it.' : `Reach level ${FOUND_AT}, and a letter comes for you on the map. Every ride counts.` },
+        <ul>{rest.map((q) => line(!own && q.key === 'banner' ? { ...q, note: 'The contract for the banner race is offered when you have a faction of your own.' } : q, true))}{!own && [
+          { key: 'letter', text: 'Start your own faction.', note: canFound(rpg) ? 'There is a letter for you on the map. Open it to start one.' : `At level ${FOUND_AT} a letter comes for you on the map. Every ride brings you closer to it.` },
           { key: 'plant', text: `Plant the flag in ${T}.` },
         ].map((q) => line(q, true))}</ul>
         <h3>WHAT YOU GET</h3>
-        <p>In a town with your flag, fuel and the healer are free and the shops are cheaper. It also gives you 3 scrap for every ride you finish. Between towns that are yours, you can travel without racing.</p>
+        <p>In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 scrap for every ride you finish. Between two of your towns you can use fast travel, without a race.</p>
         </div></div>
-        <nav><button className="mm-start" onClick={() => shut.current()} data-testid="how-ok"><span>GOT IT</span></button></nav>
+        <nav><button className="mm-start" onClick={() => shut.current()} data-testid="how-ok"><span>CLOSE</span></button></nav>
       </section>
     </div>
   );
 }
 // one line while it is shut, for people who have started winning roads
 export const CHALLENGE = 'CHALLENGE THE BOSS';
-export const chances = (s, town) => { const left = ATTEMPTS - attempt(s, town) + 1; return left === 1 ? 'Last attempt. Lose, and one road is theirs again.' : left === ATTEMPTS ? `You have ${left} attempts.` : `${left} attempts left.`; };
-export const quiet = (s, town) => { const a = arenaState(s, town), lost = lostRoad(s, town); if (lost) return `${lost.name} is theirs again. Win it back, and the arena opens.`; return a.boss && a.state === 'shut' && !s.flags?.[town] ? `The arena opens when ${a.left === 1 ? 'one more road is' : `${a.left} more roads are`} ours.` : null; };
+export const chances = (s, town) => { const left = ATTEMPTS - attempt(s, town) + 1; return left === 1 ? 'This is your last attempt. If you lose, you lose one of the roads as well.' : left === ATTEMPTS ? `You have ${left} attempts.` : `${left} attempts left.`; };
+export const quiet = (s, town) => { const a = arenaState(s, town), lost = lostRoad(s, town); if (lost) return `You have lost the road from ${lost.name}. Win it again, and the arena opens.`; return a.boss && a.state === 'shut' && !s.flags?.[town] ? `The arena opens when you have won ${a.left === 1 ? 'one more road' : `${a.left} more roads`} into this town.` : null; };
 
 // Who is waiting inside, before you say yes. Tells the hint and never the trick.
 export function Arena({ rpg: s0, town, onFight, onClose }) {
@@ -67,11 +67,11 @@ export function Arena({ rpg: s0, town, onFight, onClose }) {
         <p className="what">{boss.what}.</p>
         <div className="ar-size" aria-label={`${boss.size} metres long`}><i style={{ width: `${(100 * boss.size) / 74}%` }}><b>{boss.size} METRES</b></i><span><u style={{ width: `${(100 * 2.1) / 74}%` }} />you</span></div>
         <p className="hint">{boss.hint}</p>
-        <p className="pay">{again ? `Beaten already. Another go pays ${pay.scrap} scrap and risks nothing.` : `Beat it${s0.founded && !s0.flags[town] ? `, and ${cap(town)} takes your flag` : ''}. It pays ${pay.scrap} scrap, and ${later} after that.`}</p>
-        {risk && <p className="ar-tries" data-testid="stake"><span aria-hidden="true">{Array.from({ length: ATTEMPTS }, (_, i) => <i key={i} className={i + 1 < tryNo ? 'gone' : i + 1 === tryNo ? 'now' : ''} />)}</span><b>{tryNo === ATTEMPTS ? 'LAST ATTEMPT' : `ATTEMPT ${tryNo} OF ${ATTEMPTS}`}</b>{tryNo === ATTEMPTS ? 'Lose, or leave in the middle, and one road is theirs again.' : 'Lose all three, and one road is theirs again. Leaving in the middle counts as one.'}</p>}
-        {risk && poor && <p className="risk" data-testid="poor">All you have is a pistol. In there that is not shooting, it is knocking.</p>}
-        {lifeOf(s0).at < WEAK && <p className="risk" data-testid="weak">You only have {percent(lifeOf(s0).at)}% of your life. {cap(healerOf(town).name)} can heal you here{healPrice(s0, town) ? ` for ${healPrice(s0, town)} scrap` : ' for nothing'}.</p>}
-        <nav><button className={`mm-start ${again ? '' : 'long'}`} onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'AGAIN' : CHALLENGE}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT TODAY</button></nav>
+        <p className="pay">{again ? `You have beaten this boss before. Another win pays ${pay.scrap} scrap, and you risk nothing.` : `If you beat it, you get ${pay.scrap} scrap${s0.founded && !s0.flags[town] ? ` and can plant your flag in ${cap(town)}` : ''}. Later wins pay ${later}.`}</p>
+        {risk && <p className="ar-tries" data-testid="stake"><span aria-hidden="true">{Array.from({ length: ATTEMPTS }, (_, i) => <i key={i} className={i + 1 < tryNo ? 'gone' : i + 1 === tryNo ? 'now' : ''} />)}</span><b>{tryNo === ATTEMPTS ? 'LAST ATTEMPT' : `ATTEMPT ${tryNo} OF ${ATTEMPTS}`}</b>{tryNo === ATTEMPTS ? 'If you lose or leave during the fight, you lose one of the roads into this town.' : 'If you lose all three, you lose one of the roads into this town. Leaving during the fight uses up one attempt.'}</p>}
+        {risk && poor && <p className="risk" data-testid="poor">You carry only the pistol, which does very little damage to a machine of this size.</p>}
+        {lifeOf(s0).at < WEAK && <p className="risk" data-testid="weak">You only have {percent(lifeOf(s0).at)}% of your life. {cap(healerOf(town).name)} can heal you here{healPrice(s0, town) ? ` for ${healPrice(s0, town)} scrap` : ' free of charge'}.</p>}
+        <nav><button className={`mm-start ${again ? '' : 'long'}`} onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'FIGHT IT AGAIN' : CHALLENGE}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT NOW</button></nav>
       </section>
     </div>
   );

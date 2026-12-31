@@ -23,9 +23,9 @@ const TALL = 8.7, LOW = 2.75, L1 = 8.4, L2 = 10.4, DOOR = hex(0x6cc4ac), CORAL =
 const W0 = { col: WHITE, capCol: WHITE }, paint = (c) => ({ col: c, surf: S.paint }), REST = [[17.5, 11], [19.4, 0], [17.5, -11], [-17.5, -11], [-19.4, 0], [-17.5, 11]], HIP = [[11.6, 8.6], [13, 0], [11.6, -8.6], [-11.6, -8.6], [-13, 0], [-11.6, 8.6]];
 const _m = new THREE.Matrix4(), _q = new THREE.Color(), RING = new THREE.Matrix4().makeTranslation(0, -L1 + 0.9, 0), RING2 = new THREE.Matrix4().makeScale(0.72, 0.8, 0.72).setPosition(0, 1.06, 0), CAR = [-9.6, 0.25, -0.6];
 
-export const says = ['Something broke. It has no word for that.', 'It has stopped being nice. It has not stopped smiling.'];
-export const restless = { kind: 'parcel', from: 'the neighbours', lines: ['The neighbours have noticed you.', 'Now they all send parcels. Not to their own house, though.'] };
-export const nudge = 'It aims at where you would be if nothing changed. So change something, late: stand on the brake, turn back, open it up. Not the same thing twice in a row.';
+export const says = ['Part of the house broke. It sends the family car now.', 'It puts up fences now, and it needs four surprises.'];
+export const restless = { kind: 'parcel', from: 'the neighbours', lines: ['The neighbours have noticed you.', 'The neighbours are throwing parcels at you.'] };
+export const nudge = 'It aims at where you will be if you ride on as before. Change something at the last moment: brake, turn back or speed up. Do not do the same thing twice in a row.';
 
 export const arena = {
   shape: { hx: 42, hz: 34, r: 54 }, floor: 'slab', floorCol: 0x9d978c, dust: [0xb9a894, 0x6b6058], fogDist: 900, noLights: true, stone: 0xd8d4ca, crowd: 1, bannerCount: 0, broken: 0.1,
@@ -134,8 +134,8 @@ export class Home extends Boss {
   bet(T) { const P = this.g.player, p = this.fight.ahead(T, 1, {}); this.bets.push({ T, t: 0, x: p.x, z: p.z, v: P.speed, h: P.heading, w: this.fight.yaw }); return p; }
   settleBet(b) { // missing you by a hair is not being wrong
     const P = this.g.player, F = this.fight; if (P.crashed || !this.alive || this.mode === 'think' || F.grace > 0) return; const e = Math.hypot(P.x - b.x, P.z - b.z); if (e < Math.max(11.5, 0.34 * b.v * b.T)) return; const dh = Math.abs(wrap(P.heading - b.h - b.w * b.T)), what = P.speed < b.v * 0.6 ? 'brake' : P.speed > b.v * 1.3 + 3 ? 'go' : 'turn'; void dh;
-    if (this.level > 0 && what === this.last) { if (F.t - this.said > 5) { this.said = F.t; F.line({ brake: 'It expected you to brake.', go: 'It expected you to run.', turn: 'It expected you to turn.' }[what], 1.8); } return; }
-    this.last = what; this.doubt++; this.flick = 0.55; this.sB.v += (this.doubt % 2 ? 1 : -1) * 0.5; this.sound.at('lock', { x: this.x, y: this.sY.x + 4, z: this.z }, 0.9); this.sound.at('groan', { x: this.x, y: this.sY.x, z: this.z }, 0.5, 1.7); if (this.doubt === 1 && F.t - this.said > 9) { this.said = F.t; F.line(['That was not in the plan.', 'It had you down for somewhere else.', 'It is checking its notes.'][Math.floor(Math.random() * 3)], 2); }
+    if (this.level > 0 && what === this.last) { if (F.t - this.said > 5) { this.said = F.t; F.line({ brake: 'It expected you to brake.', go: 'It expected you to speed up.', turn: 'It expected you to turn.' }[what], 1.8); } return; }
+    this.last = what; this.doubt++; this.flick = 0.55; this.sB.v += (this.doubt % 2 ? 1 : -1) * 0.5; this.sound.at('lock', { x: this.x, y: this.sY.x + 4, z: this.z }, 0.9); this.sound.at('groan', { x: this.x, y: this.sY.x, z: this.z }, 0.5, 1.7); if (this.doubt === 1 && F.t - this.said > 9) { this.said = F.t; F.line(['It did not expect that.', 'It aimed at the wrong place.', 'It has to work that out again.'][Math.floor(Math.random() * 3)], 2); }
   }
   get need() { return this.level > 1 ? 4 : 3; }
 
@@ -168,9 +168,9 @@ export class Home extends Boss {
   }
   stand(p, a) { const f = this.fences.reduce((m, e) => (e.on ? e.t : -1) < (m.on ? m.t : -1) ? e : m); f.on = true; f.t = 9; f.g.visible = true; f.g.position.set(p.x, this.floor.base(p.x, p.z), p.z); f.g.rotation.set(0, a, 0); f.o.on = true; f.o.fresh = true; f.g.updateMatrixWorld(true); this.settle(0); this.fight.freeRider(f.o); }
   *think() { // it turns to where you were, and has to sit down
-    const F = this.fight, P = this.g.player; this.mode = 'think'; this.bets.length = 0; this.sound.at('groan', { x: this.x, y: 8, z: this.z }, 1.2, 1.1); this.aim = Math.atan2(P.x - this.x, P.z - this.z); if (!this.level && !this._thought) F.line('It has to think about that.', 2.4); this._thought = true; let t = 0; yield () => { t += DT; return t > 2.4 || (t > 0.3 && Math.abs(wrap(this.aim - this.h)) < 0.16); }; this.aim = this.h; t = 0; yield () => { t += DT; return (this.legs.lifted() === 0 && Math.abs(this.w) < 0.04) || t > 1; };
+    const F = this.fight, P = this.g.player; this.mode = 'think'; this.bets.length = 0; this.sound.at('groan', { x: this.x, y: 8, z: this.z }, 1.2, 1.1); this.aim = Math.atan2(P.x - this.x, P.z - this.z); if (!this.level && !this._thought) F.line('It sits down to think. Shoot the door.', 2.4); this._thought = true; let t = 0; yield () => { t += DT; return t > 2.4 || (t > 0.3 && Math.abs(wrap(this.aim - this.h)) < 0.16); }; this.aim = this.h; t = 0; yield () => { t += DT; return (this.legs.lifted() === 0 && Math.abs(this.w) < 0.04) || t > 1; };
     F.tell('the house', 1.3); F.hits.marks.ring_(this.x, this.z, 15.5, 1.5, { col: RED }); this.legs.hold = true; yield 0.5; this.wantY = LOW; this.sound.at('hiss', { x: this.x, y: 5, z: this.z }, 1.2, 0.7); t = 0; yield () => { t += DT; return this.sY.x < LOW + 0.5 || t > 2.2; }; F.slam(this.x, this.z, 0.9); F.quake(this.x, this.z, 0.7); this.wantStep = 1; this.wantDoor = 1; yield 0.3; this.front.open = true; if (this.level > 0) this.boiler.open = true;
-    const T = 7.6 - 0.5 * this.level; t = 0; yield () => { t += DT; return t > T; }; this.front.open = this.boiler.open = false; this.wantDoor = 0; this.wantStep = 0; this.doubt = 0; this.sound.at('slam', { x: this.x, y: 5, z: this.z }, 0.6); F.line(this.level ? '' : 'It has made up its mind.', 1.6); yield 0.4; this.wantY = TALL; this.sound.at('groan', { x: this.x, y: 8, z: this.z }, 0.9, 1.2); yield 1.0; this.legs.hold = false; this.mode = 'walk'; yield 0.4;
+    const T = 7.6 - 0.5 * this.level; t = 0; yield () => { t += DT; return t > T; }; this.front.open = this.boiler.open = false; this.wantDoor = 0; this.wantStep = 0; this.doubt = 0; this.sound.at('slam', { x: this.x, y: 5, z: this.z }, 0.6); F.line(this.level ? '' : 'The door is shut again.', 1.6); yield 0.4; this.wantY = TALL; this.sound.at('groan', { x: this.x, y: 8, z: this.z }, 0.9, 1.2); yield 1.0; this.legs.hold = false; this.mode = 'walk'; yield 0.4;
   }
   hurt(n) {
     const G = this.g, a = this.h; this.flick = 1.6; if (n === 1) { G.boom(this.case.getWorldPosition(_t), 0.7); G.audio.explosion(_t, 0.7, 'ground'); this.shed(this.case, { vx: Math.cos(a) * 7, vz: -Math.sin(a) * 7, up: 4, spin: [0.4, 1, -1.6], rest: { x: 0, z: -Q }, low: 0.9, smoke: 1, weight: 1.2 }); this.sB.v -= 0.6; }

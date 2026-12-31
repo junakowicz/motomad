@@ -50,7 +50,7 @@ export const doneAt = (s, id) => !!roadOf(s).done[id];
 export const known = (s) => Object.keys(HAS).flatMap((t) => jobsIn(s, t).filter((j) => j.told)); // the ones you have been told about, for missions.js
 // how many people in a town have a fight for you, also in one you have never been to: right now, or (later) once you have ridden there. And how the map says it
 export const openIn = (s, town, later = false) => { const r = roadOf(s), once = jobsOf(town).filter((id) => !r.done[id]), n = HAS[town] || 0; return later ? n : once.filter((id) => r.work.rest[id] !== legs(s)).length + (r.work.at === legs(s) ? 0 : n - once.length); };
-export const countLine = (n, where = 'there') => (n ? `${['', 'Somebody', 'Two people', 'Three people', 'Four people', 'Five people'][n]} ${where} ${n === 1 ? 'has' : 'have'} a fight for you` : '');
+export const countLine = (n, where = 'there') => (n ? `${['', 'One person', 'Two people', 'Three people', 'Four people', 'Five people'][n]} ${where} ${n === 1 ? 'has' : 'have'} a fight job for you` : '');
 const change = (s, o) => { const r = roadOf(s); return { ...s, road: { ...r, work: { ...r.work, ...o } } }; };
 // you have heard what it is about
 export function hear(s, j) {

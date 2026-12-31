@@ -434,7 +434,7 @@ export class Game {
         const id = candidates.length
           ? candidates[(candidates.indexOf(this.weapon.id) + 1) % candidates.length]
           : null;
-        if (id) this.takeGun(id); else if (out && !this.paused && !this.hud.finished) { this.hud.message = `${lentTo(loadRpg(), 'gun', out)} HAS YOUR ${handGun(out).name}`; this.hud.messageT = 1.6; }
+        if (id) this.takeGun(id); else if (out && !this.paused && !this.hud.finished) { this.hud.message = `${lentTo(loadRpg(), 'gun', out)} IS USING YOUR ${handGun(out).name}`; this.hud.messageT = 1.6; }
       }
     };
     window.addEventListener('keydown', this._keydown);
@@ -548,16 +548,16 @@ export class Game {
     this.hud.objective = null;
     if (c) {
       if (c.type === 'launchers') {
-        this.hud.objective = { kind: 'launchers', need: c.n, have: 0, label: 'DESTROY LAUNCHERS' };
+        this.hud.objective = { kind: 'launchers', need: c.n, have: 0, label: 'DESTROY ROCKET TOWERS' };
       } else if (c.type === 'gunships') {
-        this.hud.objective = { kind: 'gunships', need: c.n, have: 0, label: 'DOWN GUNSHIPS' };
+        this.hud.objective = { kind: 'gunships', need: c.n, have: 0, label: 'SHOOT DOWN GUNSHIPS' };
       } else if (c.type === 'vertibirds' || c.type === 'hunters' || c.type === 'drones' || c.type === 'kills') {
         this.hud.objective = { kind: c.type, need: c.n, have: 0, label: 'SHOOT THEM DOWN' };
       } else if (c.type === 'milkrun') {
-        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.claim ? 'WIN THE ROAD' : c.defend ? 'FIRST, YOU OR YOURS' : `FINISH TOP ${c.pos}`, sweep: !!c.defend };
+        this.hud.objective = { kind: 'milkrun', need: c.pos, have: 99, label: c.claim ? 'WIN THE ROAD' : c.defend ? 'COME FIRST, YOU OR YOUR CREW' : `FINISH IN THE TOP ${c.pos}`, sweep: !!c.defend };
       } else if (c.type === 'delivery' && c.needHits) {
         // relic deliveries want the crate first AND blood on the road
-        this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'LAND RIDER HITS' };
+        this.hud.objective = { kind: 'hits', need: c.needHits, have: 0, label: 'HIT RIVALS' };
       }
       if (this.hud.objective && c.top) this.hud.objective.top = c.top; // and a place as well
     }
@@ -892,7 +892,7 @@ export class Game {
       const h = this.hud.hunt;
       if (h && !h.down && !h.failed && this.ais[h.idx]?.finishTime != null) {
         h.failed = true;
-        this.flash('CONTRACT FAILED — TARGET FINISHED');
+        this.flash('CONTRACT FAILED, THE TARGET HAS FINISHED');
         this.audio.beep(180, 0.4);
       }
       const o = this.hud.objective;
@@ -906,13 +906,13 @@ export class Game {
         else if (o.kind === 'kills') o.have = this.statKills + this.statCrewKills;
         else if (o.kind === 'hits') o.have = this.statHits;
         else if (o.kind === 'milkrun') { // a bonus for whoever wins it with none of them left
-          o.have = this.hud.position; if (o.sweep) { let n = 0; for (const a of this.ais) if (a.side === 'foe' && !a.eliminated) n = a.finishTime === null ? n + 1 : NaN; if (n === 0 && o.foesLeft) { this.flash('ALL OF THEM ARE OUT, NOW WIN IT'); this.audio.beep(980, 0.3); } o.foesLeft = Number.isNaN(n) ? null : n; }
+          o.have = this.hud.position; if (o.sweep) { let n = 0; for (const a of this.ais) if (a.side === 'foe' && !a.eliminated) n = a.finishTime === null ? n + 1 : NaN; if (n === 0 && o.foesLeft) { this.flash('ALL OF THEM ARE OUT, NOW COME FIRST'); this.audio.beep(980, 0.3); } o.foesLeft = Number.isNaN(n) ? null : n; }
         }
         o.done = o.kind === 'milkrun' ? o.have <= o.need : o.have >= o.need;
         if (o.done && o.kind === 'drones') this.drones.relief = false;
         if (o.done && !wasDone && o.kind !== 'milkrun') {
           // 'hits' is only half a relic delivery: the package still has to get there
-          this.flash(o.kind === 'hits' ? 'BLOOD PAID — NOW BRING THE PACKAGE IN' : o.top ? `DONE, NOW FINISH IN THE TOP ${o.top}` : 'CONTRACT FILLED');
+          this.flash(o.kind === 'hits' ? 'ENOUGH HITS, NOW BRING THE PACKAGE IN' : o.top ? `DONE, NOW FINISH IN THE TOP ${o.top}` : 'CONTRACT DONE');
           this.audio.beep(980, 0.3);
         }
       }
@@ -980,7 +980,7 @@ export class Game {
       const rc = (this._rainCol ||= this.scene.fog.color.clone().multiplyScalar(1.5));
       if (this.rainFlashPending && racing) {
         this.rainFlashPending = false;
-        this.flash('RAIN — SLICK ROAD');
+        this.flash('RAIN, THE ROAD IS SLIPPERY');
       }
       const { x: cx, y: cy, z: cz } = this.eye.focus;
       const wind = 3.5;
@@ -1065,7 +1065,7 @@ export class Game {
     pkg.fly = { t: 0, s: a.s, lat: a.lateral, up: a.pose().y + 1.0 - t.heightAt(a.s) };
     pkg.holder = null; pkg.s = s;
     pkg.lateral = this.pieces.lane(s) ?? clamp(a.lateral * 0.5, -room, room);
-    this.flash(`${a.name} LOST THE PACKAGE${this.isHome ? '' : ' — GRAB IT!'}`);
+    this.flash(`${a.name} LOST THE PACKAGE${this.isHome ? '' : ', PICK IT UP!'}`);
     this.audio.beep(760, 0.2);
   }
 
@@ -1131,7 +1131,7 @@ export class Game {
       if (!P.crashed && P.stunTimer <= 0 && !this.isHome &&
           Math.hypot(P.x - x, P.z - z) < 2.6) {
         pkg.holder = 'player'; pkg.fly = null;
-        this.flash('PACKAGE SECURED — DELIVER IT!');
+        this.flash('YOU HAVE THE PACKAGE, BRING IT IN');
         this.audio.beep(980, 0.2);
       } else {
         for (let i = 0; i < this.ais.length; i++) {
@@ -1179,10 +1179,10 @@ export class Game {
         if (thief !== null) {
           pkg.holder = thief; pkg.v = 0;
           if (thief === 'player') {
-            this.flash('PACKAGE SNATCHED — DELIVER IT!');
+            this.flash('YOU TOOK THE PACKAGE, BRING IT IN');
             this.audio.beep(980, 0.2);
           } else {
-            this.flash(`${this.ais[thief].name} SNATCHED THE PACKAGE!`);
+            this.flash(`${this.ais[thief].name} TOOK THE PACKAGE FROM YOU!`);
             this.audio.beep(420, 0.2);
           }
         }
@@ -1388,10 +1388,10 @@ export class Game {
       if (spill <= 0) {
         this.player.stun(stunDur * 0.35);
         if (stunDur > 0) this.audio.say('hurt', this.myVoice); // the plate held, the punch still lands
-        if (this.armor <= 0) this.flash('ARMOR DOWN!');
+        if (this.armor <= 0) this.flash('ARMOUR GONE!');
         this.harm.me(dmg, true); return true; // fully absorbed
       }
-      this.flash('ARMOR DOWN!');
+      this.flash('ARMOUR GONE!');
       this._hurt(spill, stunDur * 0.7);
       return false;
     }
@@ -1406,7 +1406,7 @@ export class Game {
     if (this.hp > 0 && stunDur > 0) this.audio.say('hurt', this.myVoice); // grazes pass in silence
     if (this.hp <= 0 && !this.playerDowned && !this.hud.finished) {
       this.playerDowned = true; this.outAt = this.raceT;
-      this.flash('RIDER DOWN!');
+      this.flash('RIDER OUT!');
       this.audio.say('die', this.myVoice);
       this.player.crash();
       this.audio.beep(160, 0.5);
@@ -1504,7 +1504,7 @@ export class Game {
       h.down = true;
       // relic assassin jobs also demand a top-3 finish — don't call it
       // filled while the placement clause is still open
-      this.flash(h.needPos ? `MARK DOWN — FINISH TOP ${h.needPos}` : 'CONTRACT FILLED');
+      this.flash(h.needPos ? `TARGET OUT, NOW FINISH IN THE TOP ${h.needPos}` : 'CONTRACT DONE');
       this.audio.beep(980, 0.3);
     }
   }
@@ -1527,7 +1527,7 @@ export class Game {
     this.fall = { t: 0, end: 0, top: P.y, v: this.leap(P.x, P.z, P.info.s, P.info.lateral, P.heading - P.slip, P.speed * (P.vault ? 0.7 : 1), P.vault || (P.airborne ? P.vy : 0)), px: null };
     if (P.vault) { this.audio.hit('wall', 1); this.sparks.burst({ x: P.x, y: P.y + 0.4, z: P.z }, 24, 8); }
     P.crashed = true; P.crashTimer = Infinity; P.crashSpeed = P.speed; P.speed = 0;
-    this.flash('OVER THE EDGE!');
+    this.flash('YOU FELL OFF THE CLIFF!');
     this.audio.say('die', this.myVoice, 0.12);
   }
 
@@ -1540,7 +1540,7 @@ export class Game {
     this.audio.say('die', ai.voice);
     if (ai.friend) { this.crew.out(ai, 'fell'); return; }
     if (mine) this.statKills++; else if (this.raceT - (ai.crewT ?? -99) < 4) this.statCrewKills++;
-    if (mine || Math.hypot(p.x - this.player.x, p.z - this.player.z) < 160) this.flash(`${ai.name || 'RIDER'} WENT OVER THE EDGE!`);
+    if (mine || Math.hypot(p.x - this.player.x, p.z - this.player.z) < 160) this.flash(`${ai.name || 'RIDER'} FELL OFF THE CLIFF!`);
     this.markGone(ai);
   }
 
@@ -1562,7 +1562,7 @@ export class Game {
     if (this.net && !this.net.own) return this.mine(() => this.tryShoot());
     if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
         this.over || this.raceT < 0 || this.player.crashed) return;
-    if (this.haul?.o.quiet) { this.haul.say('NO GUNS ON THIS ONE'); return; }
+    if (this.haul?.o.quiet) { this.haul.say('NO GUNS IN THIS RACE'); return; }
     const w = this.weapon;
     if (this.ammo < w.cost) {
       // dry click: the generator hasn't caught up yet
@@ -1770,7 +1770,7 @@ export class Game {
         this.net?.say('gn', { d: w.dmg, v: [dir.x, dir.y, dir.z] });
         if (this.birds.hitGunner(best, w.dmg, dir)) {
           this.statGunners++;
-          this.cash('DOOR GUNNER DOWN', 'gunners', this.statGunners);
+          this.cash('GUNNER HIT', 'gunners', this.statGunners);
           this.audio.beep(760, 0.12);
         }
       } else if (bestZone === 'mini') {
@@ -1830,7 +1830,7 @@ export class Game {
     const p = d.mesh.position;
     this.airBurst({ x: p.x, y: p.y, z: p.z }); if (!mine) return;
     this.statDrones++;
-    this.cash('DRONE DOWN', 'drones', this.statDrones);
+    this.cash('DRONE SHOT DOWN', 'drones', this.statDrones);
   }
 
   // point defence: the rocket dies in the air — a flak burst, not a
@@ -1844,7 +1844,7 @@ export class Game {
     const p = { x: r.pos.x, y: r.pos.y, z: r.pos.z };
     this.airBurst(p); if (!mine) return; this.net?.say('ic', { id: r.id });
     this.statIntercepts++;
-    this.flash('INTERCEPTED!');
+    this.flash('ROCKET SHOT DOWN!');
   }
 
   airBurst(p) {
@@ -2122,7 +2122,7 @@ export class Game {
     for (const ev of this.launchers.events) {
       if (ev.type === 'launch') {
         if (ev.atPlayer) {
-          this.flash('ROCKET! TURN!');
+          this.flash('ROCKET AHEAD OF YOU!');
           this.audio.beep(190, 0.22);
         }
         this.audio.gunshot(0.7, new THREE.Vector3(ev.x, ev.y, ev.z), 'launcher');
@@ -2188,14 +2188,14 @@ export class Game {
         if (this.armor >= 1) {
           this.damagePlayer(70, 1.6 * this.armourScale);
           P.speed *= 0.45;
-          this.flash('ARMOR ATE A ROCKET!');
+          this.flash('YOUR ARMOUR STOPPED A ROCKET!');
         } else {
           P.crash();
         }
       } else if (pd < 3.0) {
         this.damagePlayer(30, 1.2 * this.armourScale);
         P.speed *= 0.6;
-        this.flash('BLAST!');
+        this.flash('HIT BY A BLAST!');
       }
     }
     this.shake = Math.max(this.shake, clamp(1.8 - pd / 12, 0.3, 1.2));
@@ -2223,7 +2223,7 @@ export class Game {
     this.shake = Math.max(this.shake, mine ? 0.5 : 0.1); if (!mine) return;
     this.statLaunchers++;
     this.hud.launcherInfo = null;
-    this.cash('LAUNCHER DESTROYED', 'launchers', this.statLaunchers);
+    this.cash('ROCKET TOWER DESTROYED', 'launchers', this.statLaunchers);
   }
 
   // 12th hit lands: send it into the death plunge (blast comes on impact)
@@ -2255,7 +2255,7 @@ export class Game {
       else if (pd < 18 * reach) {
         P.stun(1.3 * this.armourScale); this.audio.say('hurt', this.myVoice, 0.12);
         P.speed *= 0.55;
-        this.flash('BLAST!');
+        this.flash('HIT BY A BLAST!');
       }
     }
     this.shake = Math.max(this.shake, clamp(2.4 - pd / 18, 0.5, 1.6));
@@ -2293,7 +2293,7 @@ export class Game {
       else if (pd < 14 * reach) {
         P.stun(1.3 * this.armourScale); this.audio.say('hurt', this.myVoice, 0.12);
         P.speed *= 0.55;
-        this.flash('BLAST!');
+        this.flash('HIT BY A BLAST!');
       }
     }
     this.shake = Math.max(this.shake, clamp(2 - pd / 20, 0.4, 1.3));
@@ -2452,7 +2452,7 @@ export class Game {
     this.playerImmunT = this.immunTime; // no chain-stuns
     this.sparks.burst(end, 16, 6);
     this.shake = Math.max(this.shake, 0.55);
-    this.flash('SHOT!');
+    this.flash('YOU ARE HIT!');
     this.audio.thud();
   }
 
@@ -2958,7 +2958,7 @@ export class Game {
       h.racers = remaining;
     }
 
-    if (P.info.crashedNow) this.flash('CRASHED!');
+    if (P.info.crashedNow) this.flash('YOU CRASHED!');
     else if (P.info.landed > 7) { this.flash('HARD LANDING'); this.audio.thud(0.8); this.audio.say('hurt', this.myVoice, 0.05); }
     if (h.messageT > 0) {
       h.messageT -= dt;
@@ -3002,7 +3002,7 @@ export class Game {
   cash(what, k, n) {
     if (this.hud.finished) return; const T = TALLY[k], c = count(k), next = ahead(k, c.n);
     this.flash(`${what} · SCORE\u00a0+${PAY[k]} · ${n}\u00a0${n === 1 ? T.one : T.many}`);
-    this.hud.small = `${c.n} IN ALL · ${c.perk ? `PERK: ${c.perk.name} ${roman(c.perk.lvl)}, ${c.perk.text.toUpperCase()}` : c.boost ? 'BOOST: ARMOUR, GUN AND BULLET TIME FULL' : `${next.perk ? 'PERK' : 'BOOST'} AT ${next.at}`}`;
+    this.hud.small = `${c.n} IN ALL, ${c.perk ? `BONUS: ${c.perk.name} ${roman(c.perk.lvl)}, ${c.perk.text.toUpperCase()}` : c.boost ? 'ARMOUR, GUN AND BULLET TIME FULL' : `${next.perk ? 'BONUS' : 'REFILL'} AT ${next.at}`}`;
     this.hud.round = c.boost; if (!c.boost) return;
     if (c.perk) { this.perksWon = [...this.perksWon.filter((p) => p.k !== k), c.perk]; this.gain(T.mod(c.perk.lvl - 1), T.mod(c.perk.lvl)); }
     if (!this.playerDowned) { this.armor = this.armorMax; this.ammo = this.ammoMax; this.btMeter = 1; }

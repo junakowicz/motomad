@@ -106,7 +106,7 @@ export const EMBLEMS = [
   { id: 'crow', name: 'THE CROW', draw: (g) => put(g, 'crow', 0, 0, 1) },
   { id: 'jaw', name: 'THE GRIN', draw: (g) => put(g, 'teeth', 0, 0, 1) },
 ];
-export const GROUNDS = [['disc', 'ROUND'], ['shield', 'SHIELD'], ['nut', 'NUT'], ['patch', 'PATCH'], ['none', 'NO GROUND']];
+export const GROUNDS = [['disc', 'ROUND'], ['shield', 'SHIELD'], ['nut', 'NUT'], ['patch', 'PATCH'], ['none', 'NO BACKGROUND']];
 const GROUND = { disc: ring(0, 0, 97), shield: 'M-84 -88Q0 -104 84 -88L84 4C82 50 44 84 0 99C-44 84 -82 50 -84 4Z', nut: poly([0, 1, 2, 3, 4, 5].map((i) => [Math.cos((i * Math.PI) / 3 + Math.PI / 6) * 104, Math.sin((i * Math.PI) / 3 + Math.PI / 6) * 104])), patch: 'M-92 -90L-30 -94L40 -89L93 -92L90 -20L94 40L90 91L20 94L-50 90L-93 93L-90 30L-95 -30Z' };
 export const LOGO0 = { emblem: 'cap', ground: 'disc', ink: 3, base: 2, own: null };
 export function drawLogo(g, logo, cx, cy, R) {

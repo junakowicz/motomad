@@ -15,7 +15,7 @@ const chip = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 // ---- the oilskin -----------------------------------------------------------
 // Cotton with forty coats of linseed oil in it: yellow where it is rubbed, brown where it folds. It is a coat, and it buttons to one side.
 const oilskin = {
-  pad: 0.007, name: 'THE YELLOW OILSKIN', sleeve: 1.04, from: 'ember', text: 'Nan had it on the night the Salt Mercy ran aground, and it is still dry inside. It smells of oil and of somebody else’s tobacco.', fly: 1, tails: ['oilskin'], deep: 0.006,
+  pad: 0.007, name: 'THE YELLOW OILSKIN', sleeve: 1.04, from: 'ember', text: 'Nan wore it on the night when the Salt Mercy ran aground, and it is still dry inside. Rain does not cost you any grip in it.', fly: 1, tails: ['oilskin'], deep: 0.006,
   loose: { spine_01: 0.001, upperarm: 0.0015, lowerarm: 0.0015 }, folds: 0, tint: (b) => (b === 'thigh' || b === 'calf' || b === 'pelvis' ? [0, 1, 0] : null), fits: { back: ['spine', 'bottles', 'spanner', 'hump'] }, stands: (a) => 0.012 * ss(0.3, 1.3, a),
   look: (C) => ({ base: mix(0x7f6122, C.rider, 0.04), dark: 0x1b2023, acc: mix(0x7f6122, C.rider, 0.04), legs: 0x23292b, stuff: [0.44, 0, 0.8], mask: [0, 0.35, 0], patch: 0 }), boot: 0x14191a, trim: 0x262a29,
   build: (c, C) => {
@@ -54,7 +54,7 @@ const oilskin = {
 // It does not blow up like a balloon when the air goes: a tube runs down every limb, and when the tube fills, it pulls the lacing
 // tight and the whole suit with it. Cut for somebody who was never called up.
 const lastlift = {
-  pad: 0.006, name: 'THE SPARE SUIT', sleeve: 1.03, from: 'gantry', text: 'There were eleven seats on the last lift and twelve suits. It has never been anywhere. Whatever hits you, it squeezes back.', deep: 0.012,
+  pad: 0.006, name: 'THE SPARE SUIT', sleeve: 1.03, from: 'gantry', text: 'An unused space suit. The last lift had twelve suits but only eleven seats. It presses back when you are hit, so stuns do not last as long.', deep: 0.012,
   loose: {}, folds: 0, tint: (b, t) => ((b === 'lowerarm' && t > 0.62) || b === 'neck_01' ? [0, 1, 0] : null), fits: { back: ['spanner', 'cape', 'bottles'] }, stands: (a) => 0.012 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x5b5e50, C.rider, 0.1), dark: 0x23241f, acc: mix(0x5b5e50, C.rider, 0.1), legs: 0x23241f, stuff: [0.55, 0.05, 0.6], mask: [0, 0.45, 0], patch: 0 }), boot: 0x2b2a24, trim: 0x3a3a31,
   build: (c, C) => {

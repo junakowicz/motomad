@@ -22,8 +22,8 @@ const LEAD = hex(0x7c3020), HULLC = hex(0x2b3338), OLDW = hex(0xb9b19c), GRAN = 
 const top = (z) => 13 + 2.6 * Math.max(0, (z - 6) / 14) ** 1.6; // the deck runs up to the bow
 const stem = (y) => STEM + RAKE * (y / 15.5) ** 1.3, half = (z, y) => { const s = stem(y), t = clamp((z - 1) / (s - 1), 0, 1), k = y / 15.5, b = BEAM * (1 - t ** (1.55 + 1.5 * k)); return b * (y < 2 ? 0.62 + 0.38 * Math.sqrt(1 - (1 - y / 2) ** 2) : 1); };
 
-export const says = ['It has let go of some plates. Now it throws both.', 'The mast is gone. It has stopped waiting for the tide.'];
-export const nudge = 'Get a bollard between you and it when it throws. Then make it follow you round that bollard.';
+export const says = ['A plate came off. Now it throws both anchors.', 'The mast is down. It keeps moving while an anchor is out.'];
+export const nudge = 'When it throws an anchor, keep a bollard between you and the ship. Then make it follow you round that bollard.';
 
 // ---- the place: a graving dock with nothing in it but this ------------------------------------------------
 export const arena = {

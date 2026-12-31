@@ -50,22 +50,22 @@ export function Choices({ items, onEsc }) {
 
 // net: the others ride on, so nothing stops and nothing starts again
 // stop: the one thing to do besides going on, in a long haul: { name, line, sure, go }. It can't be taken back, so it asks
-export const Stop = ({ stop, onResume, extra = [] }) => { const [sure, ask] = useState(false); return <>{sure && <p className="hl-sure">If you give up now, the job has failed. You keep what the roads have brought you so far.</p>}<Choices key={sure ? 1 : 0} onEsc={sure ? () => ask(false) : undefined} items={sure ? [{ name: 'NO, GO ON', go: () => ask(false), test: 'stop-no' }, { name: stop.sure, line: stop.line, go: stop.go, test: 'stop-yes' }] : [{ name: 'RESUME', go: onResume, test: 'resume' }, ...extra, { name: stop.name, line: stop.line, go: () => ask(true), test: 'stop' }]} /></>; };
+export const Stop = ({ stop, onResume, extra = [] }) => { const [sure, ask] = useState(false); return <>{sure && <p className="hl-sure">If you give up now, the long haul has failed. You keep what you have earned on the roads so far.</p>}<Choices key={sure ? 1 : 0} onEsc={sure ? () => ask(false) : undefined} items={sure ? [{ name: 'NO, CONTINUE', go: () => ask(false), test: 'stop-no' }, { name: stop.sure, line: stop.line, go: stop.go, test: 'stop-yes' }] : [{ name: 'RESUME', go: onResume, test: 'resume' }, ...extra, { name: stop.name, line: stop.line, go: () => ask(true), test: 'stop' }]} /></>; };
 export function Paused({ place, onResume, onRestart, onExit, exitName, season, net = null, stop = null }) {
   return (
     <div className="mm rr rr-pause" style={grunge().vars} data-testid="paused">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
-        <h2 className="mm-title">{!net ? 'PAUSED' : net.early ? 'NOT YET' : 'STILL RACING'}</h2>
-        {net && <p className="mm-sub">{net.early ? `The race starts as soon as everybody is there.${net.wait?.length ? ` Still loading: ${net.wait.join(', ')}.` : ''}` : net.home ? 'You are home. The others are still riding.' : 'With others there is no pause. Your bike is still on the road.'}</p>}
+        <h2 className="mm-title">{!net ? 'PAUSED' : net.early ? 'WAITING FOR THE OTHERS' : 'STILL RACING'}</h2>
+        {net && <p className="mm-sub">{net.early ? `The race starts when everybody has loaded it.${net.wait?.length ? ` Still loading: ${net.wait.join(', ')}.` : ''}` : net.home ? 'You have finished. The others are still riding.' : 'In a race with friends there is no pause. Your bike is still on the road.'}</p>}
         {stop ? <Stop stop={stop} onResume={onResume} /> : <Choices onEsc={net ? onResume : undefined} items={net ? [
           { name: net.early ? 'WAIT' : 'RESUME', go: onResume, test: 'resume' },
-          ...(net.early && net.boss && net.wait?.length ? [{ name: 'START WITHOUT THEM', line: `${net.wait.join(', ')} can still join while you ride`, go: net.onGo, test: 'start-now' }] : []),
-          { name: 'LEAVE THE RACE', line: net.boss ? 'You are the boss: this ends it for everybody' : net.early ? 'They ride without you' : net.home ? 'Your place counts, but the pay comes with the results' : 'You count as wrecked', go: onExit, test: 'quit' },
+          ...(net.early && net.boss && net.wait?.length ? [{ name: 'START WITHOUT THEM', line: `${net.wait.join(', ')} can still join during the race`, go: net.onGo, test: 'start-now' }] : []),
+          { name: 'LEAVE THE RACE', line: net.boss ? 'You opened the room, so this ends the race for everybody' : net.early ? 'The others ride on without you' : net.home ? 'Your place counts, and you are paid when the results are in' : 'It counts as a wreck', go: onExit, test: 'quit' },
         ] : [
           { name: 'RESUME', go: onResume, test: 'resume' },
-          { name: 'RESTART', line: 'Back to the start line', go: onRestart, test: 'restart' },
-          { name: exitName, line: season ? 'The season is saved. This race starts again' : 'This run will not count', go: onExit, test: 'quit' },
+          { name: 'RESTART', line: 'Start this race again', go: onRestart, test: 'restart' },
+          { name: exitName, line: season ? 'The season is saved. This race starts again' : 'This ride will not count', go: onExit, test: 'quit' },
         ]} />}
       </div>
     </div>
@@ -79,11 +79,11 @@ export function Broken({ place, title, children, onExit, items }) {
 
 // no picture, or no race at all: see start.js. note: what it costs you, which is nothing. again: start over
 export function Dark({ what, place, note, onExit, exitName, again }) {
-  const { level, auto, late, asleep } = what, least = level === 'potato', full = 'Most likely your graphics card ran out of room.';
-  const why = asleep ? 'The computer took the graphics card away while you were in another window.' : least ? `${full} Close other tabs and programs, or set RESOLUTION to 240 in the settings.` : auto ? `${full} From now on the game draws less: DETAIL AUTO starts at POTATO.` : `${full} You have set DETAIL to ${level.toUpperCase()}.`;
-  const items = [{ name: 'START AGAIN', line: asleep || least ? undefined : auto ? 'With less detail this time' : 'Sets DETAIL to POTATO', go: () => { if (!asleep && !least && !auto) saveSettings({ ...loadSettings(), detail: 'potato' }); again(); }, test: 'dark-again' }];
-  if (!asleep && !least && !auto) items.push({ name: 'TRY AS IT IS', line: `DETAIL stays on ${level.toUpperCase()}`, go: again, test: 'dark-same' });
-  return <Broken place={place} title={late ? 'THE PICTURE IS GONE' : 'IT DID NOT LOAD'} onExit={onExit} items={again ? [...items, { name: exitName, go: onExit, test: 'quit' }] : undefined}>{why} {note}</Broken>;
+  const { level, auto, late, asleep } = what, least = level === 'potato', full = 'Your graphics card has probably run out of memory.';
+  const why = asleep ? 'The computer needed the graphics card for another window.' : least ? `${full} Close other tabs and programs, or set RESOLUTION to 240 in the settings.` : auto ? `${full} From now on the game draws less, because DETAIL AUTO starts at POTATO.` : `${full} You have set DETAIL to ${level.toUpperCase()}.`;
+  const items = [{ name: 'START AGAIN', line: asleep || least ? undefined : auto ? 'With less detail' : 'Sets DETAIL to POTATO', go: () => { if (!asleep && !least && !auto) saveSettings({ ...loadSettings(), detail: 'potato' }); again(); }, test: 'dark-again' }];
+  if (!asleep && !least && !auto) items.push({ name: 'TRY AGAIN UNCHANGED', line: `DETAIL stays on ${level.toUpperCase()}`, go: again, test: 'dark-same' });
+  return <Broken place={place} title={late ? 'THE PICTURE WAS LOST' : 'THE RACE DID NOT LOAD'} onExit={onExit} items={again ? [...items, { name: exitName, go: onExit, test: 'quit' }] : undefined}>{why} {note}</Broken>;
 }
 
 export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH'}`;
@@ -95,7 +95,7 @@ export function Board({ rows }) {
       {rows.map((r, i) => (
         <tr key={r.name} className={`${r.me ? 'me' : ''} ${r.pal ? 'pal' : ''} ${r.side ? 'ours' : ''} ${r.out ? 'out' : ''} ${r.gone ? 'gone' : ''}`} style={{ '--i': i }}>
           <td>{r.n ?? i + 1}</td>
-          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.pack && <b className="rr-pack" data-testid="had-package">PACKAGE</b>}{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOURS'}</b>}{r.gang && <u className="rr-gang" data-testid="gang">{POWERS[r.gang] && <img src={bannerArt(r.gang)} alt="" />}{GANGS[r.gang].name}</u>}{r.rival && <small>{star(r.rival.stars)} {!r.gang && !r.pack && r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
+          <td><s>{r.as || (r.me ? riderName() : r.name)}</s>{r.pack && <b className="rr-pack" data-testid="had-package">PACKAGE</b>}{r.side && <b>{r.side === 'guest' ? 'GUEST' : 'YOUR CREW'}</b>}{r.gang && <u className="rr-gang" data-testid="gang">{POWERS[r.gang] && <img src={bannerArt(r.gang)} alt="" />}{GANGS[r.gang].name}</u>}{r.rival && <small>{star(r.rival.stars)} {!r.gang && !r.pack && r.rival.tag}{!r.side && !r.bare && machineOf(r.name) && <i>{machineOf(r.name).name}</i>}</small>}</td>
           <td>{r.value}</td>
         </tr>
       ))}
@@ -109,17 +109,17 @@ const friendOf = (r) => (r.side === 'crew' ? RECRUITS[r.id] : r.side === 'guest'
 
 // what became of the package, and what that means for the places (package.js)
 function packLine({ how, mine, who, place, own }) {
-  const line = 'The first one over the line wins.';
-  if (how === 'in') return !mine ? `${who} brought the package in, and that wins the run.` : place > 1 ? `You were ${nth(place).toLowerCase()} over the line, but you brought the package in. That wins the run.` : 'You brought the package in, and nobody was faster.';
-  if (how === 'last') return `${!mine ? `${who} came last with the package` : own ? 'Only your own riders were behind you' : 'You came last with the package'}, so it doesn’t count. ${line}`;
-  return how === 'none' ? `Nobody brought the package in. ${line}` : mine ? 'You were wrecked with the package, so it never got there.' : null;
+  const line = 'So the first rider over the line wins.';
+  if (how === 'in') return !mine ? `${who} brought the package over the line and wins the run.` : place > 1 ? `You finished ${nth(place).toLowerCase()}, but you brought the package over the line, so you win the run.` : 'You came first and brought the package over the line.';
+  if (how === 'last') return `${!mine ? `${who} came last with the package` : own ? 'Only your own crew finished behind you' : 'You came last with the package'}, so it does not count. ${line}`;
+  return how === 'none' ? `Nobody brought the package over the line. ${line}` : mine ? 'You were wrecked while you had the package.' : null;
 }
 
 // what all this scrap is for: the thing you pinned, or the cheapest one that only needs paying
 function saving() {
   const s = loadRpg(), list = missions(s).filter((m) => m.price), m = list.find((q) => q.id === s.goal) || list.filter((q) => q.next?.key === 'buy').sort((a, b) => a.price - b.price)[0]; if (!m) return null;
   if (m.next?.key !== 'buy') return ['', `${m.name}.`, `Next: ${m.next.text}`];
-  return s.scrap >= m.price ? ['big', `YOU CAN PAY FOR ${m.name}`, `${m.who} in ${cap(m.town)} is waiting. ${m.price} scrap.`] : ['', `Saving for ${m.name}.`, `${s.scrap} of ${m.price} scrap.`];
+  return s.scrap >= m.price ? ['big', `YOU HAVE ENOUGH SCRAP FOR ${m.name}`, `${m.who} in ${cap(m.town)} sells it for ${m.price} scrap.`] : ['', `You are saving for ${m.name}.`, `${s.scrap} of ${m.price} scrap.`];
 }
 
 // what the ride changed for the crew and for the town, one plain line each
@@ -128,31 +128,31 @@ function News({ sum, dest }) {
   const crew = n?.crew || [], lines = [], gone = new Set(n?.quit), founded = useMemo(() => !!loadRpg().founded, []);
   const sg = n?.siege, gang = sg && GANGS[sg.gang].name, held = sg?.what === 'held';
   const pw = n?.power, them = pw && POWERS[pw.id].name;
-  if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `THE WAY TO THE BANNER IN ${SETTLEMENTS[pw.town].name} IS OPEN`, pw.now ? 'They’re standing under it, and they won’t take it down by themselves. You’ll have to fight them for it on foot, right now.' : 'They won’t take it down by themselves. You couldn’t ride any further, so go there when you’re ready, and fight for it on foot.'] : ['bad', `The banner still flies over ${cap(pw.town)}.`, 'You can race them for it again. The job is on the board.']);
-  if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They paid, and they were quiet about it.'] : ['bad', `${them} beat your team.`, pw.stake ? `It cost you ${pw.stake} scrap.` : '']);
-  if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'THERE IS SOMETHING TO DECIDE', `${cap(pw.who)} wants to talk to you in ${cap(POWERS[pw.id].from.town)} before you ride again.`] : ['big', pw.next ? 'THERE IS ONE MORE THING TO DO' : `${them} ARE FINISHED`, pw.next ? `Next: ${cap(pw.next)}. It is in the ledger.` : `${cap(pw.who)} is waiting for you in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens now.`]);
+  if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `YOU MAY FIGHT FOR THE BANNER IN ${SETTLEMENTS[pw.town].name}`, pw.now ? 'The people who guard the banner will not take it down for you. You have to fight them on foot, and you do it now.' : 'The people who guard the banner will not take it down for you. You were in no state to fight, so go there when you are ready.'] : ['bad', `The banner is still flying over ${cap(pw.town)}.`, 'You can win the race for it another time. The contract is on the board.']);
+  if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They have paid you what was agreed.'] : ['bad', `${them} beat your crew.`, pw.stake ? `It cost you ${pw.stake} scrap.` : '']);
+  if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'YOU HAVE TO DECIDE SOMETHING', `${cap(pw.who)} in ${cap(POWERS[pw.id].from.town)} wants to talk to you before your next ride.`] : ['big', pw.next ? 'ONE LAST DECISION' : `${them} ARE BEATEN`, pw.next ? `The next contract is ${cap(pw.next)}. You find it in the ledger.` : `${cap(pw.who)} is waiting in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens to their leader.`]);
   if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap} scrap.` : ''}`]);
-  if (sum.sweep) lines.push(['big', 'NOT ONE OF THEM GOT HOME', `+${sum.sweep.scrap} scrap and +${sum.sweep.xp} xp on top.${sg?.all ? ' Nobody will be in a hurry to try that again.' : ''}`]);
-  if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.first === 'you' ? 'You' : cap(n.first)} got there first. ${gang} went home.`]);
-  if (sg?.what === 'fell') lines.push(['big bad', `${SETTLEMENTS[sg.town].name} HAS FALLEN`, `${gang} pulled the flag down and kept one road. Win it back, then plant again.`]);
-  if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE COMING`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
-  if (sg?.what === 'waits') lines.push(['bad', `${cap(sg.town)} is still waiting for you.`, `${ridesLeft(sg.left).replace(/^./, (c) => c.toUpperCase())} before ${gang} take it.`]);
-  if (n?.plant) lines.push(['big', 'THE TOWN IS READY FOR A FLAG', `${town} has seen enough. ${sum.back ? 'Ride there' : 'Go in'} and plant it.`]);
-  else if (n?.won && n.arena) lines.push(['big', 'EVERY ROAD IS OURS. THE ARENA IS OPEN.', `${BOSSES[idOf(dest)]?.name || 'Something'} is waiting in ${town}.`]);
-  else if (n?.won && !held) lines.push(['', `You won the road into ${town}.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One road' : `${n.legsLeft} roads`} still to win for this town.` : '']);
-  if (n?.first && !n.won && !held && n.open) lines.push(n.first === 'you' ? ['', 'You came first.', `To win the road into ${town}, ride it on its own contract.`] : ['', `${cap(n.first)} came first.`, `To win the road into ${town}, it has to be you.`]);
-  if (n?.won && sum.from && !sum.both) lines.push(['', `It counts for ${town} only.`, `To win it for ${cap(sum.from)} too, take the contract for riding back.`]);
-  if (n?.arena && !n.won && !sum.back) lines.push(['', `The arena in ${town} is still open.`, '']);
+  if (sum.sweep) lines.push(['big', 'YOU TOOK ALL OF THEM OUT', `You get ${sum.sweep.scrap} scrap and ${sum.sweep.xp} experience more for it.${sg?.all ? ' They will not come back soon.' : ''}`]);
+  if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.first === 'you' ? 'You' : cap(n.first)} came first, and ${gang} gave up the attack.`]);
+  if (sg?.what === 'fell') lines.push(['big bad', `YOU HAVE LOST ${SETTLEMENTS[sg.town].name}`, `${gang} took down your flag and hold one road. Win that road again, and then plant the flag.`]);
+  if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE GOING TO ATTACK`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
+  if (sg?.what === 'waits') lines.push(['bad', `${cap(sg.town)} still needs your help.`, `${ridesLeft(sg.left).replace(/^./, (c) => c.toUpperCase())} before ${gang} take it.`]);
+  if (n?.plant) lines.push(['big', 'YOU CAN PLANT YOUR FLAG', `You have done everything ${town} asks for. ${sum.back ? 'Ride there' : 'Go into the town'} and plant your flag.`]);
+  else if (n?.won && n.arena) lines.push(['big', 'YOU HAVE WON EVERY ROAD. THE ARENA IS OPEN.', `The boss in ${town} is ${BOSSES[idOf(dest)]?.name || 'a very large machine'}.`]);
+  else if (n?.won && !held) lines.push(['', `You have won the road into ${town}.`, founded && n.legsLeft ? `${n.legsLeft === 1 ? 'One more road' : `${n.legsLeft} more roads`} to win for this town.` : '']);
+  if (n?.first && !n.won && !held && n.open) lines.push(n.first === 'you' ? ['', 'You came first.', `To win the road into ${town} you also need the contract for it.`] : ['', `${cap(n.first)} came first.`, `To win the road into ${town}, you have to come first yourself.`]);
+  if (n?.won && sum.from && !sum.both) lines.push(['', `It is won for ${town} only.`, `To win it for ${cap(sum.from)} as well, take the contract for the way back.`]);
+  if (n?.arena && !n.won && !sum.back) lines.push(['', `The boss in ${town} is still waiting for you.`, '']);
   if (sum.partWon) lines.push(['', `${sum.partWon} is in your bag.`, '']);
   const goal = useMemo(saving, [sum]); if (goal) lines.push(goal);
-  if (up) lines.push(['up', `LEVEL ${up.level}${up.fresh ? `. THEY CALL YOU ${up.name}` : ''}`, levelSays()]);
+  if (up) lines.push(['up', `LEVEL ${up.level}${up.fresh ? `. YOUR RANK IS NOW ${up.name}` : ''}`, levelSays()]);
   if (!lines.length && !crew.length) return null;
   return (
     <div className="rr-sheet rr-news" data-testid="news">
       {lines.map(([k, a, b]) => <p key={a} className={k}><b>{a}</b> {k === 'up' ? <><PointsTag n={toSpend()} /><u>{b}</u></> : b}</p>)}
       {crew.map((c) => (
-        <p key={c.id} className={gone.has(c.name) || c.out || c.hits ? 'bad' : ''}><b>{c.name}</b> {gone.has(c.name) ? `left you. You can say sorry in ${cap(RECRUITS[c.id].town)}.`
-          : c.by ? `was wrecked by you, and is hurt for ${c.hurt} rides.` : c.out ? `crashed, and is hurt for ${c.hurt} rides.` : c.hits ? 'was hit by you and has noticed.' : `came ${nth(c.pos).toLowerCase()}.`}
+        <p key={c.id} className={gone.has(c.name) || c.out || c.hits ? 'bad' : ''}><b>{c.name}</b> {gone.has(c.name) ? `has left your crew. You can apologise in ${cap(RECRUITS[c.id].town)}.`
+          : c.by ? `was wrecked by you and cannot ride for ${c.hurt} rides.` : c.out ? `crashed and cannot ride for ${c.hurt} rides.` : c.hits ? 'was hit by you and is angry about it.' : `finished ${nth(c.pos).toLowerCase()}.`}
           {!gone.has(c.name) && <span aria-label={`trust ${c.trust} of 3`}>{[1, 2, 3].map((i) => <img key={i} src={art} alt="" className={i <= c.trust ? '' : 'off'} />)}{c.trust > (c.was ?? c.trust) ? 'trusts you more' : c.trust < (c.was ?? c.trust) ? 'trusts you less' : ''}</span>}</p>
       ))}
     </div>
@@ -163,7 +163,7 @@ function News({ sum, dest }) {
 function BestLine({ t, old, fresh }) {
   const by = old && `${Math.abs(t - old).toFixed(2)} s`;
   return fresh && old ? <span className="won" data-testid="best">NEW BEST: {formatTime(t)}, {by} faster</span>
-    : <span data-testid="best">{!old ? `Your first time on this road: ${formatTime(t)}. That is the one to beat.` : t === old ? `Exactly your best time again: ${formatTime(t)}` : `Your time: ${formatTime(t)}. Your best is ${formatTime(old)}, ${by} faster.`}</span>;
+    : <span data-testid="best">{!old ? `This was your first time on this road: ${formatTime(t)}. The next time you can try to beat it.` : t === old ? `You matched your best time: ${formatTime(t)}` : `Your time was ${formatTime(t)}. Your best is ${formatTime(old)}, which is ${by} faster.`}</span>;
 }
 
 // outside the wasteland the score is experience, and here is where it goes
@@ -176,8 +176,8 @@ function Gained({ xp: { gain, was, level, xp } }) {
 }
 
 const EARN = [ // what each pays is in career.js
-  ['Rider hits', 'hits'], ['Bike hits', 'bikeHits'], ['Trucks', 'tankers'], ['Armour wrecked', 'armour'], ['Door gunners', 'gunners'],
-  ['Aircraft', 'gunships'], ['Launchers', 'launchers'], ['Barrels', 'barrels'], ['Riders downed', 'kills'], ['Rockets shot down', 'intercepts'], ['Drones downed', 'drones'],
+  ['Hits on riders', 'hits'], ['Hits on bikes', 'bikeHits'], ['Trucks', 'tankers'], ['Armour destroyed', 'armour'], ['Door gunners', 'gunners'],
+  ['Aircraft', 'gunships'], ['Rocket towers', 'launchers'], ['Fuel drums', 'barrels'], ['Riders taken out', 'kills'], ['Rockets shot down', 'intercepts'], ['Drones shot down', 'drones'],
 ].map(([label, k]) => [label, k, PAY[k]]);
 
 // net: a race with others, { season, setup, seat, onNext } as it was at the start; the boss writes the season down (Lan.jsx)
@@ -185,37 +185,37 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
   const [v] = useState(() => (season ? settle(season, hud.results) : net ? verdict(net.season, net.setup, hud.results, net.seat) : null)); // counts from here on, whatever happens to the page
   const pals = new Set((net?.setup.grid || []).filter((g) => g.human).map((g) => g.name));
   const rows = v ? v.rows : hud.results, me = rows.find((r) => r.isPlayer) || { pos: rows.length }, e = hud.earned, sum = leg?.summary;
-  const items = net ? [{ name: !v ? 'TO THE LOBBY' : v.over ? 'FINAL STANDINGS' : 'THE TABLE', line: v && !v.over ? `Next: ${v.next}` : null, go: net.onNext, test: 'net-next' }] : season ? [
+  const items = net ? [{ name: !v ? 'TO THE LOBBY' : v.over ? 'FINAL STANDINGS' : 'THE STANDINGS', line: v && !v.over ? `Next: ${v.next}` : null, go: net.onNext, test: 'net-next' }] : season ? [
     v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
     { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
-  ].filter(Boolean) : leg ? [sum && leg.onTown && { name: sum.news?.power?.now ? 'TO THE BANNER' : `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
+  ].filter(Boolean) : leg ? [sum && leg.onTown && { name: sum.news?.power?.now ? 'FIGHT FOR THE BANNER' : `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
     : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: 'MAIN MENU', go: onExit, test: 'results-exit' }];
   return (
     <div className={`mm rr ${v ? `sn-res ${v.kind}` : ''}`} style={grunge().vars} data-testid="results">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
-        <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'VICTORY' : `${nth(me.pos)} PLACE`}</h2>
+        <h2 className="mm-title">{me.out ? 'WRECKED' : me.pos === 1 ? 'YOU WON' : `${nth(me.pos)} PLACE`}</h2>
         {v?.home && <GoesHome v={v} mine={net ? v.me : undefined} />}
         {v?.kind === 'full' && <p className="mm-sub" data-testid="season-points">{v.got ? `${v.got} point${v.got > 1 ? 's' : ''} for you` : 'No points'}, {v.pts} in all. That is {nth(v.place).toLowerCase()} in the championship.</p>}
         {hud.run && packLine(hud.run) && <p className="mm-sub" data-testid="package-end">{packLine(hud.run)}</p>}
         {hud.mark && <div className="rr-leg"><BestLine {...hud.mark} /></div>}
         {sum && (
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
-            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU NEVER REACHED ${leg.dest}` : `YOU MADE IT TO ${leg.dest}`}</b>
-            {sum.back && <span data-testid="woke">Somebody dragged you back to {cap(sum.back)}.</span>}
-            <span>+{sum.scrap} scrap, +{sum.xp} xp{sum.relicWon && `. ${sum.relicWon} is yours`}</span>
+            <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU DID NOT REACH ${leg.dest}` : `YOU HAVE REACHED ${leg.dest}`}</b>
+            {sum.back && <span data-testid="woke">You were wrecked, and somebody brought you back to {cap(sum.back)}.</span>}
+            <span>+{sum.scrap} scrap, +{sum.xp} XP{sum.relicWon && `. You get ${sum.relicWon}`}</span>
             {sum.life && <LifeNews n={sum.life} />}
             {sum.best && <BestLine {...sum.best} />}
             {sum.trustWon && <span className="won" data-testid="trust-won">{cap(sum.trustWon)} trusts you</span>}
             {sum.news?.power?.text && <span className="told" data-testid="told-power"><b>{sum.news.power.who}</b> {sum.news.power.text}</span>}
-            {sum.told && <span className="told" data-testid="told"><b>{sum.told.who}</b> {sum.told.text}{!sum.contractOk && ' '}{!sum.contractOk && <i>The job is still on the board.</i>}</span>}
+            {sum.told && <span className="told" data-testid="told"><b>{sum.told.who}</b> {sum.told.text}{!sum.contractOk && ' '}{!sum.contractOk && <i>The contract is still on the board.</i>}</span>}
           </div>
         )}
         {e && (
           <div className="rr-sheet rr-pay">
             <table><tbody>
               <tr style={{ '--i': 0 }}><td>Your place</td><td /><td>{e.purse}</td></tr>
-              {EARN.filter(([, k]) => e[k] > 0).map(([label, k, rate], i) => <tr key={k} style={{ '--i': i + 1 }}><td>{label}{TALLY[k] && <small>{e.tally[k]} in all{perkAhead(k, e.tally[k]) > 0 && `, perk at ${perkAhead(k, e.tally[k])}`}</small>}</td><td>{e[k]} × {rate}</td><td>{e[k] * rate}</td></tr>)}
+              {EARN.filter(([, k]) => e[k] > 0).map(([label, k, rate], i) => <tr key={k} style={{ '--i': i + 1 }}><td>{label}{TALLY[k] && <small>{e.tally[k]} in all{perkAhead(k, e.tally[k]) > 0 && `, a bonus at ${perkAhead(k, e.tally[k])}`}</small>}</td><td>{e[k]} × {rate}</td><td>{e[k] * rate}</td></tr>)}
             </tbody></table>
             {e.perks.map((p) => <p className="rr-won" key={p.k} data-testid="perk-won"><b>{p.name} {roman(p.lvl)}</b> {p.text}, from now on</p>)}
             {e.xp ? <Gained xp={e.xp} /> : <div className="rr-total"><b>{e.total}</b><span>SCORE</span></div>}

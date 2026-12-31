@@ -38,9 +38,9 @@ export function Letter({ onAnswer }) {
 }
 
 const LAST = [
-  'Nineteen towns, one small brown mushroom each. It is by the fire in every one of them, next to the kettle, where it is in the way.',
-  'Nobody won. That is what people say when you ask who won. They say it politely, and then they ask you to sit down.',
-  'The roads are still bad. The crates still have to get there. Somebody has to go, and it might as well be somebody who likes it.',
+  'Every one of the nineteen towns now has a small brown mushroom growing in a jar next to the fire, and in the evening people sit around it.',
+  'When strangers ask who won the war for the roads, people say that nobody did, and offer them a chair. This is the effect of the mushroom. It makes people calm, and calm people see little use in a victory.',
+  'The roads are still bad, and the crates still have to be brought from one town to the next. Somebody has to do it, and you like the work.',
 ];
 export function Ending({ sheet, onClose }) {
   const born = useRef(performance.now());
@@ -50,7 +50,7 @@ export function Ending({ sheet, onClose }) {
       <div className="end-map"><img src={sheet || undefined} alt="" draggable={false} /><i />
         <svg viewBox={`0 0 ${MW} ${MH}`} aria-hidden="true">{Object.entries(ROUTES).map(([id, r], i) => <path key={id} d={r.d} pathLength="100" style={{ '--i': i }} />)}{Object.keys(SETTLEMENTS).map((id, i) => { const [x, y] = at(id); return <g key={id} transform={`translate(${x} ${y})`}><g style={{ '--i': i }}><circle r="1.6" /><image href={flagArt()} x="-.8" y="-9.4" width="8.1" height="9.72" /></g></g>; })}</svg>
       </div>
-      <article className="end-text"><small>THE ASH BELT, ALL OF IT</small><h2>IT GREW</h2>{LAST.map((t) => <p key={t}>{t}</p>)}<p className="end-gift" data-testid="end-gift"><b>They call you {TOP_RANK} now.</b> There is gold paint for your bike in the garage, under PAINT. And somebody will want all this back, so keep an eye on the map.</p><button className="mm-start" onClick={press(onClose)} data-testid="ending-close"><span>KEEP RIDING</span></button></article>
+      <article className="end-text"><small>THE WHOLE ASH BELT IS YOURS</small><h2>A FLAG IN EVERY TOWN</h2>{LAST.map((t) => <p key={t}>{t}</p>)}<p className="end-gift" data-testid="end-gift"><b>They call you {TOP_RANK} now.</b> In the garage, under PAINT, there is now gold paint for your bike. From time to time a gang will attack one of your towns, so keep an eye on the map.</p><button className="mm-start" onClick={press(onClose)} data-testid="ending-close"><span>CONTINUE RIDING</span></button></article>
     </div>
   );
 }

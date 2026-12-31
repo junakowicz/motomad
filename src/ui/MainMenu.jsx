@@ -26,24 +26,24 @@ import './menu.css';
 import Version from './Version.jsx';
 
 const MODES = {
-  race: { name: 'RACE', line: 'One stage. Twelve armed riders. First across.' },
-  knockout: { name: 'KNOCKOUT', line: 'One race. Every fifteen seconds, last place is cut. Do not be last.' },
-  package: { name: 'PACKAGE RUN', line: 'Get the package over the line. If you come last with it, it doesn’t count.' },
+  race: { name: 'RACE', line: 'One race on one road against twelve armed riders. The first over the line wins.' },
+  knockout: { name: 'KNOCKOUT', line: 'One race. Every fifteen seconds the rider in last place is out.' },
+  package: { name: 'PACKAGE RUN', line: 'Bring the package over the line. If you come last with it, it does not count.' },
 };
 const HOME = [
-  { id: 'world', name: 'WASTELAND', line: 'Contracts, settlements and a name worth killing for', test: 'start-world' },
-  { id: 'race', name: 'RACE', line: 'Pick a stage and run it', test: 'menu-race' },
-  { id: 'championship', name: 'CHAMPIONSHIP', line: 'A whole season, saved after every race', test: 'menu-championship' },
-  { id: 'knockout', name: 'KNOCKOUT', line: 'One race. Last place is cut every fifteen seconds', test: 'menu-knockout' },
-  { id: 'package', name: 'PACKAGE RUN', line: 'Take it, keep it, and don’t come last with it', test: 'menu-package' },
-  { id: 'garage', name: 'GARAGE', line: 'Your machines, your guns, what you wear, and paint', test: 'open-garage' },
+  { id: 'world', name: 'WASTELAND', line: 'Travel, take contracts and build up a crew', test: 'start-world' },
+  { id: 'race', name: 'RACE', line: 'Choose a road and race on it', test: 'menu-race' },
+  { id: 'championship', name: 'CHAMPIONSHIP', line: 'A whole season of races, saved after each one', test: 'menu-championship' },
+  { id: 'knockout', name: 'KNOCKOUT', line: 'One race. The last rider is out every fifteen seconds', test: 'menu-knockout' },
+  { id: 'package', name: 'PACKAGE RUN', line: 'Bring the package over the line, but not in last place', test: 'menu-package' },
+  { id: 'garage', name: 'GARAGE', line: 'Your bikes, guns, clothes and paint', test: 'open-garage' },
   { id: 'rider', name: 'RIDER', line: 'Your name, body and colours', test: 'open-rider' },
   { id: 'options', name: 'SETTINGS', line: 'Hazards, picture and controls', test: 'open-settings' },
 ];
-const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Hand over to somebody else', test: 'new-player' };
+const NEW_PLAYER = { id: 'new', name: 'NEW PLAYER', line: 'Start again as somebody else', test: 'new-player' };
 const CAB_HOME = [...HOME.filter((h) => h.id !== 'rider' && h.id !== 'options'), NEW_PLAYER]; // players do not get the machine's settings
-const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride. At 8 their bikes match yours, at 9 and 10 they are quicker', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often towers and gunships launch', LEVELS], ['OPPONENT GUNFIRE', 'aggression', 'How readily other riders draw on you', LEVELS], ['CAMERA', 'view', 'C changes it while you ride', VIEWS.map((v) => v.id)], ['RESOLUTION', 'res', 'Lower is faster, with bigger pixels', RES_STOPS], ['DETAIL', 'detail', 'Lower draws less, for slow machines', DETAIL_STOPS], ['WOUNDS', 'wounds', 'What a hit leaves on a rider', WOUND_STOPS], ['BODIES', 'bodies', 'People in fights on foot', BODY_STOPS], ['FPS METER', 'fps', 'Frames a second, in the corner', [false, true]], ['SHOOTING LESSON', 'lesson', 'Taught in your next race', [false, true]], ['CABINET MODE', 'cabinet', 'A new player each time', [false, true]]];
-const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, slide'], ['RIGHT CLICK', 'Draw or holster'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when full, look back'], ['WHEEL / 1 – 5', 'Change weapon'], ['C', 'Change view'], ['R', 'Reset bike'], ['M', 'Mute'], ['ESC', 'Pause']];
+const DIALS = [['RIVAL SKILL', 'riding', 'How well the other riders ride. At 8 their bikes are as good as yours, at 9 and 10 they are faster', SKILL_LEVELS], ['MISSILE FIRE RATE', 'missiles', 'How often rocket towers and gunships fire at you', LEVELS], ['RIVAL GUNFIRE', 'aggression', 'How often the other riders shoot at you', LEVELS], ['CAMERA', 'view', 'The view during a race. C changes it while you ride', VIEWS.map((v) => v.id)], ['RESOLUTION', 'res', 'A lower number runs faster but looks coarser', RES_STOPS], ['DETAIL', 'detail', 'A lower level draws less and helps slow computers', DETAIL_STOPS], ['WOUNDS', 'wounds', 'How much of a hit you see on a rider', WOUND_STOPS], ['BODIES', 'bodies', 'How people look in fights on foot', BODY_STOPS], ['FPS METER', 'fps', 'Shows the pictures per second in a corner', [false, true]], ['SHOOTING LESSON', 'lesson', 'Explains shooting during your next race', [false, true]], ['CABINET MODE', 'cabinet', 'For public machines: every player starts anew', [false, true]]];
+const CONTROLS = [['W / ↑', 'Throttle'], ['S / ↓', 'Brake'], ['A D / ← →', 'Lean'], ['SPACE', 'Rear brake, for sliding'], ['RIGHT CLICK', 'Take the gun out or put it away'], ['MOUSE', 'Aim'], ['LEFT CLICK', 'Shoot'], ['SHIFT / WHEEL PRESS', 'Bullet time when it is full, or look back'], ['WHEEL / 1 – 5', 'Change gun'], ['C', 'Change view'], ['R', 'Put the bike back on the road'], ['M', 'Mute'], ['ESC', 'Pause']];
 
 const split = (t) => { // "Forest stage — tunnel & viaduct — 7.1 km" -> line + km; the newer ones have commas
   const p = t.subtitle.replace(/, ([\d.]+ km)$/, ' — $1').split(' — '), km = p.length > 1 && /km$/.test(p[p.length - 1]) ? p.pop() : '';
@@ -171,22 +171,22 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
       <div className="mm-stage">
         <header className="mm-logo" aria-label="MOTOMAD"><img src={kit.logo.back} alt="" draggable={false} /><img src={kit.logo.face} alt="" draggable={false} className="face" /></header>
         <div className="mm-pts" data-testid="level"><span>LEVEL</span><b>{me.level}</b></div>
-        {view === 'home' && <PointsTag n={me.points} className="mm-tagged" onClick={press(() => choose('rider-page'))} title="See what you could learn" />}
-        {view === 'home' && told && <button className="mm-told" onClick={press(() => { play('back'); setTold(null); })} data-testid="told-pts">{told}<b>GOOD</b></button>}
+        {view === 'home' && <PointsTag n={me.points} className="mm-tagged" onClick={press(() => choose('rider-page'))} title="See what your rider can learn" />}
+        {view === 'home' && told && <button className="mm-told" onClick={press(() => { play('back'); setTold(null); })} data-testid="told-pts">{told}<b>CONTINUE</b></button>}
 
         {view === 'home' && (
           <nav className="mm-list" key="home">
             {home.map((h, i) => (
               <button key={h.id} className={`mm-item ${sel === i ? 'on' : ''}`} style={{ '--i': i }} data-testid={h.test}
                 onPointerEnter={(e) => { if (e.pointerType === 'mouse' && sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={press(() => { setSel(i); choose(h.id); })}>
-                <span className="mm-name">{h.name}</span><span className="mm-line">{h.id === 'new' && sure ? `This ends ${riderName()}'s game. Press again` : h.line}</span>
+                <span className="mm-name">{h.name}</span><span className="mm-line">{h.id === 'new' && sure ? `This ends the game of ${riderName()}. Press again to confirm` : h.line}</span>
               </button>
             ))}
           </nav>
         )}
         {view === 'home' && (
           <div className="mm-now" key="now">
-            <div><span>RIDER</span><b>{riderName()}</b></div><div><span>MACHINE</span><b>{bike.name}</b></div><div><span>STAGE</span><b>{track.name}</b></div>
+            <div><span>RIDER</span><b>{riderName()}</b></div><div><span>BIKE</span><b>{bike.name}</b></div><div><span>ROAD</span><b>{track.name}</b></div>
           </div>
         )}
 
@@ -206,7 +206,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
               <dl>
                 <div><dt>LENGTH</dt><dd>{info.km || '—'}</dd></div><div><dt>SURFACE</dt><dd>{track.surface.toUpperCase()}</dd></div>
                 <div><dt>{season ? 'RACE' : 'LIGHT'}</dt><dd>{season ? `${leg + 1} OF ${season.total}` : track.night ? 'NIGHT' : 'DAY'}</dd></div>
-                {clocked && <div data-testid="your-best"><dt>YOUR BEST</dt><dd className={times[track.id] ? 'owntime' : 'notime'}>{times[track.id] ? formatTime(times[track.id].t) : 'NONE YET'}</dd></div>}
+                {clocked && <div data-testid="your-best"><dt>YOUR BEST TIME</dt><dd className={times[track.id] ? 'owntime' : 'notime'}>{times[track.id] ? formatTime(times[track.id].t) : 'NONE YET'}</dd></div>}
               </dl>
             </div>
             <p className="mm-rule">{season && <b data-testid="where">{whereAt(format, season)}.</b>} {what.line}</p>
@@ -223,9 +223,9 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             </div>
             <div className="mm-launch">
               <div className="mm-ride">
-                <button aria-label="previous machine" disabled={mine.length < 2} onClick={press(() => swap(-1))}><i className="mm-arrow l" /></button>
-                <span><small>MACHINE</small>{bike.name}</span>
-                <button aria-label="next machine" disabled={mine.length < 2} onClick={press(() => swap(1))}><i className="mm-arrow" /></button>
+                <button aria-label="the bike before" disabled={mine.length < 2} onClick={press(() => swap(-1))}><i className="mm-arrow l" /></button>
+                <span><small>BIKE</small>{bike.name}</span>
+                <button aria-label="the next bike" disabled={mine.length < 2} onClick={press(() => swap(1))}><i className="mm-arrow" /></button>
               </div>
               <button className="mm-start" onClick={press(start)} data-testid={`start-${mode}`}><span>{season ? `START RACE ${season.race + 1}` : 'START'}</span></button>
             </div>
@@ -239,17 +239,17 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
             <div className="mm-sheet">
               {DIALS.map(([label, key, note, stops], r) => (
                 <div key={key} className={`mm-dial ${stops.length === 2 ? 'half' : ''} ${row === r ? 'on' : ''}`} onPointerEnter={() => setRow(r)}>
-                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO found out: ${autoLevel().toUpperCase()}` : key === 'detail' && fellOn() === dials.detail ? 'The last race did not load. Try AUTO or POTATO' : key === 'view' && touch ? 'Where you watch the race from' : note}</small></div>
+                  <div><b>{label}</b><small>{key === 'detail' && dials.detail === 'auto' ? `AUTO has chosen ${autoLevel().toUpperCase()}` : key === 'detail' && fellOn() === dials.detail ? 'The last race did not load. Choose AUTO or POTATO' : key === 'view' && touch ? 'The view during a race' : note}</small></div>
                   <div className={`mm-notches ${stops.length === 5 || key === 'detail' || key === 'wounds' || key === 'bodies' ? 'wide' : key === 'view' ? 'wide views' : ''}`}>{stops.map((lv) => <button key={lv} className={dials[key] === lv ? 'on' : ''} aria-pressed={dials[key] === lv} onClick={press(() => dial(key, lv))} data-testid={`dial-${label.replace(/\s/g, '')}-${lv}`}>{key === 'view' ? VIEWS.find((v) => v.id === lv).name : lv === 'auto' ? 'AUTO' : lv === true ? 'ON' : lv === 'dry' ? 'NO BLOOD' : String(lv || 'off').toUpperCase()}</button>)}</div>
                 </div>
               ))}
-              <p className="mm-note">For riders and hazards, 5 is normal and 10 is the hardest. OFF removes the hazard. Changes apply from the next race.</p>
-              <p className="mm-note">{cabinet ? 'Cabinet mode is on. Players cannot see this page: F2 opens it. OFF brings your own save back.' : 'Cabinet mode resets after a minute untouched and sets your own save aside. F2 then opens this page.'}</p>
+              <p className="mm-note">For riders and dangers, 5 is normal and 10 is the hardest. OFF removes the danger. Changes apply from the next race on.</p>
+              <p className="mm-note">{cabinet ? 'Cabinet mode is on. Players cannot see this page, but F2 opens it. OFF brings your own game back.' : 'In cabinet mode the game starts anew after a minute without input. Your own game is kept safe meanwhile, and F2 opens this page.'}</p>
             </div>
             <div className="mm-sheet mm-controls">
-              {touch ? <p className="mm-note">Left stick: throttle, brake and lean. Right stick: draw and aim, push further to fire. FOCUS slows time. GUN changes weapon.</p>
+              {touch ? <p className="mm-note">Left stick: throttle, brake and lean. Right stick: take the gun out and aim, push it further to fire. BULLET TIME slows time. GUN changes the gun.</p>
                 : CONTROLS.map(([k, t]) => <div key={k}><b>{k}</b><span>{t}</span></div>)}
-              <p className="mm-note">Hit the rider, not the bike: it wrecks their steering. Riding one-handed limits your lean.</p>
+              <p className="mm-note">Aim at the rider and not at the bike. While you hold the gun, you cannot lean as far.</p>
             </div>
           </section>
         )}
@@ -258,7 +258,7 @@ export default function MainMenu({ cabinet = false, service = false, onServiceDo
           <footer className="mm-keys">
             {view === 'home' && <><Key k="↑↓">Select</Key><Key k="ENTER">Open</Key></>}
             {view === 'season' && <><Key k="←→">Format</Key><Key k="↑↓">Continue, reset, with friends</Key><Key k="ENTER">Choose</Key><Key k="ESC">Back</Key></>}
-            {view === 'deploy' && <><Key k="←→">Stage</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
+            {view === 'deploy' && <><Key k="←→">Road</Key><Key k="ENTER">Start</Key><Key k="ESC">Back</Key></>}
             {view === 'options' && <><Key k="↑↓">Row</Key><Key k="←→">Change</Key><Key k="ESC">Back</Key></>}
           </footer>
         )}

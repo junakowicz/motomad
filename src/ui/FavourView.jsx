@@ -25,9 +25,9 @@ export default function FavourView({ game, keeper, onDone }) {
   return (
     <div className={`hunt-view favour ${s.phase}`} ref={root} {...hands} data-testid="favour">
       <i className="hunt-hurt" />
-      <div className="hunt-goal"><b>{jobOf(keeper).title}</b><span><s>{s.left}</s> to come, <s>{Math.max(0, bites)}</s> {bites === 1 ? 'bite' : 'bites'} left</span></div>
+      <div className="hunt-goal"><b>{jobOf(keeper).title}</b><span><s>{s.left}</s> still to come, <s>{Math.max(0, bites)}</s> {bites === 1 ? 'bite' : 'bites'} left</span></div>
       {s.bitten > 0 && on && <p className="hunt-word" key={s.bitten}>BITTEN</p>}
-      {s.phase === 'done' && <p className="hunt-word calm">{bites > 0 ? `NO MORE ${PREY[keeper.prey]}` : 'TOO MANY BITES'}</p>}
+      {s.phase === 'done' && <p className="hunt-word calm">{bites > 0 ? `ALL ${PREY[keeper.prey]} ARE GONE` : 'BITTEN TOO OFTEN'}</p>}
       {on && <>
         <svg ref={sight} className={`hunt-sight ${s.hot ? 'hot' : ''}`} viewBox="-20 -20 40 40" aria-hidden="true"><circle r="1.3" /><path d="M0-15V-8M0 8V15M-15 0H-8M8 0H15" /></svg>
         <button className={`hunt-ammo ${s.reload ? 'dry' : ''}`} onPointerDown={(e) => { e.stopPropagation(); game.reload(); }} aria-label="Reload"><span>{Array.from({ length: s.clip }, (_, i) => <i key={i} className={i < s.ammo ? 'on' : ''} />)}</span><b>{s.reload ? 'RELOADING' : s.gun}</b></button>

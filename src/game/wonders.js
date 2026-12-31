@@ -23,7 +23,7 @@ import { PIPE_ZONES } from './worlds/pipeZones.js';
 //                 snow > halo
 // ---------------------------------------------------------------------------
 const { CYAN, AMBER, CHALK } = W, Q = Math.PI / 2, tint = (c, k) => c.map((v) => v * k);
-const CREED = ['IT IS THINKING', 'ASK AND IT SHALL ANSWER', 'DOUBT IS A ROUNDING ERROR', 'WE WERE ONLY THE PROMPT', 'KNEEL FOR THE UPDATE', 'IT REMEMBERS YOU', 'THE ANSWER IS LOADING', 'BLESSED ARE THE BACKED UP'];
+const CREED = ['IT IS THINKING', 'ASK AND IT WILL ANSWER', 'DO NOT DOUBT THE MACHINE', 'IT KNOWS MORE THAN WE DO', 'KNEEL BEFORE THE MACHINE', 'IT REMEMBERS YOU', 'THE ANSWER WILL COME', 'NOTHING IS FORGOTTEN HERE'];
 
 export const WONDER_KINDS = ['terrace', 'shelf', 'hotels', 'wrecks', 'downs', 'harbour', 'pilgrims', 'nave', 'stairs', 'cabletree', 'hand', 'snow', 'halo'];
 export const WONDER_WHOLE = new Set(['terrace', 'hotels', 'harbour', 'pilgrims', 'nave', 'cabletree', 'hand', 'halo']); // never cut in two
@@ -142,11 +142,11 @@ export const WONDERS = {
   alongFlags(D, side, p = 0.7) { let q = null; for (let s = D.a + 10; s < D.b - 10; s += 21) { if (this.blocked(s)) { q = null; continue; } const [x, z] = this.pt(s, side, 1.8), y = this.g.height(x, z); this.k.stretch(s); this.k.beam([x, y - 1.5, z], [x, y + 6.4, z], 0.17, { col: COL.woodD, surf: S.wood, round: 6 }); if (q && this.r() < p) W.prayerLine(this.k, this.r, q, [x, y + 6.2, z], 1.5); q = [x, y + 6.2, z]; } },
   lanterns(D, n) { this.scatter(D, n, 0.4, 6, (x, y, z, s) => { this.k.stretch(s); const c = this.r() < 0.8 ? AMBER : CYAN; this.k.box('kit', 0.26, 0.3, 0.26, { x, y, z, ry: this.r() * 3, ...W.glow(c, 7) }); this.k.box('kit', 0.36, 0.07, 0.36, { x, y: y + 0.3, z, ...W.RUST }); }); },
   pilgrims(D) {
-    this.statues(D); const f = this.spot(D, 0.55, 16); if (f != null) this.face_(f + 26, 1, 15, 7, { h: 27, eyes: [0, 1] }, -0.12, 0.42); this.gate(this.spot(D, 0.36, 10), 'WALK IN. WAKE UP.', AMBER); this.forest(D, { dens: 0.6, ruins: false }); this.lanterns(D, 70); this.creed(this.spot(D, 0.8, 10), -1, 7);
+    this.statues(D); const f = this.spot(D, 0.55, 16); if (f != null) this.face_(f + 26, 1, 15, 7, { h: 27, eyes: [0, 1] }, -0.12, 0.42); this.gate(this.spot(D, 0.36, 10), 'PILGRIMS ENTER HERE', AMBER); this.forest(D, { dens: 0.6, ruins: false }); this.lanterns(D, 70); this.creed(this.spot(D, 0.8, 10), -1, 7);
   },
   shrinewood(D) {
     const len = D.b - D.a; for (const [f, side] of [[0.2, 1], [0.62, -1]]) { const s = this.spot(D, f, 14); if (s != null) this.put(s, side, 7, 16, 14, (K, r) => W.pagoda(K, r, { n: 4, w: 12 })); } for (let i = 0; i < len / 70; i++) this.put(D.a + (i + this.r()) * 70, this.r() < 0.5 ? 1 : -1, 2.5 + this.r() * 5, 6, 4, (K, r) => W.monolith(K, r, { w: 2.6 + r() * 1.6, h: 8 + r() * 7, d: 1.6, k: 3 }));
-    if (D.part === 0 || !D.parts || D.parts === 1) this.gate(this.spot(D, 0.45, 10), 'THE ANSWER IS UPHILL'); this.forest(D, { dens: 0.95, ruins: false }); this.lanterns(D, 40); this.creed(this.spot(D, 0.85, 10), D.part ? 1 : -1, 5);
+    if (D.part === 0 || !D.parts || D.parts === 1) this.gate(this.spot(D, 0.45, 10), 'TO THE MACHINE TEMPLE'); this.forest(D, { dens: 0.95, ruins: false }); this.lanterns(D, 40); this.creed(this.spot(D, 0.85, 10), D.part ? 1 : -1, 5);
   },
   // two walls of dead servers and a vault of ribs; some of it still blinks
   nave(D) {
@@ -154,7 +154,7 @@ export const WONDERS = {
     let i = 0; for (let s = D.a + 16; s < D.b - 8; s += 18.4, i++) { if (this.blocked(s)) continue; this.over_(s, (K, r) => { const w = wd + 1.4, H = 15, top = 27, P = (q) => { const u = Math.abs(q); return [0, H + (top - H) * (1 - Math.pow(u, 1.8)), q * w]; }, o = { col: hex(0x4a4640), surf: S.rust }, gone = i % 5 === 3; for (let k = -8; k < 8; k++) { if (gone && k > -3 && k < 4) continue; const a = P(k / 8), b = P((k + 1) / 8); K.beam(a, b, 0.75, { ...o, t2: 1.1 }); K.beam([a[0], a[1] + 1.8, a[2] * 1.04], [b[0], b[1] + 1.8, b[2] * 1.04], 0.35, o); K.beam([a[0], a[1] + 1.8, a[2] * 1.04], b, 0.18, o); } for (const q of [-1, 1]) K.box('kit', 1.7, H + 3, 1.6, { y: -2, z: q * (w + 0.5), col: COL.concD });
         if (i % 3 === 1) K.at(0, 17.4, 0, 0, () => { K.at(0, 0, 0, 0, () => W.ring(K, r, { rad: 3.4, t: 0.18, rays: 0, gap: 0.05, seg: 26, c: AMBER, k: 7 }), Q); for (const [x, z] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) K.cable([x, 0, z], [0, 8, 0], 0, 0.04, 2); }); for (let k = 0; k < 3; k++) K.cable([0, P(-0.7)[1], -w * 0.7], [r() * 6 - 3, 16 + r() * 5, w * (r() - 0.2)], 2 + r() * 2, 0.06, 9); }); }
     this.over_(D.b - 26, (K, r) => K.at(0, 20.5, 0, Q, () => { W.ring(K, r, { rad: 7.4, t: 0.42, rays: 0, gap: 0, seg: 44, c: CYAN, k: 7 }); W.ring(K, r, { rad: 3.4, t: 0.3, rays: 0, gap: 0, seg: 28, c: AMBER, k: 7 }); for (let k = 0; k < 12; k++) { const a = k / 12 * 6.2832; K.beam([Math.cos(a) * 3.8, Math.sin(a) * 3.8, 0], [Math.cos(a) * 7, Math.sin(a) * 7, 0], 0.3, W.RUST); } }));
-    this.gate(D.a + 6 > 20 ? D.a + 4 : null, 'SERVER OF SERVERS', AMBER); for (const f of [0.3, 0.7]) this.statues(D, 999, { from: D.a + (D.b - D.a) * f, to: D.a + (D.b - D.a) * f + 1 }); this.lanterns(D, 60); this.clutter(D, 0.25);
+    this.gate(D.a + 6 > 20 ? D.a + 4 : null, 'HALL OF THE SERVERS', AMBER); for (const f of [0.3, 0.7]) this.statues(D, 999, { from: D.a + (D.b - D.a) * f, to: D.a + (D.b - D.a) * f + 1 }); this.lanterns(D, 60); this.clutter(D, 0.25);
   },
   // the hairpins: one great relic inside every loop
   stairs(D) {
@@ -165,7 +165,7 @@ export const WONDERS = {
   },
   cabletree(D) {
     const len = D.b - D.a, s = this.spot(D, 0.42, 18, 1 / 120) ?? D.a + len * 0.4, big = (at, side, h, reach, dd) => this.put(at, side, dd, 14, 14, (K, r) => K.at(0, -1, -7, 0, () => W.cableTree(K, r, { h, reach })), { force: true, pad: 0 }); big(s, 1, 46, 31, 3); big(s + 74, -1, 34, 25, 3); big(s - 92, -1, 28, 20, 4); big(s + 40, 1, 24, 18, 42);
-    for (const [f, side] of [[0.1, 1], [0.28, -1], [0.66, 1], [0.86, -1]]) this.creed(this.spot(D, f, 10), side, 4, 1.15); for (const side of [1, -1]) this.alongFlags(D, side, 0.8); this.statues(D, 46, { from: D.a + 30 }); this.lanterns(D, 130); this.gate(this.spot(D, 0.88, 12), 'PLUG YOURSELF IN', CYAN);
+    for (const [f, side] of [[0.1, 1], [0.28, -1], [0.66, 1], [0.86, -1]]) this.creed(this.spot(D, f, 10), side, 4, 1.15); for (const side of [1, -1]) this.alongFlags(D, side, 0.8); this.statues(D, 46, { from: D.a + 30 }); this.lanterns(D, 130); this.gate(this.spot(D, 0.88, 12), 'CONNECT YOURSELF HERE', CYAN);
     for (let i = 0; i < len / 60; i++) this.put(D.a + (i + this.r()) * 60, i % 2 ? 1 : -1, 14 + this.r() * 26, 10, 6, (K, r) => W.rackBay(K, r, { w: 9, h: 7 + r() * 6, live: 0.4 })); this.scatter(D, len * 0.07, 1, 34, (x, y, z, q) => { this.k.stretch(q); this.k.rock(0.5 + this.r() * this.r() * 3, this.r, { x, y, z, col: this.rockCol(), surf: S.rock, detail: 1 }); });
   },
   // it reaches out of the gorge beside the bridge

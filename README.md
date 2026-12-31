@@ -72,7 +72,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 | ← → / A D | Lean |
 | Space | Rear brake — powerslide when combined with steering |
 | R | Reset to track |
-| C | Change view: top down, high, far, chase, close, rider, rider steady, road level |
+| C | Change view: top down, high, far, behind, close, rider, rider steady, low |
 | M | Mute |
 | Esc | Pause |
 | Right click | Draw / holster the pistol |
@@ -301,7 +301,8 @@ whole scene draws in a few hundred calls.
   then, or stronger ones, and a win pays a tenth more scrap for each of them.
 - **Your riders in a fight** — meet somebody in the road and your crew fights beside you.
   You play the turns of every one of them as well as your own, in the order you like.
-  LET THEM DO IT hands over one turn, ORDERS: ONLY ME lets them think for themselves, and
+  LET THEM DECIDE hands over one turn, YOU CONTROL: ONLY YOURSELF lets them think for
+  themselves, and
   if you go down, whoever is left can still win it.
 - **Ordinary hits** (`impact.js`, `struck.js`) — a body is a chain of weights and joints, and a
   hit is a push at the place of the wound. A shoulder turns them, the belly folds them, a leg
@@ -328,18 +329,19 @@ whole scene draws in a few hundred calls.
   you earn trust by standing up for them in a fight like that. Hunting still works everywhere.
 - **Under the banner** (`banner.js`) — winning a banner race opens the way to the banner. To
   take it down you have to fight for it on foot. Lose, and it stays up, but you can come back
-  for the fight without racing again (TAKE IT DOWN on the map).
+  for the fight without racing again (FIGHT FOR THE BANNER on the map).
 - **Work that pays with a thing** (`work.js`, `jobs.js`, `jobMake.js`) — one to five people in every
   town have a fight for you and pay with an item. They stand under two crossed irons: ask “Do you
   need help with anything?” 31 of these jobs are written and happen once, and you can do several in
   one visit. The rest are made up on the spot and never run out, one between two rides.
 - **Long hauls** (`hauls.js`, `haulRun.js`, `tales/`) — jobs over two to five roads in one go.
-  There is no map and no town in between, only a page with CONTINUE and QUIT, and quitting
+  There is no map and no town in between, only a page with CONTINUE and GIVE UP THE LONG
+  HAUL, and giving up
   fails the job. Most roads end with a fight on foot. You have three chances, and a wreck, a
-  road that went wrong or a lost fight costs one. Closing the game is not quitting: the job
+  road that went wrong or a lost fight costs one. Closing the game is not giving up: the job
   goes on from the same page. Every town has one to four of them, on the brown waybill above
   the contracts. Seven kinds come back with other people, places and goods (`haulKinds.js`):
-  parcel, supplies, medicine, bag, escort, hunt and a round against three others. Twelve are
+  package, supplies, medicine, bag, escort, chase and a points race against three others. Twelve are
   stories that are told once (`tales/`). `/devsandbox` → **Long hauls** starts any of them.
 - **Relic guns** (`ownGuns.js`, `oldRelics.js`) — thirteen of them, each with a model of its own
   in three stages, so you can tell every gun by its outline.

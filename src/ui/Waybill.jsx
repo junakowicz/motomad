@@ -28,20 +28,20 @@ export const Tag = ({ n = null }) => <span className="hl-tag">LONG HAUL{n ? `, $
 const many = (n, one, more = `${one}S`) => <span><b>{n}</b> {n === 1 ? one : more}</span>;
 // what it brings, in words: [what counts most, the rest]
 export function brings(H, T, f) {
-  const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU HAVE: ${f.swap} SCRAP MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
+  const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU ALREADY HAVE, SO YOU GET ${f.swap} SCRAP MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
   return [f.each ? `${f.each % 1 ? f.each.toFixed(1) : f.each} SCRAP FOR EACH OF ${f.load.n}${f.scrap ? `, AND ${f.scrap}` : ''}` : `${f.scrap} SCRAP`, `${f.xp} XP`, ...more];
 }
 export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false }) {
   const T = q.story, bag = H.own(s, T), fights = f.way.filter((w) => w.k === 'fight').length, by = H.asker(T), get = brings(H, T, f);
   return (
     <div className={`hl-bill hl-offer ${slim ? 'slim' : ''}`} data-testid="haul-bill" data-haul={q.key}>
-      <header><b>{T.name}</b><span>{q.kind ? H.KIND[q.kind].label : 'ONLY ONCE'}</span></header>
+      <header><b>{T.name}</b><span>{q.kind ? H.KIND[q.kind].label : 'CAN BE DONE ONLY ONCE'}</span></header>
       <p className="hl-size">{many(f.legs[1], 'ROAD')}{many(fights, 'FIGHT')}<span>ABOUT <b>{f.minutes}</b> MIN</span></p>
       <Strip v={{ n: 0, here: T.town, way: f.way }} />
-      <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR THE WINNER. THE SECOND GETS TWO THIRDS OF THE SCRAP, THE OTHERS NOTHING' : 'FOR THE WINNER. THE SECOND GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'BRINGS YOU, WHEN IT’S DONE'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
+      <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF THE SCRAP, THE OTHERS NOTHING' : 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'WHEN IT IS DONE, YOU GET'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
       {bag && <p className={`hl-own ${bag.have < bag.need ? 'short' : ''}`} data-testid="haul-own"><i><s style={{ width: `${(100 * bag.have) / bag.need}%` }} /></i>You have {bag.have} of {bag.need} {H.things(bag.good, bag.need)}</p>}
       {!slim && <p className="hl-ask"><b>{by?.name}<small>{T.by.where || by?.role}</small></b>{H.say(T.ask, s)}</p>}
-      <p className="hl-rule">All in one go. No town, no map and no garage until it’s over. The fuel is paid for, and you have {f.chances === 2 ? 'two' : 'three'} chances.</p>
+      <p className="hl-rule">You ride all of it without a stop at a town, the map or the garage. The fuel is paid for, and you have {f.chances === 2 ? 'two' : 'three'} chances.</p>
       {q.why && !bag && <p className="hl-why">{q.why}</p>}
     </div>
   );

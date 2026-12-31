@@ -28,7 +28,7 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, life = n
       {brief ? (
         <div className="mm-load-text job" data-testid="briefing">
           <small>{brief.tag || 'YOUR CONTRACT'}, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
-          {!brief.haul && <p className="pay">Pays {brief.relicId ? `with ${brief.again ? 'another ' : ''}${brief.relicName}` : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with their trust' : `${brief.reward} scrap`}</p>}
+          {!brief.haul && <p className="pay">Pays {brief.relicId ? `with ${brief.again ? 'another ' : ''}${brief.relicName}` : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with the trust of the town' : `${brief.reward} scrap`}</p>}
           {crew.length > 0 && <Riding crew={crew} />}{best && <ToBeat t={best.t} />}{life && <LifeNote life={life} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>
@@ -38,7 +38,7 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, life = n
 }
 
 const ToBeat = ({ t }) => <p className="with" data-testid="to-beat">Your best time on this road: {formatTime(t)}</p>;
-const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} with you, under your banner.</p>;
+const Riding = ({ crew }) => <p className="with">{list(crew)} {crew.length > 1 ? 'ride' : 'rides'} ride with you, under your banner.</p>;
 
 // What can go wrong in a race with others, or null while nothing has. Everybody
 // has their own line to the host, and the boss's computer runs the race.
@@ -55,7 +55,7 @@ function useTrouble(net, gameRef) {
   }, [net?.link, net?.setup]);
   return bad;
 }
-const TROUBLE = { boss: ['THE BOSS IS GONE', 'Their computer ran this race, so it cannot go on. It does not count, and the season stands as it was.'], off: ['CALLED OFF', 'The boss left the race. It does not count, and the season stands as it was.'], me: ['YOU DROPPED OUT', 'The line to the host was gone for a moment, and by now this race is over.'], line: ['NO LINE TO THE HOST', 'Is the host\'s window still open, and is your own network all right?'] };
+const TROUBLE = { boss: ['THE HOST IS GONE', 'The race was run on the host’s computer, so it cannot go on. It does not count, and the standings stay as they were.'], off: ['THE RACE WAS ENDED', 'The host left the race. It does not count, and the standings stay as they were.'], me: ['YOU LOST THE CONNECTION', 'Your connection to the host was broken for a moment, and the race has gone on without you.'], line: ['NO CONNECTION TO THE HOST', 'Ask the host whether the game is still open there, and check your own connection.'] };
 
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
 // haul: a road out of a long one, { ride: for Game, rain, stop: how to give up } (Haul.jsx). There is no riding it again from the pause then
@@ -152,7 +152,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
       {ready && !held && going && !dark && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}
       {card && !dark && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} held={held} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={mine} life={life} wait={wait} onTap={net ? () => setPaused(true) : undefined} />}
-      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This run does not count.' : ''} onExit={onExit} exitName={haul ? 'BACK' : leg ? 'BACK TO THE MAP' : 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
+      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This ride does not count.' : ''} onExit={onExit} exitName={haul ? 'BACK' : leg ? 'BACK TO THE MAP' : 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
         : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} stop={haul?.stop} />}
     </div>
   );

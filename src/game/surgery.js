@@ -40,7 +40,7 @@ export const operating = {
   pages: {
     op({ s, town, talk, back, leave }) {
       const d = opDeal(s, talk.at.slice(3), town); if (!d) return null; const rides = `${d.wait} ${d.wait === 1 ? 'ride' : 'rides'}`;
-      return { text: d.why === 'none' ? `I can, but it takes a biopolymer mortar, and I’ve used my last one. The next delivery comes in ${rides}. If you find one before that, bring it.` : OPENS[town], op: d,
+      return { text: d.why === 'none' ? `I can, but an operation takes a biopolymer mortar, and I’ve used my last one. The next delivery comes in ${rides}. If you find one before that, bring it to me.` : OPENS[town], op: d,
         options: [...(d.why === 'none' ? [] : [{ label: d.why ? `Do it. ${d.cost} scrap, and you have ${s.scrap || 0}.` : d.cost ? `Do it. ${d.cost} scrap.` : 'Do it.', operate: d.id, locked: !!d.why }]), { ...back, label: 'Not now.' }, leave] };
     },
     up({ s, c, talk }) {

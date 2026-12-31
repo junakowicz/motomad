@@ -10,9 +10,9 @@
 // where you can aim. aim: per cent it costs, dmg: what it does to the hit, crit: per cent more for a bad one,
 // does: what happens when it has had enough
 export const PARTS = {
-  man: { body: { name: 'BODY', aim: 0, dmg: 1 }, head: { name: 'HEAD', aim: 28, dmg: 1.45, crit: 24, does: 'daze', tip: 'Hurts most' }, arm: { name: 'GUN ARM', aim: 16, dmg: 0.7, does: 'arm', tip: 'Drops the gun' }, leg: { name: 'LEGS', aim: 12, dmg: 0.7, does: 'leg', tip: 'Slows them down' } },
-  beast: { body: { name: 'BODY', aim: 0, dmg: 1 }, head: { name: 'HEAD', aim: 24, dmg: 1.5, crit: 24, does: 'daze', tip: 'Hurts most' }, leg: { name: 'LEGS', aim: 12, dmg: 0.75, does: 'leg', tip: 'Slows it down' } },
-  scorpion: { body: { name: 'SHELL', aim: 0, dmg: 1 }, head: { name: 'EYES', aim: 26, dmg: 1.5, crit: 24, does: 'daze', tip: 'Hurts most' }, arm: { name: 'STING', aim: 16, dmg: 0.7, does: 'arm', tip: 'No more poison' }, leg: { name: 'LEGS', aim: 10, dmg: 0.7, does: 'leg', tip: 'Slows it down' } },
+  man: { body: { name: 'BODY', aim: 0, dmg: 1 }, head: { name: 'HEAD', aim: 28, dmg: 1.45, crit: 24, does: 'daze', tip: 'Most damage' }, arm: { name: 'GUN ARM', aim: 16, dmg: 0.7, does: 'arm', tip: 'They drop the gun' }, leg: { name: 'LEGS', aim: 12, dmg: 0.7, does: 'leg', tip: 'Slows them down' } },
+  beast: { body: { name: 'BODY', aim: 0, dmg: 1 }, head: { name: 'HEAD', aim: 24, dmg: 1.5, crit: 24, does: 'daze', tip: 'Most damage' }, leg: { name: 'LEGS', aim: 12, dmg: 0.75, does: 'leg', tip: 'Slows it down' } },
+  scorpion: { body: { name: 'SHELL', aim: 0, dmg: 1 }, head: { name: 'EYES', aim: 26, dmg: 1.5, crit: 24, does: 'daze', tip: 'Most damage' }, arm: { name: 'STING', aim: 16, dmg: 0.7, does: 'arm', tip: 'Stops the poison' }, leg: { name: 'LEGS', aim: 10, dmg: 0.7, does: 'leg', tip: 'Slows it down' } },
 };
 
 // ---- guns: the road gun in your hand, with the time between two shots turned into action points.

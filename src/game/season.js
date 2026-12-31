@@ -23,8 +23,8 @@ import { gainXp } from './rpg.js'; // only ever used inside functions
 const KEY = 'motomad-season';
 export const ME = 'YOU'; // as in Game's results
 export const FORMATS = {
-  full: { name: 'FULL SEASON', line: 'Every road there is. Points for the first ten home, and the most points win.', rule: 'Points for the first ten home.' },
-  last: { name: 'LAST ONE STANDING', line: 'After every race one rider goes home for good. The last race is a duel.', rule: 'Last one home is out for good. The first one wrecked counts as last.' },
+  full: { name: 'FULL SEASON', line: 'One race on every road. The first ten riders get points, and whoever has the most at the end wins.', rule: 'The first ten riders get points.' },
+  last: { name: 'LAST ONE STANDING', line: 'After every race the last rider is out for good. The last race is a duel between two riders.', rule: 'The last rider to finish is out for good. Whoever wrecks first counts as last.' },
 };
 
 // Experience when a season is over, on top of the score of every single race

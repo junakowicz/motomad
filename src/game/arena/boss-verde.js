@@ -22,8 +22,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 const BELLY = 4.7, HUB = 13.8, HUBZ = 0.6, BLADE = 19, SEG = 5, NB = 5, LX = 5.4, LZ = 6.6, FULL = 15, JUNK = 11, HIGH = 15;
 const DRAB = hex(0x59603f), DRAB2 = hex(0x6d6a4a), OLDW = hex(0xb9b49a), ORANGE = hex(0xb4521e), _a = V(), _b = V(), _t = V(), _u = V(), _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _one = V(1, 1, 1);
 
-export const says = ['The tail has left. It lands crooked now, and one side of the rotor hangs low.', 'Four blades. It is not flying any more. It is falling, several times.'];
-export const nudge = 'Turn hard once its shadow is on top of you: it cannot stop as fast as you can turn. When the blades droop, ride in under them and shoot upwards.';
+export const says = ['The tail is off. It lands crooked now, and one side of the rotor hangs low.', 'Four blades are left. It lands several times in a row now.'];
+export const nudge = 'Turn hard once its shadow is over you, because it cannot stop as fast as you can turn. When the blades hang down, ride in under them and shoot upwards.';
 
 // ---- the place: an airfield that the jungle has nearly finished with ---------------------------------------
 export const arena = {
@@ -151,7 +151,7 @@ export class Heli extends Boss {
     m.off = true; const c = Math.cos(this.h), s = Math.sin(this.h), dx = P.x - this.x, dz = P.z - this.z, u = dx * c - dz * s, v = dx * s + dz * c; F.slam(this.x, this.z, quick ? 1 : 1.5); F.quake(this.x, this.z, 1); F.cloud(this.x, this.z, 9, quick ? 8 : 18, 6, 2); this.blow(this.x, this.z, quick ? 9 : 15, 26); if (Math.abs(u) < 7.4 && Math.abs(v) < 9.6) F.harm('the landing', 48, { from: this, throwUp: 3.6 }); F.breakCover(this.x, this.z, 9, 1e9); F.breakCover(this.x + s * 11, this.z + c * 11, 4, 1e9);
   }
   *rest() { // nothing left in it. The blades come down, the wind goes away
-    const L = this.level, T = 9 - 0.6 * L, S_ = this.sound; this.mode = 'rest'; this.wt = 1.5 + 0.35 * L; S_.at('hiss', { x: this.x, y: 6, z: this.z }, 1.2, 0.8); if (!this._said) { this._said = true; this.fight.line('The rotor is hanging. The fuel is underneath.', 2.6); } yield 0.7; this.fuel.open = true; S_.at('lock', this.fuel.pos, 1.1); yield T; if (this.fight.g.player.crashed) yield 0.6; this.fuel.open = false; this.mode = 'stir'; this.wt = FULL * 0.5; S_.at('rev', { x: this.x, y: 11, z: this.z }, 0.9, 0.7); S_.at('lock', this.fuel.pos, 0.9); yield 1.1; // the blades stiffen first: time to be somewhere else
+    const L = this.level, T = 9 - 0.6 * L, S_ = this.sound; this.mode = 'rest'; this.wt = 1.5 + 0.35 * L; S_.at('hiss', { x: this.x, y: 6, z: this.z }, 1.2, 0.8); if (!this._said) { this._said = true; this.fight.line('The rotor is hanging. Shoot the fuel underneath.', 2.6); } yield 0.7; this.fuel.open = true; S_.at('lock', this.fuel.pos, 1.1); yield T; if (this.fight.g.player.crashed) yield 0.6; this.fuel.open = false; this.mode = 'stir'; this.wt = FULL * 0.5; S_.at('rev', { x: this.x, y: 11, z: this.z }, 0.9, 0.7); S_.at('lock', this.fuel.pos, 0.9); yield 1.1; // the blades stiffen first: time to be somewhere else
   }
   blow(x, z, k, R) { for (const j of this.junk) { const dx = j.x - x, dz = j.z - z, d = Math.hypot(dx, dz) || 1; if (d > R) continue; const v = k * (1 - 0.6 * d / R); j.vx += dx / d * v; j.vz += dz / d * v; } }
 

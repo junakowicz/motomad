@@ -84,7 +84,7 @@ export const DITCH_TRACKS = [
     zones: [...chain(mirrors, [['sunwire', 0], ['sunscrap', 'scrap'], ['sunfield', 'field'], ['sungallery', 'gallery'], ['suntower', 'tower'], ['sunbank', 'bank'], ['sunshade', 'shade']]), hollow],
     landmarks: [],
     name: 'MIRROR SEA',
-    subtitle: `Through ten thousand mirrors that still turn, ${(mirrors.length / 1000).toFixed(1)} km`,
+    subtitle: `Between ten thousand mirrors that still follow the sun, ${(mirrors.length / 1000).toFixed(1)} km`,
     surface: 'asphalt',
     width: 13,
     margin: 6,

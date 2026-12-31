@@ -40,4 +40,4 @@ export const onFeet = (s, id) => ({ ...s, crew: s.crew.map((m) => { if (m.id !==
 // in plain words, for the page after a fight and for the ledger. name: as you would say it
 const big = (t) => t[0].toUpperCase() + t.slice(1);
 export const opLine = (name, kind) => `${name} was ${BAD[kind]}, but is still alive. Any healer can do the operation.`;
-export const opMood = (kind) => `${big(BAD[kind])}. Needs an operation: any healer can do it, with a biopolymer mortar.`;
+export const opMood = (kind) => `${big(BAD[kind])}. Cannot ride or fight until a healer has operated, which takes one biopolymer mortar.`;

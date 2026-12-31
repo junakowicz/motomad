@@ -26,11 +26,11 @@ export const VIEWS = [
   { id: 'top', name: 'TOP DOWN', fov: [50, 0] },
   { id: 'high', name: 'HIGH', d: [14, 5], h: [15, 5], ahead: 9, up: 0, fov: [48, 10], roll: 0.03 },
   { id: 'far', name: 'FAR', d: [8.2, 1.4], h: [3.1, 0.5], ahead: 11, up: 1, fov: [56, 22], roll: 0.09 },
-  { id: 'chase', name: 'CHASE', d: [4.7, 0.5], h: [1.85, 0.2], ahead: 9, up: 1, fov: [60, 26], roll: 0.13 },
+  { id: 'chase', name: 'BEHIND', d: [4.7, 0.5], h: [1.85, 0.2], ahead: 9, up: 1, fov: [60, 26], roll: 0.13 },
   { id: 'close', name: 'CLOSE', d: [3.2, 0.2], h: [1.92, 0], ahead: 9, up: 1.15, fov: [58, 20], roll: 0.2, carry: 0.97 },
   { id: 'eyes', name: 'RIDER', fov: [70, 18], roll: 0.42, inside: true },
   { id: 'steady', name: 'RIDER STEADY', fov: [78, 0], inside: true },
-  { id: 'road', name: 'ROAD LEVEL', fov: [68, 26], roll: 0.46 },
+  { id: 'road', name: 'LOW', fov: [68, 26], roll: 0.46 },
 ];
 const CHASE = VIEWS.find((v) => v.id === 'chase'); // the usual one, and what everything falls back to
 // the one you ride with, from the settings page or from C: both keep it in the same place

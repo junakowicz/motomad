@@ -98,11 +98,11 @@ function moulded(pm) {
 // ---- what they say -------------------------------------------------------------
 // Two lines each, at most once a race. A road is mostly quiet.
 const SAYS = {
-  pip: ['I can ride! I can nearly stop!', 'Did you see me at the bend?'], birch: ['Nothing above us. I am still checking.', 'That is a lot of sky.'], magpie: ['They left their bags open. Terrible.', 'You dropped a glove. I have it.'],
-  flicker: ['Still awake.', 'Is it still the same Tuesday?'], oar: ['Sit up straight. Nobody is chasing you. Well.', 'There is soup afterwards.'], sluice: ['Fine day.', 'Road is open.'],
-  ten: ['Six. Five. Sorry. Habit.', 'Nobody has stopped me at two yet.'], seven: ['It bends the other way now. Nobody told me.', 'I am told that this is dangerous.'],
-  quick: ['Breathe. In, and out. Good.', 'I slept five hours! Five!'], ash: ['Mind the flowers.', 'That one’s an oak. It’ll be here after us.'], tally: ['Go on, go past. No charge.', 'I counted nine of them. Only habit.'],
-  loam: ['The seeds say thank you.', 'Is it always like this?'], thimble: ['Please do not drop the box.', 'You are bleeding. Later, then.'], post: ['Somebody will have to sign for this.', 'I have been shot at by dogs. Well. Near dogs.'], gutter: ['Is this as fast as you go?', 'I have buried faster riders than these.'],
+  pip: ['I can ride! I’m still learning to brake!', 'Did you see me in that bend?'], birch: ['There’s nothing in the sky above us. I’m still checking.', 'There’s so much sky out here.'], magpie: ['They left their bags open, so I took a few things.', 'You dropped a glove. I’ve got it.'],
+  flicker: ['I’m still awake.', 'Is it still Tuesday?'], oar: ['Sit up straight, or your back will hurt later.', 'There’s soup when we get there.'], sluice: ['It’s a fine day.', 'The road is open.'],
+  ten: ['Six, five, four. Sorry, it’s a habit.', 'My countdown always used to stop at two.'], seven: ['The road bends the other way now. My map is old.', 'I was told that this is dangerous.'],
+  quick: ['Breathe in, and out. Good.', 'I slept five hours! Five!'], ash: ['Mind the flowers.', 'That tree’s an oak. It’ll be here long after us.'], tally: ['Go past me. I don’t charge a toll any more.', 'I counted nine of them. It’s an old habit.'],
+  loam: ['The seeds are still dry. Thank you.', 'Is it always like this?'], thimble: ['Please don’t drop the box.', 'You’re bleeding. I’ll look at it later.'], post: ['Somebody has to sign for this when we arrive.', 'Usually it’s only dogs that go for a postman.'], gutter: ['Is this as fast as you go?', 'I’ve buried faster riders than these.'],
 };
 
 const linesOf = (a) => a.cast?.says || SAYS[a.id] || []; // somebody made up brings their own
@@ -168,13 +168,13 @@ export class CrewRide {
     const G = this.G, j = G.hud.job, s = G.player.info.s; if (!j) return;
     if (this.kind === 'escort') {
       const g = this.guest, near = !G.player.crashed && Math.abs(g.s - s) < COVER; this.lone = clamp(this.lone + dt * (near ? -0.25 : 0.05), 0, 1); j.gap = Math.round(g.s - s); j.life = (g.armor + g.hp) / (g.armorMax + g.hpMax);
-      if (g.finishTime !== null) { if (!j.done && !j.failed) this.fill(`${g.name} IS THROUGH, NOW GET THERE`); } else if (g.eliminated && !j.failed) { j.life = 0; this.fail(`${g.name} IS OUT`); }
+      if (g.finishTime !== null) { if (!j.done && !j.failed) this.fill(`${g.name} IS SAFE, NOW FINISH TOO`); } else if (g.eliminated && !j.failed) { j.life = 0; this.fail(`${g.name} IS OUT`); }
       return;
     }
     let left = 0, near = null, through = null; for (const a of this.foes) { if (a.eliminated) continue; left++; if (a.finishTime !== null) through = a; const d = a.s - s; if (near === null || Math.abs(d) < Math.abs(near)) near = d; }
     j.left = left; j.gap = near === null ? 0 : Math.round(near); if (j.done || j.failed) return;
-    if (through) this.fail(this.kind === 'duel' ? `${through.name} WAS FIRST` : `${through.name} GOT THROUGH`);
-    else if (!left) this.fill(this.kind === 'duel' ? `${j.name} IS OUT, NOW GET THERE` : 'CONTRACT FILLED');
+    if (through) this.fail(this.kind === 'duel' ? `${through.name} FINISHED FIRST` : `${through.name} REACHED THE FINISH`);
+    else if (!left) this.fill(this.kind === 'duel' ? `${j.name} IS OUT, NOW FINISH` : 'CONTRACT DONE');
   }
 
   // Being hunted, or hunting, is not racing: they ride where the fight is. It is
@@ -242,7 +242,7 @@ export class CrewRide {
   struck(a) {
     const G = this.G, t = G.raceT; a.struckT = t; if (t - a.hitAt < 0.5) return; a.hitAt = t;
     if (a.side === 'crew') (this.friendly[a.id] ||= { hits: 0, wrecked: false }).hits++;
-    if (!a.eliminated) { this.say(`THAT WAS ${a.name}`); G.audio.say('shout', a.voice, 0.15); }
+    if (!a.eliminated) { this.say(`CAREFUL, THAT WAS ${a.name}`); G.audio.say('shout', a.voice, 0.15); }
   }
   wrecked(a) { if (a.side === 'crew') (this.friendly[a.id] ||= { hits: 1, wrecked: false }).wrecked = true; }
   shot(a, zone, end, w, stun) { // from the gun in your hand: felt and heard, and it pays nothing
@@ -252,7 +252,7 @@ export class CrewRide {
   }
   out(a, how) { // knocked out: no fireworks on the screen, one line
     const mine = this.G.raceT - a.struckT < 4; if (how === 'fell' && mine) this.wrecked(a);
-    this.say(a.side === 'crew' && this.friendly[a.id]?.wrecked ? `YOU PUT ${a.name} OUT` : how === 'fell' ? `${a.name} WENT OVER THE EDGE` : `${a.name} IS OUT`, 3.6);
+    this.say(a.side === 'crew' && this.friendly[a.id]?.wrecked ? `YOU TOOK ${a.name} OUT` : how === 'fell' ? `${a.name} WENT OVER THE EDGE` : `${a.name} IS OUT`, 3.6);
   }
 }
 

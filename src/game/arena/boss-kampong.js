@@ -19,8 +19,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 const P = 3.35, PULL = 0.26, NECK = 6.3, BIG = 1.2, DEEP = -4.7, STEP = 0.5, RING = 512, NS = [30, 26, 22], GATES = [[0.3, 0.56, 0.82], [0.34, 0.68]], WATER = 0.012, _a = V(), _b = V(), _m = new THREE.Matrix4(), _p = { x: 0, z: 0 }, _q = { x: 0, z: 0 }, _g = { x: 0, z: 0 };
 const MUD = hex(0x4a4130), WEED = hex(0x4c5a2c), GREEN = hex(0x4f6a58), CREAM = hex(0xb9ad8a);
 
-export const says = ['The last four buckets have stopped listening to her.', 'Now she goes under. Watch the mud, it moves before she does.'];
-export const nudge = 'Green floats show where her back is down. You fit through there. Her head does not.';
+export const says = ['She lost four buckets. They stay there as a wall.', 'Parts of her back dive now. The mud rises before they come up.'];
+export const nudge = 'Green floats show where her back is under the mud. You fit through there, and her head does not.';
 
 export const arena = {
   shape: { hx: 14, hz: 18, r: 66 }, floor: 'dirt', wet: 1, floorCol: 0x5a5140, stone: 0x7c7a6a, dust: [0x8a8268, 0x3f3a2c], crowd: 0.7, masts: 4, broken: 0.35, bannerCount: 8, fogDist: 620, gateSign: 'BASIN 3', banners: ['BEST FISH', 'NO ANCHORING', 'KEEP LEFT OF GRANDMOTHER', 'RIVER AUTHORITY', 'HOME BY SIX'], bannerCols: ['#1f5148', '#7a2c1c', '#8a6a1e', '#23405a'], crowdCols: [0x6b5a3c, 0x3f5a4c, 0x7a3a2a, 0x8a7a4a, 0x39444a, 0x55603a, 0x9a8a68],
@@ -134,7 +134,7 @@ class Eel extends Boss {
   }
   bite(j) { this.mode = 'bite'; this.bitten = j; this.mark = null; this.stop('x'); this.run(this.hold(j), 'bite'); }
   *hold(j) { // she has got hold of something. It takes her a while to feel whose it is
-    const F = this.fight, G = this.g, s = this.seg[j], q = this.nose; this.v = 0; this.gape = 0.42; F.slam(q.x, q.z, 1.2); this.sound.at('snap', q, 1.4); this.sound.at('slam', s, 1.2, 0.9); G.sparks.burst({ x: s.x, y: 2.4, z: s.z }, 40, 10); G.wreckage.blast({ x: s.x, y: 2, z: s.z }, 0, 0.8); s.jump.v += 7; for (let i = Math.max(0, j - 4); i < Math.min(this.n, j + 5); i++) this.seg[i].jump.v += 3 / (1 + Math.abs(i - j)); this.place.cheer = 1; if (!this._bit) { this._bit = true; F.line('She has bitten herself. She will not admit it.', 2.8); }
+    const F = this.fight, G = this.g, s = this.seg[j], q = this.nose; this.v = 0; this.gape = 0.42; F.slam(q.x, q.z, 1.2); this.sound.at('snap', q, 1.4); this.sound.at('slam', s, 1.2, 0.9); G.sparks.burst({ x: s.x, y: 2.4, z: s.z }, 40, 10); G.wreckage.blast({ x: s.x, y: 2, z: s.z }, 0, 0.8); s.jump.v += 7; for (let i = Math.max(0, j - 4); i < Math.min(this.n, j + 5); i++) this.seg[i].jump.v += 3 / (1 + Math.abs(i - j)); this.place.cheer = 1; if (!this._bit) { this._bit = true; F.line('She has bitten herself. Shoot that joint.', 2.8); }
     yield 0.45; for (const w of this.soft) w.open = true; const t0 = this.t, T = 8.8 - 0.5 * this.level; yield () => { if (R0() < 0.12) G.sparks.burst({ x: s.x, y: 2.2, z: s.z }, 8, 6); if (R0() < 0.08) G.smoke.column({ x: s.x, y: 2.6, z: s.z }, 1, 1); return this.due || this.t - t0 > T; }; for (const w of this.soft) w.open = false; if (this.due) { this.due = false; yield* this.lose(j); }
     this.sound.at('groan', q, 1.3, 0.75); F.tell('her head', 0.9); yield 0.5; this.mode = 'back'; this.gape = 0.8; const S0 = this.S; yield () => this.S < S0 - 5.5; this.bitten = -1; this.gape = 0; this.cool = 4.2 - 0.6 * this.level - 1.5 * F.bored; this.calm = 1.4; this.mode = 'crawl'; this.v = 0;
   }

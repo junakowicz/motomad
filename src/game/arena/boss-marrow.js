@@ -32,9 +32,9 @@ const F5 = [
 const L0 = [7.8, 5.1, 4.0], PAD = 0.95, CUFF = 12.6, RUB = hex(0x3a332b), PALM = hex(0x6d5540), PLATE = { col: hex(0x4b5254), surf: S.paint }, WARD = { col: hex(0x6f8580), surf: S.paint }, HAZ = { col: hex(0xa8842c), surf: S.paint };
 const _a = V(), _b = V(), _c = V(), _t = V(), _x = V(), _m = new THREE.Matrix4(), _s = V(1, 1, 1);
 
-export const says = ['It has stopped being careful with you.', 'It lets go of everything now. It only wants you.'];
-export const nudge = 'When it lies flat, ride round to the side of the wrist. It gets up over its knuckles, and then the palm looks at you.';
-export const restless = { from: 'the upper ribs', lines: ['The upper ribs are getting bored.', 'Now they throw things. Mind your head, says somebody, and throws.'] };
+export const says = ['Its cover plates are off. It attacks more now.', 'It has lost a finger, and it is faster now.'];
+export const nudge = 'While it lies flat, ride round to the side of the wrist. It gets up over its knuckles, and then the palm faces you.';
+export const restless = { from: 'the upper ribs', lines: ['The upper ribs are getting bored.', 'The upper ribs are throwing things at you.'] };
 
 // ---- the place: the yard between the ribs of whoever lay down here ----------------------------------------------------
 const CLOTH = [0x7d3b2f, 0x57696a, 0x9a8450, 0x4f5a45, 0x8f8672].map(hex);
@@ -241,7 +241,7 @@ class Hand extends Boss {
     }
   }
   get haste() { return clamp((this.fight.t - 170) / 170, 0, 1); } // it has other hands to shake. After three minutes it shows
-  *pause(k = 1) { this.mode = 'hunt'; this.rate = 0.55; if (this.haste > 0.05 && !this._late) { this._late = true; this.fight.line('It is running out of patience.', 2.6); } yield Math.max(0.25, 1.0 - 0.25 * this.level - 0.9 * Math.max(this.fight.bored, this.haste)) * k; }
+  *pause(k = 1) { this.mode = 'hunt'; this.rate = 0.55; if (this.haste > 0.05 && !this._late) { this._late = true; this.fight.line('It attacks faster now.', 2.6); } yield Math.max(0.25, 1.0 - 0.25 * this.level - 0.9 * Math.max(this.fight.bored, this.haste)) * k; }
   hinge_(on) { if (on) { _t.set(0, 0.5, -12.5).applyMatrix4(this.body.matrixWorld); this.hinge = this._hi || (this._hi = { x: 0, z: 0 }); this.hinge.x = _t.x; this.hinge.z = _t.z; } else this.hinge = null; }
   // where every finger will lie, painted before it does
   lanes(T, from = 0) { const M = this.fight.hits.marks, a = [M.lane(0, 0, 0, 24, 12.5, T)]; for (const f of this.fing) if (!f.st) a.push(Object.assign(M.lane(0, 0, 0, f.i ? f.q.L[0] + f.q.L[1] + f.q.L[2] + 1.5 : 18, 3.3 * f.q.k, T), { f })); this.marks = a; void from; return a; }
@@ -260,7 +260,7 @@ class Hand extends Boss {
   }
   *after() { // it lies there, and gets up over its knuckles. That is the only time it lets anybody see the inside
     const F = this.fight; this.mode = 'lie'; this.rate = 0; yield 1.6; this.sound.at('groan', this, 1.1, 0.7); yield* this.to(GATHER, 1.0, smooth, 0.4); this.sound.at('hiss', this, 1.2, 0.7); this.roll = true; yield* this.to(OVER, 0.85); this.roll = false; yield* this.to(SHOW, 0.8, late); F.slam(this.x, this.z, 0.9); F.cloud(this.x, this.z, 6, 8, 4); this.mode = 'show'; this.palm.open = true; this.sound.at('lock', this, 1, 0.7);
-    if (!this._seen) { this._seen = true; F.line('The palm. From the side where the wrist was.', 3); } const T = 8.2 - 0.6 * this.level, A = this.A; let t = 0, k = 0, n = 0, next = 0; yield () => { t += DT; k = Math.max(0, k - DT * 1.6); if (++n % 100 === 0) { k = 1; this.sound.at('groan', this, 0.7, 1.4); } A[0] = SHOW[0] + 0.02 * Math.sin(t * 1.7) - 0.07 * k * k + this.jerk * 0.05 * Math.sin(t * 50); this.jerk = Math.max(0, this.jerk - DT * 4); if (this.level && F.live && t > 1.2 && t < T - 1.2 && (next -= DT) <= 0) { next = 1.4 - 0.3 * this.level; const on = this.fing.filter((f) => f.i && !f.st && f !== this.last), P = this.g.player; on.sort((a, b) => this.offLane(a, P) - this.offLane(b, P)); const f = on[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * on.length)]; if (f) { this.last = f; this.run(this.knock(f), 'knock'); } } for (let i = 0; i < 5; i++) { if (this.busy_ === i) continue; A[3 + i * 4] = SHOW[3 + i * 4] - 0.1 * k * (1 - 0.12 * i); A[4 + i * 4] = SHOW[4 + i * 4] + 0.09 * Math.max(0, Math.sin(t * 1.9 + i * 1.3)); } return t >= T; };
+    if (!this._seen) { this._seen = true; F.line('The palm is open, on the side of the wrist.', 3); } const T = 8.2 - 0.6 * this.level, A = this.A; let t = 0, k = 0, n = 0, next = 0; yield () => { t += DT; k = Math.max(0, k - DT * 1.6); if (++n % 100 === 0) { k = 1; this.sound.at('groan', this, 0.7, 1.4); } A[0] = SHOW[0] + 0.02 * Math.sin(t * 1.7) - 0.07 * k * k + this.jerk * 0.05 * Math.sin(t * 50); this.jerk = Math.max(0, this.jerk - DT * 4); if (this.level && F.live && t > 1.2 && t < T - 1.2 && (next -= DT) <= 0) { next = 1.4 - 0.3 * this.level; const on = this.fing.filter((f) => f.i && !f.st && f !== this.last), P = this.g.player; on.sort((a, b) => this.offLane(a, P) - this.offLane(b, P)); const f = on[Math.random() < 0.6 ? 0 : Math.floor(Math.random() * on.length)]; if (f) { this.last = f; this.run(this.knock(f), 'knock'); } } for (let i = 0; i < 5; i++) { if (this.busy_ === i) continue; A[3 + i * 4] = SHOW[3 + i * 4] - 0.1 * k * (1 - 0.12 * i); A[4 + i * 4] = SHOW[4 + i * 4] + 0.09 * Math.max(0, Math.sin(t * 1.9 + i * 1.3)); } return t >= T; };
     F.tell('it gets up', 0.8); this.sound.at('hiss', this, 1, 0.9); yield 0.3; this.run((function* (me) { yield () => me.A[0] < 1.15; me.palm.open = false; })(this), 'shut'); yield* this.stand(0.85); yield 0.2;
   }
   lineOf(f, o = (this._ln ||= {})) { _t.set(0, 0, 1).transformDirection(f.seg[0].matrixWorld); o.h = Math.atan2(_t.x, _t.z); _t.set(...f.q.at).applyMatrix4(this.body.matrixWorld); o.x = _t.x + Math.sin(o.h) * (f.q.L[0] + f.q.L[1] + 2); o.z = _t.z + Math.cos(o.h) * (f.q.L[0] + f.q.L[1] + 2); return o; }

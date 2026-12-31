@@ -33,8 +33,8 @@ const FACE = [
   { id: 'silence', what: 'the silence', T: 2.4, m: 0, tilt: 0.05, brow: 1.0, eye: 1, ck: 0.2, wide: 0.9, nose: 0.95, col: 0.72, say: 'inhale' },
 ];
 
-export const says = ['Two of them have stopped talking. The rest are using the time.', 'The walls have come off. The last two have decided to come to you.'];
-export const nudge = 'Get in front of one, let it draw breath, and leave. It will finish the sentence anyway, with its mouth open.';
+export const says = ['Two faces are dead. The other four are faster now.', 'The walls are gone. The last two faces come to you now.'];
+export const nudge = 'Ride up to a face, let it draw breath, and get out of its way. Afterwards its mouth stays open as long as you are near.';
 
 export const arena = {
   shape: { hx: 30, hz: 30, r: 54 }, floor: 'slab', floorCol: 0x8f887b, stone: 0xb0a998, crowd: 1, stands: 0.8, masts: 6, broken: 0.2, bannerCount: 12, fogDist: 1100, dust: [0xc2b7a6, 0x5f5a56], gateSign: 'ALL ARE LISTENED TO', banners: ['HAVE YOU TRIED FAITH', 'ALL SIX ARE LISTENING', 'NO REFUNDS', 'QUEUE HERE FOR ANSWERS', 'IT KNEW YOU WOULD COME'], bannerCols: ['#7a3322', '#8a6a24', '#3a5560', '#d0c6b0'], crowdCols: [0x9a7a42, 0x8a5a34, 0x7d7a70, 0xa8a08c, 0x6e4a32, 0x55606a, 0xb8aa84],
@@ -145,7 +145,7 @@ class Congregation extends Boss {
       this.gap = [1.25, 0.95, 0.7][this.level] * (1 - 0.6 * F.bored); this.run(this.speak(b), 'speak'); }
   }
   *speak(f) { // breath, the sentence, and a while with its mouth open
-    const F = this.fight, E = f.E, T = E.T * [1, 0.94, 0.9][this.level]; f.st = 'wind'; f.told = F.tell(E.what, T); f.t0 = this.t; f.T = T; this.sound.at(E.say, this.mouth(f, _a), 1.1, E.say === 'groan' ? 1.2 : 1.7 / T); yield* this[E.id](f, T); if (f.dead) return; f.st = 'open'; f.t1 = this.t; f.weak.open = true; this.sound.at('lock', this.mouth(f, _a), 0.8, 0.8); if (!this._o) { this._o = true; F.line('It has said what it wanted to say. Its mouth is still open.', 3); }
+    const F = this.fight, E = f.E, T = E.T * [1, 0.94, 0.9][this.level]; f.st = 'wind'; f.told = F.tell(E.what, T); f.t0 = this.t; f.T = T; this.sound.at(E.say, this.mouth(f, _a), 1.1, E.say === 'groan' ? 1.2 : 1.7 / T); yield* this[E.id](f, T); if (f.dead) return; f.st = 'open'; f.t1 = this.t; f.weak.open = true; this.sound.at('lock', this.mouth(f, _a), 0.8, 0.8); if (!this._o) { this._o = true; F.line('It has finished speaking. Shoot into the open mouth.', 3); }
     const t0 = this.t, O = OPEN[this.level], P = this.g.player; let far = 0, last = t0; yield () => { far = !P.crashed && Math.hypot(P.x - this.x, P.z - this.z) > 45 ? far + this.t - last : 0; last = this.t; return f.dead || this.t - t0 > O || far > 3; }; /* it does not keep it open for people at the back */ if (f.dead) return; f.weak.open = false; f.st = 'idle'; f.cd = [3.4, 2.6, 1.0][this.level] * (1 - 0.6 * F.bored); this.sound.at('lock', this.mouth(f, _a), 1, 0.7);
   }
   *judge(f, T) { // guilty. The floor passes it on

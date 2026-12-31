@@ -73,9 +73,9 @@ export const worn = (st) => { st = known(st) || {}; return [st.suit && `suit:${s
 export const wearMods = (st) => worn(st).filter((id) => id.includes(':') || fits(st, id)).reduce((m, id) => addMods(m, STATS[id]), {}); // st: a style, or somebody's `dress`; no room for it, so it is not on you
 const pc = (v) => `${Math.round(Math.abs(v - 1) * 100)}%`, SAY = {
   plate: (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)} armour`, life: (v) => `${v > 0 ? '+' : '−'}${Math.abs(v)} life`,
-  top: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} top speed`, lean: (v) => `${pc(v)} ${v > 1 ? 'quicker' : 'slower'} into corners`, accel: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} acceleration`, brake: (v) => `${pc(v)} stronger brakes`, focus: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} bullet time`,
-  regen: (v) => `${v} life a minute while nobody hits you`, shut: (v) => `${v} armour back, once, when it is all gone`, grow: (v) => `${v}% life back after a wasteland ride`,
-  wait: (v) => `mending starts ${pc(v)} ${v < 1 ? 'sooner' : 'later'}`, mend: (v) => `armour mends ${pc(v)} ${v > 1 ? 'faster' : 'slower'}`, recharge: (v) => `guns recharge ${pc(v)} faster`, rain: (v) => `${pc(v)} more grip in the rain`, dirt: (v) => `${pc(v)} more grip on dirt`, draft: (v) => `${pc(v)} more slipstream`,
+  top: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} top speed`, lean: (v) => `leans into corners ${pc(v)} ${v > 1 ? 'faster' : 'slower'}`, accel: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} acceleration`, brake: (v) => `${pc(v)} stronger brakes`, focus: (v) => `${pc(v)} ${v > 1 ? 'more' : 'less'} bullet time`,
+  regen: (v) => `${v} life a minute while nobody hits you`, shut: (v) => `${v} armour back once, when all of it is gone`, grow: (v) => `${v}% life back after a wasteland ride`,
+  wait: (v) => `armour starts mending ${pc(v)} ${v < 1 ? 'sooner' : 'later'}`, mend: (v) => `armour mends ${pc(v)} ${v > 1 ? 'faster' : 'slower'}`, recharge: (v) => `guns recharge ${pc(v)} faster`, rain: (v) => `${pc(v)} more grip in the rain`, dirt: (v) => `${pc(v)} more grip on dirt`, draft: (v) => `${pc(v)} more slipstream`,
   skyfire: (v) => `${pc(v)} fewer rockets`, breach: (v) => `${pc(v)} more damage to machines`, selfStun: (v) => `stuns wear off ${pc(v)} sooner`, gunStun: (v) => `your hits stun ${pc(v)} longer`,
 }, LESS = ['skyfire', 'selfStun', 'wait'];
 // -> [{ text, bad }], armour first
@@ -86,7 +86,7 @@ export const statLines = (m) => Object.keys(SAY).filter((k) => m?.[k] != null &&
 // -> { cur: what is there now, or null, lost: [others there is no room for with it on], back: [others that count again],
 //      tight: 'helmet' or 'suit', whatever leaves no room for it, so it does nothing
 //      rows: [{ k, name, was, is, good }] } was and is ready to print; good: true, false, or null for no change
-const NAMES = { plate: 'armour', life: 'life', top: 'top speed', lean: 'leaning in', accel: 'acceleration', brake: 'brakes', focus: 'bullet time', regen: 'life a minute', shut: 'armour once', grow: 'life a ride', wait: 'mending delay', mend: 'armour mending', recharge: 'gun recharge', rain: 'rain grip', dirt: 'dirt grip', draft: 'slipstream', skyfire: 'rockets at you', breach: 'machine damage', selfStun: 'time stunned', gunStun: 'stuns you give' };
+const NAMES = { plate: 'armour', life: 'life', top: 'top speed', lean: 'leaning speed', accel: 'acceleration', brake: 'brakes', focus: 'bullet time', regen: 'life a minute', shut: 'armour back, once', grow: 'life after a ride', wait: 'mending delay', mend: 'armour mending', recharge: 'gun recharge', rain: 'rain grip', dirt: 'dirt grip', draft: 'slipstream', skyfire: 'rockets at you', breach: 'damage to machines', selfStun: 'time stunned', gunStun: 'stun of your hits' };
 const counts = (st) => worn(st).filter((id) => id.includes(':') || fits(st, id)), sumOf = (ids) => ids.reduce((m, id) => addMods(m, STATS[id]), {});
 const show = (k, v) => { const n = SUM.includes(k) ? Math.round(v || 0) : Math.round(((v ?? 1) - 1) * 100); return [n, n ? `${n > 0 ? '+' : '−'}${Math.abs(n)}${SUM.includes(k) && k !== 'grow' ? '' : '%'}` : '0']; };
 export function compare(st, id, drop = false) {
@@ -99,23 +99,23 @@ export function compare(st, id, drop = false) {
 
 // one in every town, always the dealer
 export const RACK = {
-  ember: 'Couriers leave things behind. Mostly themselves. The clothes are still good.',
-  brine: 'It washed ashore and I dried it. The salt keeps the moths off.',
-  pinehollow: 'Loggers trade in what they shed. So does everything else in this wood.',
-  lastlight: 'People leave things in the lamp room. One came back for his, once. We gave it to him.',
-  oracle: 'The monks keep what the old workers wore. Some of it was not made for people.',
-  highcliff: 'It is cold up here. Everything I sell is warm, or at least thick.',
-  gullport: 'All of it fell off a boat. I was standing next to the boat.',
-  verde: 'I patched the holes. Please do not ask what made them.',
-  neon: 'Down here everybody dresses up. Nobody goes anywhere.',
-  gorge: 'Old mine stores. If it stopped a rock, it will stop the wind.',
-  kampong: 'My cousins sew and my uncle drinks. This rack is my cousins.',
-  lowwater: 'Item forty: clothing, one crate, dry. That word cost me a week.',
-  mothercap: 'Everything here grew on somebody first. It has been aired.',
-  noon: 'Cover your skin. The sun here does not ask twice.',
-  gantry: 'Flight stores. Nobody flew, so nothing is worn.',
-  tomorrow: 'These are samples. Nobody ever told me to stop handing them out.',
-  monomer: 'Seconds. The sleeves are the same length on most of them.',
-  marrow: 'The walls brought these in. They are clean. I did not ask about the owners.',
-  bitomer: 'Lost and found, sixty years of it. People leave the oddest things at work. Trousers.',
+  ember: 'Couriers left these clothes here and never came back for them. They’re still good.',
+  brine: 'All of this was washed ashore, and I dried it. The salt keeps the moths away.',
+  pinehollow: 'Loggers bring me their old clothes. The antlers and the pelts come out of this wood.',
+  lastlight: 'People forget their clothes in the lamp room. Only one man ever came back for his, and he got them.',
+  oracle: 'The monks kept the clothes of the old workers. Some of those workers were machines.',
+  highcliff: 'It’s cold up here, so everything I sell is warm, or at least thick.',
+  gullport: 'All of this was smuggled in by ship. That’s my trade, or it used to be.',
+  verde: 'My patients left these here. I’ve washed them and patched the holes.',
+  neon: 'People here like to dress up, so I’ve always got a good choice.',
+  gorge: 'These are old mine stores. They stopped falling rocks, so they’ll stop the wind.',
+  kampong: 'My cousins sewed everything on this rack. My uncle only drinks.',
+  lowwater: 'The label on the crate says: item forty, clothing, dry. It took a week to read.',
+  mothercap: 'Every piece here has been worn by somebody else. I’ve aired them all.',
+  noon: 'Cover your skin, or the sun will burn you. The mirrors make it worse.',
+  gantry: 'This was made for the flights. None of them left, so it’s all new.',
+  tomorrow: 'These are samples for visitors. Nobody has ever told me to stop offering them.',
+  monomer: 'These are seconds, clothes with small faults. One sleeve may be a bit longer.',
+  marrow: 'The walls brought these in at night. They’re clean, but I don’t know who wore them.',
+  bitomer: 'This is sixty years of lost property from the offices. Some people even left their trousers.',
 };

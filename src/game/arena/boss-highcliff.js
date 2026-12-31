@@ -20,11 +20,11 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b)
 const RAD = 12.4, DEEP = (r) => r * r * 0.024, L1 = 11.5, L2 = 17, REST = 13.6, TALL = 12.4, LOW = 6.6, PETALS = 8, LANE = 8.6; // the dish: a paraboloid that looks along +z
 const PALE = hex(0xb8b5a8), ARMY = hex(0x5a6152), _a = V(), _b = V(), _c = V(), _t = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 
-export const says = ['A third of it fell off. The rest is listening harder.', 'Now it shouts at the walls. The walls answer.'];
-export const nudge = 'Those poles are sirens, and they still work. Off the gas it loses you, and then it bends down with its back to somebody.';
+export const says = ['Part of the dish fell off. It shouts twice now.', 'Its shouts bounce back off the walls now.'];
+export const nudge = 'Those poles are sirens. Shoot one, and it goes there. If you stay off the gas it loses you too, and bends down with its back open.';
 
 export const arena = {
-  shape: { r: 97 }, floor: 'slab', wet: 0.4, fogDist: 900, masts: 5, stone: 0x928c7e, crowd: 0.9, bannerCount: 8, banners: ['QUIET PLEASE', 'NO CLAPPING', 'SHE HEARS YOU', 'HIGHCLIFF REMEMBERS'],
+  shape: { r: 97 }, floor: 'slab', wet: 0.4, fogDist: 900, masts: 5, stone: 0x928c7e, crowd: 0.9, bannerCount: 8, banners: ['QUIET PLEASE', 'NO CLAPPING', 'SHE HEARS YOU', 'ENGINES OFF, PLEASE'],
   land(x, z, d) { const a = Math.atan2(x, z), sea = Math.max(0, Math.cos(a - 1.9)), k = clamp((sea - 0.12) / 0.3, 0, 1), up = clamp((d - 20) / 120, 0, 1); return (-0.3 + up * 13 * (0.6 + 0.4 * Math.sin(x * 0.021 + z * 0.013)) + clamp((d - 150) / 300, 0, 1) * 34) * (1 - k) - k * clamp((d - 9) / 7, 0, 1) * 40; }, // the sea side breaks off nine metres behind the wall
   low: (t) => t > 0.16 && t < 0.44, // no stands there: nothing but the wall and the view
   lowBay(P, K, r, W, i) { if (i % 3 === 1) mirror(K, r, 7.4, 10.5, -3.2); else { K.box('kit', W, 0.35, 5, { z: -3, y: -0.3, col: tint(COL.conc, 0.8) }); for (const x of [-W / 3, W / 3]) K.beam([x, 2.4, -0.4], [x, 3.6, -0.4], 0.08, RUST); K.beam([-W / 2, 3.5, -0.4], [W / 2, 3.5, -0.4], 0.07, RUST); for (let k = 0; k < 5; k++) P.seat(rr(r, -W / 2, W / 2), 0.05, rr(r, -4.6, -1.4), 0); } },
@@ -149,7 +149,7 @@ export class Listener extends Boss {
     const P = this.g.player, d = Math.hypot(P.x - x, P.z - z); f.x = x; f.z = z; f.y = this.floor.base(x, z); f.up = -1; F.slam(x, z, 1.25); F.quake(x, z, 1); this.kick(f, 2.2); if (d < 5.2) F.harm('a foot', d < 3 ? 54 : 30, { from: { x, z }, throwUp: d < 3.4 ? 4 : 0, stun: 0.9 }); F.breakCover(x, z, 3.6, 200); yield 0.5; this.legs.hold = false; this.wantEl = 0; this.mode = 'hunt';
   }
   *hush() { // everything stops, the lamps go out, and it holds its breath. Anything it hears now, it answers at once
-    const F = this.fight; this.mode = 'hush'; this.tx = this.x; this.tz = this.z; this.wantEl = 0.95; F.tell('hush', 1.3); this.sound.at('lock', { x: this.x, y: 12, z: this.z }, 1.1); this.legs.hold = true; if (!this._said) { this._said = true; F.line('It holds its breath. So should you.', 3); } yield 1.3; let t = 0, heard = false; yield () => { t += DT; if (this.call) return true; if (F.noise > 0.34 - 0.04 * this.level) heard = true; return heard || t > 2.4; }; this.legs.hold = false; this.wantEl = 0; this.mode = 'hunt';
+    const F = this.fight; this.mode = 'hush'; this.tx = this.x; this.tz = this.z; this.wantEl = 0.95; F.tell('hush', 1.3); this.sound.at('lock', { x: this.x, y: 12, z: this.z }, 1.1); this.legs.hold = true; if (!this._said) { this._said = true; F.line('It is listening. No gas and no shots now.', 3); } yield 1.3; let t = 0, heard = false; yield () => { t += DT; if (this.call) return true; if (F.noise > 0.34 - 0.04 * this.level) heard = true; return heard || t > 2.4; }; this.legs.hold = false; this.wantEl = 0; this.mode = 'hunt';
     if (this.call) return; if (heard) { this.ear.set(this.g.player.x, 0, this.g.player.z); this.fix = 1; yield* this.shout(0.8); } else { this.wary = this.fix = 0; this.quiet = 2.6; yield* this.search(); }
   }
   *search() { // nothing. It goes to the last place it heard anything, and puts its head down there

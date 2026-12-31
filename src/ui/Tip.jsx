@@ -22,7 +22,7 @@ export default function Tip({ tip }) {
 // A whole loading screen: a picture (the name of a plate), where you are going
 // and one rule. Put it on top and keep it mounted: it leaves by itself once the
 // place is ready and a new tip has had its time (hold false: at once). onOpen: the place is in view.
-export function LoadTip({ at, ready, title, image, go = 'GO IN', hold = true, onOpen }) {
+export function LoadTip({ at, ready, title, image, go = 'START', hold = true, onOpen }) {
   const tip = useTip(at), [up, setUp] = useState(2), open = useRef(onOpen), [bare, setBare] = useState(!image); open.current = onOpen; // 2 up, 1 fading, 0 gone
   useEffect(() => {
     if (!ready || up !== 2) return;

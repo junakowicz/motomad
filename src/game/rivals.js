@@ -23,17 +23,17 @@ const R = (name, tag, stars, o) => ({
 
 export const RIVALS = [
   R('K. BLAZE', 'THE CHAMPION', 5, { pace: 1.05, brake: 0.82, exit: 1, line: 1, weave: 0.4, slip: 0.015, react: 0.05, block: 0.2, hang: 1 }),
-  R('R. TORQUE', 'FIRST ON THE GAS', 4, { pace: 1.072, brake: 0.62, exit: 1, line: 0.8, weave: 0.6, slip: 0.02, react: 0, hang: 0.75 }),
-  R('M. SLIDER', 'KING OF THE DIRT', 4, { pace: 1.092, dirt: -0.045, wet: -0.02, brake: 0.74, exit: 0.95, line: 0.7, weave: 1.4, slip: 0.04, hang: 0.8 }),
-  R('J. APEX', 'NEVER MISSES A LINE', 5, { pace: 1.06, dirt: 0.025, brake: 0.74, exit: 0.95, line: 1.12, weave: 0, slip: 0, form: 0.005, push: -0.3, hang: 1 }),
-  R('D. NITRO', 'FAST OR IN THE WEEDS', 3, { pace: 1.045, wet: 0.03, brake: 0.92, exit: 1, line: 0.95, weave: 1.6, slip: 0.34, fade: 0.05, react: 0, form: 0.03, hang: 1 }),
+  R('R. TORQUE', 'QUICK AT THE START', 4, { pace: 1.072, brake: 0.62, exit: 1, line: 0.8, weave: 0.6, slip: 0.02, react: 0, hang: 0.75 }),
+  R('M. SLIDER', 'VERY FAST ON DIRT', 4, { pace: 1.092, dirt: -0.045, wet: -0.02, brake: 0.74, exit: 0.95, line: 0.7, weave: 1.4, slip: 0.04, hang: 0.8 }),
+  R('J. APEX', 'RIDES THE PERFECT LINE', 5, { pace: 1.06, dirt: 0.025, brake: 0.74, exit: 0.95, line: 1.12, weave: 0, slip: 0, form: 0.005, push: -0.3, hang: 1 }),
+  R('D. NITRO', 'FAST, BUT OFTEN RUNS WIDE', 3, { pace: 1.045, wet: 0.03, brake: 0.92, exit: 1, line: 0.95, weave: 1.6, slip: 0.34, fade: 0.05, react: 0, form: 0.03, hang: 1 }),
   R('T. VULTURE', 'WAITS IN YOUR SLIPSTREAM', 4, { pace: 1.078, brake: 0.7, fade: -0.05, react: 0.25, tow: 1, weave: 0.4, slip: 0.015, hang: 0.9 }),
-  R('A. RAPTOR', 'ELBOWS OUT', 3, { pace: 1.098, brake: 0.8, line: 0.95, weave: 0.8, slip: 0.06, block: 0.45, push: 1, form: 0.018, hang: 0.95 }),
-  R('S. COBRA', 'STRIKES ON THE BRAKES', 4, { pace: 1.088, wet: -0.03, brake: 0.95, exit: 0.8, weave: 0.3, slip: 0.04, tow: 0.4, hang: 0.95 }),
-  R('L. DUSTER', 'STEADY, LOVES SAND', 3, { pace: 1.125, dirt: -0.045, brake: 0.62, exit: 0.85, line: 0.6, weave: 0.8, slip: 0.015, form: 0.006, hang: 0.65 }),
-  R('P. HAIRPIN', 'LIVES FOR TIGHT BENDS', 3, { pace: 1.08, brake: 0.72, exit: 0.9, tight: 0.12, line: 1.1, weave: 0.7, slip: 0.03, push: -0.6, hang: 1 }),
-  R('G. CHICANE', 'WILL NOT LET YOU BY', 2, { pace: 1.145, brake: 0.62, exit: 0.8, line: 0.5, weave: 1, slip: 0.03, block: 1, push: 0.3, hang: 0.7 }),
-  R('B. WOBBLE', 'JUST HAPPY TO BE HERE', 1, { pace: 1.2, brake: 0.42, exit: 0.6, line: 0.35, weave: 2.4, slip: 0.16, react: 0.7, push: -1, form: 0.02, hang: 0.5 }),
+  R('A. RAPTOR', 'PUSHES AND BLOCKS', 3, { pace: 1.098, brake: 0.8, line: 0.95, weave: 0.8, slip: 0.06, block: 0.45, push: 1, form: 0.018, hang: 0.95 }),
+  R('S. COBRA', 'OVERTAKES BY BRAKING LATE', 4, { pace: 1.088, wet: -0.03, brake: 0.95, exit: 0.8, weave: 0.3, slip: 0.04, tow: 0.4, hang: 0.95 }),
+  R('L. DUSTER', 'STEADY, GOOD ON DIRT', 3, { pace: 1.125, dirt: -0.045, brake: 0.62, exit: 0.85, line: 0.6, weave: 0.8, slip: 0.015, form: 0.006, hang: 0.65 }),
+  R('P. HAIRPIN', 'BEST IN TIGHT BENDS', 3, { pace: 1.08, brake: 0.72, exit: 0.9, tight: 0.12, line: 1.1, weave: 0.7, slip: 0.03, push: -0.6, hang: 1 }),
+  R('G. CHICANE', 'WILL NOT LET YOU PAST', 2, { pace: 1.145, brake: 0.62, exit: 0.8, line: 0.5, weave: 1, slip: 0.03, block: 1, push: 0.3, hang: 0.7 }),
+  R('B. WOBBLE', 'SLOW, RIDES FOR FUN', 1, { pace: 1.2, brake: 0.42, exit: 0.6, line: 0.35, weave: 2.4, slip: 0.16, react: 0.7, push: -1, form: 0.02, hang: 0.5 }),
 ];
 
 // The RIVAL SKILL dial, 1..10. 5 is the rider as written above. What it

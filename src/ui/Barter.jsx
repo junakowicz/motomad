@@ -42,20 +42,20 @@ function thingOf(r, theirs, rpg, on = []) {
 function Row({ r, n, on, side, hot, worn: isOn, onPick, onSee }) {
   return (
     <button className={`bt-row ${on ? 'on' : ''} ${r.lock ? 'lock' : ''} ${r.held ? 'held' : ''} ${hot ? 'hot' : ''}`} data-testid={`bt-${side}-${r.key}`} data-on={on || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') onSee(); }} onClick={(e) => { if (e.detail) e.currentTarget.blur(); onPick(e); }}>
-      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{n > 1 && <u>×{n}</u>}{isOn && <u className="worn">{r.under ? 'RIDING' : 'ON YOU'}</u>}<em>{(side === 'give' || side === 'take') && r.price > 1 && n > 1 ? r.price * n : priceOf(r, side === 'mine')}</em>
+      <i><Pic r={r} /></i><b>{nameOf(r)}</b>{n > 1 && <u>×{n}</u>}{isOn && <u className="worn">{r.under ? 'YOU RIDE IT' : 'YOU WEAR IT'}</u>}<em>{(side === 'give' || side === 'take') && r.price > 1 && n > 1 ? r.price * n : priceOf(r, side === 'mine')}</em>
     </button>
   );
 }
 
 // something to wear, against what you have on in its place: what it is now, what it would be
-const INSTEAD = { suit: 'your own leathers', helmet: 'the helmet the bike came with' }, named = (l) => both(l.map((q) => q.name));
+const INSTEAD = { suit: 'your racing leathers', helmet: 'the helmet that came with the bike' }, named = (l) => both(l.map((q) => q.name));
 function Versus({ q, st, on, trying, why }) {
   const c = compare(st, q.id, on), there = c.cur ? <b>{c.cur.name}</b> : INSTEAD[q.slot];
   return (
     <>
-      <p>{on ? (c.tight ? '' : 'You have it on. Without it:') : <>{trying ? 'You are trying it on' : 'If you put it on'}{there ? <> instead of {there}:</> : '. You have nothing there now:'}</>}</p>
+      <p>{on ? (c.tight ? '' : 'You are wearing it. Without it:') : <>{trying ? 'You are trying it on' : 'If you wear it'}{there ? <> instead of {there}:</> : '. At the moment you wear nothing there:'}</>}</p>
       {c.rows.length > 0 && <ul className="bt-vs" data-testid="bt-vs">{c.rows.map((r) => <li key={r.k} className={r.good === null || (c.tight && r.is !== '0') ? 'same' : r.good ? 'good' : 'bad'}><small>{r.name}</small><span>{r.was}</span><i>▸</i><b>{r.is}</b></li>)}</ul>}
-      {c.tight ? <p className="warn">{on ? 'You have it on, but there' : 'There'} is no room for it with the {c.tight} you have on, so it does nothing.</p> : c.lost.length > 0 && !on ? <p className="warn">No room for {named(c.lost)} with it on.</p> : c.back.length > 0 && <p>There is room for {named(c.back)} again.</p>}
+      {c.tight ? <p className="warn">{on ? 'You are wearing it, but there' : 'There'} is no room for it with the {c.tight} you have on, so it has no effect.</p> : c.lost.length > 0 && !on ? <p className="warn">There is no room for {named(c.lost)} if you wear it.</p> : c.back.length > 0 && <p>There is room for {named(c.back)} again.</p>}
       {c.rows.length < 5 && !c.tight && !(c.lost.length && !on) && <p className="small">{[why, q.text].filter(Boolean).join(' ')}</p>}
     </>
   );
@@ -65,19 +65,19 @@ function Versus({ q, st, on, trying, why }) {
 const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{gains(k, lvl).slice(0, 5).map((q) => <li key={q.name} className="good"><small>{q.name}</small><span>{q.was}</span><i>▸</i><b>{q.is}</b></li>)}</ul>;
 
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
-  if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is.</p></div>;
+  if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is and what it does.</p></div>;
   let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
-  if (r.kind === 'scrap') text = other ? 'What they have on them. When it is gone, you take the rest in things. Only for a bike do they always find enough.' : 'Everybody takes it. That is all there is to say for it.';
-  else if (r.kind === 'fuel') text = 'Straight out of your tank. Leave enough to get home.';
+  if (r.kind === 'scrap') text = other ? 'This is the scrap they have with them. When it is used up, take the rest of the price in goods. Only for a bike do they always have enough.' : 'Scrap is the money here. Everybody accepts it.';
+  else if (r.kind === 'fuel') text = 'This comes straight out of your tank. Keep enough for the next ride.';
   else if (r.kind === 'good') {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
-    small = `${other ? `They would only pay ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'This town never has enough of it.' : m.cheap.includes(town) ? 'This town has too much of it.' : ''} ${far.length ? `They pay more in ${both(far)}.` : other && !m.dear.includes(town) && !GOODS[r.id].care ? 'Somewhere they pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
+    small = `${other ? `Here you would only get ${payFor(r.id, town, id)} for it.` : `Here one costs ${askFor(r.id, town, rpg)}.`} ${m.dear.includes(town) ? 'There is never enough of it in this town.' : m.cheap.includes(town) ? 'There is too much of it in this town.' : ''} ${far.length ? `It sells for more in ${both(far)}.` : other && !m.dear.includes(town) && !GOODS[r.id].care ? 'Some towns pay more for it.' : ''} ${near.length ? `It is cheap in ${both(near)}.` : ''}`;
   } else if (r.kind === 'wear') { const q = item(r.id); extra = <><h5>{SECTIONS.find((s) => s[0] === q.slot)[1]}</h5><Versus q={q} st={ctx.style} on={!other && worn(ctx.style).includes(r.id)} trying={other && !r.lock} why={r.lock ? '' : r.why} /></>; }
-  else if (r.kind === 'gear') { text = `${GEAR[r.id].text ? `${GEAR[r.id].text} ` : ''}${GEAR[r.id].does}.`; if (GEAR[r.id].relic) tags.push({ text: 'a relic, nobody sells it' }); small = 'It counts on wasteland roads and in the arenas.'; }
-  else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'Somebody out there will be looking for one.'; }
-  else if (r.kind === 'bike') { const need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays right here${r.under && home ? `, and you ride home on the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <BikeBars bike={getBike(r.id)} />; }
+  else if (r.kind === 'gear') { text = `${GEAR[r.id].text ? `${GEAR[r.id].text} ` : ''}${GEAR[r.id].does}.`; if (GEAR[r.id].relic) tags.push({ text: 'a relic, not sold in shops' }); small = 'It works on the roads of the wasteland and in the arenas.'; }
+  else if (r.kind === 'part') { const w = wares(rpg, ctx.career.bikes, ctx.arsenal.mounts, ctx.arsenal.owned).find((x) => x.id === PARTS[r.id].for); text = w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting for it.` : 'A builder in one of the towns will need it.'; }
+  else if (r.kind === 'bike') { const need = other && !r.held && missing(r.id, rpg).length; text = getBike(r.id).tagline; if (!other && !r.lock) { small = text; text = `It stays in this town${r.under && home ? `, and you ride on with the ${getBike(home).name}` : ''}. You can buy it back.`; } extra = need ? <PartRows item={r.id} rpg={rpg} /> : <BikeBars bike={getBike(r.id)} />; }
   else if (r.kind === 'auto') { const g = BIKE_GUNS[r.id], need = other && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; text = `${g.does}.`; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (r.sec === 'up') { text = ''; extra = <Better k={`auto:${r.id}`} lvl={r.lvl - 1} />; } else tags.push({ text: `fires every ${g.cd[r.lvl - 1]} s` }, { text: 'aims by itself' }); }
-  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; if (r.sec === 'up') extra = <Better k={`gun:${r.id}`} lvl={r.lvl - 1} />; else text = u ? `${u.blurb}${u.does ? ` ${u.does}.` : ''}` : g ? `${g.does}.` : handGun(r.id).blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u && r.sec !== 'up') tags.push({ text: 'a relic, nobody sells it' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (r.sec !== 'up') tags.push({ text: `fires every ${handGun(r.id).levels[r.lvl - 1].cd} s` }); }
+  else { const u = UNIQUES[r.id], g = LOST[r.id], need = other && g && !r.held && !r.key.startsWith('up:') && missing(r.id, rpg).length; if (r.sec === 'up') extra = <Better k={`gun:${r.id}`} lvl={r.lvl - 1} />; else text = u ? `${u.blurb}${u.does ? ` ${u.does}.` : ''}` : g ? `${g.does}.` : handGun(r.id).blurb; if (need) extra = <PartRows item={r.id} rpg={rpg} />; else if (u && r.sec !== 'up') tags.push({ text: 'a relic, not sold in shops' }, { text: DAMAGE_TYPES[u.damageType].name.toLowerCase() }); else if (r.sec !== 'up') tags.push({ text: `fires every ${handGun(r.id).levels[r.lvl - 1].cd} s` }); }
   return (
     <div className={`bt-what ${r.lock ? 'lock' : ''} ${r.kind === 'wear' ? 'vs' : ''}`} data-testid="bt-what">
       <i><Pic r={r} /></i><b>{nameOf(r)}</b>{extra}{text && <p>{text}</p>}{tags.length > 0 && <div className="bt-tags">{tags.map((t) => <span key={t.text} className={t.bad ? 'bad' : ''}>{t.text}</span>)}</div>}
@@ -125,7 +125,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
     if (!r.ok) { play('back'); say(r.why === 'short' && r.by > w.take * 0.5 ? 'far' : r.why, r.why === 'short' ? ` ${r.by} short.` : r.why === 'bag' ? ` ${r.by} too many.` : ''); return; }
     setT({ give: {}, take: {} }); setDone((d) => d + 1); setAt((q) => ({ ...q, i: 0, col: q.col === 'btn' ? 'their' : q.col })); say(w.fuel ? 'fuelswap' : L.give.some(([r]) => r.kind === 'bike') ? 'sold' : !w.take && !L.take.length ? 'gift' : !w.give ? 'take' : 'deal'); onStrike(r);
   };
-  const BTN = [['even', 'EVEN IT OUT', level, !any], ['offer', 'OFFER', offer, !any], ['talk', 'TALK', onTalk, false], ['leave', 'LEAVE', onClose, false]];
+  const BTN = [['even', 'BALANCE', level, !any], ['offer', 'OFFER', offer, !any], ['talk', 'TALK', onTalk, false], ['leave', 'LEAVE', onClose, false]];
 
   const keys = useRef(null);
   keys.current = (e) => {
@@ -153,28 +153,28 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
     <div className="bt" ref={box} data-testid="barter">
       <div className="bt-who"><b>{person.name}</b><span>{person.role}</span></div>
       <p className={`bt-said ${said.kind || ''}`} key={said.n} data-testid="bt-said">{said.text}</p>
-      <div className="bt-halves"><button className={half === 'mine' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('mine'); setAt({ col: 'mine', i: 0 }); })} data-testid="bt-half-mine">YOURS</button><button className={half === 'their' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('their'); setAt({ col: 'their', i: 0 }); })} data-testid="bt-half-their">THEIRS</button></div>
-      <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOURS</b><span className={full >= bagSize(rpg) ? 'full' : ''}>{full} of {bagSize(rpg)} in the bags</span></header><div>{shelfOf('mine')}</div></section>
+      <div className="bt-halves"><button className={half === 'mine' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('mine'); setAt({ col: 'mine', i: 0 }); })} data-testid="bt-half-mine">YOUR GOODS</button><button className={half === 'their' ? 'on' : ''} onClick={press(() => { play('move'); setHalf('their'); setAt({ col: 'their', i: 0 }); })} data-testid="bt-half-their">THEIR GOODS</button></div>
+      <section className={`bt-shelf mine ${half === 'mine' ? 'show' : ''}`}><header><b>YOUR GOODS</b><span className={full >= bagSize(rpg) ? 'full' : ''}>{full} of {bagSize(rpg)} in the bags</span></header><div>{shelfOf('mine')}</div></section>
       <section className="bt-mid">
         {seen && <Preview className={`bt-show taps ${big ? 'big' : ''} ${row?.kind === 'wear' ? 'vs' : ''}`} thing={seen.key} you={you} name={nameOf(seen.row)} turn={turn} onNone={setBlind} onTap={() => { if (!matchMedia(PHONE).matches) return; play('move'); setBig((b) => !b); }}><Pic r={seen.row} /></Preview>}
         <div className="bt-table" key={done}>
-          <div><header><b>YOU GIVE</b><em data-testid="bt-give">{w.give}</em></header><div>{L.give.length ? cells('give') : <p>Nothing yet.</p>}</div></div>
-          <div><header><b>YOU GET</b><em data-testid="bt-take">{w.take}</em></header><div>{L.take.length ? cells('take') : <p>Nothing yet.</p>}</div></div>
-          <strong className={!any ? '' : gap > 0 ? 'bad' : 'good'} data-testid="bt-gap">{!any ? 'THE TABLE IS EMPTY' : w.fuel > (T.give.fuel || 0) ? `${w.fuel - (T.give.fuel || 0)} FUEL SHORT` : gap > 0 ? `${gap} SHORT` : gap < 0 ? `YOU GIVE ${-gap} TOO MUCH` : 'IT ADDS UP'}</strong>
+          <div><header><b>YOU GIVE</b><em data-testid="bt-give">{w.give}</em></header><div>{L.give.length ? cells('give') : <p>Nothing so far.</p>}</div></div>
+          <div><header><b>YOU GET</b><em data-testid="bt-take">{w.take}</em></header><div>{L.take.length ? cells('take') : <p>Nothing so far.</p>}</div></div>
+          <strong className={!any ? '' : gap > 0 ? 'bad' : 'good'} data-testid="bt-gap">{!any ? 'NOTHING OFFERED SO FAR' : w.fuel > (T.give.fuel || 0) ? `${w.fuel - (T.give.fuel || 0)} FUEL MISSING` : gap > 0 ? `${gap} SHORT` : gap < 0 ? `YOU GIVE ${-gap} TOO MUCH` : 'THE TRADE IS FAIR'}</strong>
         </div>
         <Detail r={row} theirs={foreign} rpg={rpg} town={town} id={id} ctx={ctx} home={home} />
         <div className="bt-acts">{BTN.map(([k, label, fn, off], i) => <button key={k} className={`${k} ${off ? 'off' : ''} ${at.col === 'btn' && at.i === i ? 'on' : ''}`} onClick={press(() => { if (off) play('back'); else fn(); })} data-testid={`bt-${k}`}>{label}</button>)}</div>
       </section>
-      <section className={`bt-shelf their ${half === 'their' ? 'show' : ''}`}><header><b>THEIRS</b><span>new goods in {days} {days === 1 ? 'ride' : 'rides'}</span></header><div>{shelfOf('their')}</div><footer>Pays more for {GOODS[like].name.toLowerCase()}.</footer></section>
+      <section className={`bt-shelf their ${half === 'their' ? 'show' : ''}`}><header><b>THEIR GOODS</b><span>new goods in {days} {days === 1 ? 'ride' : 'rides'}</span></header><div>{shelfOf('their')}</div><footer>Pays more for {GOODS[like].name.toLowerCase()}.</footer></section>
       {many && (
         <div className="bt-many" data-testid="bt-many" onPointerDown={(e) => { if (e.target === e.currentTarget) setMany(null); }}>
           <div><h3>HOW MUCH?</h3><p>{first(many.r.name.toLowerCase())}{many.r.kind === 'good' && many.r.price ? `, ${many.r.price} each` : ''}</p>
             <div className="n"><button onClick={press(() => count(-1))} aria-label="One less">−</button><b data-testid="bt-n">{many.n}</b><button onClick={press(() => count(1))} aria-label="One more">+</button></div>
             <input type="range" min="1" max={many.max} value={many.n} aria-label="How much" onChange={(e) => setMany({ ...many, n: +e.target.value })} />
-            <div className="ok"><button onClick={press(() => setMany({ ...many, n: many.max }))} data-testid="bt-all">ALL {many.max}</button><button className="go" onClick={press(sure)} data-testid="bt-sure">{many.col === 'mine' || many.col === 'their' ? 'PUT IT DOWN' : 'TAKE IT BACK'}</button></div></div>
+            <div className="ok"><button onClick={press(() => setMany({ ...many, n: many.max }))} data-testid="bt-all">ALL {many.max}</button><button className="go" onClick={press(sure)} data-testid="bt-sure">{many.col === 'mine' || many.col === 'their' ? 'OFFER IT' : 'TAKE IT BACK'}</button></div></div>
         </div>
       )}
-      <footer className="bt-keys"><span><b>↑↓←→</b>Look</span><span><b>ENTER</b>Move it</span><span><b>E</b>Even it out</span><span><b>SPACE</b>Offer</span><span><b>T</b>Talk</span><span><b>Z X</b>Turn it</span><span><b>ESC</b>Leave</span></footer>
+      <footer className="bt-keys"><span><b>↑↓←→</b>Look</span><span><b>ENTER</b>Move it</span><span><b>E</b>Balance</span><span><b>SPACE</b>Offer</span><span><b>T</b>Talk</span><span><b>Z X</b>Turn it</span><span><b>ESC</b>Leave</span></footer>
     </div>
   );
 }

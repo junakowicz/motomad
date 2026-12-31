@@ -25,7 +25,7 @@ export const brings = (was, now) => { const n = pointsAt(now) - pointsAt(was); r
 // on the healer's page: how many there are, and when the next one comes
 export function Purse({ n, level, xp }) {
   const next = xpForLevel(level + 1) - Math.floor(xp);
-  return <p className="pt-purse" data-testid="skill-points"><b>{n}</b><span>skill {n === 1 ? 'point' : 'points'} to spend</span><small>Level {level + 1} brings {brings(level, level + 1).replace(/^1 /, 'another ').replace(/^2 /, 'two ')}, in {next.toLocaleString('en-US')} xp.</small></p>;
+  return <p className="pt-purse" data-testid="skill-points"><b>{n}</b><span>skill {n === 1 ? 'point' : 'points'} to spend</span><small>Level {level + 1} brings {brings(level, level + 1).replace(/^1 /, 'another ').replace(/^2 /, 'two ')}, in {next.toLocaleString('en-US')} XP.</small></p>;
 }
 
 // the inside of an answer that teaches you something
@@ -33,7 +33,7 @@ export function SkillLine({ s: { id, lvl, cost, dear } }) {
   return (
     <span className={`pt-skill ${dear ? 'dear' : ''} ${cost === null ? 'full' : ''}`} data-testid={`learn-${id}`}>
       <b>{SKILLS[id].name}</b><Pips lvl={lvl} /><em>{cost === null ? 'LEARNED' : <>{cost}<small> {cost === 1 ? 'point' : 'points'}</small></>}</em>
-      <u>{cost === null ? 'You know all of it.' : gain(id, lvl)}</u>
+      <u>{cost === null ? 'You have learned everything.' : gain(id, lvl)}</u>
     </span>
   );
 }
@@ -42,7 +42,7 @@ export function SkillLine({ s: { id, lvl, cost, dear } }) {
 export function WorkLine({ name, w: { key, lvl, max, cost, dear, does } }) {
   return (
     <span className={`pt-skill ${dear ? 'dear' : ''} ${cost === null ? 'full' : ''}`} data-testid={`work-${key}`}>
-      <b>{name}</b><Pips lvl={lvl} of={max} /><em>{cost === null ? 'ALL DONE' : <>{cost}<small> scrap</small></>}</em>
+      <b>{name}</b><Pips lvl={lvl} of={max} /><em>{cost === null ? 'COMPLETE' : <>{cost}<small> scrap</small></>}</em>
       <u>{does}</u>
     </span>
   );
@@ -51,8 +51,8 @@ export function WorkLine({ name, w: { key, lvl, max, cost, dear, does } }) {
 // You went up a level, on whatever page it happened: what that is good for, and who to see about it
 export function levelSays() {
   const s = loadRpg(), c = loadCareer(), n = freePoints(c, s.xp), out = [];
-  if (toSpend(s.xp, c)) out.push(`You have ${n === 1 ? 'a skill point' : inPoints(n)}. A healer in any town teaches you for ${n === 1 ? 'it' : 'them'}.`);
-  else if (n && !allLearned(c)) out.push(`You have ${inPoints(n)}, and the next thing to learn costs ${Math.min(...IDS.map((k) => nextPrice(c, k) ?? 99))}.`);
-  if (s.legsRidden > 0 && s.pendingPerks > 0 && Object.keys(PERKS).some((id) => !s.perks.includes(id))) out.push('There is a perk to pick on the map.');
+  if (toSpend(s.xp, c)) out.push(`You have ${n === 1 ? 'a skill point' : inPoints(n)}. You can use ${n === 1 ? 'it' : 'them'} to learn a skill from any healer.`);
+  else if (n && !allLearned(c)) out.push(`You have ${inPoints(n)}, and the next level costs ${Math.min(...IDS.map((k) => nextPrice(c, k) ?? 99))}.`);
+  if (s.legsRidden > 0 && s.pendingPerks > 0 && Object.keys(PERKS).some((id) => !s.perks.includes(id))) out.push('You can choose a perk on the map.');
   return out.join(' ');
 }

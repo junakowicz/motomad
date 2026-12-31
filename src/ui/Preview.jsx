@@ -30,7 +30,7 @@ export default function Preview({ thing, you, still = false, turn, name = '', on
   return (
     <div className={`pv ${state} ${still ? 'still' : ''} ${className}`} ref={box} data-testid="preview" data-state={state} data-thing={thing || undefined} role="img" aria-label={name} {...drag}>
       <i>{children}</i><canvas ref={canvas} />{name && <b>{name}{note && <small>{note}</small>}</b>}
-      {old && <button className="pv-old" onPointerDown={(e) => e.stopPropagation()} onClick={() => comeBack('townvisit')} data-testid="preview-old">THE GAME HAS BEEN UPDATED<small>Load the new version to see this. You stay in this town.</small></button>}
+      {old && <button className="pv-old" onPointerDown={(e) => e.stopPropagation()} onClick={() => comeBack('townvisit')} data-testid="preview-old">THERE IS A NEW VERSION OF THE GAME<small>Load it to see this. You will still be in this town afterwards.</small></button>}
     </div>
   );
 }

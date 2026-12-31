@@ -218,7 +218,7 @@ export class NetRace {
   }
   homeOf(m) {
     const p = this.who(m.k); if (!p || p.done) return; p.done = { time: m.time ?? null, at: m.at ?? null, s: m.s, out: m.time == null }; const a = this.ai(m.k); if (!a) return;
-    if (m.time != null) { a.finishTime = m.time; this.G.flash(`${a.name} IS HOME`); }
+    if (m.time != null) { a.finishTime = m.time; this.G.flash(`${a.name} HAS FINISHED`); }
   }
   first() { let t = null; for (const p of this.people) if (p.done?.time != null && (t === null || p.done.time < t)) t = p.done.time; return t; }
   // the host: is that everybody?

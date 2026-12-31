@@ -16,13 +16,13 @@ const STENCIL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www
 export function gunPic(kind, lvl, angle = 0.9) { if (dead.has(kind)) return STENCIL; try { return variantThumb(kind, lvl, angle); } catch (e) { console.warn('no picture of', kind, e.message); dead.add(kind); return STENCIL; } }
 
 // where it is and what they will want for it
-export const whereIs = (id) => { const p = PARTS[id]; return `${cap(p.town)}, ${p.who ? cap(folk(p.who).name) : p.job ? 'a job on the board' : `${cap(KEEPERS[id]?.name || 'somebody')} is guarding it`}`; };
+export const whereIs = (id) => { const p = PARTS[id]; return `${cap(p.town)}, ${p.who ? cap(folk(p.who).name) : p.job ? 'for a contract on the board' : `${cap(KEEPERS[id]?.name || 'somebody')} guards it`}`; };
 export function terms(id, rpg) {
   const p = PARTS[id], d = partDeal(id, rpg);
   if (d.own) return 'in your bag';
-  if (p.seen) return d.open ? 'yours to take' : roadJob(id) ? 'for a job on the road' : 'for a job done in the town';
-  if (p.job) return 'paid when it is done';
-  if (p.trust) return d.open ? 'a gift' : 'only for friends of the town';
+  if (p.seen) return d.open ? 'free to take' : roadJob(id) ? 'for a contract on the road' : 'for some work in the town';
+  if (p.job) return 'the pay for a contract';
+  if (p.trust) return d.open ? 'a gift' : 'only if the town trusts you';
   if (d.left) return `${d.left} more ${d.left === 1 ? DEEDS[p.deed[0]].replace(/s\b/, '') : DEEDS[p.deed[0]]}${d.cost ? `, or ${d.cost} scrap` : ''}`;
   return d.cost ? `${d.cost} scrap` : d.fuel ? `${d.fuel} fuel` : 'earned';
 }
