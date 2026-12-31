@@ -138,7 +138,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
   const H = useHauls(), board = useMemo(() => boardOf(rpg, H), [H, rpg.location, rpg.legsRidden, rpg.flags, rpg.parts, rpg.asked, rpg.vouch, rpg.powers, rpg.freed, rpg.owed, rpg.haul, rpg.bag, rpg.siege, rpg.iron]), rare = useMemo(() => rareNow(rpg, H).filter((q) => q.kind !== 'tale'), [H, board]), { contracts, roads, jobs, fast, hauls } = board;
   const canRide = (road) => affords(rpg, road), goal = useMemo(() => goalOf(rpg), [rpg, H]), towards = goal?.way?.trackId;
   const [sel, setSel] = useState(() => firstRow(rpg, board, goal)), came = useRef(rpg.location), [trip, setTrip] = useState(null); // trip: on the way without a race
-  const had = useRef(H); useLayoutEffect(() => { if (H && !had.current) { had.current = H; setSel(firstRow(rpg, board, goal)); } }, [H]); // the long hauls go on top of the list
+  const had = useRef(H), chose = useRef(false); useLayoutEffect(() => { if (H && !had.current) { had.current = H; setSel((i) => (chose.current ? i + hauls.length : firstRow(rpg, board, goal))); } }, [H]); // the long hauls go on top of the list, and what you have chosen stays chosen
   const [sheet, setSheet] = useState(null), [out, setOut] = useState(false), [ledger, setLedger] = useState(null), [paper, setPaper] = useState(null); // ledger: the open tab; paper: 'letter' | 'ending'
   const root = useTilt(), list = useRef(null), kit = useMemo(grunge, []);
   useEffect(() => { const t = setTimeout(() => setSheet(mapSheet()), 40); return () => clearTimeout(t); }, []); // let the frame land before painting
@@ -150,7 +150,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
   const each = fuelPrice(rpg), canFuel = rpg.scrap >= each && rpg.fuel < rpg.fuelMax; // our own towns fill the tank for nothing
   const refuel = () => { if (!canFuel) return; play('pick'); save({ scrap: rpg.scrap - each, fuel: each ? Math.min(rpg.fuelMax, rpg.fuel + 10) : rpg.fuelMax }); };
   const prey = QUARRY[quarryOf(rpg.location)], game = canHunt(rpg), shoot = () => { if (game) leave(() => onVisit(rpg.location, true), 'pick', 240); };
-  const choose = (i) => { if (i !== sel) { play('move'); setSel(i); } };
+  const choose = (i) => { chose.current = true; if (i !== sel) { play('move'); setSel(i); } };
   const leave = (fn, sound, ms) => { if (out) return; play(sound); setOut(true); setTimeout(fn, ms); };
   const take = () => { if (job.haul.ready) leave(() => onHaul(job.haul.story), 'launch', 420); else play('back'); };
   const ride = () => { if (job.haul) take(); else if (!road) go(to); else if (ok) leave(() => onRide(road, c), 'launch', 420); else play('back'); };
@@ -161,7 +161,7 @@ export default function WorldMap({ rpg, setRpg, lastLeg, onRide, onHaul, onVisit
   const go = (dest2) => { if (out || trip || !fast.includes(dest2)) return; play('launch'); setTrip({ to: dest2, d: wayPath(wayTo(rpg.location, dest2, rpg.flags).roads) }); };
   const arrive = () => { const s = trip && fastTravel(rpg, trip.to); setTrip(null); if (!s) return; saveRpg(s); setRpg(s); setSel(firstRow(s, boardOf(s, H), goalOf(s))); };
   useEffect(() => { if (!trip) return undefined; const t = setTimeout(arrive, 850); return () => clearTimeout(t); }, [trip]);
-  const pickTown = useCallback((id) => { const i = jobs.findIndex((j) => j.to === id && j.c), k = i >= 0 ? i : jobs.findIndex((j) => j.to === id && !j.haul); if (k >= 0) { play('move'); setSel(k); } }, [jobs]);
+  const pickTown = useCallback((id) => { const i = jobs.findIndex((j) => j.to === id && j.c), k = i >= 0 ? i : jobs.findIndex((j) => j.to === id && !j.haul); if (k >= 0) { chose.current = true; play('move'); setSel(k); } }, [jobs]);
   const [picked, setPicked] = useState(0), points = useMemo(() => toSpend(rpg.xp), [rpg.xp]); // points: for the healer in the town
   const pending = rpg.legsRidden > 0 && picked < 3 && rpg.pendingPerks > 0 && Object.keys(PERKS).some((id) => !rpg.perks.includes(id));
 
