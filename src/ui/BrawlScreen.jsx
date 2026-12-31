@@ -10,8 +10,9 @@ import { loadCareer } from '../game/career.js';
 import { prizes } from '../game/brawl/pitTalk.js';
 import { USE as BAG, youOf } from '../game/brawl/you.js';
 import { TINT, gunModel, loadArsenal } from '../game/weapons.js';
-import { SETTLEMENTS } from '../game/rpg.js';
+import { SETTLEMENTS, saveRpg } from '../game/rpg.js';
 import { Flesh, percent } from '../game/life.js';
+import { lying, searched } from '../game/brawl/spoils.js';
 import { listOf } from '../game/wounds.js';
 import { TOWNSFOLK } from '../game/townTalk.js';
 import { GOODS } from '../game/goods.js';
@@ -20,6 +21,7 @@ import { Choices, Stop } from './Results.jsx';
 import { isTouchDevice } from './TouchControls.jsx';
 import { LoadTip } from './Tip.jsx';
 import { LifeNews } from './Life.jsx';
+import Search from './Search.jsx';
 import { levelSays } from './Points.jsx';
 import { play } from './uiSound.js';
 import { grunge } from './grunge.js';
@@ -38,7 +40,8 @@ import './road.css';
 //   onDone()            back to whoever sent you
 //   open                a fight by the road instead of one in the pit (RoadScreen.jsx): { R: { name, ground }, seed, foes, mates, story,
 //                       place: what the pause says, over(how, bout): writes it down -> end, page(end): what comes up then,
-//                       stop: how to give up everything it belongs to (Haul.jsx) }
+//                       stop: how to give up everything it belongs to (Haul.jsx),
+//                       search: { s, keep(s), write, done(s) }: the save with what the others left (spoils.js), so you can go through it before the last page }
 //   trial               a fight that saves nothing (tests, the sandbox): { rung, seed }, and if you like
 //                       gun { id, mark }, plate, style: instead of your own, crew: who goes in with you, as mates.js has them. after(summary): what the last
 //                       page offers, out: one more line in the pause, open(bout): it is there
@@ -50,7 +53,7 @@ const once = (told = new Set()) => (k) => !told.has(k) && !!told.add(k);
 
 export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial = null, open = null, alone = false }) {
   const mount = useRef(null), bout = useRef(null), was = useRef(trial && !open ? { ...rpg, location: town, pit: { rung: { [town]: trial.rung }, last: {} } } : rpg), told = useRef(false), P = useRef(null); P.current ||= open ? { R: open.R, i: 0, n: 1 } : (() => { const p = pitOf(was.current, town), side = pitWith(was.current, town, { bikeId, career: loadCareer(), arsenal: loadArsenal() }, { alone, trial }); return { ...p, side, R: { ...p.R, name: side.title } }; })();
-  const { R, i, n, side } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(null), [end, setEnd] = useState(null), home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
+  const { R, i, n, side } = P.current, [v, set] = useState(null), [ready, setReady] = useState(false), [up, setUp] = useState(false), [paused, setPaused] = useState(false), [bag, setBag] = useState(null), [end, setEnd] = useState(null), [look, setLook] = useState(null), [mine, setMine] = useState(null),  home = SETTLEMENTS[town]?.name || cap(town), touch = isTouchDevice();
 
   useEffect(() => {
     let B = null; const t = setTimeout(() => { // the card first, then the long build
@@ -63,9 +66,12 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
   }, [town, bikeId]);
 
   // how it ended, once. A moment to look at it, then the sheet
-  const over = (how) => { if (told.current) return; told.current = true; setBag(null); const B = bout.current; if (open) { const e = open.over(how, B); setTimeout(() => setEnd(e), how === 'won' ? 900 : 1100); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, mates: side.mates.length ? matesAfter(B.f) : null }, trial ? () => {} : undefined); if (!trial) setRpg(state); summary.fell = how === 'won' && B.you.out === 'down'; setTimeout(() => setEnd(summary), how === 'won' ? 900 : 1100); };
+  const search = open ? open.search : mine && { s: mine, write: trial ? null : saveRpg, keep: (q) => { setMine(q); if (!trial) setRpg(q); } }, bodies = useRef(null); bodies.current = search?.s;
+  const last = (e, how) => setTimeout(() => { if (how === 'won' && bodies.current && lying(bodies.current).some((b) => b.things.length)) setLook(e); else setEnd(e); }, how === 'won' ? 1500 : 1100); // won, and somebody is lying there: their things first
+  const over = (how) => { if (told.current) return; told.current = true; setBag(null); const B = bout.current; if (open) { last(open.over(how, B), how); return; } const { state, summary } = settle(was.current, town, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, mates: side.mates.length ? matesAfter(B.f) : null, down: B.f.all.filter((a) => a.foe && a.out === 'down') }, trial ? () => {} : undefined); if (!trial) setRpg(state); summary.fell = how === 'won' && B.you.out === 'down'; setMine(state); last(summary, how); };
+  const looked = () => { const q = searched(search.s, search.write); if (search.done) search.done(q); else search.keep(q); setLook(null); setEnd(look); };
   const hold = (on) => { const B = bout.current; if (!B) return; B.world.paused = on; setPaused(on); }, quit = () => { hold(false); const B = bout.current; if (B && !B.over) { B.over = 'lost'; B.mine = false; B.hint(); over('lost'); } };
-  const keys = useRef(null); keys.current = (e) => { if (e.repeat || !up || end) return; if (e.key === 'Escape') { if (paused) return; if (bag) setBag(null); else if (bout.current?.mode !== 'act') bout.current.back(); else { e.stopPropagation(); hold(true); } } else if (/^[bg]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !paused && v?.mine) { const k = /b/i.test(e.key) ? 'bag' : 'arms'; setBag((q) => (q === k ? null : k)); play('move'); } else if (bag === 'arms' && !paused && v?.mine && armsOf(v)[LETTERS.indexOf(e.key)]) { e.stopPropagation(); e.preventDefault(); const [kind, g] = armsOf(v)[LETTERS.indexOf(e.key)]; setBag(null); bout.current.draw(kind, g.id); } };
+  const keys = useRef(null); keys.current = (e) => { if (e.repeat || !up || end || look) return; if (e.key === 'Escape') { if (paused) return; if (bag) setBag(null); else if (bout.current?.mode !== 'act') bout.current.back(); else { e.stopPropagation(); hold(true); } } else if (/^[bg]$/i.test(e.key) && !e.metaKey && !e.ctrlKey && !paused && v?.mine) { const k = /b/i.test(e.key) ? 'bag' : 'arms'; setBag((q) => (q === k ? null : k)); play('move'); } else if (bag === 'arms' && !paused && v?.mine && armsOf(v)[LETTERS.indexOf(e.key)]) { e.stopPropagation(); e.preventDefault(); const [kind, g] = armsOf(v)[LETTERS.indexOf(e.key)]; setBag(null); bout.current.draw(kind, g.id); } };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f, true); return () => window.removeEventListener('keydown', f, true); }, []);
   useEffect(() => { if (!v?.mine) setBag(null); }, [v?.mine]);
   const B = bout.current, some = v ? BAG.filter((k) => v.bag[k] > 0) : [];
@@ -73,7 +79,7 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
   return (
     <div className={`race-screen brawl-screen${touch ? ' touch' : ''}`} data-testid="brawl-screen">
       <div className="canvas-mount" ref={mount} />
-      {v && up && !end && (
+      {v && up && !end && !look && (
         <div className="mm bw" style={grunge().vars} data-testid="brawl-hud">
           <div className="bw-top"><b>{R.name}</b><span data-testid="brawl-whose">{v.whose === 'YOU' && v.crew.length > 0 ? `YOUR TURN, ROUND ${Math.max(1, v.turn)}` : v.whose === 'YOU' || !v.whose ? `TURN ${Math.max(1, v.turn)}` : `${v.whose}’S TURN`.replace('S’S', 'S’')}</span></div>
           {v.crew.length > 0 && <Crew v={v} B={B} touch={touch} />}
@@ -95,6 +101,7 @@ export default function BrawlScreen({ town, bikeId, rpg, setRpg, onDone, trial =
           {open?.stop ? <Stop stop={open.stop} onResume={() => hold(false)} extra={[{ name: 'GIVE UP', line: 'This fight counts as lost', go: quit, test: 'give-up' }]} /> : <Choices items={[{ name: 'RESUME', go: () => hold(false), test: 'resume' }, { name: 'GIVE UP', line: 'Counts as lost', go: quit, test: 'give-up' }, ...(trial?.out ? [trial.out] : [])]} onEsc={() => hold(false)} />}
         </div></div>
       )}
+      {look && !end && B && <Search B={B} s={search.s} keep={search.keep} write={search.write} bikeId={bikeId} touch={touch} onDone={looked} />}
       {end && open && open.page(end)}
       {end && !open && <Sheet end={end} R={R} i={i} n={n} town={town} home={home} items={trial?.after?.(end)} onDone={() => onDone({ town, id: PITS[town].host, how: end.how, top: !!end.top, trust: !!end.trust })} />}
     </div>

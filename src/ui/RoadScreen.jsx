@@ -11,14 +11,12 @@ import { youOf } from '../game/brawl/you.js';
 import { RECRUITS } from '../game/faction.js';
 import { bagCount, bagSize, bagged } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
-import { item } from '../game/rack.js';
 import { percent } from '../game/life.js';
 import { saveRpg } from '../game/rpg.js';
 import { loadArsenal } from '../game/weapons.js';
 import { loadCareer } from '../game/career.js';
-import { WearGlyph } from './Wardrobe.jsx';
-import { gunKind, gunPic } from './Parts.jsx';
 import { LifeNews } from './Life.jsx';
+import { LootPic } from './Search.jsx';
 import { levelSays } from './Points.jsx';
 import { plateFull } from './menuScene.js';
 import { play } from './uiSound.js';
@@ -46,12 +44,12 @@ export default function RoadScreen({ rpg, setRpg, bikeId, onStart, onDone, trial
   useEffect(() => { onStart?.(); }, []);
   const pick = (o) => { if (o.locked) { play('back'); return; } play('pick'); if (o.fight) { setStage('fight'); return; } const r = choose(s, o.i, M, write || (() => {})); if (!r) return; keep(r.state); setSum(r.summary); setStage('after'); };
   const go = () => { play('pick'); const q = pileOf(s) ? goOn(s, write) : s; keep(q); onDone(sum); };
-  const after = (e) => <After sum={e} s={s} town={town} fought={stage === 'fight'} keep={keep} write={write} onGo={go} again={trial?.again} />;
+  const after = (e) => <After sum={e} s={s} town={town} pit={!on && pileOf(s)?.from === 'pit'} fought={stage === 'fight'} keep={keep} write={write} onGo={go} again={trial?.again} />;
 
   if (stage === 'fight') return <BrawlScreen town={on.to} bikeId={bikeId} rpg={s} setRpg={() => {}} trial={trial} open={{
     R: { name: M.title, ground: M.F.ground }, seed: on.seed, foes: M.F.foes, mates: [...crew, ...M.F.guests.map((g) => (g.look ? g : { ...g, ...bodyOf(g.a) }))], story: M.F.story === 'banner' ? `banner:${M.T.id}` : M.F.story, place: M.stand || M.banner ? town.toUpperCase() : `ON THE ROAD TO ${town.toUpperCase()}`,
     over: (how, B) => { const r = settleFight(s, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, down: B.f.all.filter((a) => a.foe && a.out === 'down'), mates: matesAfter(B.f) }, M, write || (() => {})); keep(r.state); setSum(r.summary); return r.summary; },
-    page: after }} />;
+    search: { s, keep, write }, page: after }} />;
   return (
     <div className="race-screen road-screen" data-testid="road-screen">
       <img className="rr-back" src={plateFull(`town-${on?.to || s.location}`)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
@@ -92,8 +90,8 @@ function Opts({ items, onPick }) {
 
 // ---- how it went, and what is lying there
 const HOW = { won: 'YOU WON', lost: 'YOU LOST', left: 'YOU HAVE LEFT THE FIGHT' };
-function After({ sum, s, town, fought, keep, write, onGo, again }) {
-  const [had] = useState(() => !!pileOf(s)?.things.length), lines = [], on = again ? 'BACK TO THE SANDBOX' : `${sum?.stand ? 'BACK TO' : sum?.banner ? 'GO INTO' : 'RIDE ON TO'} ${town.toUpperCase()}`;
+function After({ sum, s, town, pit, fought, keep, write, onGo, again }) {
+  const [had] = useState(() => !!pileOf(s)?.things.length), [inPit] = useState(!!pit), lines = [], on = again ? 'BACK TO THE SANDBOX' : `${sum?.stand || inPit ? 'BACK TO' : sum?.banner ? 'GO INTO' : 'RIDE ON TO'} ${town.toUpperCase()}`;
   if (sum) {
     if (sum.freed) lines.push(['good', `You have taken down the banner in ${nameOf(sum.freed)}. ${sum.roads}`]); if (sum.prize) lines.push(['good', `You get ${prizeNames(sum.prize)}.`]); if (sum.kept?.length) lines.push(['', `Your bag is full. ${cap(prizeNames(sum.kept.map((k) => ({ kind: 'good', ...k }))))} is kept for you in ${town} until you have room.`]);
     if (sum.how === 'lost' && !sum.stand && !sum.banner) { if (!sum.wild) lines.push(['bad', sum.lost ? `They took ${sum.lost} scrap from you.` : 'You had nothing that they wanted.']); else if (sum.lost) lines.push(['bad', `You lost ${sum.lost} scrap on the way.`]); } if (sum.paid) lines.push(['', `You paid ${sum.paid} scrap.`]); if (sum.fuel) lines.push(['', `You used ${sum.fuel} fuel.`]);
@@ -104,7 +102,7 @@ function After({ sum, s, town, fought, keep, write, onGo, again }) {
   }
   return (
     <div className={`mm rr road a-end ${fought ? 'over' : ''}`} style={grunge().vars} data-stops-keys="1" data-testid={sum ? `road-${sum.how}` : 'road-left'}>
-      <div className="rr-left"><div className="mm-tag">{sum ? sum.title : `ON THE ROAD TO ${town.toUpperCase()}`}</div><h2 className="mm-title">{sum ? HOW[sum.how] || (sum.stand || sum.banner ? 'YOU DID NOT FIGHT' : 'YOU RIDE ON') : 'LOOK AT WHAT THEY LEFT'}</h2>
+      <div className="rr-left"><div className="mm-tag">{sum ? sum.title : inPit ? `THE PIT OF ${town.toUpperCase()}` : `ON THE ROAD TO ${town.toUpperCase()}`}</div><h2 className="mm-title">{sum ? HOW[sum.how] || (sum.stand || sum.banner ? 'YOU DID NOT FIGHT' : 'YOU RIDE ON') : 'LOOK AT WHAT THEY LEFT'}</h2>
         <p className="a-line">{sum ? sum.text : 'Everything still lies where they dropped it.'}</p>
         {lines.length > 0 && <ul className="road-facts" data-testid="road-facts">{lines.map(([k, t]) => <li key={t} className={k}>{t}</li>)}</ul>}
         {sum?.life?.was !== undefined && <LifeNews n={sum.life} />}
@@ -123,8 +121,6 @@ function Plain({ items }) { // one way on, or what the sandbox offers
 }
 
 // ---- like the barter table: what is lying there, and your bag beside it. Press a thing and it is on the other side
-const PICS = { scrap: 'M32 6l6 8 10-2 2 10 9 5-5 9 5 9-9 5-2 10-10-2-6 8-6-8-10 2-2-10-9-5 5-9-5-9 9-5 2-10 10 2zM40 32a8 8 0 1 1-16 0 8 8 0 1 1 16 0', hide: 'M20 8l6 5h12l6-5 4 8-4 9 6 9-5 6 2 14-8-5-7 7-7-7-8 5 2-14-5-6 6-9-4-9z' };
-function Pic({ t }) { if (t.kind === 'melee') return <img src={gunPic(`m:${t.id}`, 1, 0.9)} alt="" draggable={false} />; if (t.kind === 'good') return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={GOODS[t.id].glyph} /></svg>; if (t.kind === 'wear') return <WearGlyph slot={item(t.id).slot} />; if (t.kind === 'gun' || t.kind === 'junk') return <img src={gunPic(gunKind(t.id), 1, 0.9)} alt="" draggable={false} />; return <svg viewBox="0 0 64 64" aria-hidden="true"><path d={PICS[t.kind]} /></svg>; }
 function Loot({ s, on, keep, write, onGo }) {
   const a = loadArsenal(), pile = (pileOf(s)?.things || []).map((t) => tell(t, s, a)), bag = bagged(s), full = bagCount(s), [at, setAt] = useState({ col: 0, i: 0 }), born = useRef(performance.now()), box = useRef(null), some = pile.some((t) => t.can);
   const cols = [pile, bag, [1, 2]], col = at.col < 2 && !cols[at.col].length ? 2 : at.col, i = Math.min(at.i, cols[col].length - 1), look = col === 0 ? pile[i] : col === 1 ? { name: GOODS[bag[i][0]].name, note: GOODS[bag[i][0]].text, back: 1 } : null;
@@ -136,7 +132,7 @@ function Loot({ s, on, keep, write, onGo }) {
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   useEffect(() => { box.current?.querySelector('.bt-row.on')?.scrollIntoView({ block: 'nearest' }); }, [col, i]);
-  const row = (c, k, t, n, cls, em) => <button key={c ? t.id : t.k} className={`bt-row ${col === c && i === k ? 'on' : ''} ${cls}`} data-testid={c ? `bag-${t.id}` : `loot-${t.k}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAt({ col: c, i: k }); }} onClick={(e) => { e.currentTarget.blur(); setAt({ col: c, i: k }); press(c, k); }}><i><Pic t={t} /></i><b>{t.name}</b>{n > 1 && <u>×{n}</u>}<em className={/^\d/.test(em) ? 'n' : ''}>{em}</em></button>;
+  const row = (c, k, t, n, cls, em) => <button key={c ? t.id : t.k} className={`bt-row ${col === c && i === k ? 'on' : ''} ${cls}`} data-testid={c ? `bag-${t.id}` : `loot-${t.k}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAt({ col: c, i: k }); }} onClick={(e) => { e.currentTarget.blur(); setAt({ col: c, i: k }); press(c, k); }}><i><LootPic t={t} /></i><b>{t.name}</b>{n > 1 && <u>×{n}</u>}<em className={/^\d/.test(em) ? 'n' : ''}>{em}</em></button>;
   return (
     <div className="rr-right road-loot" data-testid="road-loot" ref={box}><div className="rr-sheet">
       <div className="road-two">

@@ -20,7 +20,7 @@ import { ANYBODY, LAND, MEET, TOLL, around, roadOf } from './road.js';
 import { TALK } from './roadTalk.js';
 import { STAND, pageOf } from './stand.js';
 import { JOBS } from './work.js';
-import { heap, packOf } from './spoils.js';
+import { leftBy, packOf, pileFrom } from './spoils.js';
 import { MOST, guest } from './mates.js';
 import { RECRUITS, flagState } from '../faction.js';
 
@@ -96,7 +96,7 @@ function effects(s, fx, on) { // -> { state, level, xp, life, trust, pass }
   const { q, level } = gain(s, fx?.xp || 0), out = { xp: fx?.xp || 0, level, life: 0, trust: null, pass: 0 }; let n = q;
   if (fx?.life) { const was = lifeOf(n).at; n = give(n, fx.life); out.life = lifeOf(n).at - was; } if (fx?.trust) { if (!trusts(n, on.to)) { n = { ...n, vouch: { ...n.vouch, [on.to]: 1 } }; out.trust = on.to; } } if (fx?.pass) { n = { ...n, road: { ...roadOf(n), pass: 1 } }; out.pass = 1; } return { state: n, ...out };
 }
-const close = (s, on, list) => { const pile = heap(list); return { ...s, road: { ...roadOf(s), on: null, pile: pile.length ? { from: on.id, things: pile } : null } }; };
+const close = (s, on, list, who = null) => ({ ...s, road: { ...roadOf(s), on: null, pile: pileFrom(on.id, list, who) } });
 
 // whoever asked you, and what they say when you are back
 const after = (M, how, kept) => (M.job ? { id: M.job.who.id, line: afterOf(M.job, how, kept) } : null);
@@ -113,9 +113,10 @@ const carried = (m) => { const up = Object.keys(m?.fit || {}).filter((id) => !m.
 export function settleFight(s, { how, out = null, used = {}, down = [], mates = null }, M = meeting(s), keep = saveRpg) {
   const on = roadOf(s).on; if (!M || !on || on.id !== M.on.id) return null; const T = M.T, won = how === 'won', S = M.stand, home = S || M.banner, wild = !!M.F && !M.F.men, r = bodies(s, { how, out, used, mates }); let q = r.state;
   const e = effects(q, won ? { ...T.fx, xp: M.job?.made ? XP / 2 + down.length : XP + 2 * down.length + (T.fx?.xp || 0) } : null, on); q = e.state; const lost = how === 'lost' && !home ? Math.min(STRIP, Math.floor(q.scrap * LOSS)) : 0, fuel = how === 'left' && !home ? Math.min(4, Math.floor(q.fuel)) : 0;
-  const list = won && !M.job?.made ? [...down.flatMap((f) => f.pack || []), ...things(T.find, on.seed)] : []; q = close({ ...q, scrap: q.scrap - lost, fuel: q.fuel - fuel }, on, list); if (on.id === 'stand') q = { ...q, road: { ...q.road, stood: { ...q.road.stood, [S]: q.legsRidden || 0 } } }; let prize = null, kept = []; if (M.job) ({ state: q, prize, kept } = endJob(q, S, M.job.id, how, keep === saveRpg));
+  // what somebody gives you, or what was in the car, lies on nobody: it is on the last page
+  const made = !!M.job?.made, L = won && !(made && wild) ? leftBy(down, undefined, made ? ['gun', 'melee', 'junk', 'wear'] : null) : { who: null, things: [] }, list = won && !made ? [...L.things, ...things(T.find, on.seed)] : L.things; q = close({ ...q, scrap: q.scrap - lost, fuel: q.fuel - fuel }, on, list, L.who); if (on.id === 'stand') q = { ...q, road: { ...q.road, stood: { ...q.road.stood, [S]: q.legsRidden || 0 } } }; let prize = null, kept = []; if (M.job) ({ state: q, prize, kept } = endJob(q, S, M.job.id, how, keep === saveRpg));
   if (M.banner) { const o = owedAt(q, M.banner), owed = { ...q.owed }; delete owed[M.banner]; if (won) q = { ...q, owed, freed: { ...q.freed, [M.banner]: 1 } }; else if (o) q = { ...q, owed: { ...owed, [M.banner]: { seed: o.seed, at: q.legsRidden || 0, life: lifeOf(q).at } } }; } keep(q);
-  const got = carried(mates), text = won ? `${out && !(out.left > 0) && got ? `You were knocked out, and ${got.replace('Your', 'your')} finished the fight without you. ` : ''}${line(T.won, M.x)}${M.job?.made && !wild ? ' What they had on them goes back to its owners.' : ''}` : M.banner ? `${how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'} ` : ''}${line(T[how], M.x)}` : S ? (how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'}` : 'You get away from there and go back to town.') : how === 'lost' ? `${wild ? 'They lost interest in you and left you lying by the road.' : 'They searched your pockets and left you lying by the road.'} ${got ? `${got} brought you to ${M.x.town}.` : `Somebody from ${M.x.town} came by with a cart and took you along.`}` : 'You get back to the bike and take a long way round.';
+  const got = carried(mates), text = won ? `${out && !(out.left > 0) && got ? `You were knocked out, and ${got.replace('Your', 'your')} finished the fight without you. ` : ''}${line(T.won, M.x)}${M.job?.made && !wild ? ' Their scrap and goods go back to the owners, but you can keep the weapons.' : ''}` : M.banner ? `${how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'} ` : ''}${line(T[how], M.x)}` : S ? (how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'}` : 'You get away from there and go back to town.') : how === 'lost' ? `${wild ? 'They lost interest in you and left you lying by the road.' : 'They searched your pockets and left you lying by the road.'} ${got ? `${got} brought you to ${M.x.town}.` : `Somebody from ${M.x.town} came by with a cart and took you along.`}` : 'You get back to the bike and take a long way round.';
   return { state: q, summary: { how, title: M.title, stand: S, after: after(M, how, kept), banner: M.banner, freed: won && M.banner ? M.banner : null, roads: won && M.banner ? roadsLeft(q, M.banner) : null, prize, kept, text, lost, wild, fuel, find: list.length, xp: e.xp, trust: e.trust, pass: e.pass, level: e.level, life: r.life, mates: r.mates } };
 }
 // what is still between you and your own flag there

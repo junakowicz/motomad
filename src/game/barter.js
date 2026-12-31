@@ -39,7 +39,7 @@ import { PARTS, missing, partDeal, partWith } from './parts.js';
 import { SECTIONS, item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
 import { lentCount, lentTo, RECRUITS } from './faction.js';
 import { howTrust } from './quarry.js';
-import { MELEE, SOLD, blowsIn, hasBlow, meleePrice, meleeWorth } from './melee.js';
+import { MELEE, SOLD, blowsIn, hasBlow, meleePrice, meleeWorth, metalOf, used } from './melee.js';
 
 export const BAG = 24; // pieces of plain goods that fit on a motorcycle
 export const bagSize = (s) => (s?.gear || []).reduce((n, id) => n + (GEAR[id]?.room || 0), BAG); // and what else you have to put them in
@@ -200,7 +200,7 @@ export function yours(s, town, id, ctx) {
   }
   for (const x of Object.keys(a.owned)) if (a.owned[x]) { if (UNIQUES[x] || LOST[x]) add(`gun:${x}`, few(`gun:${x}`, some('gun', `gun:${x}`, x)), lvlOf(a.owned[x])); else if (WEAPONS[x]) add(`gun:${x}`, { have: count(`gun:${x}`, ctx), lock: 'EVERYBODY HAS ONE', why: 'A factory makes these guns and every dealer has plenty of them, so nobody pays for a used one.' }, lvlOf(a.owned[x])); }
   for (const x of Object.keys(a.mounts)) if (a.mounts[x] && BIKE_GUNS[x]) add(`auto:${x}`, some('mount', `auto:${x}`, x), lvlOf(a.mounts[x]));
-  for (const x of SOLD) if (hasBlow(a, x)) add(`melee:${x}`, {}, lvlOf(a.melee[x]));
+  for (const x of SOLD) if (hasBlow(a, x)) add(`melee:${x}`, used(a, x) ? { price: metalOf(x), why: 'You took it from somebody in a fight, so a dealer only pays for the metal. After an upgrade it is worth more.' } : {}, lvlOf(a.melee[x]));
   for (const x of s.gear) if (GEAR[x]) add(`gear:${x}`);
   for (const x of s.wear || []) if (item(x)?.price || item(x)?.from) { const m = (s.crew || []).find((q) => worn(q.dress).includes(x)); add(`wear:${x}`, m && RECRUITS[m.id] ? { lock: `ON ${RECRUITS[m.id].name}`, why: 'One of your riders is wearing it. Change their clothes in the garage first.' } : {}); }
   for (const x of Object.keys(PARTS)) if (s.parts?.[x] && !built(PARTS[x].for, s, ctx)) add(`part:${x}`, { lock: 'YOU WILL NEED IT', why: 'This part belongs to something that a builder can make for you, so keep it until then.' });
@@ -249,7 +249,7 @@ export function strike(s, town, id, give, take, ctx) {
       if (kind === 'bike') { if (!now) career.bikes = career.bikes.filter((b) => b !== x); set(k, now); }
       else if (kind === 'gun') { if (!now) delete a.owned[x]; if (set(k, now) < 1 && a.equipped === x) a.equipped = 'pistol'; }
       else if (kind === 'auto') { if (!now) delete a.mounts[x]; if (set(k, now) < 1 && a.mount === x) a.mount = null; }
-      else if (kind === 'melee') { delete a.melee[x]; if (a.blow === x) a.blow = null; }
+      else if (kind === 'melee') { delete a.melee[x]; a.found = { ...a.found }; delete a.found[x]; if (a.blow === x) a.blow = null; }
       else if (kind === 'gear') { n.gear = n.gear.filter((q2) => q2 !== x); n.fuelMax -= GEAR[x].tank || 0; n.fuel = Math.min(n.fuel, n.fuelMax); }
       else if (kind === 'wear') { n.wear = n.wear.filter((q2) => q2 !== x); if (worn(style).includes(x)) style = takeOff(style, item(x).slot); }
     }
@@ -263,7 +263,7 @@ export function strike(s, town, id, give, take, ctx) {
       if (kind === 'part') n.parts[x] = 1; else if (kind === 'bike') { if (!had) career.bikes.push(x); }
       else if (kind === 'gun') { a.owned[x] = held ? row.to || row.lvl || 1 : (a.owned[x] || 0) + 1; if (!had) a.equipped = x; }
       else if (kind === 'auto') { a.mounts[x] = held ? row.to : (a.mounts[x] || 0) + 1; if (!had) a.mount = x; }
-      else if (kind === 'melee') { const had2 = a.melee[x]; a.melee[x] = held ? row.lvl || 1 : (had2 || 0) + 1; if (!had2) a.blow = x; }
+      else if (kind === 'melee') { const had2 = a.melee[x]; if (!had2) { a.found = { ...a.found }; delete a.found[x]; } a.melee[x] = held ? row.lvl || 1 : (had2 || 0) + 1; if (!had2) a.blow = x; }
       else if (kind === 'gear') { n.gear.push(x); n.fuelMax += GEAR[x].tank || 0; }
       else if (kind === 'wear') { n.wear.push(x); style = putOn(style, x); } // paid for, and you keep it on
     }

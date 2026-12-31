@@ -1,4 +1,4 @@
-import { clean, hasBlow, meleePrice } from './melee.js';
+import { clean, cleanFound, hasBlow, meleePrice } from './melee.js';
 import { extras } from './career.js';
 import { missing } from './parts.js';
 
@@ -307,7 +307,7 @@ const KEY = 'motomad-arsenal';
 
 // owned, mounts: id -> level, the same for every one of that kind. extra: 'gun:second' or
 // 'auto:laser' -> how many more than one (career.js)
-const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {}, melee: {}, blow: null };
+const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {}, melee: {}, found: {}, blow: null };
 export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : kind === 'melee' ? a.melee : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
 const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || UNIQUES[id] || WEAPONS[id]?.price) && a.owned[id]); };
 
@@ -317,10 +317,10 @@ export function loadArsenal() {
     if (raw) {
       const a = JSON.parse(raw);
       const q = { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
-      return { ...q, melee: clean(a.melee), blow: typeof a.blow === 'string' ? a.blow : null, extra: extras(a.extra, canBeMany(q)) };
+      const melee = clean(a.melee); return { ...q, melee, found: cleanFound(a.found, melee), blow: typeof a.blow === 'string' ? a.blow : null, extra: extras(a.extra, canBeMany(q)) };
     }
   } catch { /* fresh rider */ }
-  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {}, melee: {} };
+  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {}, melee: {}, found: {} };
 }
 
 export function saveArsenal(a) {

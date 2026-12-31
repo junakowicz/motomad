@@ -21,7 +21,7 @@ import { gunAt, gunCount, handGun, loadArsenal, saveArsenal } from './weapons.js
 import { relic, spent, swap, won } from './iron.js';
 import { XP, bodies } from './brawl/bodies.js';
 import { opLine, opOf } from './ops.js';
-import { goOn, heap, takeAll, tell } from './brawl/spoils.js';
+import { goOn, leftBy, pileFrom, takeAll, tell } from './brawl/spoils.js';
 import { bagCount, bagSize } from './barter.js';
 import { roadOf } from './brawl/road.js';
 
@@ -231,10 +231,11 @@ const back = (s, o) => put({ ...s, location: o.here }, { here: o.here });
 // ---- a fight -------------------------------------------------------------------------
 export function fight(s, side) { const o = on(s), st = stageOf(s); let h = 0; for (const c of o.at) h = (h * 31 + c.charCodeAt(0)) >>> 0; return fightOf(st.fight, { town: o.here, k: o.m, side, seed: 1 + ((o.seed * 7 + (h % 9973) * 13) % 999983), met: o.faces || [] }); }
 // how: 'won', 'lost' or 'left'. out: Flesh.out(), used: what came out of the bag, down: the ones who are still lying there, mates: matesAfter()
-export function fought(s, F, { how, out: left = null, used = {}, down = [], mates = null }, real = true) {
+// look: the things stay where they are, and you go through them yourself (searched())
+export function fought(s, F, { how, out: left = null, used = {}, down = [], mates = null }, real = true, look = false) {
   const o = on(s), st = stageOf(s), won = how === 'won', r = bodies(s, { how, out: left, used, mates }), lines = [], xp = won ? XP + 2 * down.length : 0; let q = { ...r.state, haul: s.haul };
   if (won) {
-    q = learn(both(q, 0, xp), xp, lines); lines.unshift(['good', `+${xp} XP.`]); const pile = heap(down.flatMap((f) => f.pack || [])), had = q.scrap; q = takeAll({ ...q, road: { ...roadOf(q), on: null, pile: pile.length ? { from: 'haul', things: pile } : null } }, real ? () => {} : null); const took = q.took; q = goOn(q.state);
+    q = learn(both(q, 0, xp), xp, lines); lines.unshift(['good', `+${xp} XP.`]); const L = leftBy(down); q = { ...q, road: { ...roadOf(q), on: null, pile: pileFrom('haul', L.things, look ? L.who : null) } }; const had = q.scrap, all = look ? { state: q, took: [] } : takeAll(q, real ? () => {} : null), took = all.took; q = look ? q : goOn(all.state);
     const n = q.scrap - had; q = both({ ...q, scrap: had }, n, 0); const better = took.filter((t) => !['scrap', 'junk', 'hide'].includes(t.k.split(':')[0])).map((t) => { const w = tell({ k: t.k, n: t.n }, q); const name = w.kind === 'good' ? things(w.id, t.n) : Cap(w.name); return t.n > 1 ? `${t.n} ${name}` : w.kind === 'good' ? `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}` : name; });
     if (n || better.length) lines.push(['good', `You took ${and([...(n ? [`${n} scrap`] : []), ...better])} from them.`]);
   } else if (o.load) { const gone = Math.min(o.load.n, Math.round(o.load.of * DROP)); if (gone) { q = put(q, { load: { ...o.load, n: o.load.n - gone } }); lines.push(['bad', `They took ${gone} ${things(o.load.good, gone)}. ${o.load.n - gone} left.`]); } }
@@ -243,6 +244,11 @@ export function fought(s, F, { how, out: left = null, used = {}, down = [], mate
   if (won) return follow(q, outcome(st.won, q), said, real); q = spend(q); if (on(q).left <= 0) return fail(q, said);
   const v = outcome(st.lost || st.won, q); if (!st.lost) said.text = 'They let you go. It cost you a chance.'; return follow(q, st.lost ? v : { ...v, text: undefined }, said, real);
 }
+
+// what you took from them counts as earned on this job. was: before you went through their things. The page may have been closed over it: then
+// all of it is taken for you, as if you had
+export const searched = (was, s) => { const n = s.scrap - was.scrap, q = goOn(s); return n > 0 && q.haul?.on ? both({ ...q, scrap: was.scrap }, n, 0) : q; };
+export const gather = (s, real = true) => (roadOf(s).pile ? searched(s, takeAll(s, real ? () => {} : null).state) : s);
 
 // ---- the page ------------------------------------------------------------------------
 // the way from here if all goes well, for the map and the strip on the page: [{ k: 'ride' | 'fight' | 'page' | 'end', at, track, from, to, km }]

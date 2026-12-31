@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import RaceScreen from './RaceScreen.jsx';
 import HaulScreen from './HaulScreen.jsx';
-import { HaulRide, choose, done, fight, fought, mend, page, quit, ride, rode, storyOf, townName, whoIs } from '../game/hauls.js';
+import { HaulRide, choose, done, fight, fought, gather, mend, page, quit, ride, rode, searched, storyOf, townName, whoIs } from '../game/hauls.js';
 import { matesAfter, matesOf } from '../game/brawl/mates.js';
 import { youOf } from '../game/brawl/you.js';
 import { SETTLEMENTS, loadRpg, perkMods, saveRpg } from '../game/rpg.js';
+import { pileOf } from '../game/brawl/spoils.js';
 import { goIn } from '../game/life.js';
 import { loadCareer } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
@@ -23,11 +24,12 @@ import { play } from './uiSound.js';
 const fetchFight = () => import('./BrawlScreen.jsx'), BrawlScreen = lazy(fetchFight);
 
 export default function Haul({ rpg, setRpg, bikeId: riding, onDone, onOut, trial = null }) {
-  const [s, set] = useState(() => mend(trial ? rpg : loadRpg())), [at, setAt] = useState({ k: 'page' }), n = useRef(0), real = !trial, o = s.haul.on, bikeId = o?.bike || riding;
+  const [s, set] = useState(() => mend(trial ? rpg : loadRpg())), [at, setAt] = useState({ k: 'page' }), n = useRef(0), before = useRef(null), real = !trial, o = s.haul.on, bikeId = o?.bike || riding;
   const keep = (q) => { set(q); if (trial) { trial.onSave?.(q); return; } saveRpg(q); setRpg(q); };
   const ctx = () => ({ career: loadCareer(), arsenal: loadArsenal(), bikeId }), crew = useMemo(() => (o && !o.over ? matesOf(s, ctx()) : []), [s]);
   const side = useMemo(() => { const { you } = youOf(s, bikeId, trial?.brawl || null); you.hp = you.hpMax * goIn(s).share; return { you, mates: crew.map((m) => m.a) }; }, [s, crew]);
   const v = useMemo(() => (o ? page(s, side) : null), [s, side]);
+  useEffect(() => { if (o && pileOf(s)) keep(gather(s, real)); }, []); // the page was closed while they were still lying there
   useEffect(() => { if (!o) { keep(s); onDone(s); } }, [!o]); if (!o) return null; // it is not there any more: a story that has gone with an update
   if (v.F || v.way.some((c) => c.k === 'fight')) fetchFight().catch(() => {});
 
@@ -45,8 +47,8 @@ export default function Haul({ rpg, setRpg, bikeId: riding, onDone, onOut, trial
       hunt={leg.hunt} contract={leg.game} grid={leg.grid} brief={leg.brief} best={leg.best} onFinished={over} haul={{ ride: { Ride: HaulRide, ...leg.haul }, rain: leg.rain, stop }} leg={{ dest: SETTLEMENTS[road.dest].name, summary: null, haul: 1, page: at.told ? screen(true) : null }} onExit={() => setAt({ k: 'page' })} />;
   }
   if (at.k === 'fight') {
-    const { F } = at, over = (how, B) => { keep(fought(s, F, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, down: B.f.all.filter((a) => a.foe && a.out === 'down'), mates: matesAfter(B.f) }, real)); return { how }; };
-    return <Suspense fallback={<div className="race-screen" />}><BrawlScreen key={`haul${at.n}`} town={at.here} bikeId={bikeId} rpg={s} setRpg={() => {}} trial={trial?.brawl || null} open={{ R: { name: at.title || v.name, ground: F.ground }, seed: F.seed, foes: F.foes, mates: [...at.crew, ...F.guests], story: F.story, place: `NEAR ${townName(at.here).toUpperCase()}`, stop, over, page: () => screen(true) }} /></Suspense>;
+    const { F } = at, over = (how, B) => { const q = fought(s, F, { how, out: B.you.flesh?.out?.() ?? null, used: B.you.used || {}, down: B.f.all.filter((a) => a.foe && a.out === 'down'), mates: matesAfter(B.f) }, real, true); before.current = { scrap: q.scrap }; keep(q); return { how }; };
+    return <Suspense fallback={<div className="race-screen" />}><BrawlScreen key={`haul${at.n}`} town={at.here} bikeId={bikeId} rpg={s} setRpg={() => {}} trial={trial?.brawl || null} open={{ R: { name: at.title || v.name, ground: F.ground }, seed: F.seed, foes: F.foes, mates: [...at.crew, ...F.guests], story: F.story, place: `NEAR ${townName(at.here).toUpperCase()}`, stop, over, search: { s, keep, write: real ? saveRpg : null, done: (q) => keep(searched(before.current, q)) }, page: () => screen(true) }} /></Suspense>;
   }
   return <div className="race-screen road-screen haul-screen" data-testid="haul"><img className="rr-back" src={plateFull(`town-${o.here}`)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />{screen(false)}</div>;
 }

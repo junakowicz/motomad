@@ -351,6 +351,14 @@ whole scene draws in a few hundred calls.
   upgrades it twice, and enemies carry them and leave them behind. The garage page MELEE says
   which one you start a fight with. In `/devsandbox` they are under **Ordinary hits** → BY HAND
   and in the pit page.
+- **What the fallen leave** (`spoils.js`, `search.js`, `src/ui/Search.jsx`) — after a won fight on
+  foot, on the road, in a pit or on a long haul, the picture stays and everybody who is still
+  lying there has their name over them. Click one of them and their things are on a counter like
+  a dealer’s, beside your bag. What they hit you with is always there. Guns are mostly broken
+  and only worth their metal, about one in ten still works. A melee weapon you already own turns
+  into scrap, and a dealer pays only for the metal of a found one until it has been upgraded.
+  Whoever ran away took everything along. In a job made up on the spot scrap and goods go back
+  to their owners.
 - **What people do on purpose** (`acts.js`) — blows, throws, ducking, getting up, bandages and
   gestures are only guides: a few places a hand, the chest or a foot goes through. They go on top
   of the balance, so a hit in the middle of a blow still moves the person like any other hit.

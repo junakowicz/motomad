@@ -54,7 +54,7 @@ export class Stage {
   untag(key) { const t = this.tags.get(key); if (t) { t.el.remove(); this.tags.delete(key); } }
   frame(dt) {
     const w = this.w, o = this.o, sp = Math.max(1, w.rate * 0.6); this.E.frame(dt); for (const q of this.floats) { q.t += dt * sp; w.spot(q.x, q.y + q.t * 0.55, q.z, o); q.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; q.el.style.opacity = q.t < 1 ? 1 : Math.max(0, 1 - (q.t - 1) / 0.45); if (q.t > 1.5) q.el.remove(); } this.floats = this.floats.filter((q) => q.t <= 1.5); this.idle(dt);
-    for (const t of this.tags.values()) { if (t.on) { t.x = t.on.x; t.z = t.on.z; t.y = t.on.tall + 0.2; } w.spot(t.x, t.y, t.z, o); if (t.on) { const W = w.container.clientWidth; o.x = Math.min(W - 26, Math.max(26, o.x)); o.y = Math.max(34, o.y); } t.el.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) translate(-50%,-100%)`; }
+    for (const t of this.tags.values()) { if (t.on) { t.x = t.on.x; t.z = t.on.z; t.y = t.on.tall + 0.2; } w.spot(t.x, t.y, t.z, o); if (t.on) { const W = w.container.clientWidth; o.x = Math.min(W - 26, Math.max(26, o.x)); o.y = Math.max(34, o.y); } t.px = o.x; t.py = o.y; t.el.style.transform = `translate(${o.x.toFixed(1)}px,${(o.y - (t.up || 0)).toFixed(1)}px) translate(-50%,-100%)`; } this.onTags?.(); // up: moved out of the way of another one (search.js)
     if (!!w.hand !== !!this.loose) { this.loose = !!w.hand; this.show(); } this.slid?.();
     if ((this.airT -= dt) < 0) { this.airT = 0.3; this.audio.setWind?.(0.3); } // a little wind over the wall, so that nothing is ever dead quiet
     const C = w.camera, F = w.focus; this.audio.updateListener(_p.copy(C.position).sub(F).normalize().multiplyScalar(5).add(F), C.getWorldDirection(_q));

@@ -14,7 +14,8 @@
 //   wide   whoever stands next to them gets this much of it, if you can reach them too
 //   end    what a last blow with it does (finish.js)     kg  how hard they feel it, in kg m/s (impact.js)
 //
-//   save   arsenal.melee { id: level }, arsenal.blow: the one you begin a fight with
+//   save   arsenal.melee { id: level }, arsenal.blow: the one you begin a fight with, arsenal.found { id: 1 }: not bought but
+//          taken from somebody who fought with it, so a dealer pays only for the metal until it has been made better
 // ---------------------------------------------------------------------------
 export const MELEE = {
   iron: { name: 'TYRE IRON', price: 0, ap: 3, aim: 14, dmg: [17, 25], stun: 0.9, end: 'iron', kg: 112, blurb: 'Every rider has one in the tool roll.', does: 'Everybody has one, and it costs nothing' },
@@ -39,6 +40,8 @@ export function blowOf(id, lvl = 1, level = 1) {
 
 // ---- yours. a: the arsenal (weapons.js), which only ever keeps what clean() lets through
 export function clean(m) { const o = {}; if (m && typeof m === 'object' && !Array.isArray(m)) for (const id of SOLD) if (+m[id] >= 1) o[id] = lvlOf(m[id]); return o; }
+export const cleanFound = (f, m) => { const o = {}; if (f && typeof f === 'object') for (const id of SOLD) if (f[id] && m[id]) o[id] = 1; return o; };
+export const used = (a, id) => !!a?.found?.[id] && a?.melee?.[id] === 1; // taken from somebody in a fight, and nobody has worked on it since
 export const hasBlow = (a, id) => id === 'iron' || !!a?.melee?.[id];
 export const blowLvl = (a, id) => (id === 'iron' ? 1 : a?.melee?.[id] || 0);
 export const ownBlows = (a) => BLOWS.filter((id) => hasBlow(a, id));
@@ -47,6 +50,8 @@ export const blowsIn = (town) => SOLD.filter((id) => MELEE[id].towns.includes(to
 
 // ---- prices, the same way they go for a gun out of a factory. lvl: the one you have. null when there is nothing left to do to it
 export const meleePrice = (id, lvl = 0) => (!MELEE[id]?.price || lvl >= TOP ? null : lvl ? Math.round(Math.max(150, MELEE[id].price) * (0.55 + 0.35 * lvl)) : MELEE[id].price);
+const METAL = { iron: 2, knuckles: 1, knife: 1, chain: 2, machete: 2, spear: 2, sledge: 4, prod: 3, saw: 5, piston: 5 };
+export const metalOf = (id) => METAL[id] || 0; // and what one is worth that somebody has fought with already, in scrap
 export const meleeWorth = (id, lvl = 1) => { let v = MELEE[id]?.price || 0; for (let l = 1; l < lvl; l++) v += meleePrice(id, l); return v; };
 
 // ---- in words

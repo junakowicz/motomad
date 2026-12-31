@@ -1,0 +1,25 @@
+/* Going through their things after a fight on foot. The counter is the dealer's (barter.css), without the table in the middle: there the thing you look at has more room. */
+.mm.sr .bt, .mm.sr .sr-strip { pointer-events: auto; }
+.mm.sr .bt { height: calc(var(--u) * 58); bottom: calc(var(--u) * 5.5); }
+.mm.sr .bt-said { min-height: 1.2em; } .sr .bt-shelf p { padding: calc(var(--u) * 1); font-size: calc(var(--u) * 2.2); color: #8d7f68; } .sr .bt-row.fine b { color: var(--amber); } .sr .bt-row em { font-size: calc(var(--u) * 2.1); }
+.mm.sr .bt .bt-show { position: relative; left: auto; right: auto; top: auto; bottom: auto; width: auto; height: auto; flex: 1 1 calc(var(--u) * 16); min-height: calc(var(--u) * 10); }
+.mm.sr .bt-acts { grid-template-columns: 2fr 1fr 1fr; } .mm.sr .bt-acts.n2 { grid-template-columns: 1.7fr 1fr; } .mm.sr .bt-acts .offer { font-size: calc(var(--u) * 2.45); }
+.sr .sr-card b::after { display: none; } .mm.sr .bt-what { flex-basis: calc(var(--u) * 21); }
+
+/* the names over them */
+.bw-tag.body { pointer-events: auto; cursor: pointer; padding: .3em .7em .2em; background: rgba(12,8,5,.66); opacity: .95; box-shadow: inset 0 0 0 1px rgba(240,163,42,.4); } .bw-tag.body em { padding: 0; font-size: .82em; } .bw-tag.body b { color: #ffd38a; font-size: .95em; }
+.bw-tag.body.on { background: rgba(58,38,14,.92); box-shadow: inset 0 0 0 2px #f0a32a; } .bw-tag.body.on b { font-size: .95em; } .bw-tag.body.on em { font-size: .82em; } .bw-tag.body.off { display: none; } .bw-tag.body.no { opacity: .6; box-shadow: none; } .bw-tag.body.no b { color: #a99d86; } .bw-tag.body.no em { color: #cdbfa3; } .bw-layer:has(.bw-tag.on) .bw-tag.body.body:not(.on):not(.no) { opacity: .95; } .bw-layer:has(.bw-tag.on) .bw-tag.body.body.no:not(.on) { opacity: .6; }
+
+/* nobody picked yet */
+.sr-strip { position: absolute; left: 50%; bottom: calc(var(--u) * 2.4); transform: translateX(-50%); width: min(96vw, calc(var(--u) * 132)); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 1.5) calc(var(--u) * 2.4); background: linear-gradient(180deg, rgba(36,27,20,.94), rgba(18,12,8,.96)); border: 1px solid rgba(0,0,0,.8); box-shadow: inset 0 1px 0 rgba(234,223,200,.14), 0 calc(var(--u) * .8) calc(var(--u) * 2) rgba(0,0,0,.5); }
+.sr-strip h3 { margin: 0; font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 3); color: var(--bone); } .sr-strip p { margin: 0; min-height: 2.3em; font-size: calc(var(--u) * 2.2); line-height: 1.15; color: #cdbfa3; } .sr-strip p.took { color: #c6d29a; } .sr-strip p.left { color: #f3bd62; }
+.mm.sr .sr-strip button { position: relative; min-height: calc(var(--u) * 6.6); padding: 0 calc(var(--u) * 3); text-align: center; background: linear-gradient(180deg, #4b3a2b, #33261b); box-shadow: inset 0 1px 0 rgba(255,235,200,.18), inset 0 0 0 1px rgba(0,0,0,.65); color: #eadfc8; } .sr-strip button b { display: block; font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 2.7); white-space: nowrap; } .sr-strip kbd { font: 400 calc(var(--u) * 1.65) var(--cond); color: #a99878; }
+.mm.sr .sr-strip .go { color: var(--ink); background: linear-gradient(180deg, #d99a35, #a86a17); } .sr-strip .go kbd { color: #3a2208; } .mm.sr .sr-strip .off { opacity: .45; } .mm.sr .sr-strip button:hover { filter: brightness(1.15); }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .mm.sr .bt-acts .offer { font-size: calc(var(--u) * 2.5); } .mm.sr.town .bt { height: calc(100% - var(--u) * 24); bottom: calc(var(--u) * 1); } .mm.sr .bt .bt-show { left: auto; flex: 1 1 calc(var(--u) * 12); min-height: calc(var(--u) * 8); } .mm.sr .bt-what { padding-left: calc(var(--u) * 1.4); }
+}
+@media (max-aspect-ratio: 9/10) {
+  .mm.bw.sr { --u: clamp(4.2px, 1.24vw, 11px); } .mm.sr.town .bt { height: 64%; } .mm.sr .bt .bt-show { flex: 0 0 calc(var(--u) * 20); } .mm.sr .bt-what { flex: 0 0 auto; max-height: calc(var(--u) * 26); } .mm.sr .bt-acts .offer { font-size: calc(var(--u) * 3); }
+  .sr-strip { grid-template-columns: 1fr 1fr; } .sr-strip > div { grid-column: 1 / -1; } .sr-strip h3 { font-size: calc(var(--u) * 4); } .sr-strip p { font-size: calc(var(--u) * 3); } .mm.sr .sr-strip button { min-height: calc(var(--u) * 9); } .sr-strip button b { font-size: calc(var(--u) * 3.4); }
+}

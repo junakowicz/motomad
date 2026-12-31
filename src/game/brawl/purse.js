@@ -3,6 +3,8 @@ import { levelFromXp, saveRpg } from '../rpg.js';
 import { PITS } from './ladder.js';
 import { WINS, trusts } from '../quarry.js';
 import { bodies } from './bodies.js';
+import { roadOf } from './road.js';
+import { leftBy, packOf, pileFrom } from './spoils.js';
 
 // What a fight in the pit does to your save: ladder.js says what is in it
 export const SHARE = 0.1; // for every rider who goes in with you a win pays you a tenth more scrap
@@ -16,8 +18,8 @@ export const payWith = (p, n) => Math.round(p.pay * (1 + SHARE * n)); // p: pitO
 export const seedOf = (s, town) => { const p = pitOf(s, town); let h = 7; for (const c of town) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h + p.i * 977 + whole(s.legsRidden, 1e6) * 101) % 1000003; }; // the same pit until you have been somewhere
 export const into = goIn;
 // how: 'won', 'lost' or 'left'. out: what Flesh.out() says. used: what came out of the bag. mates: what matesAfter() in mates.js says, if any
-// of yours went in with you. keep: where it is written down -> { state, summary }
-export function settle(s, town, { how, out = null, used = {}, mates = null }, keep = saveRpg) {
+// of yours went in with you. down: the ones who are still lying there: what they had is yours (spoils.js). keep: where it is written down -> { state, summary }
+export function settle(s, town, { how, out = null, used = {}, mates = null, down = [] }, keep = saveRpg) {
   const p = pitOf(s, town), won = how === 'won', bag = { ...s.bag }; for (const [id, n] of Object.entries(used)) { bag[id] = Math.max(0, (bag[id] || 0) - n); if (!bag[id]) delete bag[id]; }
   const l = lifeOf(s), q = used.bandage && !(mates && out?.on === 0) ? { ...s, life: { ...l, hold: 1 } } : s, spent = how === 'left' && out ? { ...out, left: Math.max(0, out.left - 0.05) } : out; // walking out is not a ride: what comes back by itself after one does not come back
   const body = comeOut(q, spent, { wrecked: how === 'lost' }); if (how === 'left') { body.news.left = Math.min(body.news.was, body.news.now); body.news.back = 0; } // and is not spoken of either
@@ -27,5 +29,5 @@ export function settle(s, town, { how, out = null, used = {}, mates = null }, ke
   if (top) for (const [id, n] of Object.entries(top)) bag[id] = (bag[id] || 0) + n;
   const known = won && p.rung + (p.again ? 0 : 1) >= WINS && !trusts(s, town); // they have all seen you win twice, so the town trusts you: quarry.js
   const n = { ...body.state, bag, ...(known ? { vouch: { ...s.vouch, [town]: 1 } } : null), scrap: s.scrap + pay, xp: s.xp + xp, pit: { rung: { ...obj(old.rung), [town]: won && !p.again ? p.rung + 1 : p.rung }, last: { ...obj(old.last), [town]: s.legsRidden } } }, up = levelFromXp(n.xp) - levelFromXp(s.xp);
-  if (up > 0) n.pendingPerks = (n.pendingPerks || 0) + up; keep(n); return { state: n, summary: { how, pay, xp, top, trust: known, last: won && !p.again && p.rung + 1 === p.n, life: body.news, mates: tale, levelUp: up > 0 ? levelFromXp(n.xp) : null } };
+  if (up > 0) n.pendingPerks = (n.pendingPerks || 0) + up; if (won && down.length) { const seed = seedOf(s, town), L = leftBy(down, (a) => packOf(a, seed * 131 + a.i * 17 + 3)); n.road = { ...roadOf(n), pile: pileFrom('pit', L.things, L.who) }; } keep(n); return { state: n, summary: { how, pay, xp, top, trust: known, last: won && !p.again && p.rung + 1 === p.n, life: body.news, mates: tale, levelUp: up > 0 ? levelFromXp(n.xp) : null } };
 }

@@ -51,7 +51,7 @@ function Row({ r, n, on, side, hot, worn: isOn, onPick, onSee }) {
 
 // something to wear, against what you have on in its place: what it is now, what it would be
 const INSTEAD = { suit: 'your racing leathers', helmet: 'the helmet that came with the bike' }, named = (l) => both(l.map((q) => q.name));
-function Versus({ q, st, on, trying, why }) {
+export function Versus({ q, st, on, trying, why }) {
   const c = compare(st, q.id, on), there = c.cur ? <b>{c.cur.name}</b> : INSTEAD[q.slot];
   return (
     <>

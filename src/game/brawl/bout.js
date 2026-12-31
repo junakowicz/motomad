@@ -4,6 +4,7 @@ import { foesOf } from './ladder.js';
 import { BrawlWorld } from './world.js';
 import { Stage, called } from './stage.js';
 import { faces } from './faces.js';
+import { Search } from './search.js';
 import { at, disc, dist, round } from './hex.js';
 import { play as click } from '../../ui/uiSound.js';
 
@@ -19,6 +20,7 @@ import { play as click } from '../../ui/uiSound.js';
 //   orders     'all' you play everybody on your side   'me' they think for themselves. Remembered
 //   turnTo(i)  one of yours first, whoever was at it goes on afterwards
 //   handOver() whoever has the turn finishes it alone. Again while they do: the next one as well
+//   look()     it is won, and you go through what the others had on them (search.js). looked() when you have
 // ---------------------------------------------------------------------------
 const FAST = 4.2, Cap = (s) => s[0].toUpperCase() + s.slice(1), ORDERS = 'motomad-orders', and = (L) => (L.length > 1 ? `${L.slice(0, -1).join(', ')} and ${L[L.length - 1]}` : L[0] || '');
 export const remembered = () => { try { return localStorage.getItem(ORDERS) === 'me' ? 'me' : 'all'; } catch { return 'all'; } };
@@ -69,6 +71,8 @@ export class Bout {
   // the lens: you see everybody, and it leans towards whoever has the turn when it can be one of several
   see() { this.stage.all(); if (this.f.all.some((a) => a.i && !a.foe)) this.world.lean = this.world.cast[this.me.i]; if (this.world.wide) this.world.narrow(); }
   finish() { if (this.over) return true; this.over = this.f.over; this.mine = false; this.world.gridOn = 0; if (this.world.camera.aspect > 1.2) this.world.asideT = 0.2; this.stage.tags.forEach((_, k) => this.stage.untag(k)); if (this.over === 'won') for (const c of this.world.crowd) c.cheer(2); this.changed(); this.onOver(this.over, this); return true; }
+  look() { return (this.search ||= new Search(this)); }
+  looked() { this.search?.end(); this.search = null; }
   end() { if (!this.mine) return false; click('move'); return this.pass(this.f.end()); }
   // whose turn it is, when it can be one of several
   turnTo(i) { if (!this.mine || i === this.led) return false; const l = this.f.pick(i); if (!l) return false; click('move'); return this.pass(l); }
@@ -108,7 +112,7 @@ export class Bout {
   repoint() { const h = this.by === 'keys' ? this.cursor : null; if (h != null) this.show(h); else if (this.last) this.point(...this.last); else this.hint(); }
   // the picture went on under a pointer that keeps still (Q, E, C, somebody walking out of it): it points at something else now. A little of that does not count
   slid() { const W = this.world, s = this.from, f = W.focus; if (!s || !this.last || !this.mine || this.finger || this.held || this.by !== 'mouse') return; if (Math.hypot(f.x - s[0], f.z - s[1]) > 1 || Math.abs(W.yaw - s[2]) > 0.15 || Math.abs((W.zoom * W.fit) / s[3] - 1) > 0.2) this.point(...this.last); }
-  point(x, y, wide = 0) { const W = this.world; this.last = [x, y, wide]; this.by = 'mouse'; this.from = [W.focus.x, W.focus.z, W.yaw, W.zoom * W.fit]; const p = this.world.pick(x, y, wide), a = p.i && this.f.all[p.i]; if (a && !a.foe) { if (this.mine && this.f.waiting.includes(a)) p.h = a.at; p.i = null; } this.sure = p.sure; // one of yours who could be next: press them. Any other of yours is not in the way of the ground behind them
+  point(x, y, wide = 0) { const W = this.world; this.last = [x, y, wide]; this.by = 'mouse'; if (this.search) return (this.hover = this.search.point(x, y, wide)); this.from = [W.focus.x, W.focus.z, W.yaw, W.zoom * W.fit]; const p = this.world.pick(x, y, wide), a = p.i && this.f.all[p.i]; if (a && !a.foe) { if (this.mine && this.f.waiting.includes(a)) p.h = a.at; p.i = null; } this.sure = p.sure; // one of yours who could be next: press them. Any other of yours is not in the way of the ground behind them
     this.show(p.h, p.i || null); return p; }
   show(h, i = null) { if (i == null && h != null) { const b = this.f.on(h); if (b?.foe) i = b.i; } this.hover = { h, i }; this.hint(); }
   hint() {
@@ -130,7 +134,7 @@ export class Bout {
   }
   // the press that does it
   press(h, i, touch = false) {
-    if (this.over) return; if (!this.mine) { this.hurry(true); return; } if (this.mode === 'powder' || this.mode === 'cans') { if (h != null) this.use(this.mode, h); return; }
+    if (this.search) { this.search.press(i); return; } if (this.over) return; if (!this.mine) { this.hurry(true); return; } if (this.mode === 'powder' || this.mode === 'cans') { if (h != null) this.use(this.mode, h); return; }
     if (i) { if (this.mode === 'aim') { this.aimed = i; click('move'); this.changed(); return; } if (touch && !this.sure && this.armedFoe !== i) { this.armedFoe = i; click('move'); return; } this.armedFoe = null; this.hit(i); return; } if (this.mode === 'aim') { this.back(); return; } if (h == null || h === this.me.at) return; const own = this.f.on(h); if (own && !own.foe) { this.turnTo(own.i); return; } const again = !touch || this.armedHex === h; this.armedHex = h; if (!again) { click('move'); return; }
     if (this.f.fuel.has(h) && !this.fist) this.shootAt(h); else if (!this.walk(h)) { if (!this.f.solid(h) && !this.map.has(h) && !this.f.on(h)) this.no('TOO FAR'); } this.armedHex = null;
   }
@@ -142,8 +146,8 @@ export class Bout {
     const down = (e) => { this.stage.gesture(); P.set(e.pointerId, [e.clientX, e.clientY]); moved = false; this.finger = e.pointerType === 'touch'; from = [e.clientX, e.clientY, e.button]; was = [e.clientX, e.clientY]; if (P.size === 2) { const [a, b] = [...P.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; moved = true; this.last = null; } if (e.pointerType === 'touch' && P.size === 1 && !(this.mode === 'act' && this.armedHex != null && lit(e) === this.hover)) this.point(e.clientX, e.clientY, 0.28); };
     const move = (e) => { const had = P.has(e.pointerId); if (had) P.set(e.pointerId, [e.clientX, e.clientY]);
       if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) this.zoom(pinch / Math.max(20, d)); pinch = d; if (mid) this.world.grab(...mid, ...m); mid = m; return; }
-      if (had && from) { const now = [e.clientX, e.clientY]; if (!moved) { if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= (from[2] === 1 ? 3 : 14)) return; moved = this.held = true; if (this.finger) this.last = null; if (this.finger || from[2] === 2) was = now; } if (this.finger || from[2] === 2) this.world.yawT -= (now[0] - was[0]) * 0.006; else { this.world.grab(...was, ...now); el.style.cursor = 'grabbing'; } was = now; return; } if (e.pointerType !== 'touch') { const p = this.point(e.clientX, e.clientY); el.style.cursor = this.mine && (p.i || (p.h != null && (this.map?.get(p.h)?.cost || this.f.waiting.some((a) => a.at === p.h)))) ? 'pointer' : ''; } };
-    const up = (e) => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size) { moved = true; was = [...P.values()][0]; mid = null; return; } this.held = false; if (moved && !this.finger) { el.style.cursor = ''; this.point(e.clientX, e.clientY); } if (!moved && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 14) { if (from[2] === 2) { const p = lit(e); if (this.mode !== 'act') this.back(); else if (p.i) { this.mode = 'aim'; this.aimed = p.i; click('move'); this.changed(); } } else if (from[2] === 0) { const touch = e.pointerType === 'touch', p = lit(e); this.press(p.h, p.i, touch); } } if (!this.mine && !this.over && this.hurrying && e.pointerType) this.hurry(false); from = null; };
+      if (had && from) { const now = [e.clientX, e.clientY]; if (!moved) { if (Math.hypot(now[0] - from[0], now[1] - from[1]) <= (from[2] === 1 ? 3 : 14)) return; moved = this.held = true; if (this.finger) this.last = null; if (this.finger || from[2] === 2) was = now; } if (this.finger || from[2] === 2) this.world.yawT -= (now[0] - was[0]) * 0.006; else { this.world.grab(...was, ...now); el.style.cursor = 'grabbing'; } was = now; return; } if (e.pointerType !== 'touch') { const p = this.point(e.clientX, e.clientY); el.style.cursor = this.search ? (p.i != null ? 'pointer' : '') : this.mine && (p.i || (p.h != null && (this.map?.get(p.h)?.cost || this.f.waiting.some((a) => a.at === p.h)))) ? 'pointer' : ''; } };
+    const up = (e) => { if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (P.size) { moved = true; was = [...P.values()][0]; mid = null; return; } this.held = false; if (moved && !this.finger) { el.style.cursor = ''; this.point(e.clientX, e.clientY); } if (!moved && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 14) { if (from[2] === 2 && this.search) { /* only turns the view */ } else if (from[2] === 2) { const p = lit(e); if (this.mode !== 'act') this.back(); else if (p.i) { this.mode = 'aim'; this.aimed = p.i; click('move'); this.changed(); } } else if (from[2] === 0) { const touch = e.pointerType === 'touch', p = lit(e); this.press(p.h, p.i, touch); } } if (!this.mine && !this.over && this.hurrying && e.pointerType) this.hurry(false); from = null; };
     const menu = (e) => e.preventDefault(), wheel = (e) => { e.preventDefault(); this.zoom(e.deltaY > 0 ? 1.08 : 0.93); }, gone = (e) => { P.delete(e.pointerId); from = null; this.held = false; }, mid1 = (e) => { if (e.button === 1) e.preventDefault(); }; // mid1: no scrolling mode of the browser on the middle button
     const key = (e) => { if (this.world.paused || this.over || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[data-stops-keys]')) return; this.stage.gesture(); if (T.key(e.key, e.repeat)) { e.preventDefault(); e.stopPropagation(); } }, keyup = (e) => { if (e.key === ' ' || e.key === 'Enter') this.hurry(false); };
     el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', gone); el.addEventListener('mousedown', mid1); el.addEventListener('contextmenu', menu); el.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', key); window.addEventListener('keyup', keyup); void mount;
