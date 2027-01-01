@@ -1,4 +1,4 @@
-/* Three faces. 'Motomad Title': the name of the game and the titles of the pages. 'Motomad': names and numbers. 'Motomad Text': small text.
+/* Three faces. 'Motomad Title': the titles of the pages (the name of the game is a picture, in src/ui/art). 'Motomad': names and numbers. 'Motomad Text': small text.
    All are cut from HiLo-Deco (Stephen Wilson, SIL Open Font License 1.1, the licence is inside the files): thicker strokes, tighter spacing, and the signs it lacks.
    All are fitted to the size and height of the lines the pages were built for. Arrows, a star and a tick come from the fonts after them */
 @font-face { font-family: 'Motomad Title'; src: url('./fonts/MotomadDeco-Bold.ttf') format('truetype'); size-adjust: 102%; ascent-override: 94.8%; descent-override: 24.8%; line-gap-override: 0%; font-display: swap; }

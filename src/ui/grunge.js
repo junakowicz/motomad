@@ -1,6 +1,9 @@
+import back from './art/logo-back.webp';
+import face from './art/logo-face.webp';
+
 // ---------------------------------------------------------------------------
 // Menu hardware, painted once on canvas: torn rust plates, scratched steel, the
-// chipped-enamel logo and the wear mask that eats every headline.
+// steel edges and the wear mask that eats every headline.
 // ---------------------------------------------------------------------------
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // tileable value noise, period P cells
@@ -56,40 +59,12 @@ function steel(size, seed, alpha) {
 function wear(size, seed, cut) {
   return url(pixels(size, size, (i, j, o) => { const n = fbm((i / size) * 64, (j / size) * 64 + seed), s = N3((i / size) * 64, (j / size) * 192) * 0.06; o[0] = o[1] = o[2] = 255; o[3] = 255 * (1 - ss(cut, cut + 0.035, n + s)); })[0]);
 }
-export const TITLE = "'Motomad Title', Impact, Haettenschweiler, 'Anton', 'Franklin Gothic Heavy', 'Arial Narrow Bold', sans-serif-condensed, sans-serif";
-
-// the name, cut from sheet, enamelled, shot at and left outside
-function logo() {
-  const W = 1500, H = 400, parts = [['MOTO', '#efe3cb', '#b7a482'], ['MAD', '#f0a32a', '#a8480f']];
-  const layout = (x) => { x.font = `900 330px ${TITLE}`; x.textBaseline = 'alphabetic'; let w = 0; const ws = parts.map(([t]) => x.measureText(t).width); w = ws[0] + ws[1] + 14; return { ws, k: Math.min(1, (W - 90) / w) }; };
-  const text = (x, dx, dy, paint) => { const { ws, k } = layout(x); x.save(); x.translate(44 + dx, 338 + dy); x.scale(k, 1); x.transform(1, 0, -0.09, 1, 0, 0); let at = 0; parts.forEach(([t], i) => { x.fillStyle = paint(i); x.fillText(t, at, 0); at += ws[i] + 14; }); x.restore(); };
-  const [b, bx] = canvas(W, H); // depth: a stack of slices, rust to black
-  bx.shadowColor = 'rgba(0,0,0,.85)'; bx.shadowBlur = 34; bx.shadowOffsetY = 12; text(bx, -14, 18, () => '#0a0604'); bx.shadowColor = 'transparent';
-  for (let i = 18; i > 0; i--) { const q = i / 18; text(bx, -i * 0.8, i, () => `rgb(${mix(122, 20, q) | 0},${mix(58, 10, q) | 0},${mix(22, 6, q) | 0})`); }
-  const [f, fx] = canvas(W, H); text(fx, 0, 0, (i) => { const g = fx.createLinearGradient(0, -270, 0, 0); g.addColorStop(0, parts[i][1]); g.addColorStop(0.55, parts[i][1]); g.addColorStop(1, parts[i][2]); return g; });
-  const im = fx.getImageData(0, 0, W, H), d = im.data;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const a = (j * W + i) * 4; if (!d[a + 3]) continue;
-    const edge = d[a + 3] < 255 || i < 5 || !d[a - 20 + 3] || !d[a + 20 + 3] || !d[a - W * 20 + 3] || !d[a + W * 20 + 3] ? 1 : 0, n = fbm(i / 21, j / 21), fine = fbm(i / 5 + 9, j / 5), v = j / H;
-    const chip = ss(0.635, 0.665, n * 0.72 + fine * 0.28 + edge * 0.1 + v * v * 0.07), run = ss(0.6, 0.85, N1(i / 6, j / 90)) * ss(0.25, 0.9, v) * 0.55, dirt = 0.82 + fine * 0.3;
-    const lit = edge && (!d[a - W * 12 + 3]) ? 1.35 : 1;
-    const st = 0.45 + fine * 0.7; for (let q = 0; q < 3; q++) { let c = d[a + q] * dirt * lit; c = mix(c, [96, 44, 16][q], run); d[a + q] = mix(c, [74, 42, 24][q] * st, chip); }
-  }
-  fx.putImageData(im, 0, 0);
-  const R = rng(8); fx.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 70; i++) { fx.strokeStyle = R() > 0.35 ? `rgba(40,20,8,${0.2 + R() * 0.5})` : `rgba(255,250,235,${R() * 0.4})`; fx.lineWidth = 0.6 + R() * 2; const a = R() * W, c = R() * H, l = 40 + R() * 190, t = -0.5 + R() * 0.5; fx.beginPath(); fx.moveTo(a, c); fx.lineTo(a + Math.cos(t) * l, c + Math.sin(t) * l); fx.stroke(); }
-  for (const [a, c, r] of [[318, 176, 15], [842, 262, 12], [1180, 142, 17], [1235, 190, 10], [118, 268, 9]]) { // bullet holes with bright torn lips
-    fx.globalCompositeOperation = 'source-atop'; const g = fx.createRadialGradient(a, c, r * 0.8, a, c, r * 2.6); g.addColorStop(0, '#d8c9ae'); g.addColorStop(0.25, '#6b4a30'); g.addColorStop(0.6, 'rgba(58,30,14,.7)'); g.addColorStop(1, 'rgba(58,30,14,0)'); fx.fillStyle = g; fx.beginPath(); fx.arc(a, c, r * 2.6, 0, 7); fx.fill();
-    fx.globalCompositeOperation = 'destination-out'; fx.beginPath(); for (let i = 0; i <= 14; i++) { const t = (i / 14) * 6.283, q = r * (0.75 + R() * 0.4); fx.lineTo(a + Math.cos(t) * q, c + Math.sin(t) * q); } fx.fill();
-  }
-  return { back: b.toDataURL(), face: f.toDataURL() };
-}
 
 let kit = null;
 export function grunge() {
   if (kit) return kit;
   kit = {
-    logo: logo(),
+    logo: { back, face }, // the name of the game is two pictures: the sheet it is cut from, and its enamel
     vars: {
       '--plate': plate(760, 96, 1, [[176, 112, 52], [44, 30, 22]]), '--plate-hot': plate(760, 120, 4, [[214, 122, 34], [58, 30, 16]]),
       '--plate-dark': plate(760, 96, 7, [[52, 44, 37], [96, 50, 24]]), '--steel': steel(220, 3, 0.8), '--steel-thin': steel(220, 9, 0.62),
