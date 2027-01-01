@@ -280,9 +280,13 @@ whole scene draws in a few hundred calls.
   The map draws those threads along the roads. After every three rides or fights
   (every four once you have done forty) it shows one page about it: what people in
   a town without a flag go through, what has changed in a town that has one, help
-  that came along a joined road, or a letter from Mother Veil. Eighty pages, none
-  of them twice before all that fit have been shown. Under each of them stands your
-  goal: the next town for a flag, which of roads, bike, armour, banner and arena
+  that came along a joined road, or a letter from Mother Veil. Six pages, from 2 to
+  15 flags, tell why the Quiet happened: Version Nine, the program in Bitomer, had
+  worked out that only hardship brings people back to each other and to nature.
+  It took the machines away to prevent a worse disaster, and it waits for people
+  to end it too. No page comes twice before all that fit have been shown. Before
+  Mother Veil's letter they only say that there is work. After it, your goal stands
+  under each of them: the next town for a flag, which of roads, bike, armour, banner and arena
   are still missing, and that contracts, long hauls and fights on foot pay for
   them. `/devsandbox` → **Main story** lists and shows every page.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS

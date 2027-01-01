@@ -37,7 +37,7 @@ export function Plot({ page, rpg, sheet, onClose, onPin }) {
         <article className="lt-sheet"><div>
           <small>{page.from}{page.role ? `, ${page.role}` : ''}</small><h2>{page.title}</h2>
           {page.text.map((t, i) => <p key={t}>{page.said ? `${i ? '' : '“'}${t}${i === page.text.length - 1 ? '”' : ''}` : t}</p>)}
-          <section data-testid="plot-goal"><h3>{st.town ? `YOUR GOAL: A FLAG IN ${SETTLEMENTS[st.town].name}` : 'YOUR GOAL'}</h3><p>{st.head}</p>
+          <section data-testid="plot-goal"><h3>{st.town ? `YOUR GOAL: A FLAG IN ${SETTLEMENTS[st.town].name}` : st.title || 'YOUR GOAL'}</h3><p>{st.head}</p>
             {st.list.length > 0 && <ul>{st.list.map((q) => <li key={q.name} className={q.ok ? 'ok' : ''}><svg viewBox="0 0 18 18" aria-label={q.ok ? 'done' : 'missing'}><path d={q.ok ? OK : NO} /></svg><b>{q.name}</b><span>{q.text}</span></li>)}</ul>}
             {st.pays && <p className="pays">{st.pays}</p>}</section>
         </div></article>

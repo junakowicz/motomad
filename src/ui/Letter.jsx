@@ -38,9 +38,9 @@ export function Letter({ onAnswer }) {
 }
 
 const LAST = [
-  'Every one of the nineteen towns now has a kindcap next to the fire, and the mycelium joins them all under the roads. When one town is hungry or ill, the others notice it the same evening and send what they have.',
-  'Last winter people died of a fever while the medicine lay in a cupboard one road away. That can’t happen any more. Nobody in the Ash Belt is alone now, and for the first time since the Quiet the towns make plans together.',
-  'The roads are still bad, and food and medicine still have to be carried from one town to the next. Somebody has to do it, and you like the work.',
+  'Every one of the nineteen towns has a kindcap next to the fire now, and the mycelium joins them under the roads. When one town is hungry or ill, the others notice it the same evening and send what they have.',
+  'Version Nine had wanted a hard time, so that people would need each other and the land again. In some towns they say that it saved us. Others read out the names of those who died in the first winter. Nobody wants the old life back.',
+  'Food and medicine still have to be carried along bad roads. Somebody has to do it, and you like the work.',
 ];
 export function Ending({ sheet, onClose }) {
   const born = useRef(performance.now());

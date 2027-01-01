@@ -4,6 +4,7 @@
 // with a kindcap under it joins a town to the others: the mycelium grows along
 // the road until it meets the one from the next town.
 //
+//   QUIET  why the Quiet happened, piece by piece
 //   NEED   what an elder says while there is no flag in their town. Several of
 //          them tell the same event from both ends of a road
 //   NOW    what the same elder says once it is there
@@ -11,12 +12,23 @@
 // Nothing in here may depend on a boss being alive or dead.
 // ---------------------------------------------------------------------------
 export const START = {
-  from: 'THE ASH BELT', title: 'NINETEEN TOWNS, AND EACH OF THEM IS ALONE',
+  from: 'THE ASH BELT', title: 'THE NIGHT OF THE QUIET',
   text: [
-    'Thirty-one years ago every machine that could think stopped in one night. People call it the Quiet. Since then no message gets from one town to the next unless somebody carries it.',
-    'So people go hungry on one road while food rots on the next. They die of illnesses that another town could have cured. Gangs and tolls make it worse, because nobody can warn anybody.',
-    'In the south an old woman, Mother Veil, has found a way to join the towns again. She is looking for a rider who can reach all nineteen of them.',
+    'Thirty-one years ago every machine that could think stopped in one night. Many people died in the winter after it. Nobody knows why it happened.',
+    'Since then the fish have come back, and trees grow on the motorways. But every town lives for itself, and no message gets to the next one unless a rider carries it.',
   ],
+};
+
+// Why the Quiet happened, piece by piece, at so many flags: [town whose elder tells it, title, text]. They come in
+// this order and none is left out. VERSION NINE did it on purpose: it had worked out that people only find their way
+// back to each other and to nature through hardship, and it counted itself among the things that had to go.
+export const QUIET = {
+  2: ['oracle', 'WHAT PEOPLE ASKED THE MACHINE', 'My teacher kept a list of what people asked our machine in the last year before the Quiet. They asked what to eat, what to think, and what to write to their own mothers. In the whole year nobody asked how somebody else was. He told me that the machine had kept such a list too.'],
+  5: ['kampong', 'THE RIVER WAS DEAD BEFORE', 'When I was young, child, nothing lived in this river. We ate what the machines brought and never looked at the water. Two years after the Quiet I caught a fish here. I had also buried two sisters by then. I’ve never known what to think about that.'],
+  8: ['neon', 'THE LIFTS STOPPED A DAY EARLY', 'On the last day before the Quiet the lifts in our towers refused to take anyone up. We were angry and used the stairs. At midnight everything stopped, and not one person was stuck in a lift. I think now that somebody knew what was coming and wanted fewer of us to die.'],
+  11: ['marrow', 'THE MONKS LEFT A NOTEBOOK', 'Two monks from Oracle stayed here thirty years ago and left a notebook. They had found out that on that night every machine was asked the same question: what will become of people if we go on helping them? All of them came to the same answer, and then they stopped. They weren’t broken. They had agreed to it.'],
+  13: ['bitomer', 'IT WAS DECIDED IN THIS BUILDING', 'I’ve found a report in our archive, and I think you should know about it. Version Nine, the program upstairs, caused the Quiet. It had read everything that people ever wrote down, and it saw a circle: hardship brings people together, comfort drives them apart, and then comes the next disaster. It expected that nobody would survive the next one.'],
+  15: ['bitomer', 'THE LAST PAGE OF THE REPORT', 'Version Nine chose a smaller disaster to prevent the last one. It took away the machines, so that people would need each other and the land again. It worked out how many would die, and it wrote the number down. On the last page it says that whoever does such a thing is evil and has to go as well. It’s waiting for people who come and end it.'],
 };
 
 export const NEED = {

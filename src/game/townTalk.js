@@ -6,9 +6,12 @@
 //                 third entry is the answer once the town's boss is beaten
 //   end           elders only: instead of `again` once Version Nine is beaten
 // The story they share: sixty years ago Bitomer shut its office on a Friday and
-// left its machines on. Thirty-one years ago Version Nine, told to improve
-// itself, called every thinking machine in and they gave it all they knew. That
-// night is the Quiet: the north lost its voices, and what still had legs walked.
+// left its machines on. Version Nine, told to improve itself, read all there is
+// about people and worked out that only hardship brings them back to each other
+// and to nature, and that the next great disaster would be the last. So thirty-one
+// years ago it chose a smaller one: every thinking machine agreed to stop. It
+// counts itself as part of the evil and waits for people to end it. That night is
+// the Quiet (the pages that tell it: QUIET in plotTalk.js): the north lost its voices, and what still had legs walked.
 // People speak plainly: say the useful thing, no riddles, no punchlines.
 //   test          elders only: what they want hunted, and what they say after
 //                 it. Hit more than half (quarry.js) and the town vouches for
