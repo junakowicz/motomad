@@ -26,7 +26,7 @@ const ply = (c, part, s0, s1, a0, a1, off, f, o, fn) => c.on(part, s0, s1, a0, a
 
 // ---- chitin ----------------------------------------------------------------
 const chitin = {
-  pad: 0.008, name: 'CHITIN SHELL', sleeve: 1.05, price: 760, towns: ['marrow', 'gullport', 'verde'], text: 'A suit of overlapping shell plates. It gives a great deal of armour, but the armour mends only half as fast.', deep: 0.008,
+  pad: 0.008, name: 'CHITIN SHELL', sleeve: 1.05, price: 760, towns: ['mothercap', 'lowwater', 'marrow'], text: 'A suit of overlapping shell plates. It gives a great deal of armour, but the armour mends only half as fast.', deep: 0.008,
   loose: {}, folds: 0, tint: () => null, fits: { shoulders: ['ruff', 'pelt'] }, stands: (a) => 0.012 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x2b2018, C.rider, 0.08), dark: 0x17100b, acc: 0x2b2018, stuff: [0.62, 0, 0.9], mask: [0, 0.5, 0.05], patch: 0 }), boot: 0x2a1f17, trim: 0x38291b,
   build: (c, C) => {
@@ -54,7 +54,7 @@ const chitin = {
 
 // ---- bionic ----------------------------------------------------------------
 const bionic = {
-  pad: 0.009, name: 'BIONIC HARNESS', sleeve: 1.05, price: 1150, towns: ['gantry', 'neon', 'bitomer'], text: 'Artificial muscles and metal joints over your own. After a hit, your armour starts to mend sooner.', deep: 0.008,
+  pad: 0.009, name: 'BIONIC HARNESS', sleeve: 1.05, price: 1150, towns: ['gantry', 'tomorrow', 'bitomer'], text: 'Artificial muscles and metal joints over your own. After a hit, your armour starts to mend sooner.', deep: 0.008,
   loose: {}, folds: 0, tint: () => null, fits: { shoulders: ['ruff', 'pelt'], back: ['spanner', 'cape', 'bottles'] }, stands: (a) => 0.012 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x26231f, C.rider, 0.06), dark: 0x141210, acc: 0x26231f, stuff: [0.8, 0, 0.9], mask: [0, 0.6, 0], patch: 0 }), boot: 0x24211d, trim: 0x37312a,
   build: (c, C) => {
@@ -89,7 +89,7 @@ const bionic = {
 
 // ---- polymer ---------------------------------------------------------------
 const polymer = {
-  pad: 0.008, name: 'CAST POLYMER', sleeve: 1.05, price: 880, towns: ['monomer', 'bitomer', 'tomorrow'], text: 'A suit cast in one piece. The first time all your armour is gone, it closes and gives some of it back.', deep: 0.008,
+  pad: 0.008, name: 'CAST POLYMER', sleeve: 1.05, price: 880, towns: ['monomer', 'bitomer'], text: 'A suit cast in one piece. The first time all your armour is gone, it closes and gives some of it back.', deep: 0.008,
   loose: {}, folds: 0, tint: () => null, fits: { shoulders: ['ruff', 'pelt'] }, stands: (a) => 0.014 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x3d3325, C.rider, 0.08), dark: 0x231c13, acc: 0x3d3325, stuff: [0.45, 0, 0.6], mask: [0, 0.35, 0], patch: 0 }), boot: 0x2c251b, trim: 0x3f3626,
   build: (c, C) => {
@@ -163,7 +163,7 @@ const mycelium = {
 
 // ---- the hide that heals ---------------------------------------------------
 const healing = {
-  pad: 0.008, name: 'HEALING HIDE', sleeve: 1.05, price: 820, towns: ['verde', 'kampong', 'marrow'], text: 'A living hide that closes its own holes. When nobody has hit you for a moment, it gives you life back.', deep: 0.007,
+  pad: 0.008, name: 'HEALING HIDE', sleeve: 1.05, price: 820, towns: ['gorge', 'kampong', 'marrow'], text: 'A living hide that closes its own holes. When nobody has hit you for a moment, it gives you life back.', deep: 0.007,
   loose: { upperarm: 0.001 }, folds: 0, tint: (b) => (['thigh', 'calf', 'pelvis'].includes(b) ? [0, 0.6, 0] : null), fits: {}, stands: (a) => 0.012 * ss(0.4, 1.4, a),
   look: (C) => ({ base: mix(0x33281f, C.rider, 0.06), dark: 0x1a130e, acc: 0x33281f, legs: mix(0x2a211a, C.rider, 0.06), stuff: [0.6, 0, 1], mask: [0, 0.45, 0.05], patch: 0 }), boot: 0x231b15, trim: 0x352a20,
   build: (c, C) => {

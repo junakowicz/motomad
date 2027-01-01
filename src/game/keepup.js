@@ -12,8 +12,8 @@ import { PERKS_MOST } from './perks.js';
 //   - The machine is the same for all of them, and it is never more than yours,
 //     unless RIVAL SKILL is at 9 or 10 (dial in bikes.js). Out in the wasteland it is not
 //     yours at all but what is ridden around there (regions.js), and of what follows here only
-//     your perks and parts count for it, not the bike or the work on it. Armour, life and guns
-//     are the same everywhere.
+//     your perks and parts count for it, not the bike or the work on it. Guns, plate and life
+//     are those of the area as well (roadguns.js).
 //     Nothing here looks at where anybody is in the race.
 //   - They are a few rides behind. What you buy is all yours on the first ride
 //     after it; then the field closes in, and stops short of you.
@@ -67,8 +67,8 @@ const save = (f) => { try { localStorage.setItem(KEY, JSON.stringify(f)); } catc
 
 export class Field {
   // among: several people ride, and this is what they have between them (net/race.js)
-  constructor(up, mods, kind = null, among = null, bikeId = null, even = 0) {
-    this.id = bikeId;
+  constructor(up, mods, kind = null, among = null, bikeId = null, even = 0, local = null) { // local: out in the wasteland, the guns and the armour there are around here (roadguns.js)
+    this.id = bikeId; this.local = local;
     this.kind = kind; this.shared = !!among; this.you = among || yours(up, mods); this.has = among || load();
     if (!among && bikeId && this.has?.on) { // it has been counted per machine before; one they have not seen yet had nothing on it
       const seen = this.has.on[bikeId] || yours({ ...up, engine: 0, tires: 0, brakes: 0 }, mods); this.has = { ...this.has, ...Object.fromEntries(DRIVE.map((k) => [k, Math.max(1, +seen[k] || 1)])) };
@@ -82,8 +82,9 @@ export class Field {
     this.punch = 1 + PUNCH * (at('body') - 1);
     this.rest = kind === 'escort' ? 1 : Math.max(1 - WISE.rest * wise, this.punch / at('body')); // never more lead in all than your plate and life make up for
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
+    if (local) { this.tough = local.solid; this.punch = 1; this.rest = kind === 'escort' ? 1 : 1 - WISE.rest * wise; this.mount = local.mount; } // what you carry has nothing to do with it. What you have learned has
     const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
-    this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / UPGRADES.engine.gives.topSpeed), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
+    this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / UPGRADES.engine.gives.topSpeed), gun: local ? local.mark : clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
   }
 
   keep(f) { if (this.id) f.on = { ...f.on, [this.id]: Object.fromEntries(DRIVE.map((k) => [k, f[k]])) }; save(f); }
@@ -94,7 +95,7 @@ export class Field {
   dress(who, n) {
     if (who.friend) return who;
     const L = this.look, best = n < 2 && this.mount > 0;
-    return { ...who, armorMax: Math.round(((who.armorMax + 100) * this.tough - 100) / 5) * 5, tier: Math.min(3, who.tier + L.plate), engine: Math.min(topOf('engine'), who.engine + L.engine), gunLvl: L.gun,
+    return { ...who, armorMax: Math.round(((who.armorMax + 100) * this.tough - 100) / 5) * 5, tier: Math.min(3, who.tier + L.plate), engine: Math.min(topOf('engine'), who.engine + L.engine), gunLvl: L.gun, ...(this.local && { gun: this.local.gunOf(who) }),
       mount: best ? { id: ['laser', 'ice', 'shock', 'acid', 'plasma'][who.number % 5], lvl: this.mount } : null };
   }
 
@@ -114,7 +115,7 @@ export class RivalGuns {
     this.guns = G.foes.filter((a) => a.cast.mount && G.aiMeshes[a.slot].autoGun).map((a) => mountedGun(G, a, [you, ...all(a)], (o, dmg, stun, type) => {
       if (a.human) return 'armor'; // their own computer says what their gun has hit (net/race.js)
       if (o !== you) { const r = G.aiHit(o, dmg * 0.65 * o.tough, stun, type, false); G.crew?.shotBy(a, o); return r; }
-      you.hitT = G.raceT; const held = G.damagePlayer(Math.min(20, dmg) * punch, stun * G.armourScale * G.selfStunMul); G.playerImmunT = G.immunTime; G.shake = Math.max(G.shake, 0.4); G.flash('SHOT!'); return held ? 'armor' : 'hit';
+      you.hitT = G.raceT; const s = stun * G.armourScale * G.selfStunMul, held = G.local ? G.local.bolt(dmg, s) : G.damagePlayer(Math.min(20, dmg) * punch, s); G.playerImmunT = G.immunTime; G.shake = Math.max(G.shake, 0.4); G.flash('SHOT!'); return held ? 'armor' : 'hit';
     })).filter(Boolean);
     this.G = G;
   }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LETTER } from '../game/southTalk.js';
-import { MW, MH, at, ROUTES } from './wastelandMap.js';
+import { MW, MH, at, ROUTES, threads } from './wastelandMap.js';
 import { SETTLEMENTS } from '../game/rpg.js';
 import { flagArt } from './cap.js';
 import { letter, jarArt } from './paper.js';
@@ -11,7 +11,7 @@ import './ledger.css';
 // Two things that are read once: MOTHER VEIL's letter, which starts the
 // faction, and the last page, when every town flies the flag.
 const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(e); };
-function useOnly(handler) { // no key reaches the map while one of them is up
+export function useOnly(handler) { // no key reaches the map while one of them is up
   const f = useRef(null); f.current = handler;
   useEffect(() => { const on = (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; e.stopImmediatePropagation(); f.current(e); }; window.addEventListener('keydown', on, true); return () => window.removeEventListener('keydown', on, true); }, []);
 }
@@ -38,9 +38,9 @@ export function Letter({ onAnswer }) {
 }
 
 const LAST = [
-  'Every one of the nineteen towns now has a small brown mushroom growing in a jar next to the fire, and in the evening people sit around it.',
-  'When strangers ask who won the war for the roads, people say that nobody did, and offer them a chair. This is the effect of the mushroom. It makes people calm, and calm people see little use in a victory.',
-  'The roads are still bad, and the crates still have to be brought from one town to the next. Somebody has to do it, and you like the work.',
+  'Every one of the nineteen towns now has a kindcap next to the fire, and the mycelium joins them all under the roads. When one town is hungry or ill, the others notice it the same evening and send what they have.',
+  'Last winter people died of a fever while the medicine lay in a cupboard one road away. That can’t happen any more. Nobody in the Ash Belt is alone now, and for the first time since the Quiet the towns make plans together.',
+  'The roads are still bad, and food and medicine still have to be carried from one town to the next. Somebody has to do it, and you like the work.',
 ];
 export function Ending({ sheet, onClose }) {
   const born = useRef(performance.now());
@@ -48,7 +48,7 @@ export function Ending({ sheet, onClose }) {
   return (
     <div className="lt end" data-testid="ending" style={{ '--letter': letter() }}>
       <div className="end-map"><img src={sheet || undefined} alt="" draggable={false} /><i />
-        <svg viewBox={`0 0 ${MW} ${MH}`} aria-hidden="true">{Object.entries(ROUTES).map(([id, r], i) => <path key={id} d={r.d} pathLength="100" style={{ '--i': i }} />)}{Object.keys(SETTLEMENTS).map((id, i) => { const [x, y] = at(id); return <g key={id} transform={`translate(${x} ${y})`}><g style={{ '--i': i }}><circle r="1.6" /><image href={flagArt()} x="-.8" y="-9.4" width="8.1" height="9.72" /></g></g>; })}</svg>
+        <svg viewBox={`0 0 ${MW} ${MH}`} aria-hidden="true">{Object.entries(ROUTES).map(([id, r], i) => <path key={id} d={r.d} pathLength="100" style={{ '--i': i }} />)}{Object.keys(ROUTES).map((id, i) => <path key={`n${id}`} d={threads(id)} className="net" style={{ '--i': i }} />)}{Object.keys(SETTLEMENTS).map((id, i) => { const [x, y] = at(id); return <g key={id} transform={`translate(${x} ${y})`}><g style={{ '--i': i }}><circle r="1.6" /><image href={flagArt()} x="-.8" y="-9.4" width="8.1" height="9.72" /></g></g>; })}</svg>
       </div>
       <article className="end-text"><small>THE WHOLE ASH BELT IS YOURS</small><h2>A FLAG IN EVERY TOWN</h2>{LAST.map((t) => <p key={t}>{t}</p>)}<p className="end-gift" data-testid="end-gift"><b>They call you {TOP_RANK} now.</b> In the garage, under PAINT, there is now gold paint for your bike. From time to time a gang will attack one of your towns, so keep an eye on the map.</p><button className="mm-start" onClick={press(onClose)} data-testid="ending-close"><span>CONTINUE RIDING</span></button></article>
     </div>

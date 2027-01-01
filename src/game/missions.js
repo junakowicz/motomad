@@ -14,12 +14,17 @@
 //     effort what it costs you, roughly in scrap: the cheapest one is suggested
 // ---------------------------------------------------------------------------
 import { pointsOf } from './skills.js';
-import { nextPerk } from './perks.js';
+import { nextPerk, perkMods } from './perks.js';
 import { SETTLEMENTS, ROADS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { getBike } from './bikes.js';
-import { CLOSE, PLAIN, behindField, fieldAt, slower } from './regions.js';
-import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
-import { applyUpgrades, loadCareer, upgradesOn } from './career.js';
+import { CLOSE, PLAIN, areaOf, behindField, fieldAt, slower } from './regions.js';
+import { FRAIL, MARK, armsOf, lasts } from './roadguns.js';
+import { BIKE_GUNS, LOST, WEAPONS, loadArsenal } from './weapons.js';
+import { STATS, inSlot, owns as hangs, wearMods, worn } from './rack.js';
+import { loadStyle } from './style.js';
+import { lifeOf } from './life.js';
+import { addMods } from './mods.js';
+import { applyUpgrades, loadCareer, topOf, upgradesOn } from './career.js';
 import { PARTS, partDeal } from './parts.js';
 import { KEEPERS, jobOf, roadJob } from './keepers.js';
 import { wares, folk } from './wares.js';
@@ -98,11 +103,17 @@ function mission(m, steps, last = null) {
 }
 
 const WHAT = { bike: 'Bike', gun: 'Bike gun', arm: 'Gun' };
+// what a bike is good for: the towns without a flag whose roads are too fast for the best one you have, and not for this one with everything done to it
+function serves(w, s) {
+  if (w.kind !== 'bike' || !s.founded) return ''; const now = fastest(), b = applyUpgrades(getBike(w.id), { engine: topOf('engine'), tires: topOf('tires'), brakes: topOf('brakes') });
+  const l = Object.keys(SETTLEMENTS).filter((t) => !s.flags?.[t] && lateAt(t, now) > CLOSE && lateAt(t, b) <= CLOSE).sort((x, y) => areaOf(x) - areaOf(y)); if (!l.length) return '';
+  return ` With all upgrades it is fast enough for the roads to ${l.length > 3 ? `${l.slice(0, 3).map(cap).join(', ')} and ${many(l.length - 3, 'more town')}` : both(l.map(cap))}. ${l.length > 1 ? 'They have' : 'It has'} no flag yet.`;
+}
 const does = (w) => (w.kind === 'bike' ? getBike(w.id).tagline : `${(w.kind === 'gun' ? BIKE_GUNS : LOST)[w.id].does}.${w.kind === 'gun' ? ' It aims by itself.' : ''}`);
 export function itemMission(w, s) { // w: a row of wares()
   const W = cap(w.who.name), T = cap(w.town), parts = w.parts.map((p) => partStep(p.id, s));
   const buy = step(s, { town: w.town, key: 'buy', effort: pays(s, w.price), text: `${parts.length ? 'Bring' : 'Take'} ${w.price} scrap to ${W} in ${T}.`, note: short(s.scrap, w.price) || (parts.length ? '' : 'It needs no parts.') });
-  return mission({ id: `${w.kind}:${w.id}`, kind: w.kind, item: w.id, name: w.name, what: WHAT[w.kind], does: does(w), who: W, town: w.town, price: w.price }, parts, buy);
+  return mission({ id: `${w.kind}:${w.id}`, kind: w.kind, item: w.id, name: w.name, what: WHAT[w.kind], does: does(w) + serves(w, s), who: W, town: w.town, price: w.price }, parts, buy);
 }
 
 function talkMission(s, shop) { // nobody has told you anything yet
@@ -128,7 +139,7 @@ function opMission(s) {
 
 function letterMission(s) {
   if (s.founded) return null; const open = canFound(s), need = xpForLevel(FOUND_AT) - s.xp;
-  return mission({ id: 'letter', kind: 'letter', name: open ? 'A LETTER FOR YOU' : 'GET NOTICED', what: 'Free', does: open ? 'It came a long way from the south, and it is addressed to you.' : 'At that level a letter comes for you. With it you can found your own faction.' },
+  return mission({ id: 'letter', kind: 'letter', name: open ? 'A LETTER FOR YOU' : 'GET NOTICED', what: 'Free', does: open ? 'It came a long way from the south, and it is addressed to you.' : 'At that level Mother Veil hears of you and writes to you. She knows how the towns can be joined again.' },
     [step(s, { key: 'level', done: open, effort: Math.max(0, need) * 0.8, text: open ? 'People know your name.' : `Reach level ${FOUND_AT}.`, note: open ? '' : `${need} XP to go. Every race brings some, and a win brings more.` })],
     step(s, { key: 'letter', text: 'Open the letter.', note: open ? 'It is on the map.' : '' }));
 }
@@ -166,11 +177,21 @@ export function lostRoad(s, town) {
 // seconds you would be behind in a race for a road into this town, on the best bike you have (regions.js), as the map says it. More than CLOSE: then almost anything else comes first
 const fastest = (c = loadCareer()) => { let b = null; for (const id of c.bikes) { const q = applyUpgrades(getBike(id), upgradesOn(id, c)); if (!b || slower(q, b, PLAIN) < 0) b = q; } return b; };
 export const lateAt = (town, b = fastest()) => behindField(b, town, true, PLAIN);
+// What you have on for the guns on that road (roadguns.js): the same sum as in a race (Game.js)
+export function armourNow(s, c = loadCareer(), st = loadStyle()) { const m = addMods(perkMods(s.perks || [], s.gear || []), wearMods(st)); return { armour: Math.round(90 + 30 * upgradesOn(c.bikes[0], c).armour + (m.plate || 0)), life: Math.round(100 + (m.life || 0)) }; }
+export function gunsOn(town, s) { const a = areaOf(town), arms = armsOf(a), on = armourNow(s); return { gun: WEAPONS[arms.at(-1)].name, mark: MARK[a], hits: lasts(a, on.armour, on.life * lifeOf(s).at) }; }
+// the next better suit for somebody who wears this one, and the nearest town that sells it. One you have and do not wear comes first
+export function betterSuit(s, st = loadStyle()) {
+  const plate = (id) => STATS[id]?.plate || 0, has = plate(worn(st).find((id) => id.startsWith('suit:'))), l = inSlot('suit').filter((q) => plate(q.id) >= has + 6), near = (q) => Math.min(...q.towns.map(areaOf));
+  const mine = l.filter((q) => hangs(s, q.id)).sort((a, b) => plate(b.id) - plate(a.id))[0]; if (mine) return { suit: mine, own: true, town: null };
+  const suit = l.filter((q) => q.towns.length).sort((a, b) => near(a) - near(b) || plate(b.id) - plate(a.id))[0]; return suit ? { suit, own: false, town: [...suit.towns].sort((a, b) => wayTo(s.location, a, s.flags).km - wayTo(s.location, b, s.flags).km)[0] } : null;
+}
+export const suitHint = (s) => { const b = betterSuit(s); return !b ? '' : b.own ? `Put on ${b.suit.name}, which you have.` : `You can buy better armour in ${b.town === s.location ? 'this town' : cap(b.town)}: ${b.suit.name}.`; };
 export function flagMission(town, s) {
-  const slow = lateAt(town) > CLOSE, { bike, lvl } = fieldAt(town, true);
+  const slow = lateAt(town) > CLOSE, frail = gunsOn(town, s).hits < FRAIL, { bike, lvl } = fieldAt(town, true);
   const f = flagState(s, town), T = cap(town), lost = lostRoad(s, town), took = !f.flag && GANGS[s.fallen?.[town]];
   const legs = f.legs.map((l) => { const name = trackName(l.trackId), F = cap(l.from), back = lost?.trackId === l.trackId; return step(s, { key: l.trackId, done: l.won, town: l.from, ride: { trackId: l.trackId, dest: town }, effort: 40, text: l.won ? `${name}, from ${F}: won.` : `Win ${name}${back ? ' back' : ''}, riding from ${F} to ${T}.`, note: l.won ? '' : `Take the contract for it in ${F}, and come first yourself.` }); });
-  return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), slow: slow && !f.roads, what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `You lost this road when you lost in the arena of ${T}. Win it again, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat the boss there, and you can plant your flag with a kindcap in the ground.' + (slow && !f.roads ? ` The rivals here have bikes as fast as a ${bike.name} with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}, and none of yours is fast enough yet.` : ''), state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, ...bannerStep(town, s), pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk into the town. Everybody is waiting.' : '' }) : null);
+  return mission({ id: `flag:${town}`, kind: 'flag', name: took ? `TAKE BACK ${SETTLEMENTS[town].name}` : lost ? `WIN BACK ${lost.name}` : `A FLAG FOR ${SETTLEMENTS[town].name}`, lost: !!(lost || took), slow: slow && !f.roads, what: 'Town', does: took ? `${took.name} pulled the flag down and kept one road. Win that road, then plant the flag again.` : lost ? `You lost this road when you lost in the arena of ${T}. Win it again, and the arena opens.` : 'Win every road that leads into the town, in that direction. That opens its arena. Beat the boss there, and you can plant your flag with a kindcap in the ground.' + (slow && !f.roads ? ` The rivals here have bikes as fast as a ${bike.name} with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}, and none of yours is fast enough yet.` : '') + (frail && !f.roads ? ` Their guns are too strong for your armour. ${suitHint(s)}` : ''), state: f, pays: f.roads && !f.boss ? bossPay(s, town).scrap : 0 }, [...legs, ...bannerStep(town, s), pit(town, s)], s.founded && !f.flag ? step(s, { key: 'plant', town, text: `Plant the flag in ${T}.`, note: f.ready ? 'Walk into the town. Everybody is waiting.' : '' }) : null);
 }
 // somebody else's banner is in the way: beat four of them on any road that touches the town, and then whoever stands under it
 function bannerStep(town, s) {

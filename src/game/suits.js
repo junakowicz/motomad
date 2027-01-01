@@ -36,7 +36,7 @@ export const SUITS = {
   race: { name: 'RACING LEATHERS', price: 0, towns: [], text: 'The leathers you arrived in. They are old and give no extra protection.' },
 
   jacket: {
-    pad: 0.006, name: 'ONE GOOD SLEEVE', sleeve: 1.03, price: 320, towns: ['ember', 'highcliff', 'tomorrow'], text: 'A road jacket with one sleeve. The other one is still on a fence near Pine Hollow.', deep: 0.002,
+    pad: 0.006, name: 'ONE GOOD SLEEVE', sleeve: 1.03, price: 320, towns: ['ember', 'brine', 'highcliff', 'tomorrow'], text: 'A road jacket with one sleeve. The other one is still on a fence near Pine Hollow.', deep: 0.002,
     loose: { spine_01: 0.0015, spine_02: 0.001 }, folds: 0,
     tint: (b, t, s) => (s === '_l' && ((b === 'upperarm' && t > 0.2) || b === 'lowerarm') ? [1, 0, 0] : b === 'thigh' || b === 'calf' ? [0, 1, 0] : b === 'pelvis' ? [0, 0.9, 0] : null), stands: (a) => 0.012 * ss(0.5, 1.5, a),
     look: (C) => ({ base: mix(0x3b2718, C.rider, 0.4), dark: 0x1d1510, acc: mix(0x4a2c1c, C.body, 0.42), legs: 0x33363a, stuff: [0.5, 0, 0.95], mask: [0.9, 0.7, 0.12], patch: 0.12 }), boot: 0x2a1c12, trim: 0x4a3420,
@@ -57,7 +57,7 @@ export const SUITS = {
   },
 
   hide: {
-    pad: 0.009, name: 'RIVETED HIDE', sleeve: 1.04, price: 420, towns: ['gorge', 'pinehollow'], text: 'Four layers of boiled harness leather. It protects you well and slows you a little in corners.', deep: 0.005,
+    pad: 0.009, name: 'RIVETED HIDE', sleeve: 1.04, price: 420, towns: ['pinehollow', 'highcliff', 'gorge'], text: 'Four layers of boiled harness leather. It protects you well and slows you a little in corners.', deep: 0.005,
     loose: { upperarm: 0.0015, lowerarm: 0.0015, thigh: 0.001 }, folds: 0,
     tint: (b) => (b === 'upperarm' || b === 'lowerarm' || b === 'clavicle' || b === 'neck_01' ? [0, 0, 1] : ['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : null),
     look: (C) => ({ base: 0x2c1d12, dark: 0x1c130c, acc: 0x2c1d12, shirt: mix(0x6f644e, C.rider, 0.18), legs: mix(0x3a3126, C.rider, 0.2), stuff: [0.6, 0, 0.9], mask: [0, 0.5, 0.08], patch: 0 }), boot: 0x2f1f13, trim: 0x54381f,
@@ -84,7 +84,7 @@ export const SUITS = {
   },
 
   scrap: {
-    pad: 0.007, name: 'DOORS AND SIGNS', sleeve: 1.05, price: 540, towns: ['ember', 'gullport'], text: 'Armour made of a car door and a road sign. It is strong, but slow in corners.',
+    pad: 0.007, name: 'DOORS AND SIGNS', sleeve: 1.05, price: 540, towns: ['gorge', 'verde'], text: 'Armour made of a car door and a road sign. It is strong, but slow in corners.',
     loose: { upperarm: 0.0015, thigh: 0.001 }, folds: 0,
     tint: (b) => (['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : [0, 0, 1]), fits: { shoulders: false }, deep: 0.007,
     look: (C) => ({ base: 0x3a352c, dark: 0x201c17, acc: 0x3a352c, shirt: mix(0x4a4438, C.rider, 0.2), legs: 0x3b3a35, stuff: [0.85, 0, 0.9], mask: [0, 0.6, 0.05], patch: 0.4 }), boot: 0x221a14, trim: 0x4a4640,
@@ -118,7 +118,7 @@ export const SUITS = {
   },
 
   combat: {
-    pad: 0.009, name: 'GARRISON PLATE', sleeve: 1.06, price: 680, towns: ['oracle', 'gorge', 'gantry'], text: 'Army armour that several soldiers wore before you. The last name in the collar has been scratched out twice.', deep: 0.006,
+    pad: 0.009, name: 'GARRISON PLATE', sleeve: 1.06, price: 680, towns: ['oracle', 'neon', 'gantry'], text: 'Army armour that several soldiers wore before you. The last name in the collar has been scratched out twice.', deep: 0.006,
     loose: { upperarm: 0.001, thigh: 0.001 }, folds: 0, tint: () => [0, 1, 0], fits: {}, stands: (a) => 0.011 * ss(0.4, 1.4, a),
     // where the cloth has gone pale: elbows and knees, the seat, the cuffs, over the shoulders and round the neck
     rub: (b, t, n, p) => (b === 'upperarm' ? 0.75 * ss(0.84, 1, t) : b === 'lowerarm' ? 0.75 * ss(0.14, 0, t) + 0.8 * ss(0.72, 0.9, t) : b === 'thigh' ? 0.8 * ss(0.84, 1, t) + 0.3 * ss(0.2, 0, t) : b === 'calf' ? 0.8 * ss(0.12, 0, t) : b === 'pelvis' ? 0.16 : b === 'clavicle' ? 0.22 : b === 'neck_01' ? 0.4 : 0.03),
@@ -168,7 +168,7 @@ export const SUITS = {
   },
 
   rags: {
-    pad: 0.01, name: 'PIT RAGS', sleeve: 1.03, price: 260, towns: ['neon', 'gorge'], text: 'Pieces of tyre, wire and fur sewn together. They are light, so you lean faster.', deep: 0.005,
+    pad: 0.01, name: 'PIT RAGS', sleeve: 1.03, price: 260, towns: ['gullport', 'gorge', 'neon'], text: 'Pieces of tyre, wire and fur sewn together. They are light, so you lean faster.', deep: 0.005,
     loose: { thigh: 0.0015, calf: 0.001 }, folds: 0, tint: (b) => (b === 'upperarm' || b === 'lowerarm' ? [1, 0, 0] : ['thigh', 'calf', 'pelvis'].includes(b) ? [0, 1, 0] : /spine|clav|neck/.test(b) ? [0, 0, 1] : null), // an old undershirt, up to the neck
     look: (C) => ({ base: 0x3b3227, dark: 0x1f1a15, acc: 0x3b3227, shirt: 0x5a4d3c, legs: mix(0x4b3f30, C.rider, 0.35), stuff: [0.86, 0, 0.95], mask: [0, 0.5, 0], patch: 0.4 }), boot: 0x2b2018, trim: 0x4b3a28, fits: { shoulders: ['spikes', 'pelt', 'ruff'] },
     build: (c, C) => {
@@ -194,7 +194,7 @@ export const SUITS = {
   },
 
   hazard: {
-    pad: 0.006, name: 'YELLOW SKIN', sleeve: 1.03, price: 600, towns: ['brine', 'verde', 'lowwater'], text: 'A sealed suit, made for one afternoon of work near a leak. It adds little armour but more life.', deep: 0.03,
+    pad: 0.006, name: 'YELLOW SKIN', sleeve: 1.03, price: 600, towns: ['verde', 'noon', 'lowwater'], text: 'A sealed suit, made for one afternoon of work near a leak. It adds little armour but more life.', deep: 0.03,
     loose: { spine_01: 0.001, spine_02: 0.001, thigh: 0.001 }, folds: 0, tint: () => null, fits: { shoulders: ['tyre', 'pelt', 'ruff'], back: ['bottles', 'cape', 'spanner'] }, stands: (a) => 0.012 * ss(0.3, 1.3, a),
     look: (C) => ({ base: mix(0x94762c, C.rider, 0.12), dark: 0x5c4a20, acc: mix(0x94762c, C.rider, 0.12), stuff: [0.36, 0, 0.7], mask: [0, 0.6, 0], patch: 0.06 }), boot: 0x23291f, trim: 0x23291f,
     build: (c, C) => {
@@ -219,7 +219,7 @@ export const SUITS = {
   },
 
   power: {
-    pad: 0.014, name: 'THE LAST SHIFT', sleeve: 1.1, price: 1900, towns: ['oracle'], text: 'A powered suit that was built to lift engines. It is the strongest suit, and the heaviest.', deep: 0.036,
+    pad: 0.014, name: 'THE LAST SHIFT', sleeve: 1.1, price: 1900, towns: ['gantry'], text: 'A powered suit that was built to lift engines. It is the strongest suit, and the heaviest.', deep: 0.036,
     loose: {}, folds: 0, tint: () => null, fits: { shoulders: false, neck: ['chain'], back: ['spanner', 'cape', 'spine'] }, stands: (a) => 0.022 * ss(0.5, 1.5, a),
     look: () => ({ base: 0x1d1c1a, dark: 0x121110, acc: 0x26241f, stuff: [0.8, 0, 1], mask: [0.3, 1, 0], patch: 0 }), boot: 0x2c2b28, trim: 0x55534a, heavy: true,
     build: (c, C) => {

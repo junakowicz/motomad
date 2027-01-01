@@ -12,6 +12,7 @@ import { SUITS } from './suits.js';
 import { LIDS } from './lids.js';
 import { WEAR, SLOTS, fits } from './wear.js';
 import { SUM, addMods } from './mods.js';
+import { areaOf } from './regions.js';
 
 export const SECTIONS = [['suit', 'SUIT'], ['helmet', 'HELMET'], ...SLOTS];
 const FREE = ['suit:race', 'lid:road', 'lid:cross'];
@@ -22,6 +23,8 @@ export function item(id) {
 export const ITEMS = [...Object.keys(SUITS).map((k) => `suit:${k}`), ...Object.keys(LIDS).map((k) => `lid:${k}`), ...Object.keys(WEAR)].map(item);
 export const inSlot = (slot) => ITEMS.filter((q) => q.slot === slot);
 export const stock = (town) => ITEMS.filter((q) => q.towns.includes(town)).sort((a, b) => SECTIONS.findIndex((s) => s[0] === a.slot) - SECTIONS.findIndex((s) => s[0] === b.slot) || b.price - a.price);
+// the first area with a dealer for it, and who may give it away: people there, and those one area before, as with guns (weapons.js soldFrom)
+export const wornFrom = (id) => Math.min(...(item(id)?.towns || []).map(areaOf), 9), wornIn = (town, id) => areaOf(town) >= wornFrom(id) - 1;
 export const owns = (s, id) => FREE.includes(id) || (Array.isArray(s.wear) && s.wear.includes(id));
 export const wearPrice = (q, town, s) => Math.round(q.price * (s.vouch?.[town] ? 0.75 : 1)); // the same deal a friend of the town gets on everything
 export function buyWear(s, id, town) { // -> new state, or null

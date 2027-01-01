@@ -258,6 +258,33 @@ whole scene draws in a few hundred calls.
   to three times as much in the south, and a third of that extra if they are only
   about shooting. RIVAL SKILL decides how well they ride. No part for a bike lies
   in a harder area than its seller, except the tooth for MILK TEETH.
+- **Guns and armour by area** (`src/game/roadguns.js`) — on those roads the rivals
+  also carry the guns of the area, from plain pistols in area 1 to PROPHET RAIL and
+  GUILD THUMPER at MK3 in area 6, and a hit does what that gun does. They shoot
+  better and more often further on. Armour helps twice: there is more to shoot
+  through, and every hit gets weaker. A bad hit keeps it from mending for longer.
+  From area 2 on, two to four riders at the back of the field slow down for
+  somebody who falls behind and shoot over their shoulder, but they are always home
+  first. With the armour of the area you usually get through, two areas too early
+  hardly ever. The map says what they shoot with and how many hits you can take, and
+  the plan for a flag names the next better suit and the town that sells it. Dealers
+  sell stronger armour the harder the area is, and whatever it takes for an area is
+  for sale one area before it. Jobs only pay with armour that fits the area.
+  The fights on foot use the same guns by area (`brawl/home.js`). All of it is on
+  one page in the sandbox, under Areas (`src/dev/areas.js`), worked out from the
+  game itself. Online races, the championship and single races know none of this
+- **The main story** (`src/game/plot.js`, `plotBeats.js`, `plotTalk.js`, `Plot.jsx`) —
+  the towns of the Ash Belt suffer alone because no news gets through, and a
+  kindcap under your flag changes that: where two towns beside each other both
+  have one, its mycelium joins them, and each notices when the other needs help.
+  The map draws those threads along the roads. After every three rides or fights
+  (every four once you have done forty) it shows one page about it: what people in
+  a town without a flag go through, what has changed in a town that has one, help
+  that came along a joined road, or a letter from Mother Veil. Eighty pages, none
+  of them twice before all that fit have been shown. Under each of them stands your
+  goal: the next town for a flag, which of roads, bike, armour, banner and arena
+  are still missing, and that contracts, long hauls and fights on foot pay for
+  them. `/devsandbox` → **Main story** lists and shows every page.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
   (`powers.js`) hold eight towns at the start, and nobody can plant a flag under
   their banner: win the banner race on a road that touches the town first, then the
@@ -312,7 +339,7 @@ whole scene draws in a few hundred calls.
   of the game can be fired at riders on a real road, close up, in slow motion, by
   day or night (`src/dev/range.js`), and one with all twelve pit fights, with any gun,
   clothes, level and bag you like (`src/dev/Pit.jsx`). Neither touches your save.
-- **The numbers** — the last tab of `/devsandbox` lists every bike, gun, bike gun,
+- **The numbers** — a tab of `/devsandbox` lists every bike, gun, bike gun,
   piece of clothing and piece of bike gear with its price and what its numbers mean in play, side by side if
   you like, and says what stands out (`src/dev/Numbers.jsx`). Type over a number to see
   what it would change: the game and your save stay as they are, and COPY MY NOTES
@@ -511,7 +538,7 @@ whole scene draws in a few hundred calls.
   parapets, girders, piers and water, and the barrier corridor physically
   narrows through them.
 - Outside the wasteland the field keeps up with what you own (`src/game/keepup.js`;
-  in the wasteland only with your perks, armour and guns, see *Six areas*): over the few rides
+  in the wasteland only with your perks, see *Six areas*): over the few rides
   after a purchase the others get half of your engine, tyre and brake upgrades,
   heavier plate and harder guns, and the two best a gun on the bike once you have
   one. Same machine for all of them. RIVAL SKILL decides how close it comes to

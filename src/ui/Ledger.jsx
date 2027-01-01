@@ -31,6 +31,7 @@ import { capArt, bannerArt, flagArt } from './cap.js';
 import { page, note } from './paper.js';
 import { SIGNED } from './Waybill.jsx';
 import { play } from './uiSound.js';
+import { joined } from '../game/plotBeats.js';
 import './ledger.css';
 
 // ---------------------------------------------------------------------------
@@ -238,10 +239,10 @@ function Faction({ rpg, save, nav, onEnding }) {
   return (
     <div className="lg-fac">
       <div className="lg-side">
-        <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} bosses beaten</p></div></section>
+        <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} bosses beaten<br /><span data-testid="fac-net">{joined(rpg).length} {joined(rpg).length === 1 ? 'road' : 'roads'} joined by the mycelium</span></p></div></section>
         {bar}
         <section className="lg-foes" data-testid="foes"><h4>HOSTILE FACTIONS</h4>{IDS.map((id) => { const q = stateOf(rpg, id), P = POWERS[id], t = townsOf(rpg, id); return <p key={id} className={isGone(rpg, id) ? 'gone' : ''}><img src={bannerArt(id)} alt="" /><span><b>{P.name}</b> {isGone(rpg, id) ? 'Beaten, and gone for good.' : `${t.length ? `Their banner flies over ${t.map(cap).join(', ')}.` : 'They hold no towns.'} ${q.on ? `${q.step} of ${P.jobs.length} contracts done.` : `${cap(P.from.name)} in ${cap(P.from.town)} knows how to stop them.`}`}</span></p>; })}</section>
-        <section className="lg-gives"><h4>WHAT A FLAG GIVES YOU</h4><p>In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 scrap for every ride you finish, wherever you ride. Between two of your towns you can use fast travel instead of racing.</p>{rpg.ended ? <p data-testid="after">You held every town on the map. From time to time a gang attacks one of them. Come first on any road into it before the time is up, or you lose the flag.{rpg.held ? ` You have stopped ${rpg.held} attacks so far.` : ''}</p> : <p>All {TOWNS_ALL()} flags together give you gold paint for your bike and the highest rank there is.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST LETTER</button>}</section>
+        <section className="lg-gives"><h4>WHAT A FLAG GIVES YOU</h4><p>The kindcap under it joins the town to its neighbours. Fuel and the healer are free, all prices are a quarter lower, and you get 3 scrap for every ride. Fast travel works between your towns.</p>{rpg.ended ? <p data-testid="after">You held every town on the map. From time to time a gang attacks one of them. Come first on any road into it before the time is up, or you lose the flag.{rpg.held ? ` You have stopped ${rpg.held} attacks so far.` : ''}</p> : <p>With all {TOWNS_ALL()} flags no town is alone any more, and you get gold paint and the highest rank.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST LETTER</button>}</section>
       </div>
       <div className="lg-side">
         <div className="lg-towns" ref={grid}>

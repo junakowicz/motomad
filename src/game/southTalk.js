@@ -135,8 +135,8 @@ export const LETTER = {
   text: [
     'Travellers tell me about a rider who goes from town to town and keeps their word. I have waited a long time for someone like that, so I’m writing to you.',
     'I was a grown woman when the Quiet came. In one night we lost every machine that carried messages between us. But people had stopped listening to each other long before that, and nobody has ever repaired it.',
-    'In this jar is a kindcap, a small brown mushroom. When people eat it together, they hear how they sound to each other, and most of them stop shouting. It has to be carried by hand, by someone they have seen win.',
-    'Plant one in every town that will let you. The machines in the arenas will stand in your way, and so will some people, so don’t do it alone.',
+    'In this jar is a kindcap, a small brown mushroom. When people eat it together, they hear how they sound to each other, and most of them stop shouting. Its mycelium grows along the roads. Where it meets the mycelium from the next town, both towns notice when the other one needs help.',
+    'Plant one in all nineteen towns, with a flag above it. Then nobody in the Ash Belt is alone with hunger or illness any more. The machines in the arenas will stand in your way, and so will some people. Take the work that pays, buy a good bike and good armour, and don’t do it alone.',
   ],
   sign: 'Keep the jar warm. You will find me in Mothercap, in the south.', yes: 'TAKE THE JAR, START A FACTION', no: 'NOT YET',
 };

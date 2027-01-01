@@ -11,6 +11,7 @@ import { bestOn } from '../game/best.js';
 import { applyUpgrades, loadCareer, toSpend, upgradesOn } from '../game/career.js';
 import { getBike } from '../game/bikes.js';
 import { AREAS, CLOSE, PLAIN, areaOf, behindField, fieldAt, isHard } from '../game/regions.js';
+import { FRAIL, SAFE } from '../game/roadguns.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, betterPrice, bikeGunIn, gunCount, lostGunIn, loadArsenal } from '../game/weapons.js';
 import { relic } from '../game/iron.js';
@@ -19,10 +20,13 @@ import { PARTS, lyingIn } from '../game/parts.js';
 import { roadJob } from '../game/keepers.js';
 import { SIGN } from './signs.js';
 import { RECRUITS, canFound, canPlant, crewSlots, foundFaction, flagState, fastTowns, fastTravel, allOurs, fuelPrice, ready, recruitIn, FACTION } from '../game/faction.js';
-import { goalOf, the, both, wayTo, lostRoad } from '../game/missions.js';
+import { goalOf, gunsOn, the, both, wayTo, lostRoad } from '../game/missions.js';
 import { PartIcon, cap } from './Parts.jsx';
 import Ledger from './Ledger.jsx';
 import { Letter, Ending, Envelope } from './Letter.jsx';
+import { Plot } from './Plot.jsx';
+import { nextPage, read } from '../game/plotBeats.js';
+import { rested } from '../game/plot.js';
 import { bannerArt, flagArt } from './cap.js';
 import { POWERS, waiting, atFork, atMast, bannerIn, canEnd, heldBy, owedAt, stateOf, IDS } from '../game/powers.js';
 import { toMast } from '../game/brawl/road.js';
@@ -39,7 +43,7 @@ import { healerOf } from '../game/healers.js';
 import { waitingFor } from '../game/surgery.js';
 import { grunge } from './grunge.js';
 import { play, toggleMute } from './uiSound.js';
-import { MW, MH, CABLE, at, ROUTES, routePath, wayPath, roadMarks, mapSheet } from './wastelandMap.js';
+import { MW, MH, CABLE, at, ROUTES, routePath, threads, wayPath, roadMarks, mapSheet } from './wastelandMap.js';
 import { QUARRY, quarryOf, canHunt, paysHunt, trusts } from '../game/quarry.js';
 import { COPIER } from '../game/copy.js';
 import { PointsTag } from './Points.jsx';
@@ -137,9 +141,11 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
 
 // what they ride there, and how you would do on what you have (regions.js). late: seconds behind the best of them, even if nothing goes wrong
 const lateOn = (id, town, hard, track) => behindField(applyUpgrades(getBike(id), upgradesOn(getBike(id).id, loadCareer())), town, hard, track);
-function Rivals({ id, town, c, track }) {
+function Rivals({ id, town, c, track, s }) {
+  const { gun, mark, hits } = gunsOn(town, s), frail = hits < FRAIL;
   const hard = isHard(c), { bike, lvl } = fieldAt(town, hard), late = lateOn(id, town, hard, track), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
-  return <p className={`wl-goods ${late > CLOSE ? 'slow' : ''}`} data-testid="rivals">{c?.type === 'duel' ? 'Your rival has a bike' : 'The rivals have bikes'} as fast as a {bike.name}{lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''}. {late > CLOSE ? `On yours you would finish about ${by} seconds behind.` : late < -CLOSE ? 'Yours is faster.' : 'Yours is fast enough.'}</p>;
+  const ride = late > CLOSE ? `You would be about ${by} seconds behind.` : late < -CLOSE ? 'Your bike is faster.' : 'Your bike is fast enough.', stand = frail ? `You are out after ${Math.max(1, Math.round(hits))} hits.` : hits < SAFE ? 'You will often be knocked out.' : 'Your armour is good enough.';
+  return <p className={`wl-goods ${late > CLOSE || frail ? 'slow' : ''}`} data-testid="rivals">{c?.type === 'duel' ? 'Your rival is' : 'The rivals are'} as fast as a {bike.name}{lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''} and {c?.type === 'duel' ? 'has' : 'have'} {mark > 1 || gun !== 'SERVICE PISTOL' ? `guns up to ${gun} MK${mark}` : 'plain pistols'}. {ride} {stand}</p>;
 }
 
 // The overworld: towns on a painted map, the stages as the roads between
@@ -149,7 +155,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const canRide = (road) => affords(rpg, road), goal = useMemo(() => goalOf(rpg), [rpg, H]), towards = goal?.way?.trackId;
   const [sel, setSel] = useState(() => firstRow(rpg, board, goal)), came = useRef(rpg.location), [trip, setTrip] = useState(null); // trip: on the way without a race
   const had = useRef(H), chose = useRef(false); useLayoutEffect(() => { if (H && !had.current) { had.current = H; setSel((i) => (chose.current ? i + hauls.length : firstRow(rpg, board, goal))); } }, [H]); // the long hauls go on top of the list, and what you have chosen stays chosen
-  const [sheet, setSheet] = useState(null), [out, setOut] = useState(false), [ledger, setLedger] = useState(null), [paper, setPaper] = useState(null); // ledger: the open tab; paper: 'letter' | 'ending'
+  const [sheet, setSheet] = useState(null), [out, setOut] = useState(false), [ledger, setLedger] = useState(null), [paper, setPaper] = useState(null), [page, setPage] = useState(null); // ledger: the open tab; paper: 'letter' | 'ending' | 'plot', and then the page is which one
   const root = useTilt(), list = useRef(null), kit = useMemo(grunge, []);
   useEffect(() => { const t = setTimeout(() => setSheet(mapSheet()), 40); return () => clearTimeout(t); }, []); // let the frame land before painting
   useEffect(() => { const L = list.current, r = L?.querySelector('.on'); if (r) L.scrollTop = Math.min(r.offsetTop - 30, Math.max(L.scrollTop, r.offsetTop + r.offsetHeight - L.clientHeight + 8)); }, [sel]);
@@ -176,8 +182,9 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const pending = rpg.legsRidden > 0 && picked < 3 && perksDue(rpg) > 0;
 
   const mail = canFound(rpg), done = allOurs(rpg), map = usePaper(rpg.location, to, !pending, !!job.haul);
-  useEffect(() => { if (pending) return; if (mail && !rpg.letter) setPaper('letter'); else if (done && !rpg.ended) setPaper('ending'); }, [pending, mail, done]);
-  const answer = (yes) => { setPaper(null); if (yes) { play('launch'); save({ ...foundFaction(rpg), letter: 1 }); setLedger('crew'); } else { play('back'); save({ letter: 1 }); } };
+  useEffect(() => { if (pending) return; if (mail && !rpg.letter) setPaper('letter'); else if (done && !rpg.ended) setPaper('ending'); else { const p = nextPage(rpg); if (p) { setPage(p); setPaper('plot'); } } }, [pending, mail, done]); // the main story, every few rides: plotBeats.js
+  const turned = (town) => { if (!town) play('pick'); const s = read(rpg, page); setPaper(null); save({ plot: s.plot, ...(town ? { goal: `flag:${town}` } : null) }); };
+  const answer = (yes) => { setPaper(null); if (yes) { play('launch'); save({ ...rested(foundFaction(rpg)), letter: 1 }); setLedger('crew'); } else { play('back'); save({ letter: 1, plot: rested(rpg).plot }); } };
   const next = () => { if (mail && goal?.mission.kind === 'letter') { play('pick'); setPaper('letter'); } else if (goal?.step.key === 'plant' && goal.here) town(); else if (goal?.step.key === 'arena' && goal.here && inside) gate(); else if (goal?.step.key === 'banner' && goal.here && up) under(); else { play('pick'); setLedger('missions'); } };
   useKeys((e) => {
     if (trip) { e.preventDefault(); if (!e.repeat) arrive(); return; }
@@ -185,6 +192,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
     if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 'r') patch(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'n') under(); else if (k === 'g') go(fast.includes(to) && !job.haul ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
+  const fast4 = useMemo(() => Object.fromEntries(Object.keys(SETTLEMENTS).map((t) => [t, lateOn(bikeId, t, false, PLAIN) > CLOSE || gunsOn(t, rpg).hits < FRAIL])), [bikeId, rpg.crew, rpg.gear, rpg.perks, rpg.wear, rpg.life]); // towns where even an ordinary race is too much for what you ride, or their guns for what you wear
   if (pending) return <PerkPick rpg={rpg} onPick={(id) => { const q = choosePerk(rpg, id); if (!q) return; setPicked(picked + 1); save(q); }} />; // whoever has raced a lot before their first ride out here has many to pick: three at a time
 
   const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, upgrades = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
@@ -222,7 +230,6 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
     const t = to, list = [...sale(t).filter(built).map(offer), tuneIn(t)].filter(Boolean), near = sale(t).filter((w) => w.known).sort((a, b) => a.left - b.left)[0], own = gearIn(t).filter((id) => !rpg.gear.includes(id)).map((id) => GEAR[id].name);
     return list.length ? `You have every part. In ${cap(t)} they build ${list[0]}${list.length > 1 ? `, and ${list.length - 1} more` : ''}` : near ? `Built in ${cap(t)}: ${offer(near)}` : own.length ? `Sold only in ${cap(t)}: ${own.join(', ')}` : null;
   })();
-  const fast4 = useMemo(() => Object.fromEntries(Object.keys(SETTLEMENTS).map((t) => [t, lateOn(bikeId, t, false, PLAIN) > CLOSE])), [bikeId]); // towns where even an ordinary race is too much for what you ride
   const gems = (t) => (t === rpg.location ? [] : rare.filter((q) => q.town === t && !q.again && q.roads < 4)); // relics that somebody there would pay with, and that you haven't got
   // the gate of an arena stands under its town, on the side where no road marks and no job are
   const pits = Object.fromEntries(Object.keys(SETTLEMENTS).map((id) => [id, arenaState(rpg, id)]).filter(([id, a]) => a.boss && (a.state === 'open' || (a.state === 'beaten' && !rpg.flags[id]))).map(([id, a]) => { // a flag says beaten all by itself
@@ -245,7 +252,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
           {sheet && <img src={sheet} alt="" draggable={false} />}
           <svg viewBox={`0 0 ${MW} ${MH}`} role="group" aria-label="Map of the Ash Belt">
             <g className="wl-cable" aria-hidden="true"><path d={`M${CABLE[0]} ${CABLE[1] - 9.4}V-60`} className="rope" /><g transform={`translate(${CABLE[0]} 0)`}><g className="lift"><path d="M-.8-1.1H.8V1.1H-.8z" /></g></g></g>
-            {ROADS.map((r) => { const near = r.a === rpg.location || r.b === rpg.location; return <g key={r.trackId} className={`wl-road ${near ? 'near' : ''} ${rpg.flags[r.a] && rpg.flags[r.b] ? 'ours' : ''} ${trackOf(r.trackId).surface === 'dirt' ? 'dirt' : ''}`}><path d={ROUTES[r.trackId].d} className="bed" /><path d={ROUTES[r.trackId].d} className="top" /></g>; })}
+            {ROADS.map((r) => { const near = r.a === rpg.location || r.b === rpg.location; return <g key={r.trackId} className={`wl-road ${near ? 'near' : ''} ${rpg.flags[r.a] && rpg.flags[r.b] ? 'ours' : ''} ${trackOf(r.trackId).surface === 'dirt' ? 'dirt' : ''}`}><path d={ROUTES[r.trackId].d} className="bed" /><path d={ROUTES[r.trackId].d} className="top" />{rpg.flags[r.a] && rpg.flags[r.b] && <path d={threads(r.trackId)} className="net" data-testid={`net-${r.trackId}`}><title>The mycelium joins {cap(r.a)} and {cap(r.b)}</title></path>}</g>; })}
             {rpg.founded > 0 && roadMarks(rpg.location).filter((q) => rpg.won[q.key] && !(rpg.flags[q.town] && rpg.flags[q.from])).map((q) => <path key={q.key} d={q.d} className="wl-vein" data-testid={`vein-${q.key}`} />)}
             <g key={`${path}`} className={`wl-route ${job.haul ? 'haul' : ''}`}><path d={path} className="glow" /><path d={path} className="line" pathLength="100" /></g>
             {rpg.founded > 0 && roadMarks(rpg.location).filter((q) => !rpg.flags[q.town] || lostRoad(rpg, q.town)).map((q) => <g key={q.key} transform={`translate(${q.spot[0]} ${q.spot[1]})`} className={`wl-mark ${rpg.won[q.key] ? 'won' : lostRoad(rpg, q.town)?.trackId === q.key.split('>')[0] ? 'lost' : ''}`}><circle r="1.05" /></g>)}
@@ -274,7 +281,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
             <path key={trip ? 'trip' : 'look'} d="M0-1.5 1.15 1.2 0 .55-1.15 1.2z" transform="rotate(90)" className={trip ? 'wl-rider-shape trip' : 'wl-rider-shape'} style={{ offsetPath: `path("${trip ? trip.d : path}")` }} data-testid={trip ? 'trip' : undefined} />
           </svg>
           </div>
-          <p className="wl-legend" data-testid="legend"><b>1</b> to <b>{AREAS}</b>: how fast the rivals are there. <b className="hard">Red</b>: too fast for your bike.</p>
+          <p className="wl-legend" data-testid="legend"><b>1</b> to <b>{AREAS}</b>: how hard the roads are. <b className="hard">Red</b>: too hard for your bike or armour.</p>
           {mail && !paper && <Envelope side={rise ? (lastLeg && came.current === rpg.location ? 'right up' : 'right') : ''} onClick={press(() => { play('pick'); setPaper('letter'); })} />}
           {map.small && <button className={`wl-zoom ${rise ? 'left' : ''}`} onClick={press(map.toggle)} data-testid="map-zoom">{map.all ? 'ZOOM IN' : 'WHOLE MAP'}</button>}
           {lastLeg && came.current === rpg.location && (
@@ -321,8 +328,8 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
           <div className="wl-text">
             {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}{c.relicId && <p className="wl-goods hunt" data-testid="relic-left">{c.left > 1 ? `This contract stays on the board for ${c.left} more rides.` : 'This contract is gone after your next ride.'}</p>}{c.trust && <p className="wl-goods hunt">Pays with the trust of {cap(SETTLEMENTS[c.trust].name)}</p>}<p>{c.by && <b className="by">{c.by} </b>}{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Both towns are yours, so you do not have to race here.'}</p><p>{dest.blurb}</p></>}
-            {road && !rpg.flags[to] && !c?.claim && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `This road is won for ${cap(to)}. To win it for ${cap(rpg.location)} as well, take the contract in ${cap(to)}.`) : `This ride does not win the road for ${cap(to)}. For that you need the contract.`}</p>}
-            {road && <Rivals id={bikeId} town={to} c={c} track={track} />}
+            {road && !rpg.flags[to] && !c?.claim && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `This road is won for ${cap(to)}. To win it for ${cap(rpg.location)} as well, take the contract in ${cap(to)}.`) : `Only the contract wins the road for ${cap(to)}.`}</p>}
+            {road && <Rivals id={bikeId} town={to} c={c} track={track} s={rpg} />}
             {road && party.length > 0 && <p className="wl-goods crew">Your crew: {both(party.map(cap))}</p>}{c?.type === 'duel' && rpg.crew.length > 0 && <p className="wl-goods crew">Only the two of you race. Your crew stays at home.</p>}
             {!c?.partId && partsIn(to).length > 0 && <p className="wl-goods hunt">You need from {cap(to)}: {few(partsIn(to), 1)}</p>}
             {!c && rareIn(rare, to).length > 0 && <p className="wl-goods hunt" data-testid="rare-there">Somebody in {cap(to)} pays with {both(rareIn(rare, to))}</p>}
@@ -352,7 +359,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
       {care && <Patch s={rpg} save={(s) => { saveRpg(s); setRpg(s); }} onClose={() => setCare(false)} />}
       {how && <HowOurs rpg={rpg} town={rpg.location} onClose={() => setHow(false)} />}
       {pit && <Arena rpg={rpg} town={rpg.location} onFight={() => { setPit(false); fight(); }} onClose={() => setPit(false)} />}
-      {paper === 'letter' && <Letter onAnswer={answer} />}{paper === 'ending' && <Ending sheet={sheet} rpg={rpg} onClose={() => { play('launch'); setPaper(null); if (!rpg.ended) save({ ended: 1 }); }} />}
+      {paper === 'letter' && <Letter onAnswer={answer} />}{paper === 'plot' && <Plot page={page} rpg={rpg} sheet={sheet} onClose={() => turned()} onPin={turned} />}{paper === 'ending' && <Ending sheet={sheet} rpg={rpg} onClose={() => { play('launch'); setPaper(null); if (!rpg.ended) save({ ended: 1, plot: rested(rpg).plot }); }} />}
       {trip && <div className="wl-skip" onPointerDown={arrive} />}
       <div className="mm-black" />
     </div>

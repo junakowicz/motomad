@@ -16,6 +16,8 @@ import { PARTS, partWith, partDeal, takePart, missing, partsOf } from '../game/p
 import { wares } from '../game/wares.js';
 import { RECRUITS, joinDeal, hireRider, canPlant, plantFlag, flagCount, flagState, legsInto, lentTo, takeBack, TOWNS_ALL } from '../game/faction.js';
 import { goalOf, both, tester, DO } from '../game/missions.js';
+import { elderOf, joinLine } from '../game/plotBeats.js';
+import { NEED, NOW } from '../game/plotTalk.js';
 import { renew } from './renew.js';
 import { PartIcon, PartRows, cap, gunKind, gunPic } from './Parts.jsx';
 import Preview from './Preview.jsx';
@@ -201,6 +203,7 @@ function scene(town, c, talk, s, mine, guns, bikeId, side) { // side: who would 
     return { text: open ? c.part.pitch : c.part.held, part: pid, options };
   }
   const options = c.ask.filter((_, i) => !asked.includes(i)).map(([label, say, since]) => ({ label, say: since && s.bosses?.[town] ? since : say, spend: c.ask.findIndex((q) => q[0] === label) }));
+  if (c.id === elderOf(town).id && !asked.includes('people')) options.push(s.flags?.[town] ? { label: 'What has changed since the flag went up?', say: NOW[town][1], spend: 'people' } : { label: 'How are people doing here?', say: NEED[town][1], spend: 'people' }); // the main story
   if (c.test && !trusts(s, town)) options.push(word);
   const kept = (key) => !!s.stalls?.[c.id]?.hold?.[key]; // traded in here: it is on the shelf, under BARTER, not for sale a second time
   if (bout) options.unshift({ label: ASK, to: 'pit' });
@@ -544,8 +547,8 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
       {ours && (
         <div className="hunt-card wl-ours" data-testid="ours">
           <img src={flagArt()} alt="" draggable={false} />
-          <div><h2>{name} IS OURS</h2><p>The kindcap is planted next to the fire, and a chair already stands beside it.</p>
-            <p className="gives">Fuel and the healer are free here now, everything is a quarter cheaper, and the town gives you 3 scrap for every ride you finish. That makes {flagCount(rpg)} of {TOWNS_ALL()} towns.</p>{opens.length > 0 && <p className="gives" data-testid="fast-news">The {opens.length > 1 ? 'roads' : 'road'} to {both(opens)} {opens.length > 1 ? 'are' : 'is'} are ours at both ends. You can use FAST TRAVEL on the map there, without a race.</p>}</div>
+          <div><h2>{name} IS OURS</h2><p>The kindcap is planted next to the fire, and the first people have sat down around it.</p><p data-testid="ours-net">{joinLine(rpg, townId)}</p>
+            <p className="gives">Fuel and the healer are free here now, everything is a quarter cheaper, and the town gives you 3 scrap for every ride you finish. That makes {flagCount(rpg)} of {TOWNS_ALL()} towns.</p>{opens.length > 0 && <p className="gives" data-testid="fast-news">The {opens.length > 1 ? 'roads' : 'road'} to {both(opens)} {opens.length > 1 ? 'are' : 'is'} ours at both ends. You can use FAST TRAVEL on the map there, without a race.</p>}</div>
           <button className="mm-start" onClick={(e) => { e.currentTarget.blur(); planted(); }} data-testid="ours-close"><span>CONTINUE</span></button>
         </div>
       )}

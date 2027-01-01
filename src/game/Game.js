@@ -19,6 +19,7 @@ import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, gunModel, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
+import { RoadGuns } from './roadguns.js';
 import { isHard, rideFor, rivalBike, workOf } from './regions.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
@@ -122,7 +123,7 @@ export class Game {
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
     this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e, wild ? (own, n) => { const bike = rideFor(own, n, town, hard); return { bike, engine: workOf(bike, town, hard) }; } : null)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field(wild ? { ...up, engine: 0, tires: 0, brakes: 0 } : up, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even); // what they have bought since you started (keepup.js)
+    this.field = arena ? null : this.net ? this.net.field() : new Field(wild ? { ...up, engine: 0, tires: 0, brakes: 0 } : up, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even, (this.local = wild ? new RoadGuns(town, contract?.type) : null)); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -481,7 +482,7 @@ export class Game {
     this.crew = this.foes.length < this.ais.length || ['purge', 'duel', 'escort'].includes(contract?.type) ? new CrewRide(this, contract) : null;
     if (this.field?.mount > 0 || (this.net && this.cast.some((c) => c.mount))) this.rivalGuns = new RivalGuns(this, this.field.punch);
     this.timed = timed; this.pace = timed || best !== undefined ? new Pace(this.track.finishS, best) : null; // you against your own time (best.js): a leg of the map brings it along, a race has it under the name of its track
-    this.harm = new Harm(this, life?.wounds, life?.crew); // where the hits show (wounds.js)
+    this.local?.begin(this); this.harm = new Harm(this, life?.wounds, life?.crew); // where the hits show (wounds.js)
     this.haul = haul ? new haul.Ride(this, haul) : null; // one road of several: what you carry, and the clock (haulRide.js, which comes with it)
     this.initRace(); this.net?.begin(); this.fx.warm(this.scene, this.camera);
 
@@ -659,7 +660,7 @@ export class Game {
       ai.lateral = slot.lat;
       ai.finishTime = null;
     }
-    this.crew?.reset(); this.haul?.start();
+    this.crew?.reset(); this.local?.reset(); this.haul?.start();
     this.snapCamera();
   }
 
@@ -971,7 +972,7 @@ export class Game {
     }
     this.updateTankers(simDt, racing);
     this.mine(() => this.autoGun?.update(simDt, racing && !this.isHome && !this.haul?.o.quiet)); this.rivalGuns?.update(simDt, racing); this.mine(() => this.lost.update(simDt, racing));
-    this.crew?.update(simDt, racing); this.haul?.tick(simDt, racing);
+    this.crew?.update(simDt, racing); if (racing) this.local?.update(simDt); this.haul?.tick(simDt, racing);
     if (this.mode === 'package') this.updatePackage(simDt, racing);
     this.pushApart(simDt);
     this.updateVisuals(simDt);
@@ -2378,6 +2379,7 @@ export class Game {
           if (carr && Math.abs(carr.progress - ai.progress) < 65 && (!this.crew || this.crew.fair(ai, carr))) best = carr;
         }
         if (ai.turnT > 0) { if (!(best = this.lost.grudge(ai, racers))) continue; } // spores: anybody but the player
+        else if (!best && this.local && !ai.late && (best = this.local.pick(ai, racers))); // over the shoulder, at you
         else if (!best && this.crew && !ai.late) best = this.crew.pick(ai, racers);
         else if (!best) for (const r of racers) {
           if (r.ref === ai) continue;
@@ -2419,9 +2421,9 @@ export class Game {
     const muzzle = new THREE.Vector3();
     mesh.rider.muzzle.getWorldPosition(muzzle);
     this.gunBlast(this.aiRides[i], muzzle, _dir.set(tp.x, tp.y, tp.z).sub(muzzle).normalize(), this.ais[i].speed);
-    const hit = Math.random() < 0.6 * clamp(1.25 - dist / 75, 0.25, 1);
+    const aim = c.target.isPlayer && !this.ais[i].friend && this.local ? this.local.aim : 1, hit = Math.random() < 0.6 * aim * clamp(1.25 - dist / 75, 0.25, 1); // in the hard parts of the wasteland they shoot better
     // where did it land? ~40% rider (stun), else the machine (sparks only)
-    const riderHit = hit && Math.random() < 0.42;
+    const riderHit = hit && Math.random() < 0.42 * aim;
     const end = new THREE.Vector3(tp.x, tp.y, tp.z);
     if (riderHit) end.y += 0.3; // chest high
     else if (hit) { end.y -= 0.1 + Math.random() * 0.4; end.addScaledVector(_dir.subVectors(end, muzzle).normalize(), -0.45); } // on the metal, on the side it came from
@@ -2444,7 +2446,7 @@ export class Game {
       if (!riderHit) {
         this.sparks.burst(end, 12, 6);
         if (c.target.isPlayer) this.audio.hitBike(end);
-      } else if (c.target.isPlayer) this.shotAt(end);
+      } else if (c.target.isPlayer) this.shotAt(end, this.ais[i]);
       else {
         const k = this.crew ? this.crew.punch(this.ais[i], c.target.ref) : 1; this.crew?.shotBy(this.ais[i], c.target.ref);
         if (this.aiHit(c.target.ref, 25 * k * c.target.ref.tough /* they all shoot harder, so they last as long against each other as ever */, 1.2, 'kinetic', this.ais[i].turnT > 0, this.ais[i]) !== 'armor') { // whoever turned them gets the credit
@@ -2462,14 +2464,14 @@ export class Game {
     const ai = this.ais[i];
     ai.aiming = false;
     c.target = null;
-    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1) * (!ai.friend && ai.cast.mount ? 1.6 : 1) /* the other gun does part of it */ * (ai.friend ? 1 : this.field?.rest ?? 1);
+    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1) * (!ai.friend && ai.cast.mount ? 1.6 : 1) /* the other gun does part of it */ * (ai.friend ? 1 : (this.field?.rest ?? 1) * (this.local?.rest(ai) ?? 1));
     c.hideT = 0.35;
   }
 
   // a rival's bullet has found you
-  shotAt(end) {
+  shotAt(end, by = null) {
     if (this.isHome || (this.net && (this.player.crashed || this.playerImmunT > 0))) return; // it was on its way when you went down
-    this.damagePlayer(14 * (this.field?.punch ?? 1), 1.15 * this.armourScale * this.selfStunMul);
+    const stun = 1.15 * this.armourScale * this.selfStunMul; if (this.local && by) this.local.hit(by, stun); else this.damagePlayer(14 * (this.field?.punch ?? 1), stun);
     this.playerImmunT = this.immunTime; // no chain-stuns
     this.sparks.burst(end, 16, 6);
     this.shake = Math.max(this.shake, 0.55);

@@ -14,7 +14,7 @@ import { Mold, fin, loft, tube, turn, rbox, rod } from './mold.js';
 export const GEAR = {
   tolltank: { town: 'ember', name: 'TOLL-RUNNER TANK', price: 280, tank: 14, does: 'Your tank holds 14 more fuel', glyph: 'M14 58V20l10-10h26v48zM24 10v12h14M22 30l20 20M42 30 22 50' },
   guildpapers: { town: 'ember', name: 'GUILD PAPERS', price: 240, deed: ['contracts', 2], does: 'Contracts pay 25% more scrap', glyph: 'M14 6h28l10 10v42H14zM42 6v10h10M22 26h22M22 35h22M22 44h10M48 46a7 7 0 1 1-14 0 7 7 0 1 1 14 0' },
-  saltplate: { town: 'brine', name: 'SALT-CURED PLATE', price: 360, mods: { plate: 40 }, does: '40 more armour', glyph: 'M10 12h44v18L32 58 10 30zM32 12v46M10 30h44' },
+  saltplate: { town: 'brine', name: 'SALT-CURED PLATE', price: 360, mods: { plate: 20 }, does: '20 more armour', glyph: 'M10 12h44v18L32 58 10 30zM32 12v46M10 30h44' },
   brinecooler: { town: 'brine', name: 'BRINE COOLER', price: 300, deed: ['hits', 25], mods: { recharge: 1.25 }, does: 'Your charge comes back 25% faster', glyph: 'M10 12h44v40H10zM19 12v40M28 12v40M37 12v40M46 12v40M10 6h12M42 58h12' },
   sawsprocket: { town: 'pinehollow', name: 'CHAINSAW SPROCKET', price: 380, mods: { accel: 1.07 }, does: '7% more acceleration', glyph: 'M32 6l5 8 9-3 1 10 10 2-4 9 7 7-9 5 2 9-10 0-4 8-8-5-8 5-4-8-10 0 2-9-9-5 7-7-4-9 10-2 1-10 9 3zM40 32a8 8 0 1 1-16 0 8 8 0 1 1 16 0' },
   birdcaller: { town: 'pinehollow', name: 'BIRD CALLER', price: 260, deed: ['gunships', 2], mods: { skyfire: 0.72 }, does: 'Rockets come at you 28% less often', glyph: 'M6 26v12h10l26 14V12L16 26zM50 22c5 6 5 14 0 20M56 14c9 11 9 25 0 36' },

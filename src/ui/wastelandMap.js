@@ -30,6 +30,22 @@ const line = (p) => p.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(2)},${q[1].t
 export const routePath = (id, reversed) => line(reversed ? [...ROUTES[id].pts].reverse() : ROUTES[id].pts);
 // several roads in one go, for a trip over what is ours
 export const wayPath = (roads) => line(roads.flatMap((r) => (r.reversed ? [...ROUTES[r.trackId].pts].reverse() : ROUTES[r.trackId].pts)));
+// The mycelium between two towns that both have a kindcap: three threads that wind round the road, with short side threads.
+// Worked out once for every road and always the same
+const grown = {};
+export function threads(id) {
+  if (grown[id]) return grown[id]; const P = ROUTES[id].pts, N = P.length - 1, r = ((n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; })([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1), out = [];
+  const side = (i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  for (let k = 0; k < 3; k++) {
+    const f = 2.2 + r() * 2.6, g = 5 + r() * 4, u = r() * 6.3, v = r() * 6.3, w = 0.95 + r() * 0.5, path = P.map((p, i) => { const t = i / N, [nx, ny] = side(i), o = (Math.sin(t * f * 6.283 + u) * w + Math.sin(t * g * 6.283 + v) * 0.35) * Math.min(1, Math.sin(t * Math.PI) * 4); return [p[0] + nx * o, p[1] + ny * o]; }); out.push(line(path));
+    // side threads leave along the road, bend away from it and split once
+    for (let i = 2 + Math.floor(r() * 6); i < N - 2; i += 6 + Math.floor(r() * 8)) {
+      const [nx, ny, tx, ty] = side(i), q = r() < 0.5 ? -1 : 1, d = r() < 0.5 ? -1 : 1, l = 1.6 + r() * 2.6, h = q * l * (0.35 + r() * 0.5), [x, y] = path[i], to = (a, b) => `${(tx * d * a + nx * b).toFixed(2)},${(ty * d * a + ny * b).toFixed(2)}`;
+      out.push(`M${x.toFixed(2)},${y.toFixed(2)}c${to(l * 0.45, h * 0.05)} ${to(l * 0.7, h * 0.45)} ${to(l, h)}`, `M${(x + tx * d * l * 0.62 + nx * h * 0.38).toFixed(2)},${(y + ty * d * l * 0.62 + ny * h * 0.38).toFixed(2)}q${to(l * 0.3, h * 0.02)} ${to(l * 0.55, -h * 0.12)}`);
+    }
+  }
+  return (grown[id] = out.join(''));
+}
 // how a leg into a town is marked: the last stretch of the road, and a spot on
 // it for a pin. Pins keep clear of names, signs, each other, and of the arrow
 // under the town you are in.

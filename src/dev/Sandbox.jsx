@@ -11,6 +11,8 @@ import { PIT, PitFight, PitList, PitStage } from './Pit.jsx';
 import { HAUL } from './haulWalk.js';
 import { HaulList, HaulStage, HaulTrial, haulAt } from './Hauls.jsx';
 import PerkList from './Perks.jsx';
+import Areas from './Areas.jsx';
+import Story from './Story.jsx';
 import BikeBars from '../ui/BikeBars.jsx';
 import { ON_BIKE, applyUpgrades } from '../game/career.js';
 import { GEAR } from '../game/gear.js';
@@ -26,7 +28,7 @@ const KIND = { // what the engine is, so that you know what to listen for
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', hauls: 'Long hauls', perks: 'Perks', numbers: 'Numbers' }, WORN = ['wear', 'rider'];
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', hauls: 'Long hauls', perks: 'Perks', numbers: 'Numbers', areas: 'Areas', story: 'Main story' }, WORN = ['wear', 'rider'];
 const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
 const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
@@ -39,7 +41,7 @@ export default function Sandbox() {
   const [tab, setTab] = useState(kept.tab || 'bikes'), [sel, setSel] = useState(kept.sel || { kind: 'bike', id: BIKES[0].id }), [lvl, setLvl] = useState(kept.lvl || 1);
   const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [cell, setCell] = useState(kept.cell ?? (wish().voxel ? FINE : 0)), [harm, setHarm] = useState({ type: 'kinetic', held: false, size: 1, ...kept.harm }), [lean, setLean] = useState(0);
   const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
-  const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = tab === 'range' || tab === 'pit' || tab === 'hauls';
+  const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = ['range', 'pit', 'hauls', 'areas', 'story'].includes(tab);
   const [pit, setPit] = useState({ ...PIT, ...kept.pit }), [fight, setFight] = useState(null), [past, setPast] = useState({}), enter = (f) => setFight(f && { ...f, seed: f.plan || f.work ? f.seed : pit.fresh ? Math.floor(Math.random() * 1e6) : undefined, n: Math.random() });
   const [haul, setHaul] = useState({ ...HAUL, ...kept.haul }), [trip, setTrip] = useState(null), [ends, setEnds] = useState({}), pickHaul = (o) => setHaul((q) => ({ ...q, ...o })), setOut = (h) => { const at = haulAt(h, b.id); setTrip(at && { ...at, n: Math.random() }); return !!at; };
   const [num, setNum] = useState(kept.num || null), [bal, setBal] = useState(() => read(localStorage, TRIES)); // the tab Numbers, and the numbers tried in it (numbers.js)
@@ -116,7 +118,7 @@ export default function Sandbox() {
         <button onClick={say} data-testid="copy">{copied ? 'COPIED' : `COPY MY NOTES (${count})`}</button><button onClick={clear} disabled={!count} data-testid="clear">{sure ? `SURE? DELETE ${count}` : 'CLEAR MY NOTES'}</button><a href="/">TO THE GAME</a>
       </header>
 
-      <main className={tab === 'numbers' ? 'is-wide' : undefined}>
+      <main className={tab === 'numbers' ? 'is-wide' : ['areas', 'story'].includes(tab) ? 'is-alone' : undefined}>
         <section className="sb-list">
           <nav>{Object.entries(TABS).map(([k, n]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} data-testid={`tab-${k}`} onClick={() => { setTab(k); bench.wake(); bench.fetch(k); }}>{n}</button>)}</nav>
           {tab === 'bikes' && <><p>Click a name to see it. Hold GAS to rev on the spot, or switch on “On the road” and ride through the gears.</p>
@@ -138,6 +140,8 @@ export default function Sandbox() {
           {tab === 'pit' && <PitList {...{ past, verdict, mood }} go={enter} />}
           {tab === 'hauls' && <HaulList {...{ haul, verdict, mood }} past={ends} set={pickHaul} go={(o) => setOut({ ...haul, ...o })} />}
           {tab === 'perks' && <PerkList {...{ verdict, mood }} />}
+          {tab === 'areas' && <Areas />}
+          {tab === 'story' && <Story />}
           {tab === 'numbers' && <Suspense fallback={<p>Loading…</p>}><Numbers {...{ num, bal, setBal, sel, see, lvl, setLvl, parts, setParts, verdict, mood, pick }} set={(o) => setNum((q) => ({ ...q, ...o }))} fire={(r, at, dist, nums) => { aim({ gun: r.id, mount: r.kind === 'mount', lvl: at, dist: dist > 40 ? 50 : dist > 20 ? 25 : dist, nums }); setTab('range'); }} /></Suspense>}
           {tab === 'range' && <RangeList {...{ ask, game, verdict, mood, pick, hold }} set={aim} />}
           {tab === 'mounts' && <><p>{mk}</p><ul>{Object.entries(BIKE_GUNS).map(([id, w]) => row({ id: `mount ${id}`, name: w.name, what: `${w.what}. ${w.does}`, tint: w.color, on: sel.kind === 'mount' && sel.id === id, onSee: () => see('mount', id), children: <>

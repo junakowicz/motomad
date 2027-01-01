@@ -141,7 +141,7 @@ export const LIDS = {
     goggles(H, { glass: fin(0x5c6a4a, 0.12, 0.6), rim: fin(0x8a6a34, 0.4, 0.8, 0.35), r: 1.012 });
   } },
 
-  bucket: { name: 'THE BUCKET', shut: true, price: 120, towns: ['ember', 'pinehollow'], top: 0, face: false, text: 'A steel feed bucket. It is strong, but gives less bullet time.', build: (H, C) => {
+  bucket: { name: 'THE BUCKET', shut: true, price: 120, towns: ['gorge', 'lastlight'], top: 0, face: false, text: 'A steel feed bucket. It is strong, but gives less bullet time.', build: (H, C) => {
     const q = mix(0x6d6b63, C.helmet, 0.3), T = { ...fin(q, 0.5, 0.75, 0.7) }, y0 = -0.128, y1 = 0.152, wob = (a, y) => 1 + 0.012 * Math.sin(a * 5 + y * 40) + 0.03 * Math.min(0, Math.sin(a * 2 + 1.3) + 0.55) * Math.exp(-((y - 0.07) ** 2) / 0.002);
     const at = (a, y, r = 1) => { const t = (y - y0) / (y1 - y0), k = (1.06 - 0.075 * t) * wob(a, y) * r; return [Math.sin(a) * 0.137 * k, y, Math.cos(a) * 0.168 * k + 0.002]; };
     H.add(sheet((u, v) => at((u * 2 - 1) * PI, y0 + v * (y1 - y0)), 40, 9), T); H.add(sheet((u, v) => { const p = at((u * 2 - 1) * PI, y1 - 0.006, 1 - v * 0.98); return p; }, 30, 2), T); for (const [y, r] of [[y1, 0.0058], [y0 + 0.004, 0.0062]]) H.add(tube(Array.from({ length: 29 }, (_, i) => at((i / 28) * 2 * PI, y)), r, 44, 6), STEEL);
@@ -151,7 +151,7 @@ export const LIDS = {
     for (const s of [1, -1]) { bolt(H, at(s * PI / 2, 0.112, 1.02), IRON, 0.013); H.add(tube([at(s * PI / 2, 0.112, 1.04), [s * 0.158, 0.05, -0.02], [s * 0.15, 0.0, -0.05]], 0.0042, 10, 5), IRON); } // half its handle
   } },
 
-  plate: { name: 'WELDED FACE', shut: true, price: 165, towns: ['gorge', 'neon'], top: 1.01, face: false, text: 'Six pieces of steel, welded together. It is very strong, but gives less bullet time.', build: (H, C) => {
+  plate: { name: 'WELDED FACE', shut: true, price: 165, towns: ['neon', 'kampong', 'lowwater'], top: 1.01, face: false, text: 'Six pieces of steel, welded together. It is very strong, but gives less bullet time.', build: (H, C) => {
     const q = mix(0x5b5a54, C.helmet, 0.26), T = fin(q, 0.5, 0.8, 0.6), T2 = fin(mix(q, 0x1c1712, 0.35), 0.55, 0.8, 0.7), weld = fin(0x8d887c, 0.45, 0.9, 0.35);
     H.add(facets(sheet((u, v) => shell((u * 2 - 1) * PI, 0.24 + v * (PI / 2 - 0.24), 1.012), 10, 4)), T); H.add(facets(sheet((u, v) => { const p = shell(PI + (u * 2 - 1) * 1.9, 0.26 - v * 1.05, 1.0); return [p[0], Math.max(p[1], -0.13), p[2]]; }, 6, 3)), T2);
     const F = [[[-0.128, 0.062, 0.062], [-0.052, 0.068, 0.17], [0.052, 0.068, 0.17], [0.128, 0.062, 0.062]], [[-0.136, 0.012, 0.06], [-0.056, 0.022, 0.184], [0.056, 0.022, 0.184], [0.136, 0.012, 0.06]], [[-0.13, -0.036, 0.062], [-0.05, -0.03, 0.194], [0.05, -0.03, 0.194], [0.13, -0.036, 0.062]], [[-0.1, -0.122, 0.052], [-0.036, -0.128, 0.166], [0.036, -0.128, 0.166], [0.1, -0.122, 0.052]]];
@@ -160,7 +160,7 @@ export const LIDS = {
     for (const s of [1, -1]) { const E = (u, v, o = 0) => { const x = s * (0.024 + u * 0.06), y = 0.024 - v * 0.026 + u * 0.006, z = Math.abs(x) < 0.055 ? 0.187 : 0.187 - (Math.abs(x) - 0.055) * 1.52; return [x, y, z + 0.004 + o]; }; H.add(sheet((u, v) => E(u, v), 5, 1), DARK); for (const [a, b] of [[[0, 0], [1, 0]], [[1, 0], [1, 1]], [[1, 1], [0, 1]], [[0, 1], [0, 0]]]) H.add(tube([0, 0.35, 0.7, 1].map((t) => E(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.001)), 0.0034, 6, 5), T2); for (let i = 0; i < 3; i++) H.add(rod([s * 0.03, -0.062 - i * 0.017, 0.191 - i * 0.004], [s * 0.012, -0.066 - i * 0.017, 0.191 - i * 0.004], 0.0042, 5), DARK); bolt(H, [s * 0.136, 0.03, 0.02], STEEL, 0.013); }
   } },
 
-  combat: { name: 'GARRISON HELMET', shut: true, price: 175, towns: ['oracle', 'highcliff', 'gantry'], top: 1.06, face: false, text: 'An army helmet that stops shrapnel. It protects you well and has no drawbacks.', build: (H, C) => {
+  combat: { name: 'GARRISON HELMET', shut: true, price: 175, towns: ['oracle', 'noon', 'gantry'], top: 1.06, face: false, text: 'An army helmet that stops shrapnel. It protects you well and has no drawbacks.', build: (H, C) => {
     const q = mix(0x4b4f40, C.helmet, 0.16), A = fin(q, 0.72, 0.1, 0.25), B = fin(mix(q, 0x13130f, 0.45), 0.7, 0.1, 0.2);
     dome(H, 1.06, (a) => (Math.cos(a) > 0.2 ? 0.3 : 0.3 - 0.86 * ss(0.2, -0.25, Math.cos(a)) + 0.2 * ss(-0.5, -1, Math.cos(a))), A, 44, 13); H.add(tube(Array.from({ length: 33 }, (_, i) => { const a = (i / 32 * 2 - 1) * PI, c = Math.cos(a); return shell(a, c > 0.2 ? 0.3 : 0.3 - 0.86 * ss(0.2, -0.25, c) + 0.2 * ss(-0.5, -1, c), 1.066); }), 0.0052, 60, 5), B);
     H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.22, p = shell(a, 0.3 - v * 0.42, 1.07 + 0.012 * Math.sin(v * PI)); return p; }, 22, 5), fin(0x2a2416, 0.12, 0.65)); H.add(tube(Array.from({ length: 15 }, (_, i) => shell((i / 14 * 2 - 1) * 1.24, -0.12, 1.075)), 0.0055, 26, 5), B); // visor, brown with dust
@@ -231,7 +231,7 @@ export const LIDS = {
     goggles(H, { y: -0.006, z: 0.158, R: 0.0305, gap: 0.0545, glass: fin(0x101214, 0.06, 0.5), rim: fin(0x8a6a34, 0.4, 0.85, 0.3), r: 1.09 });
   } },
 
-  power: { name: 'THE LAST SHIFT, HEAD', shut: true, price: 620, towns: ['oracle'], top: 0, face: false, text: 'The helmet of the powered suit. It is the strongest of all, and its visor is orange.', build: (H, C) => {
+  power: { name: 'THE LAST SHIFT, HEAD', shut: true, price: 620, towns: ['monomer', 'marrow'], top: 0, face: false, text: 'The helmet of the powered suit. It is the strongest of all, and its visor is orange.', build: (H, C) => {
     const q = mix(0x5e5a4c, mix(C.rider, 0x2a2118, 0.25), 0.42), A = fin(q, 0.48, 0.65, 0.55), B = fin(mix(q, 0x14120f, 0.45), 0.55, 0.6, 0.6), G = fin(0x141311, 0.85), glow = fin(0xe08a2c, 0.3, 0.1, 0, 1.15);
     dome(H, 1.13, () => 0.02, A, 44, 14, (p, a, e) => [p[0], p[1] * 0.98 + 0.004, p[2] * (1 - 0.05 * ss(0.6, 1.4, e))]); H.add(sheet((u, v) => { const a = (u * 2 - 1) * PI, p = shell(a, 0.02 - v * 0.78, 1.13 + 0.05 * Math.sin(v * 2.6)); return [p[0], Math.max(p[1], -0.128), p[2] + 0.018 * Math.max(0, Math.cos(a)) * Math.sin(v * PI)]; }, 44, 7), A);
     H.add(sheet((u, v) => { const a = (u * 2 - 1) * 1.28, p = shell(a, 0.3 - v * 0.14 - 0.04 * Math.cos(a * 2), 1.15 + 0.05 * Math.sin(v * PI)); return p; }, 24, 4), B); // a heavy brow

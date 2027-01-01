@@ -23,6 +23,7 @@ import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { payFor, relic, spent, won } from './iron.js';
 import { comeOut } from './life.js';
 import { rollRoad } from './brawl/road.js';
+import { counted } from './plot.js';
 import { PERKS, perkMods, spread } from './perks.js';
 import { levelFromXp, sound, xpForLevel } from './skills.js';
 
@@ -435,6 +436,7 @@ const DEFAULTS = {
   road: { on: null, last: null, seen: {} }, // who is waiting for you on the way in, and who has been: brawl/road.js
   iron: {}, // where you have been paid with a relic, and when: iron.js
   haul: { on: null, done: {}, again: {}, past: [], n: 0 }, // a job over several roads, while you are at it, and the ones you have done: haul.js
+  plot: { n: 0, at: 0, seen: [] }, // how far the main story has been told: plot.js
 };
 
 export const firstScrap = DEFAULTS.scrap;
@@ -460,7 +462,7 @@ export function applyLegResult(state, { road, contract }, results, earned, { hau
   const pos = me ? me.pos : 13, wrecked = !!me?.out, body = comeOut(state, earned?.life, { wrecked }); // what the ride left of you
   const s = { ...body.state, perks: [...state.perks] };
   if (!wrecked) s.location = road.dest; // killed on the way: you wake up where you set out
-  s.legsRidden += 1;
+  s.legsRidden += 1; s.plot = counted(s).plot;
   if (!haul) s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
   for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 

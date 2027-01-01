@@ -26,6 +26,6 @@
 .wl-route.haul .glow { stroke: rgba(43,28,16,.9); stroke-width: 2.2; } .wl-route.haul .line { stroke: #ffd48a; stroke-width: 1.15; } .wl-stop path { fill: #d9b578; stroke: #2b1c10; stroke-width: .4; } .wl-stop text { font-size: 2.5px; font-family: var(--heavy); text-anchor: middle; fill: #2b1c10; stroke: none; } .wl-stop.end path { fill: #8a2a14; } .wl-stop.end text { fill: #ffe9c8; } .wl-stop { pointer-events: none; }
 .wl-dlg .hl-offer { margin: calc(var(--u) * .8) 0; }
 /* a long bill takes room from the list, and never pushes the button off the board. What still doesn’t fit can be pulled up */
-@media (min-height: 521px) and (min-aspect-ratio: 9/10) { .wl-board:has(> .haul) .wl-rows { min-height: calc(var(--u) * 19.5); } .wl-brief.haul { flex: 1 .001 auto; } .wl-brief.haul .hl-offer { font-size: calc(var(--u) * 1.95); line-height: 1.2; } }
+@media (min-height: 521px) and (min-aspect-ratio: 9/10) { .wl-board:has(> .haul) .wl-rows { min-height: calc(var(--u) * 19.5); } .wl-brief.haul { flex: 1 1 auto; } .wl-brief.haul .hl-offer { font-size: calc(var(--u) * 1.95); line-height: 1.2; } }
 .hl-sure { position: relative; max-width: 24em; margin: calc(var(--u) * .6) 0 calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.8); line-height: 1.25; color: #efe2c6; }
 @media (max-height: 520px) and (orientation: landscape) { .mm.rr.haul .road-list .mm-item { padding-left: calc(var(--u) * 4.6); } }
