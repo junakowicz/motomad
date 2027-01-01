@@ -80,6 +80,7 @@ import lastlift from './lastlift.js';
 //                  scene   what stands in the picture: a name out of STORY in brawl/open.js ('chain', 'cart', 'bag', 'burn', 'bailiff' ..)
 //                  hard    'easy' or 'hard' for one that should be. The later ones in a story are harder anyway
 //     say        what you say or do to start it, on the button      won, lost   outcomes. Without `lost` it goes on as if you had won
+//     left       what it says if you got away: a text, or an outcome of its own. It goes where `lost` goes, but nobody takes anything
 //   A PAGE       { opts: [..] }   nothing but the options
 //   AN END       { end: 'name', title, text, good, pay }   good: false if it isn't. pay: 0.5 for half, or { scrap: 40, relic: null } instead of
 //                  the story's own. The same `end` can be reached in several places

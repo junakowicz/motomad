@@ -9,7 +9,7 @@ export default {
   stages: {
     there: { ride: 'riviera', goal: 'Take the crate of letters to Gills in Brineworks.', won: { to: 'pier', text: 'You are in Brineworks, and all the letters are still in the crate.' } },
     pier: { title: 'THIEVES AT GILLS’ DOOR', text: 'Several people are blocking the way to Gills’ door. “That’s our crate,” they say. It is not theirs, but they want the letters.',
-      fight: { cloth: 'sand', arms: 'irons', how: 'line', ground: 'strewn', most: 4, scene: 'cart' }, say: 'No. It goes to Gills.',
+      left: 'You get away with the letters. Gills lets you in by the back door and gives you Moth’s crate.', fight: { cloth: 'sand', arms: 'irons', how: 'line', ground: 'strewn', most: 4, scene: 'cart' }, say: 'No. It goes to Gills.',
       won: { to: 'home', text: 'They give up and leave. Gills takes the letters and gives you Moth’s crate.', set: 'letters' }, lost: { to: 'home', text: 'They beat you and take the letters. Gills gives you Moth’s crate all the same.' },
       opts: [{ label: 'Let them have the letters.', to: 'home', text: 'They carry the letters away between them. Gills gives you Moth’s crate and hardly speaks to you.' }] },
     home: { ride: 'riviera', text: 'Now you take Moth’s own crate back to Ember Flat.', goal: 'Bring Moth’s crate to Ember Flat. Finish among the first ten.', as: 'race', top: 10, won: [{ if: 'letters', to: 'good' }, { to: 'poor' }] },

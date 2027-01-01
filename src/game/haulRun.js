@@ -230,6 +230,11 @@ const back = (s, o) => put({ ...s, location: o.here }, { here: o.here });
 
 // ---- a fight -------------------------------------------------------------------------
 export function fight(s, side) { const o = on(s), st = stageOf(s); let h = 0; for (const c of o.at) h = (h * 31 + c.charCodeAt(0)) >>> 0; return fightOf(st.fight, { town: o.here, k: o.m, side, seed: 1 + ((o.seed * 7 + (h % 9973) * 13) % 999983), met: o.faces || [] }); }
+// you got away: it costs a chance, but nobody takes anything from you. It goes on where a lost fight does, unless the stage says otherwise (left)
+function gotAway(st, s) {
+  const own = typeof st.left === 'string' ? { text: st.left } : st.left || {}, { text: _, load, loadBy, clockBy, ...v } = outcome(st.lost || st.won, s);
+  return { ...v, text: 'You got back to your bike and rode off before they could take anything from you.', ...own };
+}
 // how: 'won', 'lost' or 'left'. out: Flesh.out(), used: what came out of the bag, down: the ones who are still lying there, mates: matesAfter()
 // look: the things stay where they are, and you go through them yourself (searched())
 export function fought(s, F, { how, out: left = null, used = {}, down = [], mates = null }, real = true, look = false) {
@@ -238,10 +243,11 @@ export function fought(s, F, { how, out: left = null, used = {}, down = [], mate
     q = learn(both(q, 0, xp), xp, lines); lines.unshift(['good', `+${xp} XP.`]); const L = leftBy(down); q = { ...q, road: { ...roadOf(q), on: null, pile: pileFrom('haul', L.things, look ? L.who : null) } }; const had = q.scrap, all = look ? { state: q, took: [] } : takeAll(q, real ? () => {} : null), took = all.took; q = look ? q : goOn(all.state);
     const n = q.scrap - had; q = both({ ...q, scrap: had }, n, 0); const better = took.filter((t) => !['scrap', 'junk', 'hide'].includes(t.k.split(':')[0])).map((t) => { const w = tell({ k: t.k, n: t.n }, q); const name = w.kind === 'good' ? things(w.id, t.n) : Cap(w.name); return t.n > 1 ? `${t.n} ${name}` : w.kind === 'good' ? `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}` : name; });
     if (n || better.length) lines.push(['good', `You took ${and([...(n ? [`${n} scrap`] : []), ...better])} from them.`]);
-  } else if (o.load) { const gone = Math.min(o.load.n, Math.round(o.load.of * DROP)); if (gone) { q = put(q, { load: { ...o.load, n: o.load.n - gone } }); lines.push(['bad', `They took ${gone} ${things(o.load.good, gone)}. ${o.load.n - gone} left.`]); } }
+  } else if (how !== 'left' && o.load) { const gone = Math.min(o.load.n, Math.round(o.load.of * DROP)); if (gone) { q = put(q, { load: { ...o.load, n: o.load.n - gone } }); lines.push(['bad', `They took ${gone} ${things(o.load.good, gone)}. ${o.load.n - gone} left.`]); } }
   for (const m of r.mates) if (m.down || m.fit < 0.995) lines.push([m.down ? 'bad' : '', m.op ? opLine(Cap(RECRUITS[m.id].name), m.op) : m.down ? `${Cap(RECRUITS[m.id].name)} is hurt and cannot ride on the next road.` : `${Cap(RECRUITS[m.id].name)} has ${percent(m.fit)}% life left.`]);
   q = put(q, { m: o.m + 1, faces: [...new Set([...(o.faces || []), ...F.bodies])].slice(-7) }); const said = { how: won ? 'won' : 'lost', title: won ? 'YOU WON THE FIGHT' : how === 'left' ? 'YOU GOT AWAY' : 'YOU LOST THE FIGHT', text: '', lines, life: r.life };
   if (won) return follow(q, outcome(st.won, q), said, real); q = spend(q); if (on(q).left <= 0) return fail(q, said);
+  if (how === 'left') return follow(q, gotAway(st, q), said, real);
   const v = outcome(st.lost || st.won, q); if (!st.lost) said.text = 'They let you go. It cost you a chance.'; return follow(q, st.lost ? v : { ...v, text: undefined }, said, real);
 }
 
