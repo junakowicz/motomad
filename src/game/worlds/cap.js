@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The kindcap, painted: the mark of THE UNDERGROWTH. Plain 2D canvas, nothing
+// The mettacap, painted: the mark of THE UNDERGROWTH. Plain 2D canvas, nothing
 // imported, so any screen can use it.
 //
 //   drawCap(ctx, x, y, size, { color, detail, wobble, seed })

@@ -92,7 +92,7 @@ function powerScene(town, c, talk, s, { back, leave }) {
     if (at === 'done') return { text: l[q.fate].say, options: [bye] };
     if (at === 'tea') return { text: l.tea, options: [{ label: 'Wait.', to: 'cup' }] };
     if (waiting(s, id)) return at === 'sure' ? { text: 'They look at you and wait.', options: [{ label: 'Kill them.', fate: [id, 'kill'] }, { ...back, label: 'No. I need a moment.' }] }
-      : { text: l.text, options: [{ label: 'Go. I don’t want to see you again.', fate: [id, 'spare'] }, ...(s.founded ? [{ label: 'Sit down. Drink this with me. [Share a kindcap]', fate: [id, 'tea'] }] : []), { label: '[Reach for your gun]', to: 'sure' }, bye] };
+      : { text: l.text, options: [{ label: 'Go. I don’t want to see you again.', fate: [id, 'spare'] }, ...(s.founded ? [{ label: 'Sit down. Drink this with me. [Share a mettacap]', fate: [id, 'tea'] }] : []), { label: '[Reach for your gun]', to: 'sure' }, bye] };
     if (!mayJoin(s, id)) return { text: cup, options: [bye] };
     const no = { label: 'Not now. Wait here for me.', end: true };
     return { text: d.sorry ? '“I should go,” they say. “It didn’t work the last time.” But they stay where they are.' : cup, rider: who, options: !d.room ? [no] : [{ label: d.cost ? `I’m sorry. Take ${d.cost} scrap${s.scrap < d.cost ? `. (You have ${s.scrap}.)` : ' and come back.'}` : 'I’d like you to ride with me.', hire: who, locked: s.scrap < d.cost }, no] };
@@ -547,7 +547,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
       {ours && (
         <div className="hunt-card wl-ours" data-testid="ours">
           <img src={flagArt()} alt="" draggable={false} />
-          <div><h2>{name} IS OURS</h2><p>The kindcap is planted next to the fire, and the first people have sat down around it.</p><p data-testid="ours-net">{joinLine(rpg, townId)}</p>
+          <div><h2>{name} IS OURS</h2><p>The mettacap is planted next to the fire, and the first people have sat down around it.</p><p data-testid="ours-net">{joinLine(rpg, townId)}</p>
             <p className="gives">Fuel and the healer are free here now, everything is a quarter cheaper, and the town gives you 3 scrap for every ride you finish. That makes {flagCount(rpg)} of {TOWNS_ALL()} towns.</p>{opens.length > 0 && <p className="gives" data-testid="fast-news">The {opens.length > 1 ? 'roads' : 'road'} to {both(opens)} {opens.length > 1 ? 'are' : 'is'} ours at both ends. You can use FAST TRAVEL on the map there, without a race.</p>}</div>
           <button className="mm-start" onClick={(e) => { e.currentTarget.blur(); planted(); }} data-testid="ours-close"><span>CONTINUE</span></button>
         </div>

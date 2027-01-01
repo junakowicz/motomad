@@ -30,7 +30,7 @@ const line = (p) => p.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(2)},${q[1].t
 export const routePath = (id, reversed) => line(reversed ? [...ROUTES[id].pts].reverse() : ROUTES[id].pts);
 // several roads in one go, for a trip over what is ours
 export const wayPath = (roads) => line(roads.flatMap((r) => (r.reversed ? [...ROUTES[r.trackId].pts].reverse() : ROUTES[r.trackId].pts)));
-// The mycelium between two towns that both have a kindcap: three threads that wind round the road, with short side threads.
+// The mycelium between two towns that both have a mettacap: three threads that wind round the road, with short side threads.
 // Worked out once for every road and always the same
 const grown = {};
 export function threads(id) {

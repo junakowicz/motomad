@@ -8,7 +8,7 @@ import { IDS, heldBy, isGone, townsOf } from './powers.js';
 import { arenaState } from './bosses.js';
 import { both, cap, gunsOn, lateAt, nextFlag, spoken, suitHint } from './missions.js';
 import { isDue, plotOf, told, waited } from './plot.js';
-import { AREAS, FOES, HELPS, NEED, NOW, QUIET, START, TROUBLE, VEIL } from './plotTalk.js';
+import { AREAS, FOES, HELPS, NEED, NOW, PRINTED, QUIET, START, TROUBLE, VEIL } from './plotTalk.js';
 
 // ---------------------------------------------------------------------------
 // The pages about the main story: which one comes next, and what is left to do.
@@ -31,18 +31,19 @@ function byRoad(r) {
     text: [`${TROUBLE[(h >>> 3) % TROUBLE.length](A)} Nobody rode out to ask for help. In ${B} people noticed the same evening that something was wrong, because the mycelium under ${road} joins the two towns. In the morning they sent ${HELPS[b]}.`] };
 }
 const byVeil = (n) => ({ id: `veil:${n}`, kind: 'veil', from: 'MOTHER VEIL, MOTHERCAP', role: 'a letter', title: VEIL[n][0], text: [VEIL[n][1]], said: true, towns: [] });
-const byQuiet = (n) => { const [t, ...page] = QUIET[n]; return { ...byElder('quiet', t, page), id: `quiet:${n}` }; };
+const ended9 = (s) => !!s?.bosses?.bitomer; // VERSION NINE is beaten
+const byQuiet = (n, s) => { const [t, title, text, since] = n === 'end' ? PRINTED : QUIET[n]; return { ...byElder('quiet', t, [title, (ended9(s) && since) || text]), id: `quiet:${n}` }; };
 function byFoe(id, s) { const l = townsOf(s, id); return { id: `foe:${id}`, kind: 'foe', from: 'THE ASH BELT', title: FOES[id][0], text: [`${FOES[id][1]}${l.length ? ` Their banner flies over ${both(l.map(cap))}.` : ''}`], towns: l }; }
 function byArea(n) {
-  const l = towns.filter((t) => AREA[t] === n), rides = [...new Set(l.map((t) => fieldAt(t, true).bike.name))];
-  return { id: `area:${n}`, kind: 'area', from: `AREA ${n}: ${l.map((t) => SETTLEMENTS[t].name).join(', ')}`, title: AREAS[n][0], text: [`${AREAS[n][1]} Your rivals here have bikes like the ${both(rides)}.`], towns: l };
+  const l = towns.filter((t) => AREA[t] === n);
+  return { id: `area:${n}`, kind: 'area', from: `AREA ${n}: ${l.map((t) => SETTLEMENTS[t].name).join(', ')}`, title: AREAS[n][0], text: [AREAS[n][1]], towns: l };
 }
 const first = () => ({ id: 'start', kind: 'start', from: START.from, title: START.title, text: START.text, towns: [] });
 export function pageOf(id, s) {
   const [k, v] = id.split(':'); if (k === 'start') return first(); if (k === 'need' && NEED[v]) return byElder('need', v, NEED[v]); if (k === 'now' && NOW[v]) return byElder('now', v, NOW[v]);
-  if (k === 'quiet' && QUIET[v]) return byQuiet(+v); if (k === 'veil' && VEIL[v]) return byVeil(+v); if (k === 'area' && AREAS[v]) return byArea(+v); if (k === 'foe' && FOES[v]) return byFoe(v, s); const r = k === 'road' && ROADS.find((q) => q.trackId === v); return r ? byRoad(r) : null;
+  if (k === 'quiet' && (QUIET[v] || v === 'end')) return byQuiet(v, s); if (k === 'veil' && VEIL[v]) return byVeil(+v); if (k === 'area' && AREAS[v]) return byArea(+v); if (k === 'foe' && FOES[v]) return byFoe(v, s); const r = k === 'road' && ROADS.find((q) => q.trackId === v); return r ? byRoad(r) : null;
 }
-export const ALL = ['start', ...towns.flatMap((t) => [`need:${t}`, `now:${t}`]), ...ROADS.map((r) => `road:${r.trackId}`), ...Object.keys(VEIL).map((n) => `veil:${n}`), ...Object.keys(QUIET).map((n) => `quiet:${n}`), ...Object.keys(AREAS).map((n) => `area:${n}`), ...Object.keys(FOES).map((id) => `foe:${id}`)];
+export const ALL = ['start', ...towns.flatMap((t) => [`need:${t}`, `now:${t}`]), ...ROADS.map((r) => `road:${r.trackId}`), ...Object.keys(VEIL).map((n) => `veil:${n}`), ...Object.keys(QUIET).map((n) => `quiet:${n}`), 'quiet:end', ...Object.keys(AREAS).map((n) => `area:${n}`), ...Object.keys(FOES).map((id) => `foe:${id}`)];
 
 // what is true at the moment, the most fitting first
 function fits(s) {
@@ -55,16 +56,19 @@ function fits(s) {
 function news(s) {
   const { seen } = plotOf(s), n = flagCount(s), a = areaOf(s.location);
   if (!s.founded && !(s.legsRidden > 0) && !seen.includes('start')) return ['start', []]; if (waited(s) < 1) return null;
+  if (ended9(s) && !seen.includes('quiet:end')) return ['quiet:end', []];
   const at = Object.keys(VEIL).map(Number).filter((k) => k <= n), v = at.at(-1); if (v && !s.ended && !seen.includes(`veil:${v}`)) return [`veil:${v}`, at.slice(0, -1).map((k) => `veil:${k}`)];
   return a > 1 && waited(s) > 1 && !seen.includes(`area:${a}`) ? [`area:${a}`, []] : null;
 }
 // -> the page that the map should show now, or null
 export function nextPage(s) {
   const n = news(s); if (n) return { ...pageOf(n[0], s), also: n[1] }; if (!isDue(s)) return null;
-  const { seen } = plotOf(s), last = seen.at(-1)?.split(':')[0], why = Object.keys(QUIET).find((n) => !seen.includes(`quiet:${n}`)); // why the Quiet happened: the next piece as soon as there are flags enough, never two in a row
-  if (why && s.founded && +why <= flagCount(s) && last !== 'quiet') return { ...pageOf(`quiet:${why}`, s), also: [] };
-  const l = fits(s), fresh = l.filter((id) => !seen.includes(id)); // everything once, and not the same sort twice in a row if there is another. Then again from the one you read longest ago
-  const id = fresh.find((q) => q.split(':')[0] !== last) || fresh[0] || [...l].sort((a, b) => seen.indexOf(a) - seen.indexOf(b))[0]; return id ? { ...pageOf(id, s), also: [] } : null;
+  const { seen } = plotOf(s), last = seen.at(-1)?.split(':')[0], why = Object.keys(QUIET).find((n) => !seen.includes(`quiet:${n}`)); // why the Quiet happened: the next piece as soon as there are flags enough, at most every third page, so that the towns and the next flag are not forgotten
+  if (why && s.founded && +why <= flagCount(s) && !seen.slice(-2).some((id) => id.startsWith('quiet:'))) return { ...pageOf(`quiet:${why}`, s), also: [] };
+  // everything once. What a town suffers and what has become better take turns, whatever letter came in between, and so do the sorts within each. Then again from the one you read longest ago
+  const l = fits(s), fresh = l.filter((id) => !seen.includes(id)), sort = (q) => q.split(':')[0], good = (q) => ['now', 'road'].includes(sort(q)), plain = seen.filter((q) => good(q) || ['need', 'foe'].includes(sort(q)));
+  const turn = !!plain.length && !good(plain.at(-1)), side = fresh.filter((q) => good(q) === turn), before = plain.filter((q) => good(q) === turn).at(-1);
+  const id = side.find((q) => !before || sort(q) !== sort(before)) || side[0] || fresh.find((q) => sort(q) !== last) || fresh[0] || [...l].sort((a, b) => seen.indexOf(a) - seen.indexOf(b))[0]; return id ? { ...pageOf(id, s), also: [] } : null;
 }
 export const read = (s, page) => told(s, page.id, page.also || []);
 
@@ -88,4 +92,4 @@ export function standing(s) {
   return { ...base, head, town, name: N, ready: f.ready, list, pays: f.ready ? `You can plant your flag in ${N} now.` : lack.length ? `You need ${both(lack)} for ${N}. Contracts, long hauls and fights on foot pay for ${lack.length > 1 ? 'them' : 'it'}.` : f.roads ? `Win the fight in ${N}, and the flag can go up.` : `You are well enough equipped for ${N}. Win the roads that lead there.` };
 }
 // one line for the card after planting
-export function joinLine(s, t) { const l = joinedTo(s, t).map(cap); return l.length ? `The mycelium has grown along the road and joins it to ${both(l)}. From now on these towns notice when one of the others needs help.` : 'No town beside it has a kindcap yet. When one of them does, the mycelium joins the two along the road.'; }
+export function joinLine(s, t) { const l = joinedTo(s, t).map(cap); return l.length ? `The mycelium has grown along the road and joins it to ${both(l)}. From now on these towns notice when one of the others needs help.` : 'No town beside it has a mettacap yet. When one of them does, the mycelium joins the two along the road.'; }

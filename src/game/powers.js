@@ -2,7 +2,7 @@
 // THE THREE WHO ARE AGAINST US. Each of them flies a banner over a few towns,
 // rides on every road (mostly near home) and has something to lose.
 //
-//   red    THE REDLINE    boil kindcaps down to a drug that keeps you awake
+//   red    THE REDLINE    boil mettacaps down to a drug that keeps you awake
 //   cut    THE CLEARCUT   burn and salt what grows, and sell the bare ground
 //   toll   THE TOLL KINGS shut roads, and push off whoever does not pay
 //
@@ -32,12 +32,12 @@ const L = (suit, trim, cloth, o = {}) => ({ suit, trim, cloth, ...o });
 export const POWERS = {
   red: {
     name: 'THE REDLINE', color: '#b3242a', dark: '#1a0b0a', towns: ['neon', 'gorge', 'noon'], riders: ['twitch', 'fuse', 'double', 'blink'], boss: 'quick',
-    what: 'They boil kindcaps down to a drug called Red, which keeps people awake for days and in the end kills them.',
-    say: 'They need kindcaps to make Red, and your towns are full of them.',
+    what: 'They boil mettacaps down to a drug called Red, which keeps people awake for days and in the end kills them.',
+    say: 'They need mettacaps to make Red, and your towns are full of them.',
     from: { name: 'JUNO', role: 'used to ride for the Redline', town: 'kampong', look: L(0x3a2a30, 0xb3242a, 0x5a4048, { head: 'bare', mask: 'none', build: [0.92, 0.92], skin: 0x8a5f45 }) },
-    hi: 'I’m Juno. There are kindcaps growing on your bike, so be careful. The Redline make a drug from them, and they’d kill you for yours.', again: 'Hello again. Any trouble on the road?',
+    hi: 'I’m Juno. There are mettacaps growing on your bike, so be careful. The Redline make a drug from them, and they’d kill you for yours.', again: 'Hello again. Any trouble on the road?',
     ask: [
-      ['Who are the Redline?', 'They’re riders who live on a drug called Red. It’s made from kindcaps, a whole patch for one bottle. You don’t sleep, you aren’t hungry and nothing frightens you, but after a year or two your heart stops. I rode with them for eight months.'],
+      ['Who are the Redline?', 'They’re riders who live on a drug called Red. It’s made from mettacaps, a whole patch for one bottle. You don’t sleep, you aren’t hungry and nothing frightens you, but after a year or two your heart stops. I rode with them for eight months.'],
       ['Who leads them?', 'Mama Quick. She used to drive an ambulance, and she invented Red to stay awake through long shifts. I think she really wanted to help people, until others began to pay her for it.'],
       ['Why did you leave?', 'I ran out of Red one day, and I slept for two days. When I woke up I could remember my mother’s name again, so I never went back. My brother Fuse is still with them.'],
     ],
@@ -59,13 +59,13 @@ export const POWERS = {
     lead: { name: 'MAMA QUICK', role: 'used to lead the Redline', look: L(0xc8c0b4, 0xb3242a, 0x8a8478, { head: 'bare', mask: 'none', grey: true, coat: true, build: [1, 1.02] }), text: 'I haven’t slept for six years. Juno won’t look at me, although I taught her to drive. I lost the race and I’d promised to stop, so I’ve stopped. What happens to me now is up to you.',
       kill: { say: 'She asked for a minute and took her own pulse, counting out loud. Then she nodded, and you shot her. Juno did not watch. “I thought I’d feel better,” she says.', then: 'I found her ambulance. She’d written down every patient, with the names of their children. I’m glad that it’s over, but I can’t be glad that she’s dead.', later: 'Two people in Neo-City have died after taking too much Red. Mama Quick was the only one who knew how to bring them back.', lose: ['neon'] },
       spare: { say: '“You’re letting me go?” She waits to see whether you mean it. Then she leaves quickly, with one hand on the wall to steady herself. Juno says nothing for a long time.', then: 'I don’t know where she went. I look for her in every crowd, and I don’t know what I’d say to her.', later: 'There is a small free hospital in an old bus outside Noon now. The woman who runs it will not say what she is called, but she has sent you this.', scrap: 70, trust: ['noon'] },
-      tea: 'Mama Quick looks at the kindcap for a long time. “I’ve boiled forty thousand of these,” she says, “and I’ve never tasted one.” Then she drinks. After a while she begins to say the names of her patients, quietly, one after the other. You stay until she has finished, an hour later.',
+      tea: 'Mama Quick looks at the mettacap for a long time. “I’ve boiled forty thousand of these,” she says, “and I’ve never tasted one.” Then she drinks. After a while she begins to say the names of her patients, quietly, one after the other. You stay until she has finished, an hour later.',
       yes: '“You let them come off it slowly,” she says, “when it would have been easier to say no. I’d like to learn that from you. I can ride, and I can sew up wounds. Will you have me in your crew?”', no: '“You made them all stop at once,” she says, “and eleven of them died. I’m not saying it to hurt you, because I’ve done sums like that myself. But I can’t ride with you.” She is going to Neo-City, to look after the others.', noAfter: 'She works nights in Neo-City, looking after people. She sleeps again, four hours at a time. I went to see her once, but I stayed outside.',
       joined: 'I saw her on the back road with your people, and she was laughing. I had to stop and hold on to something. It’s good that she’s with you, but please don’t ask me to ride with her.' },
     ends: [
       { label: 'Burn the recipe.', say: 'Thank you. It burned like any other piece of paper. The doctor watched us do it and said nothing, and then she went back to work.', after: 'There’s no Red left anywhere now. On Tuesday the doctor lost another patient, a boy with a broken leg. She doesn’t blame you, but she told me his name.', trust: ['kampong', 'gorge'], lose: ['verde'] },
       { label: 'Give the recipe to the doctor.', say: 'She’s locked it in a cupboard, and I believe that she means well. But I was near a cupboard like that once, when I needed Red, and the lock didn’t last long.', after: 'The doctor has saved nine people with it. But last week the cupboard was open, and one bottle was gone. Fuse says that it wasn’t him, and I’m trying to believe him.', trust: ['verde', 'noon'], lose: ['kampong'] },
-      { label: 'Let Quick make it, with the doctor watching her.', gone: true, say: 'So she keeps her kitchen. You’re probably right, because nobody else can make it safely. But I can’t be here when she walks in. I hope you understand that.', after: 'I hate to say it, but it works. The doses are small, and nobody new has started. They still pull up a patch of kindcaps every week, and people call her Doctor.', trust: ['neon', 'verde'], lose: ['gorge'] },
+      { label: 'Let Quick make it, with the doctor watching her.', gone: true, say: 'So she keeps her kitchen. You’re probably right, because nobody else can make it safely. But I can’t be here when she walks in. I hope you understand that.', after: 'I hate to say it, but it works. The doses are small, and nobody new has started. They still pull up a patch of mettacaps every week, and people call her Doctor.', trust: ['neon', 'verde'], lose: ['gorge'] },
     ],
   },
   cut: {
@@ -246,7 +246,7 @@ export function endPower(s, id, how) { // -> new state, or null. xp goes through
 }
 
 // ---- the one who led them. Once the matter is settled they stand there and wait for
-// what you do with them: kill, let go, or drink a kindcap together. Who comes along after
+// what you do with them: kill, let go, or drink a mettacap together. Who comes along after
 // that hangs on the decision you made halfway. Let one live or not, you hear of it later.
 const TRUSTS = { red: 0, cut: null, toll: 0 }; // the answer halfway that they can ride behind; Ash asks what became of the house
 export const waiting = (s, id) => { const q = stateOf(s, id); return q.end != null && !POWERS[id].ends[q.end].gone && !q.fate; };

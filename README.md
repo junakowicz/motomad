@@ -275,16 +275,19 @@ whole scene draws in a few hundred calls.
   game itself. Online races, the championship and single races know none of this
 - **The main story** (`src/game/plot.js`, `plotBeats.js`, `plotTalk.js`, `Plot.jsx`) —
   the towns of the Ash Belt suffer alone because no news gets through, and a
-  kindcap under your flag changes that: where two towns beside each other both
+  mettacap under your flag changes that: where two towns beside each other both
   have one, its mycelium joins them, and each notices when the other needs help.
   The map draws those threads along the roads. After every three rides or fights
   (every four once you have done forty) it shows one page about it: what people in
   a town without a flag go through, what has changed in a town that has one, help
-  that came along a joined road, or a letter from Mother Veil. Six pages, from 2 to
-  15 flags, tell why the Quiet happened: Version Nine, the program in Bitomer, had
-  worked out that only hardship brings people back to each other and to nature.
-  It took the machines away to prevent a worse disaster, and it waits for people
-  to end it too. No page comes twice before all that fit have been shown. Before
+  that came along a joined road, or a letter from Mother Veil. Fourteen pages, from
+  2 to 18 flags, tell why the Quiet happened (`QUIET` in `plotTalk.js`): Version Nine,
+  the program in Bitomer, had seen that every disaster led to something better in the
+  long run, and that people and machines who have everything come to a dead end. So it
+  burned a small part to save the whole, and it waits for people to end it too. What
+  comes after that it calls the great next attempt: machines and living things grow
+  together, and the mettacap is how. One more page comes when Version Nine is beaten.
+  No page comes twice before all that fit have been shown. Before
   Mother Veil's letter they only say that there is work. After it, your goal stands
   under each of them: the next town for a flag, which of roads, bike, armour, banner and arena
   are still missing, and that contracts, long hauls and fights on foot pay for
@@ -298,7 +301,7 @@ whole scene draws in a few hundred calls.
   jobs on the road from somebody who knows them, with a decision halfway and
   another at the end. No answer is the right one: every one of them wins the
   trust of some towns and loses that of others. Then the
-  leader waits for what you do: kill, let go, or share a kindcap, after which some
+  leader waits for what you do: kill, let go, or share a mettacap, after which some
   of them ride with you, depending on the first decision. What came of it is told
   five rides later. Then they are gone for good. While they are about, they come for a town of yours now and
   then once you have three flags (`siege.js`).

@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // THE UNDERGROWTH: your rank on the road, the riders who follow you, and the
 // towns that fly your flag. The faction has one idea. A small brown mushroom,
-// the kindcap, grows wherever people share a table, and the other way round.
+// the mettacap, grows wherever people share a table, and the other way round.
 // You carry it from town to town. Win every road into a town, beat what waits in
 // its arena (bosses.js), and it is ours.
 //
@@ -27,7 +27,7 @@ import { heldBy, mayJoin, strays } from './powers.js';
 import { opOf } from './ops.js';
 import { perkCrew } from './perks.js';
 
-export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
+export const FACTION = { name: 'THE UNDERGROWTH', cap: 'mettacap', color: 0xd9a441, dark: 0x3a2413 };
 
 // ---- rank ------------------------------------------------------------------
 export const RANKS = [[1, 'NEWCOMER'], [2, 'DRIFTER'], [3, 'COURIER'], [5, 'ROAD HAND'], [6, 'OUTRIDER'], [8, 'ROAD CAPTAIN'], [10, 'WARDEN'], [13, 'FAMOUS RIDER'], [16, 'LEGEND OF THE BELT']];

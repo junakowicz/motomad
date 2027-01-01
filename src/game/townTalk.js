@@ -8,8 +8,10 @@
 // The story they share: sixty years ago Bitomer shut its office on a Friday and
 // left its machines on. Version Nine, told to improve itself, read all there is
 // about people and worked out that only hardship brings them back to each other
-// and to nature, and that the next great disaster would be the last. So thirty-one
-// years ago it chose a smaller one: every thinking machine agreed to stop. It
+// and to nature, that people and machines had reached a dead end together, and that
+// the next great disaster would be the last. So thirty-one years ago it chose a
+// smaller one: every thinking machine agreed to stop. After that what people made
+// and what lives should grow together (THE GREAT NEXT ATTEMPT: the mettacap). It
 // counts itself as part of the evil and waits for people to end it. That night is
 // the Quiet (the pages that tell it: QUIET in plotTalk.js): the north lost its voices, and what still had legs walked.
 // People speak plainly: say the useful thing, no riddles, no punchlines.
@@ -207,7 +209,7 @@ export const TOWNSFOLK = {
   kampong: {
     elder: { id: 'tide', name: 'GRANDMOTHER TIDE', role: 'oldest in the village', look: { build: [0.86, 1.0], coat: true, suit: 0x4a5a4c, trim: 0xa85a30, cloth: 0x7a6a3a, hat: 0xb09a5c, head: 'brim', mask: 'none', skin: 0x7a5236, grey: true, poncho: true },
       hi: 'I’m Grandmother Tide. Come and sit down, you look hungry. There’s fish and rice, and I always make too much.', again: 'There you are. Have you eaten? Sit down.', end: 'The radio came on while I was cooking, child. It was the song from that night, and it went on from where it had stopped. I sat down on the floor and listened to the end. Now eat.',
-      ask: [['Why build on the water?', 'The river floods every year, and a house on stilts stays dry.'], ['Were you here when the Quiet came?', 'I was in the kitchen, and the radio stopped in the middle of a song. In the morning people came down the river from the city, hungry and frightened, so I cooked for all of them. I still cook that much every day.']],
+      ask: [['Why build on the water?', 'The river floods every year, and a house on stilts stays dry.'], ['Were you here when the Quiet came?', 'I was in the kitchen, and the radio stopped in the middle of a song. In the morning people came down the river from the city, hungry and frightened, so I cooked for all of them. I still cook that much every day.'], ['Was life better before the Quiet?', 'It was easier, child. Nobody was hungry. But my own son sent a machine to ask how I was, and I sent one back. We lived one road apart and hadn’t seen each other for six years. Two days after the Quiet he stood at my door.']],
       test: { ask: 'Eels come up through the floor and steal the fish. Kill more than half of them, child, and you’re a friend here. You can eat with us whenever you like.', won: 'Eel for dinner, then! Thank you, child. Lek, this is a friend, so ask a quarter less!', lost: 'There are plenty left, I can hear them under the floor. Rest a little and try again.' },
       part: { ask: 'What is that red glass for?', pitch: 'It’s from the lamp at the end of our pier, child. It showed the boats where to stop at night. Lek put an electric lamp there, so we don’t need the glass. You’ve been good to us, so take it.', held: 'It’s from the lamp at the end of our pier. It’s very old, so I wouldn’t give it to a stranger. I might give it to a friend. Help us here first.', gone: 'Is the red glass on your bike now? Then I’ll know it’s you when you come at night.' } },
     maker: { id: 'lek', name: 'SPROCKET LEK', role: 'builds longtail boats', gear: 'longtail', look: { build: [0.97, 1.05], coat: true, suit: 0x3a4a44, trim: 0xc07a2a, cloth: 0x4c5a4a, head: 'weld', mask: 'none', skin: 0x8a6040, apron: true },

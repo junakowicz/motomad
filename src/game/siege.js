@@ -24,7 +24,7 @@ export const TOP_RANK = 'KEEPER OF THE BELT';
 export const GANGS = { // the three come first, with riders of their own (wildcards.js)
   get red() { return big('red'); }, get cut() { return big('cut'); }, get toll() { return big('toll'); },
   dust: { name: 'THE DUST CHOIR', foes: [2, 4, 5, 8, 11], say: 'They burn towns down, and before they start they sing together, very badly.' },
-  chrome: { name: 'THE CHROME WIDOWS', foes: [0, 3, 5, 7, 9], say: 'They keep their bikes very clean, and they have an old quarrel with us. They say that kindcaps spoil the chrome.' },
+  chrome: { name: 'THE CHROME WIDOWS', foes: [0, 3, 5, 7, 9], say: 'They keep their bikes very clean, and they have an old quarrel with us. They say that mettacaps spoil the chrome.' },
   meter: { name: 'THE METER READERS', foes: [1, 3, 4, 6, 9], say: 'They want everything in the town counted again, and more of it for themselves this time.' },
 };
 function big(id) { const P = POWERS[id]; return { name: P.name, say: P.say, foes: [...P.riders, P.boss] }; }

@@ -9,7 +9,7 @@ import { drawCap } from './cap.js';
 
 // ---------------------------------------------------------------------------
 // OUR TOWNS. Win every road into a town and the flag of THE UNDERGROWTH goes
-// up in the yard, and kindcaps come up wherever people sit.
+// up in the yard, and mettacaps come up wherever people sit.
 //
 //   raiseFlag(T, C, opts)   T: the TownBuilder of a HubWorld (hub.T), C: its
 //     entry in TOWNS (hub.def). Called by HubWorld at the end of its people
@@ -127,7 +127,7 @@ export function raiseFlag(T, C, opts = {}) {
 
   if (o.power) { hub.scene.add(grp); hub.grid = null; hub.separate(hub.player); return (hub.banner = { group: grp, post, cloth: fl, U, at: [mx, mz], side }); } // nothing comes up under theirs
 
-  // ---- kindcaps, in families
+  // ---- mettacaps, in families
   const fam = [], room = (x, z, w = 0.55) => hub.walkable(x, z) && !V.solid(x, z, 0.02) && V.way(x, z) > w && V.near(x, z) > 0.75 && Math.hypot(x - mx, z - mz) > 0.35 && hub.onRoad(x, z, 0) <= 0, apart = (x, z, q) => fam.every((f) => Math.hypot(f[0] - x, f[1] - z) > q);
   const st = (s, x, z) => { const c = Math.cos(s[2] || 0), n = Math.sin(s[2] || 0); return [s[0] + x * c + z * n, s[1] - x * n + z * c]; };
   for (let i = 0, n = 0; i < 60 && n < 5; i++) { const a = r() * TAU, q = R(r, 1.5, 3.4), x = C.fire[0] + Math.sin(a) * q, z = C.fire[1] + Math.cos(a) * q; if (room(x, z) && apart(x, z, 1.5)) { fam.push([x, z, 1.0, n < 2 ? 1 : 0]); n++; } } // by the fire
@@ -139,7 +139,7 @@ export function raiseFlag(T, C, opts = {}) {
   const caps = [], put = (x, y, z, s, glow) => caps.push([x, y, z, s, glow]);
   for (const [x, z, k, glow] of fam) { const n = 4 + Math.floor(r() * 5), big = r() < 0.42; for (let i = 0; i < n; i++) { const a = r() * TAU, q = i ? (0.1 + Math.sqrt(r()) * 0.55) * k : 0, X = x + Math.sin(a) * q, Z = z + Math.cos(a) * q; if (i && !room(X, Z, 0.42)) continue; put(X, hub.floor(X, Z) - 0.01, Z, (i === 0 ? (big ? R(r, 0.36, 0.56) : R(r, 0.2, 0.3)) : R(r, 0.08, 0.19)) * k, i === 0 && glow); } }
   const down = new THREE.Vector3(0, -1, 0); for (let i = 0; i < 6; i++) { const [x, z] = st(C.shop, R(r, -4, 0.2) + (i > 3 ? 3.4 : 0), i > 3 ? R(r, -4.1, -2.5) : R(r, -2.1, -0.2)), h = hits(v.set(x, 9, z), down, 8.5)[0]; if (!h || h.point.y < 2.2 || h.face.normal.y < 0.75) continue; for (let j = 0; j < 5; j++) { const a = r() * TAU, q = j ? R(r, 0.12, 0.42) : 0, n = h.face.normal, X = Math.sin(a) * q, Z = Math.cos(a) * q; put(h.point.x + X, h.point.y - (X * n.x + Z * n.z) / n.y - 0.03, h.point.z + Z, j ? R(r, 0.1, 0.2) : R(r, 0.26, 0.42), i === 1 && !j); } } // on the workshop roof
-  { const sm = sproutMat(U), sd = sproutMat(U, true), dum = new THREE.Object3D(), tone = new THREE.Color(); cut(sm); hub.disp.push(sm, sd); const kinds = [[0, 2, 1.3, 0], [1, 2, 1.75, 0], [2, 1, 1.25, 0], [3, 1, 1.5, 1]].map(([i, lod, tall, glow]) => M.bake((k, q) => M.kindcap(k, q, { R: 1, H: tall, lod, glow, tilt: 0.1 }), mulberry(31 + i * 7)));
+  { const sm = sproutMat(U), sd = sproutMat(U, true), dum = new THREE.Object3D(), tone = new THREE.Color(); cut(sm); hub.disp.push(sm, sd); const kinds = [[0, 2, 1.3, 0], [1, 2, 1.75, 0], [2, 1, 1.25, 0], [3, 1, 1.5, 1]].map(([i, lod, tall, glow]) => M.bake((k, q) => M.mettacap(k, q, { R: 1, H: tall, lod, glow, tilt: 0.1 }), mulberry(31 + i * 7)));
     kinds.forEach((g, i) => { const own = caps.filter(([, , , s, gl], j) => (gl ? 3 : s > 0.2 ? 2 : j % 2) === i); hub.disp.push(g); if (!own.length) return; const im = add(new THREE.InstancedMesh(g, sm, own.length), { customDepthMaterial: sd, frustumCulled: false }), wait = new Float32Array(own.length); own.forEach(([x, y, z, s], j) => { dum.position.set(x, y, z); dum.rotation.set(R(r, -0.12, 0.12), r() * TAU, R(r, -0.12, 0.12)); dum.scale.setScalar(s); dum.updateMatrix(); im.setMatrixAt(j, dum.matrix); im.setColorAt(j, tone.setRGB(1.5, 1.4, 1.25).multiplyScalar(R(r, 0.75, 1.15))); wait[j] = clamp(Math.hypot(x - mx, z - mz) / 20, 0, 0.62) + r() * 0.12; }); g.setAttribute('aWait', new THREE.InstancedBufferAttribute(wait, 1)); hub.disp.push(im); grp.add(im); }); }
   // the lit ones lay a little light on the ground around them; no real lamp
   const lit = caps.filter((c) => c[4]); if (lit.length) { const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uUp: U.up, uT: shared.time }, vertexShader: 'attribute float aS; varying vec2 vP; varying float vS; void main(){ vP=position.xz; vS=aS; gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float uUp,uT; varying vec2 vP; varying float vS; void main(){ float d=length(vP); gl_FragColor=vec4(vec3(1.0,0.52,0.17)*0.34*pow(max(0.0,1.0-d),2.0)*smoothstep(0.7,1.1,uUp)*(0.9+0.1*sin(uT*0.8+vS)),1.0); }', polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), gg = new THREE.CircleGeometry(1, 20).rotateX(-Q), im = new THREE.InstancedMesh(gg, gm, lit.length), mm = new THREE.Matrix4(), aS = new Float32Array(lit.length); lit.forEach(([x, y, z, s], i) => { mm.makeScale(1.0 + s * 3, 1, 1.0 + s * 3).setPosition(x, y + 0.05, z); im.setMatrixAt(i, mm); aS[i] = i * 2.1; }); gg.setAttribute('aS', new THREE.InstancedBufferAttribute(aS, 1)); im.frustumCulled = false; im.renderOrder = 2; hub.disp.push(gm, gg, im); grp.add(im); }

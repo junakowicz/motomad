@@ -39,7 +39,7 @@ export function HowOurs({ rpg, town, onClose }) {
           { key: 'plant', text: `Plant the flag in ${T}.` },
         ].map((q) => line(q, true))}</ul>
         <h3>WHAT YOU GET</h3>
-        <p>The kindcap under the flag joins the town to its neighbours that have one too. In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 scrap for every ride you finish. Between two of your towns you can use fast travel, without a race.</p>
+        <p>The mettacap under the flag joins the town to its neighbours that have one too. In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 scrap for every ride you finish. Between two of your towns you can use fast travel, without a race.</p>
         </div></div>
         <nav><button className="mm-start" onClick={() => shut.current()} data-testid="how-ok"><span>CLOSE</span></button></nav>
       </section>

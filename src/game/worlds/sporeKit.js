@@ -257,8 +257,8 @@ export function ghost(K, r, { R: RR = 0.5, H = RR * R(r, 2.6, 4.2), lod = 2, glo
   const s = stem(K, r, { H, r0: RR * 0.11, r1: RR * 0.08, foot: 1.3, lean, bow: 0.1, col: HUE.ghost, low: HUE.grey, n: lod > 4 ? 3 : lod > 1 ? 4 : 8, m: lod > 4 ? 1 : lod > 2 ? 2 : 5, deep: RR * 0.4, moss: 0, glow: glow * 0.22, ridge: 0 }); K.at(...s.top, 0, () => cap(K, r, { R: RR, lod, n: 30, prof: (t) => 0.3 - 0.62 * Math.pow(t, 2.2), rim: 0.02, tin: 0.12, up: 1.7, depth: 0.08, lobes: 0.03, wave: 0.03, tears: 0, spread: 0.75, glow, wet: 0.5, moss: 0, tiles: 3, col: (t) => mul(mixc(HUE.grey, HUE.ghost, sst(0, 0.75, t)), 0.8), gill: HUE.ghost, gillD: mul(HUE.ghost, 0.5) }), tilt, tilt); return { top: s.top };
 }
 
-// KINDCAP: small, brown, and pleased to see you
-export function kindcap(K, r, { R: RR = 0.16, H = RR * R(r, 1.2, 1.9), lod = 1, glow = 0, lean = [R(r, -0.35, 0.35) * RR, R(r, -0.35, 0.35) * RR], tilt = R(r, -0.18, 0.18) } = {}) {
+// METTACAP: small, brown, and pleased to see you
+export function mettacap(K, r, { R: RR = 0.16, H = RR * R(r, 1.2, 1.9), lod = 1, glow = 0, lean = [R(r, -0.35, 0.35) * RR, R(r, -0.35, 0.35) * RR], tilt = R(r, -0.18, 0.18) } = {}) {
   const sd = r() * 50, s = stem(K, r, { H, r0: RR * 0.27, r1: RR * 0.2, foot: 1.35, lean, butt: 2, col: HUE.bone, low: HUE.straw, n: [14, 10, 7, 6, 4, 3][lod], m: lod > 4 ? 1 : lod > 2 ? 2 : 5, deep: RR * 0.5, moss: 0.1, over: RR * 0.12, ridge: 0.02, glow: glow * 0.35 });
   K.at(...s.top, r() * 6, () => cap(K, r, { R: RR, lod, n: 42, prof: (t) => 0.14 + 0.46 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.2)), 0.75) + 0.07 * Math.exp(-t * t * 30) - 0.05 * t, rim: 0.05, tin: 0.2, up: 1.3, depth: 0.08, lobes: 0.02, wave: 0.02, tears: 0, spread: 0.85, wet: 0.4, moss: 0, glow: glow * 0.12, tiles: 4, col: (t, a) => mul(mixc(mixc(HUE.umber, HUE.chestnut, sst(0, 0.7, t)), HUE.ochre, sst(0.75, 1, t) * 0.75), 0.95 + 0.3 * fbm(Math.cos(a) * 3 + sd, t * 4, 2)), gill: glow ? hex(0xffb45a) : HUE.straw, gillD: mul(HUE.umber, 0.8) }), tilt, tilt * 0.4);
   return { top: s.top };

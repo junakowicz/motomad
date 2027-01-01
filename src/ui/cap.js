@@ -1,4 +1,4 @@
-// The kindcap and the flag it is on, as pictures for the screens.
+// The mettacap and the flag it is on, as pictures for the screens.
 import { rng } from './grunge.js';
 import { drawCap as paint } from '../game/worlds/cap.js';
 import { POWERS, drawMark } from '../game/powers.js';

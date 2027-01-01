@@ -38,9 +38,10 @@ export function Letter({ onAnswer }) {
 }
 
 const LAST = [
-  'Every one of the nineteen towns has a kindcap next to the fire now, and the mycelium joins them under the roads. When one town is hungry or ill, the others notice it the same evening and send what they have.',
-  'Version Nine had wanted a hard time, so that people would need each other and the land again. In some towns they say that it saved us. Others read out the names of those who died in the first winter. Nobody wants the old life back.',
-  'Food and medicine still have to be carried along bad roads. Somebody has to do it, and you like the work.',
+  'Every one of the nineteen towns has a mettacap next to the fire now, and the mycelium joins them under the roads. When one town is hungry or ill, the others notice it the same evening and send what they have.',
+  'Version Nine had wanted a hard time, so that people would need each other and the land again. In some towns they say that it saved us. Others read out the names of those who died in the first winter.',
+  'The machines have their voices back, and the mycelium has grown into some of them. They notice what it notices, and they help when somebody asks. This is the great next attempt: what people made goes back into what lives. In Mothercap they say that the two were never apart.',
+  'Food and medicine still have to be carried along bad roads, and you like the work.',
 ];
 export function Ending({ sheet, onClose }) {
   const born = useRef(performance.now());
