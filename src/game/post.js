@@ -235,7 +235,8 @@ export class PostFX {
 
   cut() { this._hasPrev = false; this._eyeFresh = true; } // camera teleported: no smear this frame
 
-  render(scene, camera, dt) {
+  // see: how long the eye has had to get used to the light. In the pause that goes on while everything else stands still
+  render(scene, camera, dt, see = dt) {
     const R = this.renderer, U = this.uniforms;
     U.uTime.value += dt || 0.016;
     for (const r of this.ripples) if (r.w > 0.001) { r.z += dt * 1.6; if (r.z >= 1) r.set(0, 0, 1, 0); }
@@ -276,7 +277,7 @@ export class PostFX {
       const u = this.up.uniforms; u.tS.value = up.texture; u.tB.value = this.pyr[i][0].texture; u.uPx.value.set(1 / up.width, 1 / up.height); u.uK.value = 0.85;
       this._pass(this.up, this.pyr[i][1]); up = this.pyr[i][1];
     }
-    { const u = this.meter.uniforms; u.tC.value = C; u.tPrev.value = this.eye[0].texture; u.uRate.value = this._eyeFresh ? 1 : 1 - Math.exp(-dt * 1.9); this._pass(this.meter, this.eye[1]); this.eye.reverse(); this._eyeFresh = false; U.tEye.value = this.eye[0].texture; }
+    { const u = this.meter.uniforms; u.tC.value = C; u.tPrev.value = this.eye[0].texture; u.uRate.value = this._eyeFresh ? 1 : 1 - Math.exp(-see * 1.9); this._pass(this.meter, this.eye[1]); this.eye.reverse(); this._eyeFresh = false; U.tEye.value = this.eye[0].texture; }
     // reprojection for motion blur
     this._vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (this._hasPrev && this.lens > 0 && dt > 0) {

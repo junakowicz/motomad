@@ -32,6 +32,7 @@ import { TyreFX } from './skid.js';
 import { groundOf } from './ground.js';
 import { SetPieces } from './setpieces.js';
 import { Eye } from './cameras.js';
+import { Orbit } from './orbit.js';
 import { fork, bump, slideOff, fallOff } from './portal.js';
 import { threatOf } from './threat.js';
 import { vergeY } from './terrain.js';
@@ -147,6 +148,7 @@ export class Game {
       64, container.clientWidth / container.clientHeight, 0.1,
       sight(this.trackDef.fogDist) * 1.04);
     this.eye = new Eye(this); // which of the views is on (cameras.js)
+    this.orbit = new Orbit(this); // and the one of the pause
 
     this.track = arena ? arena.floor : new Track(this.trackDef);
     this.track.build(this.scene, this.renderer, { quality: this.quality, sparse: handheld });
@@ -676,8 +678,11 @@ export class Game {
     this._last = performance.now(); R.setAnimationLoop(() => this.frame()); this.net.ready();
   }
 
+  // your own pause: everything stands still and the camera goes round you (orbit.js)
+  hold(on) { this.paused = on; if (on) this.orbit.start(); else this.orbit.end(); }
+
   restart() {
-    this.initRace();
+    this.orbit.end(); this.initRace();
     this.paused = false;
   }
 
@@ -717,7 +722,7 @@ export class Game {
     if (this.paused) {
       this.audio.setEngine(0, 0, 1, 0);
       this.audio.setTyres(null);
-      this.fx.render(this.scene, this.camera, 0);
+      if (this.orbit.frame(dt)) this.round(dt); else this.fx.render(this.scene, this.camera, 0);
       return;
     }
 
@@ -1004,10 +1009,21 @@ export class Game {
     this.wreckage.update(simDt, this.smoke, this.storm);
     this.air.update(simDt, this.player.y);
     this.smoke.update(simDt, this.camera);
+    this.draw(dt);
+  }
+
+  // the same moment from another side: who is near enough for the real thing is a new question then
+  round(dt) {
+    const c = this.camera.position; for (const { group, double } of this.aiMeshes) if (group.visible) double.show(double.pick(group.position.distanceTo(c), lvl.px));
+    { const D = this.playerPM.double; D.show(this.ragdoll ? 0 : Math.min(1, doubleFor(this.playerMesh.position.distanceTo(c), lvl.px, D.level))); }
+    this.smoke.update(0, this.camera); this.dust.update(0); this.draw(0, dt);
+  }
+
+  draw(dt, see = dt) {
     this.view();
     this.livery.use(); this.gdepth.render(this.scene, this.camera, !lvl.soft); // fresh ground depth for soft particles
     this.scene.matrixWorldAutoUpdate = !lvl.soft; // after that pass nothing has moved
-    this.fx.render(this.scene, this.camera, dt);
+    this.fx.render(this.scene, this.camera, dt, see);
     this.scene.matrixWorldAutoUpdate = true;
   }
 

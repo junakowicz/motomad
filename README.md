@@ -86,7 +86,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 | R | Reset to track |
 | C | Change view: top down, high, far, behind, close, rider, rider steady, low |
 | M | Mute |
-| Esc | Pause |
+| Esc | Pause. The camera goes slowly round your rider until you ride on (`orbit.js`) |
 | Right click | Draw / holster the pistol |
 | Mouse | Aim (reticle) |
 | Left click | Shoot |

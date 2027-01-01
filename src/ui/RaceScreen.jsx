@@ -124,7 +124,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
       if (e.key === 'Escape' && !heldRef.current && gameRef.current && !gameRef.current.hud.finished && !gameRef.current.renderer.getContext().isContextLost()) {
         if (net) { setPaused(true); return; } // the overlay closes itself; the race goes on
         setPaused((p) => {
-          gameRef.current.paused = !p;
+          gameRef.current.hold(!p);
           return !p;
         });
       }
@@ -135,7 +135,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
 
   const place = banners ? `${banners.start} TO ${banners.finish}` : TRACKS.find((t) => t.id === trackId)?.name;
   const resume = () => {
-    if (!net) gameRef.current.paused = false;
+    if (!net) gameRef.current.hold(false);
     setPaused(false);
   };
   const restart = () => {

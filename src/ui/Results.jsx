@@ -53,7 +53,7 @@ export function Choices({ items, onEsc }) {
 export const Stop = ({ stop, onResume, extra = [] }) => { const [sure, ask] = useState(false); return <>{sure && <p className="hl-sure">If you give up now, the long haul has failed. You keep what you have earned on the roads so far.</p>}<Choices key={sure ? 1 : 0} onEsc={sure ? () => ask(false) : undefined} items={sure ? [{ name: 'NO, CONTINUE', go: () => ask(false), test: 'stop-no' }, { name: stop.sure, line: stop.line, go: stop.go, test: 'stop-yes' }] : [{ name: 'RESUME', go: onResume, test: 'resume' }, ...extra, { name: stop.name, line: stop.line, go: () => ask(true), test: 'stop' }]} /></>; };
 export function Paused({ place, onResume, onRestart, onExit, exitName, season, net = null, stop = null }) {
   return (
-    <div className="mm rr rr-pause" style={grunge().vars} data-testid="paused">
+    <div className={`mm rr rr-pause${net ? '' : ' rr-round'}`} style={grunge().vars} data-testid="paused">
       <div className="rr-left">
         <div className="mm-tag">{place}</div>
         <h2 className="mm-title">{!net ? 'PAUSED' : net.early ? 'WAITING FOR THE OTHERS' : 'STILL RACING'}</h2>

@@ -103,6 +103,8 @@
 /* ---- pause, results, championship */
 .mm.rr { cursor: default; position: absolute; inset: 0; z-index: 50; height: auto; display: flex; justify-content: center; gap: calc(var(--u) * 7); padding: calc(var(--u) * 5) calc(var(--u) * 5); overflow-y: auto; scrollbar-width: none; cursor: default; background: linear-gradient(90deg, rgba(8,5,3,.9), rgba(8,5,3,.72) 60%, rgba(8,5,3,.82)); animation: mm-fade .35s; }
 .mm.rr-pause { justify-content: flex-start; background: linear-gradient(90deg, rgba(8,5,3,.92), rgba(8,5,3,.55) 45%, rgba(8,5,3,.2)); } .mm.rr-champ { background: #050403; }
+/* the pause of a race: the camera goes round the rider (orbit.js), so only the side with the menu is dark */
+.mm.rr-round { background: linear-gradient(90deg, rgba(8,5,3,.9), rgba(8,5,3,.6) 26%, rgba(8,5,3,0) 52%); } .race-screen:has(.rr-round) .touch-layer { visibility: hidden; }
 .rr-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .rr-left, .rr-right { position: relative; margin: auto 0; } .rr-left { width: calc(var(--u) * 72); } .rr-right { width: calc(var(--u) * 66); }
 .rr .mm-title { transform: none; animation: h-slam .3s cubic-bezier(.2,.9,.3,1); font-size: calc(var(--u) * 12); } .rr-champ .mm-title { font-size: calc(var(--u) * 14); }
@@ -142,7 +144,7 @@
   .h-note { top: 29%; bottom: auto; padding: 0 6%; }
   .h-jobs { top: calc(var(--u) * 21); } .h-msg { top: 24%; padding: 0 5%; } .hud-rivals { display: none; } .h-job { white-space: normal; text-align: center; flex-wrap: wrap; justify-content: center; column-gap: calc(var(--u) * 1.6); row-gap: 0; }
   .race-screen.touch .h-dash { left: 24px; bottom: 226px; } .race-screen.touch .h-map { right: 16px; bottom: 226px; } .race-screen.touch .h-gun { bottom: 160px; } .race-screen.touch .h-two { flex-direction: column; gap: calc(var(--u) * .9); } .race-screen.touch .h-two > div { width: calc(var(--u) * 20); }
-  .mm.rr { --u: 1.2vw; flex-direction: column; justify-content: flex-start; gap: calc(var(--u) * 3); padding: calc(var(--u) * 8) calc(var(--u) * 5); } .rr .rr-left, .rr .rr-right { width: 100%; margin: 0; } .rr-pay { width: 100%; } .mm.rr-pause { justify-content: center; background: rgba(8,5,3,.78); }
+  .mm.rr { --u: 1.2vw; flex-direction: column; justify-content: flex-start; gap: calc(var(--u) * 3); padding: calc(var(--u) * 8) calc(var(--u) * 5); } .rr .rr-left, .rr .rr-right { width: 100%; margin: 0; } .rr-pay { width: 100%; } .mm.rr-pause { justify-content: center; background: rgba(8,5,3,.78); } .mm.rr-round { justify-content: flex-end; background: linear-gradient(0deg, rgba(8,5,3,.92), rgba(8,5,3,.6) 34%, rgba(8,5,3,0) 58%); }
 }
 @media (prefers-reduced-motion: reduce) { .hud * { animation-duration: .01s !important; } }
 /* warnings and orders: worn, but never at the cost of reading them */
