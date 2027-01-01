@@ -21,8 +21,10 @@
 const r2 = (v) => Math.round(v * 100) / 100;
 export const DONE = { topSpeed: 1.18, accel: 1.24 }; // how much five levels add to what it is sold with
 const SOLD = { topSpeed: 1.036 / DONE.topSpeed, accel: 1.048 / DONE.accel }; // what it is sold with: one level above a bike that has all of the list only at level 5. Without that one the first races were too slow
+// Brakes and grip in the list grow further apart than they are written: a fast bike that only goes faster is harder to ride than a slow one, and nobody would want it
+const BETTER = 1.25, LOW = { brake: 25.5, grip: 1.12 }, more = (k, v) => r2(LOW[k] * (v / LOW[k]) ** BETTER);
 const B = (id, name, tagline, style, soil, [top, pull, brake, grip, maxLean, leanSpeed], deal, body, accent, helmet = body, rider = 0x2a2826) => ({
-  id, name, tagline, style, soil, topSpeed: r2(top * SOLD.topSpeed), accel: r2(pull * SOLD.accel), brake, grip, maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
+  id, name, tagline, style, soil, topSpeed: r2(top * SOLD.topSpeed), accel: r2(pull * SOLD.accel), brake: more('brake', brake), grip: more('grip', grip), maxLean, leanSpeed, ...deal, colors: { body, accent, rider, helmet },
 });
 
 export const BIKES = [
@@ -46,8 +48,6 @@ export const BIKES = [
   B('ten', 'VERSION TEN', 'The fastest bike there is. It is electric, with a motor in each wheel and a honeycomb frame, in which small squares are still moving into place.', 'ten', 0, [105, 21, 38, 1.48, 1.03, 3.2], { price: 3800, town: 'bitomer', stock: true, electric: true, trail: 1.6, rider: 'A. BIT', tag: 0xf4f1ea, clue: 'At Bitomer’s head office there is a bike that the company never released.' }, 0xeeeae0, 0x2a2b2e, 0xeeeae0, 0x2a2b2e),
 ];
 
-export const ROAD_BIKE = 'senior'; // with every upgrade, the least that anybody brings to a race for a road (roadReady in keepup.js)
-
 export const getBike = (id) => BIKES.find((b) => b.id === id) || BIKES[0];
 export const bikesIn = (town) => BIKES.filter((b) => b.town === town);
 // what one person sells -> [[machine, what they say about it]]. `ride` is one talk or a list of them; `bike` says which, where a town has more than one
@@ -58,7 +58,7 @@ export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
 // just under the weakest one there is and ends at the best with its engine finished, so two bikes next to each
 // other in the list hardly ever look the same.
 export const LEVELS = 24;
-export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 108.8], ['ACCEL', 'accel', (b) => b.accel, 8.8, 22], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.65, 2.65], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
+export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 108.8], ['ACCEL', 'accel', (b) => b.accel, 8.8, 22], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.65, 2.84], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
 export const bikeLevels = (b) => Object.fromEntries(BARS.map(([, key, of, low, high]) => [key, Math.min(LEVELS, Math.max(1, Math.round(((of(b) - low) / (high - low)) * LEVELS)))]));
 
 // what this road's surface does to this machine
@@ -67,12 +67,16 @@ export function surfaceMods(def, b) {
   return { grip: L('grip'), topSpeed: L('topSpeed'), accel: L('accel') };
 }
 
-// RIVAL SKILL and the machine. Up to 5 the field is a little behind you. From there
-// it closes in, and at 8 there is no handicap left (even: 1): your machine, with
-// everything on it. 9 and 10 go past that: more engine, tyre and brake than you have.
-// In a race for a road there is also a least they come on, whatever you ride: roadReady in keepup.js.
+// RIVAL SKILL, 1 to 10, and what it stands for. RUNGS is the ladder everything is worked out on, here and in
+// rivals.js (coach). At its 5 the riders are as written there, on a machine a little behind yours. From there
+// they close in, and at 8 there is no handicap left (even: 1): your machine, with everything on it. 9 and 10 go
+// past that: more engine, tyre and brake than you have.
+// The levels of the menu do not lie evenly on it. On rung 5 a clean ride had eight to twelve seconds on the best
+// of them and no reason to fight for anything, so that is level 3 now. At level 5 a clean ride has a second or
+// two, and whoever makes a mistake has lost them. At 8 it is level.
 export const EDGE = 0.03; // for each step above 8
-export const dial = (level = 5) => ({ even: Math.min(1, Math.max(0, (level - 5) / 3)), edge: 1 + EDGE * Math.max(0, level - 8) });
+export const RUNGS = [1, 1, 3, 5, 6.5, 7.5, 7.7, 7.85, 8, 9, 10];
+export const dial = (level = 5) => { const rung = RUNGS[level] ?? RUNGS[5]; return { rung, even: Math.min(1, Math.max(0, (rung - 5) / 3)), edge: 1 + EDGE * Math.max(0, rung - 8) }; };
 export const sharpen = (b, edge) => { const o = { ...b }; for (const k of ['topSpeed', 'accel', 'brake', 'grip']) o[k] = b[k] * edge; return o; };
 
 // What the whole field rides against you, whatever their machines look like:

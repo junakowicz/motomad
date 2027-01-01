@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------
 
 import { AI_NAMES } from './Game.js';
-import { ROAD_BIKE, getBike } from './bikes.js';
+import { payIn } from './regions.js';
 import { GEAR } from './gear.js';
 import { PARTS, partJobs } from './parts.js';
 import { hotRoad } from './threat.js';
@@ -242,7 +242,7 @@ export function errand(key, state, at = state.location) {
 export function roadClaim(road, s) {
   if (s.flags?.[road.dest] || s.won?.[legKey(road.trackId, road.dest)]) return null; const to = SETTLEMENTS[road.dest].name, name = low(to).replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase());
   return { type: 'milkrun', pos: 1, claim: road.dest, road, reward: 60, xp: 90, title: `WIN THE ROAD TO ${to}`, goal: 'Finish first yourself',
-    desc: `All the rivals race against you, on bikes at least as fast as a ${getBike(ROAD_BIKE).name} with every upgrade. If you cross the line first, the road to ${name} belongs to you. Your crew cannot win it for you.` };
+    desc: `All the rivals race against you, and they have been to the mechanic for it. If you cross the line first, the road to ${name} belongs to you. Your crew cannot win it for you.` };
 }
 
 // one road, one thing to do on it
@@ -325,6 +325,8 @@ function plainJob(type, road, rnd, state) {
 
 // quests are parameterized race modes on a specific road out of town
 const WAGE = 0.5; // what a job pays of the sums above it: the one number to turn if everybody gets rich or nobody does
+const SHOOT = ['kills', 'launchers', 'gunships', 'vertibirds', 'hunters', 'drones']; // for these it does not matter how fast you are
+const wage = (c) => Math.round((c.reward * WAGE * payIn(c.road.dest, SHOOT.includes(c.type))) / 5) * 5; // and more, the harder the place it takes you to (regions.js)
 export function contractsAt(loc, state) {
   const roads = roadsFrom(loc);
   const out = [];
@@ -359,7 +361,7 @@ export function contractsAt(loc, state) {
   for (const key of Object.keys(state.asked || {})) { const c = errandDone(key, state) ? null : errand(key, state, loc); if (c) jobs.unshift(c); }
   for (const c of powerJobs({ ...state, location: loc }, HELP)) jobs.unshift(c); // the three who are against us: what somebody asked, their banners, and a dare
   const alarm = defence(state, loc); if (alarm) jobs.unshift(alarm); // a town of ours next door is being attacked
-  for (const j of jobs) j.reward = Math.round((j.reward * WAGE) / 5) * 5;
+  for (const j of jobs) j.reward = wage(j);
   return jobs;
 }
 
@@ -367,7 +369,7 @@ const HELP = { nameOf: wildName, guestOf: (id) => GUESTS.find((g) => g.id === id
 // the same jobs, straight from the talk
 export const questHere = (state, id) => half(questJob(state, id, state.location, HELP));
 export function raidHere(state) { const roads = roadsFrom(state.location); return half(raid(state, state.location, roads[state.legsRidden % roads.length])); }
-const half = (c) => c && { ...c, reward: Math.round((c.reward * WAGE) / 5) * 5 };
+const half = (c) => c && { ...c, reward: wage(c) };
 // what becomes of one of the three -> new state, or null
 export function settlePower(state, id, how) {
   const s = endPower(state, id, how); if (!s) return null; s.xp += WISER; return s;
@@ -464,7 +466,7 @@ export function applyLegResult(state, { road, contract }, results, earned, { hau
 
   const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
   // a little for turning up, more for every place, and most for the first three; no place without a finish. Hits are for the score
-  let scrap = Math.round((10 + (wrecked ? 0 : Math.max(0, 14 - pos) * 2 + ([0, 20, 10, 5][pos] || 0))
+  let scrap = Math.round((10 + (wrecked ? 0 : (Math.max(0, 14 - pos) * 2 + ([0, 20, 10, 5][pos] || 0)) * payIn(road.dest))
     + (earned?.gunships || 0) * 8 + (earned?.launchers || 0) * 2) * scrapMul);
   let xp = 40 + (wrecked ? 0 : Math.max(0, 14 - pos) * 12)
     + (earned?.gunships || 0) * 60 + (earned?.launchers || 0) * 25;

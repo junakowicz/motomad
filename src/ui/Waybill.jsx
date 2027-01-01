@@ -1,6 +1,9 @@
 import React from 'react';
 import { CHANCES } from '../game/haul.js';
 import { SETTLEMENTS } from '../game/rpg.js';
+import { getBike } from '../game/bikes.js';
+import { applyUpgrades, upgradesOn } from '../game/career.js';
+import { CLOSE, PLAIN, areaOf, behindField, fieldAt } from '../game/regions.js';
 import './haul.css';
 
 // How a long haul looks wherever it turns up: a waybill, on brown paper, with the way printed on it and a stamp for every road that is done.
@@ -31,7 +34,12 @@ export function brings(H, T, f) {
   const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU ALREADY HAVE, SO YOU GET ${f.swap} SCRAP MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
   return [f.each ? `${f.each % 1 ? f.each.toFixed(1) : f.each} SCRAP FOR EACH OF ${f.load.n}${f.scrap ? `, AND ${f.scrap}` : ''}` : `${f.scrap} SCRAP`, `${f.xp} XP`, ...more];
 }
-export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false }) {
+// how strong the rivals on the way are, and if what you ride is a match for the strongest of them (regions.js)
+function onTheWay(f, bike) {
+  const to = f.way.filter((w) => w.k === 'ride').map((w) => w.to).sort((a, b) => areaOf(a) - areaOf(b) || fieldAt(a).bike.topSpeed - fieldAt(b).bike.topSpeed), last = to.at(-1), [a, b] = [areaOf(to[0]), areaOf(last)], mine = bike && getBike(bike), late = mine ? behindField(applyUpgrades(mine, upgradesOn(mine.id)), last, false, PLAIN) : 0;
+  return `It goes through ${a === b ? `area ${a}` : `areas ${a} to ${b}`}. The fastest rivals on the way have bikes as fast as a ${fieldAt(last).bike.name}.${late > 4 * CLOSE ? ` Your ${mine.name} is much slower than that.` : late > CLOSE ? ` Your ${mine.name} is a little slower than that.` : ''}`;
+}
+export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false, bike = null }) {
   const T = q.story, bag = H.own(s, T), fights = f.way.filter((w) => w.k === 'fight').length, by = H.asker(T), get = brings(H, T, f);
   return (
     <div className={`hl-bill hl-offer ${slim ? 'slim' : ''}`} data-testid="haul-bill" data-haul={q.key}>
@@ -41,6 +49,7 @@ export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false }) {
       <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF THE SCRAP, THE OTHERS NOTHING' : 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'WHEN IT IS DONE, YOU GET'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
       {bag && <p className={`hl-own ${bag.have < bag.need ? 'short' : ''}`} data-testid="haul-own"><i><s style={{ width: `${(100 * bag.have) / bag.need}%` }} /></i>You have {bag.have} of {bag.need} {H.things(bag.good, bag.need)}</p>}
       {!slim && <p className="hl-ask"><b>{by?.name}<small>{T.by.where || by?.role}</small></b>{H.say(T.ask, s)}</p>}
+      <p className="hl-rule" data-testid="haul-area">{onTheWay(f, bike)}</p>
       <p className="hl-rule">You ride all of it without a stop at a town, the map or the garage. The fuel is paid for, and you have {f.chances === 2 ? 'two' : 'three'} chances.</p>
       {q.why && !bag && <p className="hl-why">{q.why}</p>}
     </div>

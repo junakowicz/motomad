@@ -15,6 +15,8 @@
 //   seen    nobody has it: it is lying about, and this is what you find.
 //           Somebody keeps an eye on it and wants a job done first (keepers.js),
 //           on the road for most of them, on the spot for the cheaper guns
+// A part is never in a harder area than the seller of the bike (regions.js), with one
+// exception: the tooth for MILK TEETH lies in Marrow, one road further on.
 // In the belt, everybody who does not sell a bike or a gun holds exactly one part.
 // ---------------------------------------------------------------------------
 export const PARTS = {
@@ -22,10 +24,10 @@ export const PARTS = {
   belt: { for: 'board', town: 'highcliff', who: 'ledge', scrap: 60, name: 'HIDE DRIVE BELT', glyph: 'M59 32a13 13 0 1 1-26 0 13 13 0 1 1 26 0M23 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0M14 23 46 19M14 41l32 4' },
   // NICKEL SAINT
   piston: { for: 'saint', town: 'brine', name: 'BUCKET PISTON', seen: 'A piston from a ship’s engine, as big as a bucket. It stands under a leaking roof and catches the rain.', glyph: 'M12 6h40v28H12zM12 14h40M12 21h40M25 34l-3 10a11 11 0 1 0 20 0l-3-10M36 48a4 4 0 1 1-8 0 4 4 0 1 1 8 0' },
-  spoons: { for: 'saint', town: 'kampong', who: 'tide', trust: 1, name: 'FORTY NICKEL SPOONS', glyph: 'M18 5c7 0 10 6 10 12s-5 9-10 9-10-3-10-9S11 5 18 5M18 26v33M46 5c7 0 10 6 10 12s-5 9-10 9-10-3-10-9 3-12 10-12M46 26v33' },
+  spoons: { for: 'saint', town: 'gullport', who: 'poll', trust: 1, name: 'FORTY NICKEL SPOONS', glyph: 'M18 5c7 0 10 6 10 12s-5 9-10 9-10-3-10-9S11 5 18 5M18 26v33M46 5c7 0 10 6 10 12s-5 9-10 9-10-3-10-9 3-12 10-12M46 26v33' },
   // FALCON GP500
   carbs: { for: 'gp500', town: 'ember', who: 'harrow', trust: 1, name: 'FOUR MATCHED CARBURETTORS', glyph: 'M17 24a6 6 0 1 1-12 0 6 6 0 1 1 12 0M31 24a6 6 0 1 1-12 0 6 6 0 1 1 12 0M45 24a6 6 0 1 1-12 0 6 6 0 1 1 12 0M59 24a6 6 0 1 1-12 0 6 6 0 1 1 12 0M11 30v14M25 30v14M39 30v14M53 30v14M4 44h56M4 12h56M20 44v10h24V44' },
-  clutch: { for: 'gp500', town: 'neon', who: 'solder', scrap: 110, name: 'DRY CLUTCH', glyph: 'M58 32a26 26 0 1 1-52 0 26 26 0 1 1 52 0M43 32a11 11 0 1 1-22 0 11 11 0 1 1 22 0M32 6v15M32 43v15M6 32h15M43 32h15M14 14l10 10M40 40l10 10M50 14 40 24M24 40 14 50' },
+  clutch: { for: 'gp500', town: 'lastlight', who: 'fresnel', scrap: 110, name: 'DRY CLUTCH', glyph: 'M58 32a26 26 0 1 1-52 0 26 26 0 1 1 52 0M43 32a11 11 0 1 1-22 0 11 11 0 1 1 22 0M32 6v15M32 43v15M6 32h15M43 32h15M14 14l10 10M40 40l10 10M50 14 40 24M24 40 14 50' },
   // SILVER REGENT
   wingskin: { for: 'regent', town: 'verde', who: 'delay', trust: 1, name: 'WING PANEL', glyph: 'M5 46 42 8h17L36 56H14zM21 38l19 8M31 27l16 5M42 16l12 3' },
   canopy: { for: 'regent', town: 'pinehollow', who: 'whistler', deed: ['gunships', 2], or: 150, name: 'GUNSHIP CANOPY', glyph: 'M5 46c2-24 15-34 29-34 16 0 25 15 25 34zM5 46h54v9H5zM29 13c-4 10-5 20-5 33M44 16c4 9 4 19 4 30' },
@@ -40,8 +42,8 @@ export const PARTS = {
   winding: { for: 'volt', town: 'kampong', who: 'lek', fuel: 14, name: 'FERRY WINDING', glyph: 'M4 42h8C8 12 26 12 24 42c-1 9-8 9-7 0 2-30 18-30 16 0-1 9-8 9-7 0 2-30 18-30 16 0-1 9-8 9-7 0 2-30 18-30 16 0h9' },
   // SCARLET FEVER
   tramrelay: { for: 'fever', town: 'neon', name: 'TRAM RELAY', seen: 'A relay from an old tram. It has been clicking for thirty-one years, since the Quiet.', glyph: 'M9 12h46v38H9zM17 50v9M32 50v9M47 50v9M17 23h9l13 8M43 23h5M17 40h30' },
-  redglass: { for: 'fever', town: 'lastlight', who: 'fresnel', trust: 1, name: 'RED LAMP GLASS', glyph: 'M32 4 53 17v30L32 60 11 47V17zM11 17l21 13 21-13M32 30v30M11 47l21-17 21 17' },
-  hubmotor: { for: 'fever', town: 'gullport', who: 'poll', scrap: 140, name: 'WHEEL MOTOR, NO PAPERS', glyph: 'M59 32a27 27 0 1 1-54 0 27 27 0 1 1 54 0M50 32a18 18 0 1 1-36 0 18 18 0 1 1 36 0M35 19 24 34h7l-2 11 11-15h-7z' },
+  redglass: { for: 'fever', town: 'kampong', who: 'tide', trust: 1, name: 'RED LAMP GLASS', glyph: 'M32 4 53 17v30L32 60 11 47V17zM11 17l21 13 21-13M32 30v30M11 47l21-17 21 17' },
+  hubmotor: { for: 'fever', town: 'neon', who: 'solder', scrap: 140, name: 'WHEEL MOTOR, NO PAPERS', glyph: 'M59 32a27 27 0 1 1-54 0 27 27 0 1 1 54 0M50 32a18 18 0 1 1-36 0 18 18 0 1 1 36 0M35 19 24 34h7l-2 11 11-15h-7z' },
 
   // COAL EYE
   swivel: { for: 'laser', town: 'pinehollow', who: 'tallow', scrap: 40, name: 'TURRET SWIVEL', glyph: 'M10 51h44v9H10zM19 51V39h26v12M32 39V28M22 28h20M32 28 53 12M45 7l12 10' },
@@ -90,7 +92,7 @@ export const PARTS = {
   // ---- below Mothercap: bits and polymers ----
   // SOFT TISSUE
   mould: { for: 'tissue', town: 'tomorrow', name: 'HALF A MOULD', seen: 'One half of a mould, leaning against the hedge. It has the shape of the side of a motorbike.', glyph: 'M6 10h22v10a6 6 0 0 0 0 24v10H6zM58 10H36v10a6 6 0 0 1 0 24v10h22zM12 16v32M52 16v32' },
-  ligament: { for: 'tissue', town: 'mothercap', job: 'escort', name: 'A LIGAMENT, LONG', glyph: 'M10 8c10 6 8 18 14 24s18 4 30 24M18 6c8 8 6 16 12 22s18 6 26 20M8 16c6 6 6 14 12 20s16 8 22 22M4 4h16v8H4zM46 52h14v8H46z' },
+  ligament: { for: 'tissue', town: 'bitomer', job: 'escort', name: 'A LIGAMENT, LONG', glyph: 'M10 8c10 6 8 18 14 24s18 4 30 24M18 6c8 8 6 16 12 22s18 6 26 20M8 16c6 6 6 14 12 20s16 8 22 22M4 4h16v8H4zM46 52h14v8H46z' },
   stemcell: { for: 'tissue', town: 'marrow', who: 'sternum', trust: 1, name: 'A CELL THAT HAS NOT DECIDED', glyph: 'M32 6a26 26 0 1 0 .1 0M32 20a12 12 0 1 0 .1 0M28 32a4 4 0 1 0 .1 0M14 24a2 2 0 1 0 .1 0M48 44a2 2 0 1 0 .1 0M44 16a2 2 0 1 0 .1 0M18 46a2 2 0 1 0 .1 0' },
   // SECOND NATURE
   pacer: { for: 'nature', town: 'monomer', who: 'pellet', trust: 1, name: 'A RESTING HEART', glyph: 'M32 56C14 44 6 34 6 23A12 12 0 0 1 32 18a12 12 0 0 1 26 5c0 11-8 21-26 33zM10 32h12l4-8 6 16 5-11 3 3h14' },
@@ -120,7 +122,7 @@ export const PARTS = {
   sneeze: { for: 'cold', town: 'marrow', name: 'A RECORDED SNEEZE', seen: 'A tape on a bookshelf made of bone. The label says SNEEZE, MASTER COPY.', glyph: 'M12 10h40v44H12zM22 22a7 7 0 1 0 .1 0M42 22a7 7 0 1 0 .1 0M29 29h6M18 44h28M18 49h18M54 20l6-4M54 30h7M54 40l6 4' },
   // MILK TEETH
   tooth: { for: 'milk', town: 'marrow', name: 'A VERY LARGE TOOTH', seen: 'A tooth the size of a bucket. It is used to hold a door open.', glyph: 'M14 6c6-4 12 2 18 2s12-6 18-2c8 5 8 16 4 24-3 6-3 12-4 18-1 7-3 12-7 12-6 0-4-20-11-20s-5 20-11 20c-4 0-6-5-7-12-1-6-1-12-4-18C6 22 6 11 14 6zM20 16c4-3 8 1 12 1' },
-  freshmuscle: { for: 'milk', town: 'bitomer', job: 'duel', name: 'A MUSCLE, NEVER USED', glyph: 'M4 10l8 2c14 4 36 24 42 38l4 8-8-3C36 50 14 30 8 18zM12 12c2 12 22 32 38 38M20 14c14 6 26 18 32 32M10 22c6 14 20 26 34 32' },
+  freshmuscle: { for: 'milk', town: 'mothercap', job: 'duel', name: 'A MUSCLE, NEVER USED', glyph: 'M4 10l8 2c14 4 36 24 42 38l4 8-8-3C36 50 14 30 8 18zM12 12c2 12 22 32 38 38M20 14c14 6 26 18 32 32M10 22c6 14 20 26 34 32' },
   cement: { for: 'milk', town: 'brine', job: 'purge', name: 'DENTAL CEMENT', glyph: 'M10 20h44v34a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6zM7 12h50v8H7zM24 32c4-3 5 1 8 1s4-4 8-1c4 4 1 9 0 14-1 4-4 4-4 0 0-3-1-5-4-5s-4 2-4 5c0 4-3 4-4 0-1-5-4-10 0-14z' },
 };
 

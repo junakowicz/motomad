@@ -18,7 +18,7 @@ import { dressed, wearMods } from './rack.js';
 import { SETTLEMENTS, ROADS, levelFromXp } from './rpg.js'; // each way round: only ever used inside functions
 import { getBike } from './bikes.js';
 import { bikeCount } from './career.js';
-import { BIKE_GUNS, gunCount, handGun } from './weapons.js';
+import { BIKE_GUNS, gunCount, handGun, isSpare, sparesOf } from './weapons.js';
 import { RIVALS } from './rivals.js';
 import { LOCALS, POWER_RIDERS } from './wildcards.js';
 import { person } from './physique.js';
@@ -93,7 +93,7 @@ export const restRider = (s, id, rest) => edit(s, id, { rest });
 // machine in Tomorrow (copy.js). You take one first, then your riders in the order
 // they joined, and whoever is left over rides their own. slot is
 // 'bike' | 'gun' | 'mount'; ctx = { career, arsenal, bikeId } (what you own, wear and ride).
-const countOf = (slot, id, { career, arsenal: a }) => (slot === 'bike' ? bikeCount(id, career) : gunCount(`${slot === 'gun' ? 'gun' : 'auto'}:${id}`, a));
+const countOf = (slot, id, { career, arsenal: a }) => (slot === 'gun' && isSpare(id) ? sparesOf(id, a).length : slot === 'bike' ? bikeCount(id, career) : gunCount(`${slot === 'gun' ? 'gun' : 'auto'}:${id}`, a));
 const askedFor = (s, slot, id) => (s.crew || []).filter((m) => m[slot] === id && RECRUITS[m.id]).map((m) => m.id);
 // -> { n, you, crew: [ids who have one], short: [ids you lent one that you use yourself], free }
 export function share(s, slot, id, ctx) {
@@ -102,7 +102,8 @@ export function share(s, slot, id, ctx) {
 }
 export function stock(s, slot, ctx) {
   const { career, arsenal: a } = ctx, ids = slot === 'bike' ? career.bikes : slot === 'gun' ? Object.keys(a.owned).filter((id) => a.owned[id] && handGun(id)) : Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
-  return ids.map((id) => ({ id, name: slot === 'bike' ? getBike(id).name : slot === 'gun' ? handGun(id).name : BIKE_GUNS[id].name, lvl: slot === 'gun' ? a.owned[id] : slot === 'mount' ? a.mounts[id] : 0, ...share(s, slot, id, ctx) }));
+  const spare = slot !== 'gun' ? [] : Object.keys(a.spare || {}).filter((x) => x !== 'pistol' && sparesOf(x, a).length).map((x) => ({ id: `spare:${x}`, name: handGun(x).name, lvl: sparesOf(x, a)[0], spare: true, ...share(s, slot, `spare:${x}`, ctx) })); // everybody has a pistol
+  return spare.concat(ids.map((id) => ({ id, name: slot === 'bike' ? getBike(id).name : slot === 'gun' ? handGun(id).name : BIKE_GUNS[id].name, lvl: slot === 'gun' ? a.owned[id] : slot === 'mount' ? a.mounts[id] : 0, ...share(s, slot, id, ctx) })));
 }
 export function lend(s, id, slot, item, ctx) { // item null = back to their own. A spare goes first; with none left it comes off another rider, never off yourself
   const h = item && share(s, slot, item, ctx); if (item && h.n - (h.you ? 1 : 0) < 1) return null;
@@ -122,8 +123,8 @@ export const plateCost = (m) => PLATE[m.plate] ?? null;
 export function plateRider(s, id) { const m = s.crew.find((q) => q.id === id), c = m && plateCost(m); return c == null || s.scrap < c ? null : edit({ ...s, scrap: s.scrap - c }, id, { plate: m.plate + 1 }); }
 // what they really turn up on: something you took back for yourself is not there
 export function kitOf(s, m, ctx) {
-  const has = (slot) => (m[slot] && share(s, slot, m[slot], ctx).crew.includes(m.id) ? m[slot] : null), a = ctx.arsenal, bike = has('bike'), gun = has('gun'), mount = has('mount');
-  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: (wearMods(m.dress).plate || 0) + perkCrew(s) }; // of what you dress them in, only the armour counts for them
+  const has = (slot) => (m[slot] && share(s, slot, m[slot], ctx).crew.includes(m.id) ? m[slot] : null), a = ctx.arsenal, bike = has('bike'), gun0 = has('gun'), mount = has('mount'), own = isSpare(gun0) ? sparesOf(gun0, a)[share(s, 'gun', gun0, ctx).crew.indexOf(m.id)] : 0, gun = own ? gun0.slice(6) : gun0; // of the spare ones, whoever joined first has the best
+  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: own || (gun ? a.owned[gun] : 1), mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: (wearMods(m.dress).plate || 0) + perkCrew(s) }; // of what you dress them in, only the armour counts for them
 }
 
 // ---- the grid ----------------------------------------------------------------------

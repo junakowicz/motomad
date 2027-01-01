@@ -1,15 +1,16 @@
 import { POWER_RIDERS } from '../wildcards.js';
 import { STATS } from '../rack.js';
-import { gunAt } from '../weapons.js';
+import { gunAt, soldFrom } from '../weapons.js';
 import { DIRS, at as spot, dice, dist, hex, qOf, rOf } from './hex.js';
 import { lay } from './ground.js';
 import { KINDS, foe, footGun } from './kinds.js';
 import { blowOf } from '../melee.js';
 import { goalOf, moodOf, odds, tiltOf } from './match.js';
 import { PLAIN_CLOTH, ROUGHS, SIZE, callsOf } from './roughs.js';
+import { leader } from './regularTalk.js';
 
 // ---------------------------------------------------------------------------
-// THE OTHER SIDE, made up to be about as strong as you are. plan.js has said in
+// THE OTHER SIDE, made up to be as strong as people are in that area (home.js). plan.js has said in
 // five words what it should look like; this turns them into people with a body, a
 // suit, a lid, plates and a gun with a mark on it, into a piece of ground, and
 // into where everybody stands on it.
@@ -33,11 +34,11 @@ const IDEAL = { pistol: 6, smg: 5, scatter: 2, rail: 9, thumper: 7 }, FIRST = { 
 const LIGHT = { suit: ['rags', 'jacket', 'robe'], lid: ['cap', 'wrap', 'open'] }, SUITS = ['rags', 'jacket', 'hide', 'scrap', 'combat'], LIDS = [['cap', 'wrap', 'open'], ['miner', 'riot', 'horn'], ['bucket', 'combat', 'plate']];
 export const seats = (n) => (n > 2 ? 9 : 8); // on the ground at once, you and yours among them, when n of yours come along: every one of them has to be drawn
 
-// p: { rough: which body, cloth, suit, lid, plate 0..3, stars 1..5, arm: a gun out of the shop or 'iron', blow: what those with an iron have instead of one (melee.js), mark, who: somebody with a name, beast: a kind out of kinds.js, up }
+// p: { rough: which body, cloth, suit, lid, plate 0..3, stars 1..5, arm: a gun out of the shop or 'iron', blow: what those with an iron have instead of one (melee.js), mark, who: a rider with a name, own: somebody else with a name (regularTalk.js), who keeps what they wear and carry, beast: a kind out of kinds.js, up }
 export function made(p) {
   if (p.beast) { const up = p.up || 1, K = KINDS[p.beast]; return { ...foe(p.beast, { up, hits: 0.6 + 0.4 * up, ...(p.beast !== 'heavy' && { scale: p.scale || (K.scale || 1) * Math.cbrt(up) }), ...(p.name && { name: p.name }), ...(p.hide != null && { hide: p.hide }), ...(p.dog && { dog: 1 }) }), up }; }
   const g = footGun(gunAt(p.arm === 'iron' ? 'pistol' : p.arm, p.mark || 1)), S = STATS[`suit:${p.suit}`] || {}, L = STATS[`lid:${p.lid}`] || {}, big = p.who ? 0 : SIZE[p.rough] || 0, hp = 76 + 18 * big + (p.who ? 4 : 0) + (S.life || 0) + (L.life || 0), armor = Math.max(0, (p.who ? 45 : (S.plate || 0) + (L.plate || 0)) + 25 * (p.plate || 0)), lean = Math.round(((S.lean || 1) * (L.lean || 1) - 1) * 100);
-  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: 52 + 3 * (p.stars || 1), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: blowOf((p.arm === 'iron' && p.blow) || 'iron'), name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
+  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: 52 + 3 * (p.stars || 1), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: blowOf((p.arm === 'iron' && p.blow) || 'iron'), name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.own && { own: p.own }), ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
 }
 // one of the riders with a name, off the bike, with the gun and the plates they always have
 export function known(id, o = {}) { const R = POWER_RIDERS.find((q) => q.id === id); return { who: id, name: R.name, arm: ['smg', 'scatter', 'rail', 'thumper'].includes(R.gun) ? R.gun : 'pistol', mark: 1, stars: R.stars, plate: 1, cloth: R.power, ...o }; }
@@ -52,30 +53,32 @@ function poor(r, n, { arms, cloth, met = [] }) { // met: bodies you have seen al
   return Array.from({ length: n }, (_, i) => { const p = { rough: body[i % body.length], cloth, skin: pick(r, SKINS), suit: pick(r, LIGHT.suit), lid: pick(r, LIGHT.lid), plate: 0, stars: 1 + Math.floor(r() * 2), arm: i ? (arms === 'mixed' ? A.rest[(i - 1) % 3] : pick(r, A.rest)) : A.first, mark: 1 }; return p; }).map((p) => ({ ...p, blow: some(r()), names }));
 }
 // what they hit with, if that is all they have: most of them the iron every rider has. What costs more comes with better()
-const CHEAP = [['iron', 0.42], ['knuckles', 0.54], ['knife', 0.72], ['chain', 0.88], ['machete', 1]], DEAR = ['machete', 'spear', 'sledge', 'spear', 'sledge', 'prod', 'saw', 'piston'], some = (v) => CHEAP.find(([, m]) => v < m)?.[0] || 'iron';
+const CHEAP = [['iron', 0.42], ['knuckles', 0.54], ['knife', 0.72], ['chain', 0.88], ['machete', 1]], DEAR = ['machete', 'spear', 'sledge', 'spear', 'sledge', 'prod', 'saw', 'piston'], BLOWS = [['knife', 'chain', 'machete'], ['machete', 'spear', 'machete', 'sledge'], DEAR], some = (v) => CHEAP.find(([, m]) => v < m)?.[0] || 'iron';
 function christen(list) { const had = new Set(list.map((p) => p.name).filter(Boolean)); return list.map(({ names, ...p }) => { void names; if (p.name || p.beast) return p; const all = callsOf(p), name = all.find((q) => !had.has(q)) || callsOf({ rough: p.rough, lid: null }).find((q) => !had.has(q)) || ['THE OTHER ONE', 'THE THIRD ONE', 'THE FOURTH ONE', 'THE LAST ONE', 'ONE MORE'].find((q) => !had.has(q)) || 'SOMEBODY'; had.add(name); return { ...p, name }; }); }
 // one better thing for one of them, whatever there is still room for -> a new list, or null if they all have everything
-function better(r, list, arms) {
+// cap: the best there is where they live (home.js)
+const FREE = { mark: 3, plate: 3, suit: 4, lid: 2, stars: 5, blow: 2, arms: null, big: ['smg', 'scatter'] };
+function better(r, list, arms, cap = FREE) {
   const A = ARMS[arms] || ARMS.pistols, can = [], put = (i, o) => { const n = list.slice(); n[i] = { ...n[i], ...o }; return n; };
   list.forEach((p, i) => {
     if (p.beast) { if (p.up < (p.most || 1.9)) can.push([1.2, () => put(i, { up: p.up + 0.12 })]); return; } if (p.fixed) return;
     const tier = LIDS.findIndex((l) => l.includes(p.lid)), suit = SUITS.indexOf(p.suit);
-    if (!p.who && p.stars < 5) can.push([1.5, () => put(i, { stars: p.stars + 1 })]); if (p.plate < 3) can.push([1.1, () => put(i, { plate: p.plate + 1 })]); if (!p.who && suit < 4) can.push([1.2, () => put(i, { suit: SUITS[Math.max(2, suit + 1)] })]); if (!p.who && tier < 2) can.push([1.1, () => put(i, { lid: pick(r, LIDS[tier + 1]) })]);
-    if (p.arm !== 'iron' && p.mark < 3) can.push([0.9, () => put(i, { mark: p.mark + 1 })]); if (p.arm === 'iron' && !DEAR.includes(p.blow)) can.push([0.8, () => put(i, { blow: pick(r, DEAR) })]); if (p.arm === 'iron' && arms !== 'irons') can.push([1.2, () => put(i, { arm: 'pistol' })]); if (p.arm === 'pistol' && A.first !== 'pistol' && list.filter((q) => q.arm === A.first).length < A.most) can.push([0.8, () => put(i, { arm: A.first, mark: 1 })]);
+    if (!p.who && p.stars < cap.stars) can.push([1.5, () => put(i, { stars: p.stars + 1 })]); if (p.plate < cap.plate) can.push([1.1, () => put(i, { plate: p.plate + 1 })]); if (!p.who && !p.own && suit < cap.suit) can.push([1.2, () => put(i, { suit: SUITS[Math.max(2, suit + 1)] })]); if (!p.who && !p.own && tier < cap.lid) can.push([1.1, () => put(i, { lid: pick(r, LIDS[tier + 1]) })]);
+    if (p.arm !== 'iron' && p.mark < cap.mark) can.push([0.9, () => put(i, { mark: p.mark + 1 })]); if (p.own) return; if (p.arm === 'iron' && !BLOWS[cap.blow].includes(p.blow)) can.push([0.8, () => put(i, { blow: pick(r, BLOWS[cap.blow]) })]); if (p.arm === 'iron' && arms !== 'irons') can.push([1.2, () => put(i, { arm: 'pistol' })]); if (p.arm === 'pistol' && A.first !== 'pistol' && list.filter((q) => q.arm === A.first).length < A.most) can.push([0.8, () => put(i, { arm: A.first, mark: 1 })]);
   });
-  if (!can.length) list.forEach((p, i) => { if (!p.beast && !p.fixed && (p.arm === 'iron' || p.arm === 'pistol')) can.push([1, () => put(i, { arm: p.arm === 'iron' ? 'pistol' : pick(r, ['smg', 'scatter']), mark: 1 })]); }); // everything they could have, and still no match for you: then somebody brings a bigger gun
+  if (!can.length) list.forEach((p, i) => { if (!p.beast && !p.fixed && !p.own && (p.arm === 'iron' || (p.arm === 'pistol' && cap.big.length))) can.push([1, () => put(i, { arm: p.arm === 'iron' ? 'pistol' : pick(r, cap.big), mark: 1 })]); }); // everything they could have, and still no match for you: then somebody brings a bigger gun
   let at = r() * can.reduce((a, [w]) => a + w, 0); for (const [w, f] of can) if ((at -= w) < 0) return f(); return can.length ? can.at(-1)[1]() : null;
 }
 // for somebody who has next to nothing left: they are worse off themselves
-const worse = (list) => list.map((p) => (p.beast ? { ...p, up: Math.max(0.6, p.up * 0.86) } : p.fixed || p.who ? { ...p, plate: 0, mark: 1, stars: Math.max(1, p.stars - 1) } : { ...p, stars: 1, arm: p.arm === 'pistol' || p.arm === 'iron' ? 'iron' : 'pistol', blow: 'iron', mark: 1, suit: 'rags', lid: 'wrap' }));
+const worse = (list) => list.map((p) => (p.beast ? { ...p, up: Math.max(0.6, p.up * 0.86) } : p.fixed || p.who || p.own ? { ...p, plate: 0, mark: 1, stars: Math.max(1, p.stars - 1) } : { ...p, stars: 1, arm: p.arm === 'pistol' || p.arm === 'iron' ? 'iron' : 'pistol', blow: 'iron', mark: 1, suit: 'rags', lid: 'wrap' }));
 
 // draft(n, r): n of them at their poorest. least, most: how many it can be. many: as many as you can take on. -> { list, p }
-export function raise(draft, { least = 1, most = 4, many = 0, goal, arms, side, guests = [], tilt = 0, r }) {
+export function raise(draft, { least = 1, most = 4, many = 0, goal, arms, side, guests = [], tilt = 0, cap, r }) {
   const how = (list) => odds(side.you, [...side.mates, ...guests], list.map(made), tilt), seed = Math.floor(r() * 1e6), of = (n, go = 0) => draft(n, dice(seed + 1 + go)); let top = 0; for (let n = least; n <= most; n++) if (how(of(n)) >= goal - 0.02) top = n; else break;
   if (!top) { let list = of(least), p = how(list); for (let i = 0; i < 4 && p < goal - 0.06; i++) { list = worse(list); p = how(list); } return { list, p, short: p < goal - 0.1 }; }
   let best = null, bp = 9; for (let go = 0; go < 6 && Math.abs(bp - goal) > 0.04; go++) { // one better thing at a time until it is close. If the last one was too much, they start again as somebody else
     const n = r() < 0.45 || many || go > 3 ? top : least + Math.floor(r() * (top - least + 1)); let list = of(n, go), p = how(list); if (!best || Math.abs(p - goal) < Math.abs(bp - goal)) { best = list; bp = p; }
-    for (let i = 0; i < 120 && p > goal; i++) { let next = better(r, list, arms); if (!next) { if (list.length >= most) break; next = [...list, { ...of(list.length + 1, go).at(-1) }]; } list = next; p = how(list); if (Math.abs(p - goal) < Math.abs(bp - goal)) { best = list; bp = p; } }
+    for (let i = 0; i < 120 && p > goal; i++) { let next = better(r, list, arms, cap); if (!next) { if (list.length >= most) break; next = [...list, { ...of(list.length + 1, go).at(-1) }]; } list = next; p = how(list); if (Math.abs(p - goal) < Math.abs(bp - goal)) { best = list; bp = p; } }
   }
   return { list: best, p: bp };
 }
@@ -114,26 +117,30 @@ export function place(foes, G, how, r) {
   return foes;
 }
 
-// ---- the other side, all of it. side: { you, mates } as rules.js wants them, with the life they have now
+// ---- the other side, all of it. side: { you, mates } as rules.js wants them: whoever they should be a match for, which is not you but a
+// rider who is at home there (home.js). cap: the best that people there have; what is written down for one fight only may be better
 //   lead   whoever has to be there, as made() wants them      dogs   half of the rest are tame coyotes
 //   kin    the rest are animals of this kind, and not people  cloth, arms   what the people wear and what they carry
 //   goal   how often you should win (match.js)                guests   who is on your side besides your riders: friends()
-export function gather({ lead = [], kin = null, dogs = 0, cloth = 'dust', arms = 'pistols', how = 'line', ground = null, least = 1, most = 6, goal = 0.65, many = 0, guests = [], room = null, met = [] }, side, seed) {
-  const r = dice(seed * 131 + 7), top = Math.max(1, Math.min(most, (room ?? seats(side.mates.length) - 1 - side.mates.length) - guests.length)), base = { side, guests: guests.map((g) => g.a), many, goal, r };
+const armsIn = (w, cap) => { while (cap?.arms && !cap.arms.includes(w) && LESS[w]) w = LESS[w]; return w; }; // what they would like to carry, and what there is where they live. keep: the story says what it is, so it is that
+const STEPS = ['thumper', 'rail', 'scatter', 'smg', 'pistol'], armAt = (p, area) => ({ ...p, arm: STEPS.slice(STEPS.indexOf(p.arm)).find((g) => soldFrom(g) <= area) }); // somebody with a name has their own gun, or the best one that is sold where you meet them
+export function gather({ lead = [], kin = null, dogs = 0, cloth = 'dust', arms = 'pistols', how = 'line', ground = null, least = 1, most = 6, goal = 0.65, many = 0, guests = [], room = null, met = [], cap = undefined, keep = 0 }, side, seed) {
+  const r = dice(seed * 131 + 7), top = Math.max(1, Math.min(most, (room ?? seats(side.mates.length) - 1 - side.mates.length) - guests.length)), base = { side, guests: guests.map((g) => g.a), many, goal, cap, r };
   const draft = (w) => (n, d) => {
-    const L = lead.slice(0, n), m = n - L.length, d2 = dogs && m > 1 ? Math.ceil((m - 1) / 2) : 0; if (m < 1) return L;
+    const L = lead.slice(0, n), m = n - L.length, d2 = dogs && n > 1 ? Math.min(m, Math.ceil((n - 1) / 2)) : 0; if (m < 1) return L;
     return [...L, ...(kin ? Array.from({ length: m }, () => ({ beast: kin, up: 0.8, most: { rat: 4.6, coyote: 3.8, lizard: 3.2 }[kin] || 2.8 })) : [...poor(d, m - d2, { arms: w, cloth, met }), ...Array.from({ length: d2 }, () => ({ beast: 'coyote', up: 0.8, most: 2.4, dog: 1, name: 'THE COYOTE' }))])];
   };
-  let w = arms, h = how, out = null; const go = (low) => { let q = null, k = arms; out = null; for (let i = 0; i < 4; i++) { q = raise(draft(k), { ...base, least: Math.min(top, Math.max(low, lead.length, dogs ? 2 : 1)), most: top, arms: k, tilt: tiltOf({ how: h, ground, arms: kin ? 'teeth' : k }) }); if (!out || q.p > out.p) { out = q; w = k; } if (!q.short || !LESS[k]) break; k = LESS[k]; } };
+  if (cap) lead = lead.map((p) => (STEPS.includes(p.arm) ? armAt(p, cap.area) : p)); if (!keep) arms = armsIn(arms, cap); let w = arms, h = how, out = null; const go = (low) => { let q = null, k = arms; out = null; for (let i = 0; i < 4; i++) { q = raise(draft(k), { ...base, least: Math.min(top, Math.max(low, lead.length, dogs ? 2 : 1)), most: top, arms: k, tilt: tiltOf({ how: h, ground, arms: kin ? 'teeth' : k }) }); if (!out || q.p > out.p) { out = q; w = k; } if (!q.short || !LESS[k]) break; k = LESS[k]; } };
   go(Math.max(least, NEED[h] || 1)); if (out.short && NEED[h]) { h = 'line'; go(least); } // too poor for that many
   let k = 0; const list = christen(out.list).map((p) => (p.dog ? { ...p, name: ['THE COYOTE', 'THE OTHER COYOTE', 'THE THIRD COYOTE'][k++] || 'ONE MORE COYOTE' } : p)), foes = list.map(made); if (h === 'busy') for (const f of foes) f.quick = Math.min(f.quick, 5); // they have their backs to you, and you and yours begin
-  return { foes, guests, odds: out.p, goal, arms: w, how: h, cloth };
+  return { foes, guests, odds: out.p, tilt: tiltOf({ how: h, ground, arms: kin ? 'teeth' : w }), goal, arms: w, how: h, cloth };
 }
 // the same out of the five words in the plan. x: around() in road.js
+const HARDER = 0.1; // somebody with a name does not stand there with the weakest people around
 const LAWLESS = ['toll', 'red', 'cut'], KIN = { coyotes: 'coyote', rats: 'rat', lizards: 'lizard', scorpions: 'scorpion' };
-export function muster(plan, x, side, seed, { room = undefined, mood = null, goal = null } = {}) {
+export function muster(plan, x, side, seed, { room = undefined, mood = null, goal = null, cap = undefined, came = side.mates.length, lead = null } = {}) { // came: how many of yours are really there, and need room
   const r = dice(seed * 37 + 11), m = mood || moodOf(dice(seed * 17 + 3)()), W = plan.who, kin = KIN[W] || null, cloth = LAWLESS.includes(W) ? W : W === 'deserters' ? pick(r, LAWLESS) : W === 'feud' && x.power ? x.power : pick(r, PLAIN_CLOTH);
-  const G = gather({ lead: W === 'iron' ? [{ beast: 'heavy', name: 'THE ONE IN IRON', up: 0.55, most: 1.9 }] : [], kin, dogs: W === 'hunters', cloth, arms: plan.arms, how: plan.how, ground: plan.ground, most: kin ? 7 : 6, goal: goal ?? goalOf(m, side.you, side.mates), guests: W === 'feud' ? friends(r, side.mates.length) : [], ...(room && { room }) }, side, seed);
+  const G = gather({ lead: W === 'iron' ? [{ beast: 'heavy', name: 'THE ONE IN IRON', up: 0.55, most: 1.9 }] : kin || !lead ? [] : [leader(lead, LAWLESS.includes(W) || W === 'deserters' ? cloth : null)], kin, dogs: W === 'hunters', cloth, arms: plan.arms, how: plan.how, ground: plan.ground, most: kin ? 7 : 6, goal: goal ?? goalOf(m, side.you, side.mates) - (lead && !kin && x.area > 1 ? HARDER : 0), guests: W === 'feud' ? friends(r, came) : [], cap, ...(room && { room }) }, side, seed);
   return { ...G, mood: m, plan: { ...plan, how: G.how, arms: G.arms } };
 }
 // people who are already in it when you get there, and glad to see you. As mates.js hands your own riders over

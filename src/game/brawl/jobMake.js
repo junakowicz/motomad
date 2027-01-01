@@ -2,6 +2,7 @@ import { GOODS, MARKET } from '../goods.js';
 import { PARTS } from '../parts.js';
 import { ITEMS } from '../rack.js';
 import { SETTLEMENTS, roadsFrom } from '../rpg.js';
+import { sells } from '../weapons.js';
 import { groundLine, says, sceneOf } from './genTalk.js';
 import { dice } from './hex.js';
 import { prizeOf } from './jobs.js';
@@ -169,7 +170,7 @@ const LUCK = { easy: [0, 0, 0], even: [0.05, 0.01, 0], hard: [0.1, 0.03, 0.02] }
 const GUNS = ['smg', 'scatter', 'rail', 'thumper'], PLAINPART = Object.keys(PARTS).filter((id) => { const p = PARTS[id]; return p.scrap && !p.trust && !p.deed && !p.need && !p.relic; });
 function payOf(s, town, m, r) {
   const of = (l) => l[Math.floor(r() * l.length)], v = r(), [a, b, c] = LUCK[m], first = (keys) => { const l = keys.filter((k) => { const p = prizeOf(s, { prize: [k], hard: m }); return p.length === 1 && `${p[0].kind}:${p[0].id}` === k; }); return l.length ? of(l) : null; }; let k = null;
-  if (v < a) k = first(ITEMS.filter((q) => q.price > 0 && q.price <= (m === 'hard' ? 260 : 130) && !q.towns.includes(town)).map((q) => `wear:${q.id}`)); else if (v < a + b) k = first(PLAINPART.filter((id) => PARTS[id].town !== town).map((id) => `part:${id}`)); else if (v < a + b + c) k = first(GUNS.map((g) => `gun:${g}`));
+  if (v < a) k = first(ITEMS.filter((q) => q.price > 0 && q.price <= (m === 'hard' ? 260 : 130) && !q.towns.includes(town)).map((q) => `wear:${q.id}`)); else if (v < a + b) k = first(PLAINPART.filter((id) => PARTS[id].town !== town).map((id) => `part:${id}`)); else if (v < a + b + c) k = first(GUNS.filter((g) => sells(town, g)).map((g) => `gun:${g}`));
   if (k) return k; const own = (MARKET[town]?.makes || []).map((g) => [g, Math.min(5, Math.round(ABOUT[m] / GOODS[g].worth))]).filter(([, n]) => n > 0).map(([g, n]) => `${g}:${n}`); return `good:${own.length && r() < 0.3 ? of(own) : of(PAY[m])}`;
 }
 

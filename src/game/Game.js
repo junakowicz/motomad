@@ -14,11 +14,12 @@ import { now as lvl, useLevel, levelOf, sight, learn, linesLearnt, Governor, giv
 import { voiceOf } from './physique.js';
 import { Input } from './input.js';
 import { GameAudio } from './audio.js';
-import { getBike, noBetter, packSpec, dial, sharpen } from './bikes.js';
+import { EDGE, getBike, noBetter, packSpec, dial, sharpen } from './bikes.js';
 import { getTrack, reverseTrack } from './tracks.js';
 import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, gunModel, loadArsenal, equipWeapon, fittedBikeGun } from './weapons.js';
 import { AutoGun } from './autogun.js';
-import { Field, RivalGuns, roadReady } from './keepup.js';
+import { Field, RivalGuns } from './keepup.js';
+import { isHard, rideFor, rivalBike, workOf } from './regions.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
@@ -62,17 +63,18 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null, haul = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null, haul = null, town = null }) {
     Game.making = this; this.container = container; // see start.js
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
     this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
+    const wild = town && !net && !arena, hard = wild && isHard(contract); // town: where this road goes, out in the wasteland. What they ride there has nothing to do with you (regions.js)
     // what a mechanic did to the machine, and what a healer taught the rider
     this.career = loadCareer();
     const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
-    this.rivalLevel = diff.riding; this.dial = dial(diff.riding);
+    this.dial = dial(diff.riding); this.rivalLevel = this.dial.rung; // RIVAL SKILL, as it counts
     const up = this.fitted = upgradesOn(getBike(bikeId).id, this.career); // engine, tyres and brakes belong to this one machine
     // weather roll: 1 in 5 stages runs in the rain — wet sheen on asphalt,
     // dimmed light, less grip for everyone, and a curtain of streaks. Rolled
@@ -119,8 +121,8 @@ export class Game {
     if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
-    this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field(up, bought, contract?.type, null, this.bikeDef.id, this.dial.even); // what they have bought since you started (keepup.js)
+    this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e, wild ? (own, n) => { const bike = rideFor(own, n, town, hard); return { bike, engine: workOf(bike, town, hard) }; } : null)));
+    this.field = arena ? null : this.net ? this.net.field() : new Field(wild ? { ...up, engine: 0, tires: 0, brakes: 0 } : up, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -210,13 +212,13 @@ export class Game {
     this.aiMatLists = [];
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
-    let packBike = packSpec(getBike(bikeId), this.trackDef, this.dial.even); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = sharpen(this.field.bike(packBike, dirt), this.dial.edge);
-    const claim = !!contract?.claim && !this.net && !arena; if (claim) packBike = roadReady(packBike, this.trackDef, false, this.dial.edge); // for a road they come on something good, whatever you ride
+    let packBike = wild ? sharpen(rivalBike(town, hard, this.trackDef), hard ? 1 + EDGE : 1) : packSpec(getBike(bikeId), this.trackDef, this.dial.even); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = sharpen(this.field.bike(packBike, dirt), this.dial.edge);
     const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(packBike);
     if (this.net) packBike = this.net.pack(this.trackDef, this.rain);
     else if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
-    if (this.field && !this.net) packBike = noBetter(packBike, { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }, this.trackDef, this.dial.edge); // heavy clothes slow you down, not them
-    const crewBike = packBike; if (claim) packBike = roadReady(packBike, this.trackDef, this.rain, this.dial.edge); // your crew rides what you could have
+    const mine = { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }; // heavy clothes slow you down, not them
+    if (this.field && !this.net && !wild) packBike = noBetter(packBike, mine, this.trackDef, this.dial.edge);
+    const crewBike = wild ? mine : packBike; // whoever rides with you keeps up with you
     // what they turn up on: every regular has a machine of their own, and
     // nobody else on the grid has one like it
     for (let i = 0; i < this.cast.length; i++) {

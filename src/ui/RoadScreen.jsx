@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import BrawlScreen from './BrawlScreen.jsx';
 import { choose, into, meeting, nameOf, settleFight } from '../game/brawl/meet.js';
-import { goOn, leaveOne, pileOf, takeAll, takeOne, tell } from '../game/brawl/spoils.js';
+import { goOn, inBag, leaveOne, pileOf, takeAll, takeOne, tell } from '../game/brawl/spoils.js';
 import { matesAfter, matesOf } from '../game/brawl/mates.js';
 import { opLine } from '../game/ops.js';
 import { roadOf } from '../game/brawl/road.js';
@@ -9,7 +9,7 @@ import { bodyOf } from '../game/brawl/roughs.js';
 import { prizeNames } from '../game/brawl/jobs.js';
 import { youOf } from '../game/brawl/you.js';
 import { RECRUITS } from '../game/faction.js';
-import { bagCount, bagSize, bagged } from '../game/barter.js';
+import { bagCount, bagSize } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
 import { percent } from '../game/life.js';
 import { saveRpg } from '../game/rpg.js';
@@ -122,9 +122,9 @@ function Plain({ items }) { // one way on, or what the sandbox offers
 
 // ---- like the barter table: what is lying there, and your bag beside it. Press a thing and it is on the other side
 function Loot({ s, on, keep, write, onGo }) {
-  const a = loadArsenal(), pile = (pileOf(s)?.things || []).map((t) => tell(t, s, a)), bag = bagged(s), full = bagCount(s), [at, setAt] = useState({ col: 0, i: 0 }), born = useRef(performance.now()), box = useRef(null), some = pile.some((t) => t.can);
-  const cols = [pile, bag, [1, 2]], col = at.col < 2 && !cols[at.col].length ? 2 : at.col, i = Math.min(at.i, cols[col].length - 1), look = col === 0 ? pile[i] : col === 1 ? { name: GOODS[bag[i][0]].name, note: GOODS[bag[i][0]].text, back: 1 } : null;
-  const done = (n) => { if (n !== s) keep(n); }, take = (k) => { const t = pile[k]; if (!t?.can) { play('back'); return; } play('pick'); done(takeOne(s, k, 1e9, write).state); }, drop = (k) => { play('move'); done(leaveOne(s, bag[k][0], 1, write)); }, all = () => { if (!some) { play('back'); return; } play('pick'); done(takeAll(s, write).state); }, press = (c, k) => (c === 0 ? take(k) : c === 1 ? drop(k) : k ? onGo() : all());
+  const a = loadArsenal(), pile = (pileOf(s)?.things || []).map((t) => tell(t, s, a)), bag = inBag(s, a), full = bagCount(s, a), [at, setAt] = useState({ col: 0, i: 0 }), born = useRef(performance.now()), box = useRef(null), some = pile.some((t) => t.can);
+  const cols = [pile, bag, [1, 2]], col = at.col < 2 && !cols[at.col].length ? 2 : at.col, i = Math.min(at.i, cols[col].length - 1), look = col === 0 ? pile[i] : col === 1 ? { ...bag[i], back: bag[i].can } : null;
+  const done = (n) => { if (n !== s) keep(n); }, take = (k) => { const t = pile[k]; if (!t?.can) { play('back'); return; } play('pick'); done(takeOne(s, k, 1e9, write).state); }, drop = (k) => { const n = leaveOne(s, bag[k].k, 1, write); play(n === s ? 'back' : 'move'); done(n); }, all = () => { if (!some) { play('back'); return; } play('pick'); done(takeAll(s, write).state); }, press = (c, k) => (c === 0 ? take(k) : c === 1 ? drop(k) : k ? onGo() : all());
   const keys = useRef(null); keys.current = (e) => {
     const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'all', Escape: 'go' }[e.key]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (e.repeat && k.length > 1) return; if (k.length > 1 && performance.now() - born.current < 500) return;
     if (k === 'ok') press(col, i); else if (k === 'all') all(); else if (k === 'go') onGo(); else if (k === 'd') { play('move'); if (col < 2 && i + 1 < cols[col].length) setAt({ col, i: i + 1 }); else setAt({ col: 2, i: some ? 0 : 1 }); } else if (k === 'u') { play('move'); if (col === 2) setAt({ col: pile.length ? 0 : bag.length ? 1 : 2, i: pile.length ? 99 : bag.length ? 99 : i }); else setAt({ col, i: Math.max(0, i - 1) }); }
@@ -132,12 +132,12 @@ function Loot({ s, on, keep, write, onGo }) {
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   useEffect(() => { box.current?.querySelector('.bt-row.on')?.scrollIntoView({ block: 'nearest' }); }, [col, i]);
-  const row = (c, k, t, n, cls, em) => <button key={c ? t.id : t.k} className={`bt-row ${col === c && i === k ? 'on' : ''} ${cls}`} data-testid={c ? `bag-${t.id}` : `loot-${t.k}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAt({ col: c, i: k }); }} onClick={(e) => { e.currentTarget.blur(); setAt({ col: c, i: k }); press(c, k); }}><i><LootPic t={t} /></i><b>{t.name}</b>{n > 1 && <u>×{n}</u>}<em className={/^\d/.test(em) ? 'n' : ''}>{em}</em></button>;
+  const row = (c, k, t, n, cls, em) => <button key={t.k} className={`bt-row ${col === c && i === k ? 'on' : ''} ${cls}`} data-testid={c ? `bag-${t.kind === 'gun' ? t.k : t.id}` : `loot-${t.k}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAt({ col: c, i: k }); }} onClick={(e) => { e.currentTarget.blur(); setAt({ col: c, i: k }); press(c, k); }}><i><LootPic t={t} /></i><b>{t.name}</b>{n > 1 && <u>×{n}</u>}<em className={/^\d/.test(em) ? 'n' : ''}>{em}</em></button>;
   return (
     <div className="rr-right road-loot" data-testid="road-loot" ref={box}><div className="rr-sheet">
       <div className="road-two">
         <section className="bt-shelf"><header><b>ON THE GROUND</b></header><div>{pile.length ? pile.map((t, k) => row(0, k, t, t.metal ? 0 : t.n, `${t.can ? '' : 'lock'} ${['gun', 'melee', 'wear'].includes(t.kind) ? 'fine' : ''}`, t.metal ? `${t.metal} SCRAP` : t.why ? t.why.replace('.', '') : '')) : <p>There is nothing left here.</p>}</div></section>
-        <section className="bt-shelf"><header><b>YOUR BAG</b><span className={full >= bagSize(s) ? 'full' : ''} data-testid="road-room">{full} of {bagSize(s)}</span></header><div>{bag.length ? bag.map(([id, n], k) => row(1, k, { kind: 'good', id, name: GOODS[id].name }, n, '', '')) : <p>It is empty.</p>}</div></section>
+        <section className="bt-shelf"><header><b>YOUR BAG</b><span className={full >= bagSize(s) ? 'full' : ''} data-testid="road-room">{full} of {bagSize(s)}</span></header><div>{bag.length ? bag.map((t, k) => row(1, k, t, t.n, t.can ? '' : 'lock', t.room > t.n ? `${t.room} PLACES` : '')) : <p>It is empty.</p>}</div></section>
       </div>
       <p className="road-note">{look ? <><b>{look.name}</b> {look.note}{look.back ? ' Click a thing to put it down.' : look.why ? ` ${look.why}` : ''}</> : `You have ${s.scrap} scrap.`}</p>
       <div className="road-acts"><button className={`${some ? '' : 'off'} ${col === 2 && i === 0 ? 'on' : ''}`} onClick={(e) => { e.currentTarget.blur(); all(); }} data-testid="road-all">TAKE EVERYTHING</button><button className={`go ${col === 2 && i === 1 ? 'on' : ''}`} onClick={(e) => { e.currentTarget.blur(); onGo(); }} data-testid="road-on">{on}</button></div>

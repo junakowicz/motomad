@@ -9,8 +9,8 @@ import { TRACKS } from '../game/tracks.js';
 import { formatTime } from '../game/Game.js';
 import { bestOn } from '../game/best.js';
 import { applyUpgrades, loadCareer, toSpend, upgradesOn } from '../game/career.js';
-import { ROAD_BIKE, getBike } from '../game/bikes.js';
-import { behindRoad } from '../game/keepup.js';
+import { getBike } from '../game/bikes.js';
+import { AREAS, CLOSE, PLAIN, areaOf, behindField, fieldAt, isHard } from '../game/regions.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, betterPrice, bikeGunIn, gunCount, lostGunIn, loadArsenal } from '../game/weapons.js';
 import { relic } from '../game/iron.js';
@@ -135,10 +135,11 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
   return i >= 0 ? i : Math.max(0, jobs.findIndex((j) => !j.haul && affords(s, j.road)));
 }
 
-// is what you ride good enough for a race for a road? (roadReady in keepup.js)
-function RoadBike({ id, track }) {
-  const bike = getBike(id), slow = Math.round(100 * behindRoad(applyUpgrades(bike, upgradesOn(bike.id, loadCareer())), track));
-  return <p className={`wl-goods ${slow > 1 ? 'slow' : ''}`} data-testid="road-bike">{slow > 1 ? `Your ${bike.name} is about ${slow}% too slow for this race. ${bike.id === ROAD_BIKE ? 'Upgrade its engine.' : 'Buy a better bike or upgrade the engine.'}` : `Your ${bike.name} is fast enough for this race.`}</p>;
+// what they ride there, and how you would do on what you have (regions.js). late: seconds behind the best of them, even if nothing goes wrong
+const lateOn = (id, town, hard, track) => behindField(applyUpgrades(getBike(id), upgradesOn(getBike(id).id, loadCareer())), town, hard, track);
+function Rivals({ id, town, c, track }) {
+  const hard = isHard(c), { bike, lvl } = fieldAt(town, hard), late = lateOn(id, town, hard, track), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
+  return <p className={`wl-goods ${late > CLOSE ? 'slow' : ''}`} data-testid="rivals">{c?.type === 'duel' ? 'Your rival has a bike' : 'The rivals have bikes'} as fast as a {bike.name}{lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''}. {late > CLOSE ? `On yours you would finish about ${by} seconds behind.` : late < -CLOSE ? 'Yours is faster.' : 'Yours is fast enough.'}</p>;
 }
 
 // The overworld: towns on a painted map, the stages as the roads between
@@ -221,6 +222,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
     const t = to, list = [...sale(t).filter(built).map(offer), tuneIn(t)].filter(Boolean), near = sale(t).filter((w) => w.known).sort((a, b) => a.left - b.left)[0], own = gearIn(t).filter((id) => !rpg.gear.includes(id)).map((id) => GEAR[id].name);
     return list.length ? `You have every part. In ${cap(t)} they build ${list[0]}${list.length > 1 ? `, and ${list.length - 1} more` : ''}` : near ? `Built in ${cap(t)}: ${offer(near)}` : own.length ? `Sold only in ${cap(t)}: ${own.join(', ')}` : null;
   })();
+  const fast4 = useMemo(() => Object.fromEntries(Object.keys(SETTLEMENTS).map((t) => [t, lateOn(bikeId, t, false, PLAIN) > CLOSE])), [bikeId]); // towns where even an ordinary race is too much for what you ride
   const gems = (t) => (t === rpg.location ? [] : rare.filter((q) => q.town === t && !q.again && q.roads < 4)); // relics that somebody there would pay with, and that you haven't got
   // the gate of an arena stands under its town, on the side where no road marks and no job are
   const pits = Object.fromEntries(Object.keys(SETTLEMENTS).map((id) => [id, arenaState(rpg, id)]).filter(([id, a]) => a.boss && (a.state === 'open' || (a.state === 'beaten' && !rpg.flags[id]))).map(([id, a]) => { // a flag says beaten all by itself
@@ -258,7 +260,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
                   <circle r="5" className="hit" /><circle r="1.9" className="ring" /><circle r=".95" className="dot" />
                   {ours && <image href={flagArt()} x="-.62" y="-7.2" width="6.2" height="7.44" />}
                   {theirs && <g data-testid={`banner-${id}`}><title>{`${POWERS[theirs].name} hold ${s.name}`}</title><image href={bannerArt(theirs)} x="-.62" y="-7.2" width="6.2" height="7.44" /></g>}
-                  <text y={ours || theirs ? -7.5 : -3.7}>{s.name}</text>
+                  <text y={ours || theirs ? -7.5 : -3.7}>{s.name}{' '}<tspan className={`wl-area ${fast4[id] ? 'hard' : ''}`} data-testid={`area-${id}`}>{areaOf(id)}</tspan></text>
                   {ours && hurt && <g transform="translate(7.1 -2.2)" className="wl-cross" data-testid={`cross-${id}`}><title>{`In ${s.name} the healer is free for you`}</title><path d="M-.62-1.7H.62V-.62H1.7V.62H.62V1.7H-.62V.62H-1.7V-.62H-.62z" /></g>}
                   {nuts(id).length > 0 && <g transform="translate(-3.6 -.3)" className="wl-nut" data-testid={`nut-${id}`}><title>{names(nuts(id))}</title><path d="M-.95-1.65H.95L1.9 0 .95 1.65H-.95L-1.9 0z" /><circle r=".75" /></g>}
                   {gems(id).length > 0 && <g transform="translate(0 3.6)" className="wl-gem" data-testid={`gem-${id}`}><title>{`In ${cap(id)} you can earn ${both(gems(id).map((q) => relic(q.key).name))}`}</title><path d="M0-1.9.5-.5 1.9 0 .5.5 0 1.9-.5.5-1.9 0-.5-.5z" /></g>}
@@ -272,6 +274,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
             <path key={trip ? 'trip' : 'look'} d="M0-1.5 1.15 1.2 0 .55-1.15 1.2z" transform="rotate(90)" className={trip ? 'wl-rider-shape trip' : 'wl-rider-shape'} style={{ offsetPath: `path("${trip ? trip.d : path}")` }} data-testid={trip ? 'trip' : undefined} />
           </svg>
           </div>
+          <p className="wl-legend" data-testid="legend"><b>1</b> to <b>{AREAS}</b>: how fast the rivals are there. <b className="hard">Red</b>: too fast for your bike.</p>
           {mail && !paper && <Envelope side={rise ? (lastLeg && came.current === rpg.location ? 'right up' : 'right') : ''} onClick={press(() => { play('pick'); setPaper('letter'); })} />}
           {map.small && <button className={`wl-zoom ${rise ? 'left' : ''}`} onClick={press(map.toggle)} data-testid="map-zoom">{map.all ? 'ZOOM IN' : 'WHOLE MAP'}</button>}
           {lastLeg && came.current === rpg.location && (
@@ -311,7 +314,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
             </React.Fragment>
           ))}
         </div>
-        {job.haul ? <section className="wl-brief haul" key={sel}><Bill H={H} q={job.haul} s={rpg} f={job.f} /></section> :
+        {job.haul ? <section className="wl-brief haul" key={sel}><Bill H={H} q={job.haul} s={rpg} f={job.f} bike={bikeId} /></section> :
         <section className="wl-brief" key={sel}>
           <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'YOUR TOWN AT BOTH ENDS' : <>{road.reversed ? 'IN THE OPPOSITE DIRECTION' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div>{road && <div className="wl-best" data-testid="leg-best">{mine ? <><small>YOUR BEST<i>{getBike(mine.bike).name}</i></small><b>{formatTime(mine.t)}</b></> : <small>NO TIME YET</small>}</div>}</div>
           <Ways f={flagState(rpg, to)} />{heldBy(rpg, to) && !c && <p className="wl-held"><img src={bannerArt(heldBy(rpg, to))} alt="" />{POWERS[heldBy(rpg, to)].name} hold this town. {owedAt(rpg, to) ? 'You have won the race for their banner. Go there and fight for it on foot.' : 'They make fuel and the healer more expensive.'}</p>}{rpg.flags[to] && !c && hurt && <p className="wl-held" data-testid="free-heal"><img src={flagArt()} alt="" />This is your town, so the healer there is free.</p>}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are going to attack this town: {ridesLeft(rpg.siege.left)}. {road ? 'If you come first on this road, they give up.' : 'Fast travel does not stop them. Go to a town next to it, ride in from there, and come first.'}</p>}
@@ -319,7 +322,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
             {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
             {c ? <><p className="wl-goal">{c.goal}</p>{c.partId && <p className="wl-goods hunt">Pays with {the(c.partName)}</p>}{c.relicId && <p className="wl-goods hunt" data-testid="relic-left">{c.left > 1 ? `This contract stays on the board for ${c.left} more rides.` : 'This contract is gone after your next ride.'}</p>}{c.trust && <p className="wl-goods hunt">Pays with the trust of {cap(SETTLEMENTS[c.trust].name)}</p>}<p>{c.by && <b className="by">{c.by} </b>}{c.desc.replace(/ The pay is the [^.]*\.$/, '')}</p></> : <><p className="wl-goal">{road ? `Ride to ${dest.name}` : 'Both towns are yours, so you do not have to race here.'}</p><p>{dest.blurb}</p></>}
             {road && !rpg.flags[to] && !c?.claim && <p className="wl-goods" data-testid="road-for">{rpg.won[`${road.trackId}>${to}`] ? (rpg.won[`${road.trackId}>${rpg.location}`] ? 'This road is won in both directions.' : `This road is won for ${cap(to)}. To win it for ${cap(rpg.location)} as well, take the contract in ${cap(to)}.`) : `This ride does not win the road for ${cap(to)}. For that you need the contract.`}</p>}
-            {c?.claim && <RoadBike id={bikeId} track={track} />}
+            {road && <Rivals id={bikeId} town={to} c={c} track={track} />}
             {road && party.length > 0 && <p className="wl-goods crew">Your crew: {both(party.map(cap))}</p>}{c?.type === 'duel' && rpg.crew.length > 0 && <p className="wl-goods crew">Only the two of you race. Your crew stays at home.</p>}
             {!c?.partId && partsIn(to).length > 0 && <p className="wl-goods hunt">You need from {cap(to)}: {few(partsIn(to), 1)}</p>}
             {!c && rareIn(rare, to).length > 0 && <p className="wl-goods hunt" data-testid="rare-there">Somebody in {cap(to)} pays with {both(rareIn(rare, to))}</p>}

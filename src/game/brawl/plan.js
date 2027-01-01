@@ -6,7 +6,7 @@
 //
 //   'robbers:ring:drums:close:scrap'     who : how they stand : ground : what they carry : why
 //
-// gen.js makes people, places and weapons out of them, as strong as you are, and
+// gen.js makes people, places and weapons out of them, as strong as people are in that area, and
 // genTalk.js the words. The last few are remembered (rpg.road.past), and the next
 // one keeps away from them, so that two in a row never look like the same fight.
 //
@@ -14,6 +14,7 @@
 //   why     what they might want; each one has its words in genTalk.js
 //   kin     people or animals: not the same animals again too soon either
 // ---------------------------------------------------------------------------
+import { soldFrom } from '../weapons.js';
 const near = (...lands) => (x) => lands.includes(x.land), beasts = (k, ...lands) => (x) => (x.prey === k ? 1.6 : lands.includes(x.land) ? 0.7 : 0);
 const ANY = ['line', 'cover', 'ring', 'near', 'far', 'split', 'tail'], ALL = ['irons', 'pistols', 'close', 'spray', 'long', 'mixed'], LAID = ['open', 'strewn', 'narrow', 'wrecks', 'drums', 'bar', 'thick'];
 export const WHO = {
@@ -25,8 +26,8 @@ export const WHO = {
   deserters: { w: () => 0.9, how: ['line', 'cover', 'near', 'far', 'tail'], arms: ['spray', 'close', 'long', 'mixed'], ground: ['open', 'strewn', 'narrow', 'thick', 'bar'], why: ['hungry', 'quiet'] },
   guards: { w: () => 0.8, how: ['line', 'cover', 'far', 'split'], arms: ['long', 'pistols', 'close', 'mixed'], ground: ['open', 'strewn', 'bar', 'narrow', 'thick'], why: ['nervous', 'price'] },
   hunters: { w: () => 1.1, how: ['line', 'ring', 'split', 'tail', 'near'], arms: ['pistols', 'irons', 'close', 'long'], ground: ['open', 'strewn', 'thick', 'wrecks'], why: ['dogs', 'scent'] },
-  posse: { w: (x) => (x.level >= 3 ? 1 : 0), how: ['line', 'far', 'split', 'tail', 'ring'], arms: ['pistols', 'long', 'spray', 'mixed'], ground: ['open', 'strewn', 'narrow', 'wrecks', 'thick'], why: ['face', 'debt'] },
-  iron: { w: (x) => (x.level >= 4 ? 1 : 0), how: ['line', 'near', 'far'], arms: ['pistols', 'close', 'long'], ground: ['open', 'strewn', 'narrow', 'wrecks', 'bar', 'thick'], why: ['guns', 'hired'] },
+  posse: { w: (x) => (x.area >= 2 ? 1 : 0), how: ['line', 'far', 'split', 'tail', 'ring'], arms: ['pistols', 'long', 'spray', 'mixed'], ground: ['open', 'strewn', 'narrow', 'wrecks', 'thick'], why: ['face', 'debt'] },
+  iron: { w: (x) => (x.area >= soldFrom('thumper') ? 1 : 0), how: ['line', 'near', 'far'], arms: ['pistols', 'close', 'long'], ground: ['open', 'strewn', 'narrow', 'wrecks', 'bar', 'thick'], why: ['guns', 'hired'] },
   thieves: { w: () => 0.9, how: ['busy', 'cover', 'line', 'far', 'split'], arms: ALL, ground: LAID, why: ['doctor', 'post'] },
   pump: { w: (x) => (near('sand', 'salt', 'stone', 'bone')(x) ? 1.1 : 0), how: ['line', 'cover', 'split', 'busy'], arms: ['irons', 'pistols', 'close', 'mixed'], ground: ['open', 'strewn', 'bar', 'drums'], why: ['water'] },
   feud: { w: (x) => (x.mates < 3 ? 1.2 : 0), how: ['line', 'cover', 'far', 'split'], arms: ['pistols', 'spray', 'long', 'mixed', 'close'], ground: ['strewn', 'wrecks', 'bar', 'thick', 'drums'], why: ['cart', 'rider'] },
@@ -34,7 +35,7 @@ export const WHO = {
   coyotes: { kin: 'beasts', w: beasts('coyote', 'sand', 'wood', 'grass'), how: ['ring', 'line', 'tail', 'split', 'busy'], arms: ['teeth'], ground: ['open', 'strewn', 'wrecks', 'thick', 'drums'], why: ['load', 'follow'] },
   rats: { kin: 'beasts', w: beasts('rat', 'city', 'ditch', 'yard'), how: ['line', 'ring', 'split', 'near'], arms: ['teeth'], ground: ['strewn', 'wrecks', 'narrow', 'drums', 'thick'], why: ['bus', 'smell'] },
   lizards: { kin: 'beasts', w: beasts('lizard', 'stone', 'green', 'yard'), how: ['busy', 'line', 'ring', 'split'], arms: ['teeth'], ground: ['open', 'strewn', 'narrow', 'thick'], why: ['warm', 'nest'] },
-  scorpions: { kin: 'beasts', w: (x) => (x.level < 4 ? 0 : beasts('scorpion', 'salt', 'bone', 'stone')(x)), how: ['line', 'ring', 'split', 'far'], arms: ['teeth'], ground: ['open', 'strewn', 'wrecks', 'thick'], why: ['camp', 'sand'] },
+  scorpions: { kin: 'beasts', w: (x) => (x.area < 3 ? 0 : beasts('scorpion', 'salt', 'bone', 'stone')(x)), how: ['line', 'ring', 'split', 'far'], arms: ['teeth'], ground: ['open', 'strewn', 'wrecks', 'thick'], why: ['camp', 'sand'] },
 };
 export const PAST = 5; // so many of them stay in the save
 const split = (p) => (typeof p === 'string' ? p.split(':') : []), good = ([who, how, ground, arms, why] = []) => Object.hasOwn(WHO, who || '') && WHO[who].how.includes(how) && WHO[who].ground.includes(ground) && WHO[who].arms.includes(arms) && WHO[who].why.includes(why);

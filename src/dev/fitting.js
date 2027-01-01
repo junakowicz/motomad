@@ -31,7 +31,7 @@ const dressedIn = (l) => [l.suit ? `suit:${l.suit}` : 'suit:race', l.lid && `lid
 const people = (list, side = 'foe') => list.map((c) => { let id = typeof c.id === 'number' ? c.name.split(' ').pop().toLowerCase() : c.id; if (known.has(id)) id = `${id}-${side}`; known.add(id); return { id, name: c.name, tint: c.colors.body, cast: c, what: `Wears ${dressedIn(c.look).join(', ')}. Rides ${c.bike.name}` }; });
 const wild = (l) => l.map((w) => castOf({ wild: w.id })), by = (p) => POWER_RIDERS.filter((r) => r.power === p);
 export const RIDERS = [
-  ['THE REGULARS', people(regulars().map(castOf))],
+  ['THE REGULARS', people(regulars().map((e) => castOf(e)))],
   ...Object.keys(POWERS).map((p) => [POWERS[p].name, people(wild(by(p)))]),
   ['THEY CAN RIDE WITH YOU', people(Object.entries(RECRUITS).filter(([, r]) => !r.power).map(([id, r]) => crew('crew', { ...r, id })))],
   ['ONLY ON SOME ROADS', people(wild(LOCALS))],

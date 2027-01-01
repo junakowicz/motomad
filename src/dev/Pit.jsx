@@ -17,6 +17,9 @@ import { afterOf, askOf, makeOne } from '../game/brawl/jobTalk.js';
 import { HAS, JOBS, KINDS as ABOUT, SLOTS, personAt, workOf } from '../game/brawl/work.js';
 import { pageOf as bannerPage } from '../game/brawl/banner.js';
 import { WHO, plan, planOf } from '../game/brawl/plan.js';
+import { REGULARS } from '../game/brawl/regulars.js';
+import { FACE, calledOf } from '../game/brawl/regularTalk.js';
+import { AREA } from '../game/regions.js';
 import { meeting } from '../game/brawl/meet.js';
 import { GOAL, gradeOf, stands } from '../game/brawl/match.js';
 import { youOf } from '../game/brawl/you.js';
@@ -51,6 +54,7 @@ const HARD = { easy: 'Easy', even: 'Even', hard: 'Hard' };
 const ROAD = [['Under a banner', HELD.map((t) => ({ road: 'banner', at: t, name: `BANNER, ${SETTLEMENTS[t].name}`, what: `${cap(inWords(POWERS[bannerIn(NEW, t)].name))}, with ${bannerPage(NEW, t).who}` }))],
   ['Jobs in the towns', Object.keys(HAS).flatMap((t) => Object.keys(JOBS).filter((id) => JOBS[id].town === t).map((id) => ({ road: 'job', job: id, at: t, name: JOBS[id].title, what: `${townName(t)}, ${cap(inWords(personAt(t, JOBS[id].by).name))}. ${HARD[JOBS[id].hard]}. You get: ${prizeNames(prizeOf(NEW, JOBS[id], { owned: {}, extra: {} })).toLowerCase()}` })))],
   ['Standing up for a town', Object.keys(STAND).map((t) => ({ road: 'stand', at: t, name: STAND[t].title, what: `For the trust of ${townName(t)}` }))],
+  ['People with a name', Object.entries(REGULARS).map(([id, [area, [who]]]) => { const F = FACE[id], towns = Object.keys(AREA).filter((t) => AREA[t] === area), at = towns.find((t) => F.who.includes(townName(t).split(' ')[0])) || towns[0], W = WHO[who]; return { road: ANYBODY, lead: id, at, plan: [who, 'line', 'strewn', W.arms[0], W.why[0]].join(':'), name: F.name, what: `Area ${area}. ${cap((F.arm === 'iron' ? MELEE[F.blow].name : `${WEAPONS[F.arm].name}${F.mark > 1 ? ` MK${F.mark}` : ''}`).toLowerCase())}. ${calledOf(id)}, ${F.who}` }; })],
   ['On the road, only once', SPECIALS.map((id) => ({ road: id, at: HOME[id], name: TALK[id].title, what: TALK[id].opts.some((o) => o.fight) ? 'Talk or fight' : 'Nobody to fight' }))]];
 const KINDS_OF = { robbers: 'Robbers', toll: 'Toll Kings', red: 'The Redline', cut: 'The Clearcut', pickers: 'People taking a wreck apart', deserters: 'Deserters', guards: 'Guards who are nervous', hunters: 'Hunters with dogs', posse: 'People looking for somebody', iron: 'Somebody in iron', thieves: 'Thieves', pump: 'People at a pump', feud: 'Two sides already at it', flag: 'People pulling down your flag', coyotes: 'Coyotes', rats: 'Rats', lizards: 'Lizards', scorpions: 'Scorpions' };
 const RIDERS = [['pip', {}], ['birch', { plate: 1 }], ['sluice', { gun: 'scatter' }]];
@@ -68,7 +72,7 @@ export function PitList({ go, past, verdict, mood }) {
         <span className="sb-play"><button className="big" onClick={() => go({ town, rung })}>FIGHT</button></span>{verdict(note, 'what is wrong with this fight?')}
       </li>); })}</ul></React.Fragment>)}
     {ROAD.map(([head, list]) => <React.Fragment key={head}><h2>{head}</h2><ul>{list.map((q) => { const note = `look road ${q.name}`, how = past[q.name]; return (
-      <li key={q.name} className={`sb-row ${mood(note)}`} data-testid={`road-${['stand', 'job', 'banner'].includes(q.road) ? `${q.road === 'stand' ? '' : `${q.road}-`}${q.job || q.at}` : q.road}`}>
+      <li key={q.name} className={`sb-row ${mood(note)}`} data-testid={`road-${['stand', 'job', 'banner'].includes(q.road) ? `${q.road === 'stand' ? '' : `${q.road}-`}${q.job || q.at}` : q.lead ? `lead-${q.lead}` : q.road}`}>
         <span className="sb-name"><b>{cap(inWords(q.name))}</b><small>{q.what}{how && <em>. {how}</em>}</small></span>
         <span className="sb-play"><button className="big" onClick={() => go(q)}>GO</button></span>{verdict(note, 'what is wrong with this one?')}
       </li>); })}</ul></React.Fragment>)}</>;
@@ -129,9 +133,9 @@ function InPit({ at, pit, bike, volume, end }) {
 const beside = (rpg, pit, bike) => { const mine = pit.mine ? matesOf(rpg, { career: loadCareer(), arsenal: loadArsenal(), bikeId: bike }) : [], more = RIDERS.filter(([id]) => !mine.some((m) => m.id === id)).map(([id, o]) => mate(id, { ...o, plate: Math.max(o.plate || 0, Math.floor(pit.level / 5)) })); return [...mine, ...more].slice(0, pit.crew); };
 // at: { road: which one, at: the town it belongs to, name, seed, plan }
 const roadSide = (at, pit, bike) => { const { rpg, ...own } = whoGoes(pit), fixed = ['stand', 'job', 'banner', ANYBODY].includes(at.road), to = fixed ? at.at : pit.to || at.at;
-    return { own, crew: beside(rpg, pit, bike), rpg: { ...rpg, scrap: Math.max(60, rpg.scrap || 0), fuel: Math.max(20, rpg.fuel || 0), location: to, ...(at.road === 'banner' && { founded: 1, flags: { ...rpg.flags, [to]: undefined }, freed: { ...rpg.freed, [to]: undefined }, owed: { [to]: { seed: at.seed ?? 7, at: null, life: 1 } } }), road: { on: { id: at.road, seed: at.seed ?? 7, from: to === 'ember' ? 'brine' : 'ember', to, track: null, ...(at.plan && { plan: at.plan }), ...(at.job && { job: at.job }) }, ...(at.work && { work: at.work, done: ALL }) } } }; };
+    return { own, crew: beside(rpg, pit, bike), rpg: { ...rpg, scrap: Math.max(60, rpg.scrap || 0), fuel: Math.max(20, rpg.fuel || 0), location: to, ...(at.road === 'banner' && { founded: 1, flags: { ...rpg.flags, [to]: undefined }, freed: { ...rpg.freed, [to]: undefined }, owed: { [to]: { seed: at.seed ?? 7, at: null, life: 1 } } }), road: { on: { id: at.road, seed: at.seed ?? 7, from: to === 'ember' ? 'brine' : 'ember', to, track: null, ...(at.plan && { plan: at.plan }), ...(at.lead && { lead: at.lead }), ...(at.job && { job: at.job }) }, ...(at.work && { work: at.work, done: ALL }) } } }; };
 function RoadTrial({ at, pit, bike, volume, end }) {
-  const [who] = useState(() => roadSide(at, pit, bike));
+  const [who] = useState(() => roadSide({ ...at, seed: at.seed ?? 1 + Math.floor(Math.random() * 999999) }, pit, bike)); // other dice every time, as on the road: who has what, and what of it still works
   const more = at.road === ANYBODY || at.work ? [{ name: 'ANOTHER ONE', test: 'pit-other', go: (s) => { const seed = 1 + Math.floor(Math.random() * 999999); end(s, anyAt({ ...pit, seed })); } }] : [];
   const back = () => end(null, null), tell = (s) => s && { name: at.name, how: { won: `Won, ${percent(s.life?.left ?? 1)}% life left`, lost: 'Lost', left: 'You left' }[s.how] || 'You talked' };
   return <Suspense fallback={<div className="race-screen" />}><Road rpg={who.rpg} bikeId={bike} setRpg={() => {}} onDone={back} trial={{ ...who.own, crew: who.crew, out: { name: 'BACK TO THE SANDBOX', test: 'pit-out', go: back }, open: quiet(volume), again: (s) => [{ name: 'AGAIN', test: 'pit-again', go: () => end(tell(s), at) }, ...more.map((m) => ({ ...m, go: () => m.go(tell(s)) })), { name: 'BACK TO THE SANDBOX', test: 'pit-back', go: () => end(tell(s), null) }] }} /></Suspense>;

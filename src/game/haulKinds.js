@@ -6,6 +6,7 @@ import { PARTS } from './parts.js';
 import { dice } from './brawl/hex.js';
 import { isGone } from './powers.js';
 import { trusts } from './quarry.js';
+import { areaOf } from './regions.js';
 import { isCabinet } from './cabinet.js';
 import { CHANCES, haulOf } from './haul.js';
 import { begin, course, hasThing, holds, shape } from './haulRun.js';
@@ -55,7 +56,8 @@ const SUITS = {
   supplies: (from, way) => MARKET[from].makes.filter((g) => MARKET[way.at(-1).to].wants.includes(g)), bag: (from, way) => MARKET[way.at(-1).to].wants.filter((g) => g !== 'glass' || way.length < 4),
   medic: () => ['x'], parcel: () => ['x'], escort: () => ['x'], hunt: () => ['x'], round: () => ['x'],
 };
-function route(kind, from, n, r, least = 2) { for (const len of [n, n - 1, n + 1, n - 2, n + 2, n - 3, n + 3].filter((k) => k >= least && k <= LONGEST)) { if (kind === 'round' && len < 3) continue; const all = ways(from, len, kind === 'round').filter((w) => SUITS[kind](from, w).length); if (all.length) return pick(r, all); } return null; }
+// no road on the way more than one area harder than where they ask you, if there is such a way at all
+function route(kind, from, n, r, least = 2) { for (const fits of [(w) => w.every((e) => areaOf(e.to) <= areaOf(from) + 1), () => true]) for (const len of [n, n - 1, n + 1, n - 2, n + 2, n - 3, n + 3].filter((k) => k >= least && k <= LONGEST)) { if (kind === 'round' && len < 3) continue; const all = ways(from, len, kind === 'round').filter((w) => fits(w) && SUITS[kind](from, w).length); if (all.length) return pick(r, all); } return null; }
 
 // ---- a job
 export function make(kind, from, seed, { legs = 3, s = null, easy = false, way = null, least = 2 } = {}) {
@@ -93,7 +95,7 @@ function BUILD({ kind, from, end, way, n, r, s, easy, seed }, W) {
     const last = i === n - 1, to = last ? 'end' : `gap${i}`, what = W.road(i), x = { ...RACE[what] }, Y = { here: town(w.from), to: town(w.to), by: x.by }, foes = (k) => mix(r, RIVALS.map((_, j) => j)).slice(0, k), st = stages[`road${i}`] = { ride: w.track, ...x, goal: say(GOAL[what === 'plain' || what === 'rain' ? (good ? 'load' : 'plain') : what], Y), ...(NOW[what] && { text: now(what, i, Y) }) };
     if (what === 'chased') st.foes = foes(4 + (r() < 0.4)); if (what === 'escort') st.foes = foes(Math.min(5, 3 + i)); if (what === 'beside') { st.foes = foes(1); st.goal = say(GOAL.beside, Y); }
     st.won = { to, text: went(w.to) };
-    if (kind === 'parcel') { const b = { id: 'back', title: say(KIND.parcel.back), text: say(KIND.parcel.has, { here: Y.to }), say: pick(r, ['That package is mine.', 'Give me the package.', 'Give it back, and don’t open it.']), fight: { most: 4, least: 2 }, won: 'You have the package back, and it is still in one piece.' }; st.lost = { to: `back${i}`, free: true, text: `Another rider has brought your package in and is now in ${Y.to} with it. You can still get it back, and this costs you no chance.` }; after.push(() => { const was = fights, by = [i - 1, i].map((k) => stages[`gap${k}`]?.fight?.cloth), spare = mix(r, CLOTH.filter((c) => !by.includes(c) && !backs.includes(c))); backs.push(spare[0]); b.fight.cloth = spare[0]; brawl(`back${i}`, b, i, to, { lost: { to: 'again', text: 'They laugh at you, and they still have the package.' }, opts: [{ label: 'Buy the package back.', scrap: -(25 + 5 * i), to, text: 'They count the money twice and give you the package back.' }] }); fights = was; }); }
+    if (kind === 'parcel') { const b = { id: 'back', title: say(KIND.parcel.back), text: say(KIND.parcel.has, { here: Y.to }), say: pick(r, ['That package is mine.', 'Give me the package.', 'Give it back, and don’t open it.']), fight: { most: 4, least: 2 }, won: 'You have the package back, and it is still in one piece.' }; st.lost = { to: `back${i}`, free: true, text: `Another rider has brought your package in and is now in ${Y.to} with it. You can still get it back, and this costs you no chance.` }; after.push(() => { const was = fights, by = [i - 1, i].map((k) => stages[`gap${k}`]?.fight?.cloth), spare = mix(r, CLOTH.filter((c) => !by.includes(c) && !backs.includes(c))); backs.push(spare[0]); b.fight.cloth = spare[0]; brawl(`back${i}`, b, i, to, { left: 'You got away, but they still have the package.', lost: { to: 'again', text: 'They laugh at you, and they still have the package.' }, opts: [{ label: 'Buy the package back.', scrap: -(25 + 5 * i), to, text: 'They count the money twice and give you the package back.' }] }); fights = was; }); }
     if (kind === 'hunt') { st.won = [{ if: '!mark', to: 'got', text: say(KIND.hunt.down, Y) }, { to: last ? 'got' : to, text: last ? say(KIND.hunt.down, Y) : say(KIND.hunt.near, Y) }]; st.lost = last ? { to: 'cornered', text: say(KIND.hunt.gone, Y) } : { to, text: say(KIND.hunt.far, Y) }; }
     if (kind === 'round') { st.lost = { to, text: 'All three rivals were in ahead of you, and that costs you a chance.' }; if (last) st.won.text = `That was ${X.START === SETTLEMENTS[w.to].name ? 'the last road, and you are back where you started' : 'the last road'}.`; }
     if (what === 'late') st.lost = { to, text: `The gate in ${Y.to} is shut, and you wait in front of it until somebody finds the key. That costs you a chance.` };
@@ -106,7 +108,7 @@ function BUILD({ kind, from, end, way, n, r, s, easy, seed }, W) {
   if (n > 3 && r() < 0.3) { const k = r(), miss = Object.keys(PARTS).filter((p) => !s?.parts?.[p]); if (k < 0.4 && miss.length) pay.part = pick(r, miss); else if (k < 0.7 && !(s && trusts(s, end))) pay.trust = end; else pay.get = pick(r, [{ bandage: 2 }, { filler: 1 }, { cream: 3 }]); }
   if (kind === 'hunt') {
     const F = { cloth: cloth[0] || 'rust', arms: 'pistols', how: 'line', most: 4, lead: [{ name: W.who.name, suit: W.who.suit, lid: W.who.lid, arm: pick(r, ['pistol', 'smg', 'scatter']), stars: Math.min(5, W.who.stars + 1), plate: 2, skin: W.who.skin, rough: she ? 1 : 0 }] };
-    stages.cornered = { fight: F, title: say(KIND.hunt.corner, { who: X.WHO }), text: say(KIND.hunt.wall), say: `Give me ${W.who.what}.`, won: { to: 'got', text: say(KIND.hunt.sits) }, lost: { to: 'again', text: say(KIND.hunt.laughs) } };
+    stages.cornered = { fight: F, title: say(KIND.hunt.corner, { who: X.WHO }), text: say(KIND.hunt.wall), say: `Give me ${W.who.what}.`, won: { to: 'got', text: say(KIND.hunt.sits) }, left: `You got away. The bike still will not start, so ${W.who.name} is still here.`, lost: { to: 'again', text: say(KIND.hunt.laughs) } };
     stages.got = { title: `YOU HAVE CAUGHT ${X.WHO}`, text: fill(W.who.why), healer: false, opts: [{ label: `Take ${W.who.what} and let ${X.them} go.`, note: 'JOB DONE. MORE XP', to: 'free' }, { label: `Take ${W.who.what} and bring ${X.them} back as well.`, note: 'JOB DONE. MORE SCRAP, LESS XP', to: 'both' }] };
     stages.free = { end: 'free', title: 'BACK HOME', text: say(END.free), pay: { ...pay, xp: Math.round((pay.xp * 1.1) / 10) * 10 } }; stages.both = { end: 'both', title: 'BACK HOME', text: say(END.both), pay: { ...pay, xp: Math.round((pay.xp * 0.8) / 10) * 10, scrap: Math.round((pay.scrap * 1.08) / 5) * 5 } };
   } else if (kind === 'round') {

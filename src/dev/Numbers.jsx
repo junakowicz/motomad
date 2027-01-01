@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Spider from './Spider.jsx';
 import { Num } from './Num.jsx';
+import { BIKES } from '../game/bikes.js';
 import { COLUMNS, DOES, FITTED, KINDS, REFERENCE, SET, WORTH, change, coinsOf, colOf, entry, everything, leverOf, lines, marksOf, measure, measured, moneyOf, ownOf, priceFor, print, rawColumns, rawOf, read, roads, rowOf, rows, rule, sane, scoreIn, seek, shopping, specOf, standout, stepsOf, typeOf } from './numbers.js';
 
 // The tab "Numbers" in the sandbox: tables, a picture, side by side, and numbers that can be tried (numbers.js does the sums).
@@ -132,7 +133,7 @@ export default function Numbers({ num: chosen, set, bal, setBal, sel, see: look3
     {look ? <Hints {...{ num, set, tries, verdict, mood, see, measuring }} /> : <>
       <div className="sb-tools">
         {pick('Show', [['table', 'In play'], ['raw', 'Raw numbers'], ['chart', 'Price and worth'], ['web', 'Spider'], ...(vs.length > 1 ? [['versus', `Side by side (${vs.length})`]] : [])], view === 'versus' && !versus ? 'table' : view, (v) => set({ view: v }))}
-        {kind === 'bike' && <span className="sb-pick">Upgrades{pick('Upgrades', Array.from({ length: FITTED.most + 1 }, (_, i) => [i, i || 'none']), parts, setParts)}{parts > 0 && <small>all {FITTED.n} of them {FITTED.cost(parts).toLocaleString('en-US')} {FITTED.coin} for one bike</small>}</span>}
+        {kind === 'bike' && <span className="sb-pick">Upgrades{pick('Upgrades', Array.from({ length: FITTED.most + 1 }, (_, i) => [i, i || 'none']), parts, setParts)}{parts > 0 && <small>all {FITTED.n} of them {FITTED.cost(parts, BIKES[0].id).toLocaleString('en-US')} {FITTED.coin} on a {BIKES[0].name}, {FITTED.cost(parts, BIKES.at(-1).id).toLocaleString('en-US')} on a {BIKES.at(-1).name}</small>}</span>}
         {(kind === 'gun' || kind === 'mount') && pick('Mark', Array.from({ length: marksOf(kind) }, (_, i) => [i + 1, `MK${i + 1}`]), lvl, setLvl)}{FARS[kind] && <span className="sb-pick">From{pick('From', FARS[kind].map((d) => [d, `${d} m`]), num.dist[kind], (d) => set({ dist: { ...num.dist, [kind]: d } }))}</span>}
         {groups.length > 0 && !versus && <select value={num.group} aria-label="Only" data-testid="group" onChange={(e) => set({ group: e.target.value })}><option value="">All of them</option>{groups.map((g) => <option key={g}>{g}</option>)}</select>}
         {!versus && <label>Costs at most<input type="text" inputMode="numeric" className="sb-max" placeholder="any" key={num.max} defaultValue={num.max} data-testid="max" onBlur={(e) => set({ max: `${parseInt(e.target.value, 10) || ''}` })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>}

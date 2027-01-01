@@ -19,6 +19,11 @@ export const UPGRADES = { // gives: what each level adds, as a part of what the 
   brakes: { name: 'BRAKES', gives: { brake: 0.06 }, desc: '+6% braking power for each level', costs: [60, 100, 140, 180, 210] },
 };
 export const ON_BIKE = Object.keys(UPGRADES);
+// The costs above are for a bike of FULL scrap. Work on a cheaper one costs less and on a dearer one more, in
+// proportion, or nobody would ever improve a cheap bike: the next one would cost less than the work
+const FULL = 1800, LEAST = 0.28;
+const shareOf = (bikeId) => Math.max(LEAST, (BIKES.find((b) => b.id === bikeId)?.price || 0) / FULL);
+export const costsOn = (key, bikeId) => UPGRADES[key].costs.map((c) => Math.round((c * shareOf(bikeId)) / 5) * 5);
 export const topOf = (key) => UPGRADES[key].costs.length;
 export const STAGES = 3; // that you can see on a bike (bikeMesh.js): of five levels one is the first, two and three the second, four and five the third
 export const stageOf = (key, lvl) => Math.min(STAGES, Math.ceil((STAGES * (lvl || 0)) / topOf(key)));
@@ -96,7 +101,7 @@ export function learn(key) {
 
 // ---- work on a machine ---------------------------------------------------------
 export function workOn(key, bikeId, c = loadCareer()) { // -> { lvl, max, cost: null when there is nothing left to do }
-  const def = UPGRADES[key], lvl = c.tuned?.[bikeId]?.[key] || 0; return { lvl, max: def.costs.length, cost: def.costs[lvl] ?? null };
+  const def = UPGRADES[key], lvl = c.tuned?.[bikeId]?.[key] || 0; return { lvl, max: def.costs.length, cost: costsOn(key, bikeId)[lvl] ?? null };
 }
 // a level more on this machine, paid for and saved -> { rpg, career, cost }, or null
 export function buyUpgrade(key, bikeId, rpg) {

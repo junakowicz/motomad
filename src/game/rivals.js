@@ -36,8 +36,8 @@ export const RIVALS = [
   R('B. WOBBLE', 'SLOW, RIDES FOR FUN', 1, { pace: 1.2, brake: 0.42, exit: 0.6, line: 0.35, weave: 2.4, slip: 0.16, react: 0.7, push: -1, form: 0.02, hang: 0.5 }),
 ];
 
-// The RIVAL SKILL dial, 1..10. 5 is the rider as written above. What it
-// does to the machine is in bikes.js (dial). Here it changes the rider: turned down they lift early, brake
+// RIVAL SKILL. level is the rung it stands for (RUNGS in bikes.js, which is also where it changes the
+// machine). Rung 5 is the rider as written above. Here it changes the rider: turned down they lift early, brake
 // timidly and make mistakes; turned up they close in on the road's perfect run,
 // and are there at 8.
 const mix = (a, b, k) => a + (b - a) * k;

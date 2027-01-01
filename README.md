@@ -192,7 +192,8 @@ whole scene draws in a few hundred calls.
   from people in towns. Every race gives experience, every level a skill point
   (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
   seven levels, each dearer than the one before. The mechanic works on engine, tyres
-  and brakes in five levels, which belong to one bike, and the dealer sells the
+  and brakes in five levels, which belong to one bike and cost in proportion to its
+  price (`costsOn` in `career.js`), and the dealer sells the
   factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
   with the engine at level 4: a bike is sold slower than that. The garage sells nothing: it shows what
   you have and takes you to whoever does the next step.
@@ -241,11 +242,22 @@ whole scene draws in a few hundred calls.
   the place of regulars, on the bikes you cannot see anywhere else.
 - **Winning a road** — a road into a town only counts for its flag if you come
   first yourself on its own contract, WIN THE ROAD TO … (`roadClaim` in `rpg.js`).
-  In that race nobody rides less than a VIPERA SENIOR with every upgrade
-  (`roadReady` in `keepup.js`), so the first bike has no chance. The map says how
-  far off yours is.
+  The rivals bring better bikes for it than for other contracts (next point).
   No other ride and no win by your crew counts. Banner races and saving a town
   under attack stay team jobs.
+- **Six areas** (`src/game/regions.js`) — a road is as hard as the town you ride
+  towards, from 1 around Ember Flat and in the west over the north-west and the
+  middle to the east and, hardest of all, the far south. The rivals there ride
+  what is sold in that area, as fast as such a bike really is, whatever you have
+  yourself: stock bikes on ordinary contracts, bikes with two to five engine
+  upgrades in a race for a road, for a banner or for a town under attack. Every
+  rider keeps their own bike where it fits, and is on another one in their own
+  colours where it does not. Nothing is locked. The map has the number beside
+  every town, red where your bike is too slow, and says for every contract what
+  they ride and about how many seconds you would finish behind. Contracts pay up
+  to three times as much in the south, and a third of that extra if they are only
+  about shooting. RIVAL SKILL decides how well they ride. No part for a bike lies
+  in a harder area than its seller, except the tooth for MILK TEETH.
 - **The three against us** — THE REDLINE, THE CLEARCUT and THE TOLL KINGS
   (`powers.js`) hold eight towns at the start, and nobody can plant a flag under
   their banner: win the banner race on a road that touches the town first, then the
@@ -359,8 +371,14 @@ whole scene draws in a few hundred calls.
 - **What the fallen leave** (`spoils.js`, `search.js`, `src/ui/Search.jsx`) — after a won fight on
   foot, on the road, in a pit or on a long haul, the picture stays and everybody who is still
   lying there has their name over them. Click one of them and their things are on a counter like
-  a dealer’s, beside your bag. What they hit you with is always there. Guns are mostly broken
-  and only worth their metal, about one in ten still works. A melee weapon you already own turns
+  a dealer’s, beside your bag. What they hit you with is always there. Nine guns in ten still
+  work (`FIND` in `spoils.js`). The first of a kind is yours, every further one goes into a stack
+  of spare guns (`spare` in `weapons.js`): you can have many of a kind, lend them to your riders
+  from the ledger or sell them, for little (`USED` in `barter.js`), because every fight leaves
+  some. Dealers improve the spare ones your riders use, one at a time, and what you pay for your
+  own gun does not depend on how many spare ones you have. A spare gun that no rider of yours
+  has takes room in the bag, 2 places for a pistol up to 6 for a thumper (`BULK` in `barter.js`),
+  and the bag has 24. Your own guns take none. A melee weapon you already own turns
   into scrap, and a dealer pays only for the metal of a found one until it has been upgraded.
   Whoever ran away took everything along. In a job made up on the spot scrap and goods go back
   to their owners.
@@ -379,11 +397,17 @@ whole scene draws in a few hundred calls.
   you and the town (`src/game/brawl/road.js`). Fight them, pay them or go round. It happens
   after about four rides in ten: least where your flag flies, most where another faction holds
   the town. Most of these fights are made up on the spot (`gen.js`): who, where they stand,
-  what they carry and what lies about, matched to your gun, armour, life and riders
-  (`match.js`). The page says EVEN or THEY’RE STRONGER before you choose. Some encounters are
+  what they carry and what lies about. How strong they are depends on the area of the town
+  (`regions.js`) and never on you: `home.js` says what a rider who belongs there has, and the
+  others are a match for that. `match.js` then works out how it stands between them and you, and
+  the page says EVEN or THEY’RE MUCH STRONGER before you choose. Better guns come with harder
+  areas, on people and in the shops (`FROM` in `weapons.js`). Twenty people have a name
+  (`regulars.js`, `regularTalk.js`), three or four in every area, each with a gun that fits it.
+  They turn up in about one of these fights in four, come back if they get away, and stay away
+  once they are beaten. Some encounters are
   written, and happen only once. Your riders get off and fight beside you, up to three of
   them, with their own gun and life; nobody dies. When you’ve won, you go through what the
-  others left: goods, clothes, scrap, and now and then a gun that still works. In seven towns
+  others left: goods, clothes, scrap, and their guns. In seven towns
   you earn trust by standing up for them in a fight like that. Hunting still works everywhere.
 - **Under the banner** (`banner.js`) — winning a banner race opens the way to the banner. To
   take it down you have to fight for it on foot. Lose, and it stays up, but you can come back
@@ -486,12 +510,15 @@ whole scene draws in a few hundred calls.
   (resolved to fractions of the stage); the builder generates the shells, portals, ceiling lights,
   parapets, girders, piers and water, and the barrier corridor physically
   narrows through them.
-- The field keeps up with what you own (`src/game/keepup.js`): over the few rides
+- Outside the wasteland the field keeps up with what you own (`src/game/keepup.js`;
+  in the wasteland only with your perks, armour and guns, see *Six areas*): over the few rides
   after a purchase the others get half of your engine, tyre and brake upgrades,
   heavier plate and harder guns, and the two best a gun on the bike once you have
   one. Same machine for all of them. RIVAL SKILL decides how close it comes to
-  yours (`dial` in `bikes.js`): up to 5 a little behind, at 8 the same with every
-  upgrade at once, at 9 and 10 3 and 6 % more engine, speed, tyre and brake.
+  yours and how well they ride (`RUNGS` and `dial` in `bikes.js`): up to 3 a little
+  behind, at 5 a clean ride is only a second or two ahead of the best of them, at 8
+  they have the same with every upgrade at once, at 9 and 10 3 and 6 % more engine,
+  speed, tyre and brake.
   They learn with your perks as well (`WISE`): the more you have chosen, the closer
   they come, up to all of it with sixteen. They also get over a hit up to a fifth
   sooner and shoot up to a fifth more often, but never so much that your armour and

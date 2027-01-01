@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { leaveOne, lying, takeAll, takeOne, tell } from '../game/brawl/spoils.js';
-import { bagCount, bagSize, bagged } from '../game/barter.js';
+import { THEIRS, inBag, leaveOne, lying, takeAll, takeOne, tell } from '../game/brawl/spoils.js';
+import { bagCount, bagSize } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
 import { item, worn } from '../game/rack.js';
 import { loadStyle } from '../game/style.js';
@@ -48,7 +48,7 @@ function About({ t, back, style }) {
 
 export default function Search({ B, s, keep, write, bikeId, touch, onDone }) {
   const [on, setOn] = useState(null), [said, setSaid] = useState(null), [sel, setSel] = useState(null), arsenal = loadArsenal(), W = useRef(null); W.current ||= B.look();
-  const folk = lying(s).map((b) => ({ ...b, things: b.things.map((t) => tell(t, s, arsenal)) })), body = folk.find((b) => b.i === on) || null, some = folk.some((b) => b.things.some((t) => t.can)), style = loadStyle();
+  const folk = lying(s).map((b) => ({ ...b, things: b.things.map((t) => tell(t, s, arsenal)) })), body = folk.find((b) => b.i === on) || null, some = folk.some((b) => b.things.some((t) => t.can)), tight = folk.some((b) => b.things.some((t) => !t.can && (t.kind === 'good' || t.kind === 'gun'))), style = loadStyle();
   const list = folk.map((b) => ({ i: b.i, name: b.name, n: b.things.length })), sig = JSON.stringify([list, on]);
   useEffect(() => { W.current.show(list, on); }, [sig]);
   const open = (i) => { setSaid(null); setOn(i); setSel(null); W.current.go(i); }; W.current.onPick = open;
@@ -57,12 +57,12 @@ export default function Search({ B, s, keep, write, bikeId, touch, onDone }) {
 
   // take what there is, from one of them or from everybody, and say what it was
   const take = (of) => {
-    const from = of == null ? folk : folk.filter((b) => b.i === of), names = from.flatMap((b) => b.things.filter((t) => t.can && !t.metal).map((t) => [t.name, t.can])), had = s.scrap; if (!from.some((b) => b.things.some((t) => t.can))) { play('back'); return; }
-    let q = s; for (const b of from) q = takeAll(q, write, b.i).state; play('pick'); keep(q); const got = [...(q.scrap > had ? [`${q.scrap - had} SCRAP`] : []), ...names.map(([n, k]) => (k > 1 ? `${n} ×${k}` : n))], rest = lying(q).find((b) => b.i === of)?.things.length;
-    setSaid({ k: 'took', t: `You took ${got.join(', ')}.${of == null && lying(q).some((b) => b.things.length) ? ' Your bag is full, so the rest stays here.' : ''}` }); if (of == null || !rest) setOn(null);
+    const from = of == null ? folk : folk.filter((b) => b.i === of), all = from.flatMap((b) => b.things); if (!all.some((t) => t.can)) { play('back'); return; }
+    const { state: q, took } = takeAll(s, write, of ?? THEIRS), gain = q.scrap - s.scrap; play('pick'); keep(q); const got = [...(gain > 0 ? [`${gain} SCRAP`] : []), ...took.map(({ k, n }) => [all.find((t) => t.k === k), n]).filter(([t]) => t && !t.metal).map(([t, n]) => (n > 1 ? `${t.name} ×${n}` : t.name))], rest = lying(q).find((b) => b.i === of)?.things.length;
+    setSaid({ k: 'took', t: `You took ${got.join(', ')}.${of == null && lying(q).some((b) => b.things.length) ? ' There is no room in your bag for the rest.' : ''}` }); if (of == null || !rest) setOn(null);
   };
   const one = (k) => { const t = body.things[k]; if (!t?.can) { play('back'); return; } play('pick'); const had = s.scrap, q = takeOne(s, k, 1e9, write, body.i).state; keep(q); if (!lying(q).find((b) => b.i === body.i)?.things.length) { setSaid({ k: 'took', t: `You took ${t.metal ? `${q.scrap - had} SCRAP` : t.name}.` }); setOn(null); } };
-  const drop = (id) => { play('move'); keep(leaveOne(s, id, 1, write, body.i)); };
+  const drop = (k) => { const q = leaveOne(s, k, 1, write, body.i); play(q === s ? 'back' : 'move'); if (q !== s) keep(q); };
   const pickOne = (d) => { const L = folk.map((b) => [b.i, W.current.body(b.i).x, W.current.body(b.i).z]), y = B.world.yawT, x = ([, a, b]) => a * Math.cos(y) - b * Math.sin(y); L.sort((a, b) => x(a) - x(b)); const n = L.findIndex(([i]) => i === sel), to = L[(n + d + L.length + (n < 0 && d < 0 ? 1 : 0)) % L.length][0]; play('move'); setSel(to); W.current.light(to); };
 
   const keys = useRef(null); keys.current = (e) => {
@@ -77,7 +77,7 @@ export default function Search({ B, s, keep, write, bikeId, touch, onDone }) {
     <div className={`mm bw sr ${body ? 'town' : ''}`} style={grunge().vars} data-testid="search" data-on={on ?? undefined}>
       {body ? <Counter key={body.i} b={body} s={s} style={style} bikeId={bikeId} touch={touch} next={others[0]} onTake={one} onDrop={drop} onAll={() => take(body.i)} onNext={() => { play('move'); const L = folk.filter((b) => b.things.length), n = L.findIndex((b) => b.i === on); open(L[(n + 1) % L.length].i); }} onBack={() => { play('back'); setOn(null); }} /> : (
         <div className="sr-strip">
-          <div><h3>{some ? 'SEE WHAT THEY HAD' : 'THERE IS NOTHING LEFT TO TAKE'}</h3><p className={said?.k || ''} data-testid="search-said">{said ? said.t : `${touch ? 'Tap' : 'Click'} somebody who is lying there to look through their things.`}</p></div>
+          <div><h3>{some ? 'SEE WHAT THEY HAD' : tight ? 'YOUR BAG IS FULL' : 'THERE IS NOTHING LEFT TO TAKE'}</h3><p className={said?.k || ''} data-testid="search-said">{said ? said.t : `${touch ? 'Tap' : 'Click'} somebody who is lying there to look through their things.`}</p></div>
           <button className={some ? 'go' : 'off'} onClick={press(() => take(null))} data-testid="search-all"><b>TAKE EVERYTHING</b>{!touch && <kbd>SPACE</kbd>}</button>
           <button className={some ? '' : 'go'} onClick={press(done)} data-testid="search-done"><b>GO ON</b>{!touch && <kbd>ESC</kbd>}</button>
         </div>
@@ -88,10 +88,10 @@ export default function Search({ B, s, keep, write, bikeId, touch, onDone }) {
 
 // one of them, and your bag: arrows and Enter, a mouse, or a finger, which looks first and takes with the second tap
 function Counter({ b, s, style, bikeId, touch, next, onTake, onDrop, onAll, onNext, onBack }) {
-  const bag = bagged(s).map(([id, n]) => ({ k: `good:${id}`, kind: 'good', id, n, name: GOODS[id].name, note: GOODS[id].text, can: n })), full = bagCount(s), size = bagSize(s), some = b.things.some((t) => t.can), [at, setAt] = useState({ col: 'their', i: 0 }), [half, setHalf] = useState('their'), box = useRef(null), turn = useRef(null), last = useRef(null);
+  const bag = inBag(s), full = bagCount(s), size = bagSize(s), some = b.things.some((t) => t.can), [at, setAt] = useState({ col: 'their', i: 0 }), [half, setHalf] = useState('their'), box = useRef(null), turn = useRef(null), last = useRef(null);
   const BTN = [['all', 'TAKE EVERYTHING', onAll, !some], ...(next ? [['next', 'NEXT', onNext, false]] : []), ['back', 'BACK', onBack, false]], L = { mine: bag, their: b.things, btn: BTN }, col = L[at.col].length ? at.col : 'btn', i = Math.min(at.i, L[col].length - 1), t = col === 'btn' ? null : L[col][i];
   if (t) last.current = { t, back: col === 'mine' }; const seen = last.current, show = seen && onTable(seen.t), you = useRef(null); you.current ||= { style, bikeId, gear: s.gear };
-  const act = (c, k) => { if (c === 'their') onTake(k); else onDrop(L.mine[k].id); };
+  const act = (c, k) => { if (c === 'their') onTake(k); else onDrop(L.mine[k].k); };
   const keys = useRef(null); keys.current = (e) => {
     const k = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r', Enter: 'ok', ' ': 'all', Escape: 'back', Backspace: 'back', Tab: 'next', n: 'next', z: 'z', x: 'x' }[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k || e.metaKey || e.ctrlKey || e.altKey) return; e.preventDefault(); if (k === 'z' || k === 'x') { turn.current?.(k === 'z' ? 1 : -1); return; } if (e.repeat && !'udlr'.includes(k)) return;
     if (k === 'all') onAll(); else if (k === 'back') onBack(); else if (k === 'next') { if (next) onNext(); } else if (k === 'ok') { if (col === 'btn') { if (BTN[i][3]) play('back'); else BTN[i][2](); } else act(col, i); }
@@ -100,7 +100,7 @@ function Counter({ b, s, style, bikeId, touch, next, onTake, onDrop, onAll, onNe
   };
   useEffect(() => { const f = (e) => keys.current(e); window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   useEffect(() => { box.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest' }); }, [col, i]);
-  const row = (c) => (q, k) => { const hot = col === c && i === k, note = c === 'mine' ? '' : q.metal ? `${q.metal} SCRAP` : q.why ? q.why.replace('.', '') : ''; return (
+  const row = (c) => (q, k) => { const hot = col === c && i === k, note = c === 'mine' ? (q.room > q.n ? `${q.room} PLACES` : '') : q.metal ? `${q.metal} SCRAP` : q.why ? q.why.replace('.', '') : ''; return (
     <button key={q.k} className={`bt-row ${hot ? 'on' : ''} ${q.can ? '' : 'lock'} ${c === 'their' && FINE.includes(q.kind) && !q.metal ? 'fine' : ''}`} data-on={hot || undefined} data-testid={c === 'mine' ? `sr-bag-${q.id}` : `sr-${q.k}`} onPointerEnter={(e) => { if (e.pointerType === 'mouse') setAt({ col: c, i: k }); }} onClick={(e) => { e.currentTarget.blur(); if (hot || e.nativeEvent?.pointerType !== 'touch') act(c, k); else { play('move'); setAt({ col: c, i: k }); } }}>
       <i><LootPic t={q} /></i><b>{q.name}</b>{q.n > 1 && !q.metal && <u>×{q.n}</u>}<em>{note}</em></button>); };
   const turnTo = (h) => () => { play('move'); setHalf(h); setAt({ col: h, i: 0 }); };

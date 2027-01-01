@@ -244,6 +244,7 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
       mode={raceMode}
       rpgMods={rpgLeg ? perkMods(rpg.perks, rpg.gear) : null}
       life={rpgLeg ? goIn(rpg) : null}
+      town={rpgLeg ? rpgLeg.road.dest : null}
       reverse={rpgLeg ? !!rpgLeg.road.reversed : false}
       banners={rpgLeg ? {
         start: SETTLEMENTS[rpgLeg.from].name,

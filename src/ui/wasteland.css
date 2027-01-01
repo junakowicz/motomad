@@ -32,6 +32,7 @@
 .wl-node text { font-family: var(--heavy); font-size: 3.7px; text-anchor: middle; letter-spacing: .06px; fill: #f6e8c8; stroke: #211007; stroke-width: .95px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .wl-node.reach > text, .wl-node.fast > text, .wl-node.here > text { pointer-events: all; cursor: pointer; }
 .wl-node .hit { fill: transparent; } .wl-node .ring { fill: #211007; stroke: #e8d2a4; stroke-width: .45; } .wl-node .dot { fill: #e8d2a4; }
+.wl-area { fill: #cfe3b0; font-size: .86em; } .wl-area.hard, .wl-node.aim .wl-area.hard { fill: #ff6a48; } .wl-legend { position: absolute; left: 1.2em; bottom: .9em; margin: 0; padding: .35em .7em; background: rgba(20,10,4,.72); color: #ecdcb8; font-size: .8em; pointer-events: none; } .wl-legend b { color: #cfe3b0; } .wl-legend .hard { color: #ff6a48; }
 .wl-node.far text { font-size: 3.3px; fill: #dcc79e; } .wl-node.far .ring { r: 1.35px; stroke: #a08a62; } .wl-node.far .dot { r: .55px; fill: #a08a62; }
 .wl-node.reach { cursor: pointer; } .wl-node.reach:hover .ring { fill: #7a2c0e; } .wl-node.reach:hover text { fill: #fff; }
 .wl-node.aim .ring { fill: #ff5a26; stroke: #fff0cc; } .wl-node.aim .dot { fill: #2a0e04; } .wl-node.aim text { fill: #ffb04a; font-size: 3.9px; }

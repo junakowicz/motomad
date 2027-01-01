@@ -58,11 +58,12 @@ function useTrouble(net, gameRef) {
 const TROUBLE = { boss: ['THE HOST IS GONE', 'The race was run on the host’s computer, so it cannot go on. It does not count, and the standings stay as they were.'], off: ['THE RACE WAS ENDED', 'The host left the race. It does not count, and the standings stay as they were.'], me: ['YOU LOST THE CONNECTION', 'Your connection to the host was broken for a moment, and the race has gone on without you.'], line: ['NO CONNECTION TO THE HOST', 'Ask the host whether the game is still open there, and check your own connection.'] };
 
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
+// town: where the road goes, out in the wasteland: that is how strong the rivals are (regions.js)
 // haul: a road out of a long one, { ride: for Game, rain, stop: how to give up } (Haul.jsx). There is no riding it again from the pause then
 // again: when there was no picture, everything from the start, the card included
 export default function RaceScreen(props) { const [n, setN] = useState(0); return <Ride key={n} {...props} again={() => setN(n + 1)} />; }
 
-function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, haul = null, onExit, again }) {
+function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, haul = null, town = null, onExit, again }) {
   const [dark, setDark] = useState(null);
   const mountRef = useRef(null), timed = !onFinished && !net && mode !== 'knockout' ? trackId : null, [mine] = useState(() => (timed ? timeOn(timed) : best)); // your own time to beat; where the last one is taken out there is none, it ends before the line
   const gameRef = useRef(null);
@@ -91,7 +92,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
       const lost = (what) => { drop(); clearInterval(asked); if (gameRef.current) { if (gameRef.current.hud.finished) return; if (!net) gameRef.current.paused = true; } setDark(what); };
-      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, ...(haul && { haul: haul.ride, rain: haul.rain }), ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
+      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, town, ...(haul && { haul: haul.ride, rain: haul.rain }), ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);

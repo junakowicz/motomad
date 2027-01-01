@@ -28,9 +28,9 @@ import { castOf, regulars } from '../game/crewRide.js';
 import { WEARS } from './fitting.js';
 import { HOUSE, bullets, empty, flood, minute, sameDice, single, strip, until } from './paper.js';
 
-const { WEAPONS, UNIQUES, LOST, BIKE_GUNS, DAMAGE_TYPES, gunAt, upgradeCost } = SHOP, { UPGRADES, ON_BIKE, MONEY, applyUpgrades, topOf } = GARAGE;
+const { WEAPONS, UNIQUES, LOST, BIKE_GUNS, DAMAGE_TYPES, gunAt, upgradeCost } = SHOP, { ON_BIKE, MONEY, applyUpgrades, costsOn, topOf } = GARAGE;
 // what can be bolted to a bike: how many levels there are, and what one level of all of it costs, everything below it too
-export const FITTED = { most: Math.max(...ON_BIKE.map(topOf)), n: ON_BIKE.length, coin: MONEY, cost: (lvl) => ON_BIKE.reduce((s, k) => s + UPGRADES[k].costs.slice(0, lvl).reduce((a, b) => a + b, 0), 0) };
+export const FITTED = { most: Math.max(...ON_BIKE.map(topOf)), n: ON_BIKE.length, coin: MONEY, cost: (lvl, bike) => ON_BIKE.reduce((s, k) => s + costsOn(k, bike).slice(0, lvl).reduce((a, b) => a + b, 0), 0) };
 const fitted = (bike, lvl) => applyUpgrades(bike, Object.fromEntries(ON_BIKE.map((k) => [k, Math.min(lvl, topOf(k))])));
 
 export const KINDS = { bike: 'Bikes', gun: 'Guns in your hand', mount: 'Guns on the bike', wear: 'Clothes', gear: 'Bike gear' };

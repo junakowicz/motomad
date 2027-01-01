@@ -1,10 +1,11 @@
 import { clean, cleanFound, hasBlow, meleePrice } from './melee.js';
 import { extras } from './career.js';
 import { missing } from './parts.js';
+import { AREA, areaOf } from './regions.js';
 
 // ---------------------------------------------------------------------------
 // The Tyrian layer, part 1: a front-weapon slot with buyable archetypes and
-// power levels. Scrap buys the gun from the dealer in any town (barter.js), and
+// power levels. Scrap buys the gun from a dealer (barter.js; FROM says in which towns), and
 // more scrap pushes its power level.
 // Stats per level: cd (s between shots), pellets/spread (cone), dmg (hit
 // points chipped off vehicles), stun (multiplier on the base stun you
@@ -307,7 +308,18 @@ const KEY = 'motomad-arsenal';
 
 // owned, mounts: id -> level, the same for every one of that kind. extra: 'gun:second' or
 // 'auto:laser' -> how many more than one (career.js)
-const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {}, melee: {}, found: {}, blow: null };
+// spare: the guns out of the factory you took from people in fights, once you have one of your own. id -> the level of each, the best
+// first. They are for your riders and for barter, and they have nothing to do with yours: what you pay to improve your own does not count
+// them, and each of them gets better by itself. Everywhere else one of them is called 'spare:smg'
+const DEFAULTS = { owned: { pistol: 1 }, equipped: 'pistol', mounts: {}, mount: null, extra: {}, spare: {}, melee: {}, found: {}, blow: null };
+// Where there are guns out of the factory, by area (regions.js): from FROM on people on the road carry one, and dealers have it one area before that.
+// The pistol is everywhere
+export const FROM = { smg: 2, scatter: 3, rail: 4, thumper: 5 };
+export const soldFrom = (id) => Math.max(1, (FROM[id] || 1) - 1), sells = (town, id) => areaOf(town) >= soldFrom(id), firstSold = (id) => Object.keys(AREA).filter((t) => AREA[t] === soldFrom(id)); // firstSold: the nearest towns that have it
+export const isSpare = (id) => typeof id === 'string' && id.startsWith('spare:') && !!WEAPONS[id.slice(6)];
+export const sparesOf = (id, a = loadArsenal()) => a.spare?.[id.replace(/^spare:/, '')] || [];
+export const withSpares = (a, id, levels) => { const x = id.replace(/^spare:/, ''), spare = { ...a.spare, [x]: [...levels].sort((p, q) => q - p).slice(0, 99) }; if (!levels.length) delete spare[x]; return { ...a, spare }; };
+const cleanSpares = (raw) => Object.fromEntries(Object.entries(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}).filter(([id, l]) => WEAPONS[id] && Array.isArray(l)).map(([id, l]) => [id, l.filter((n) => Number.isInteger(n) && n >= 1 && n <= 3).sort((p, q) => q - p).slice(0, 99)]).filter(([, l]) => l.length));
 export const gunCount = (key, a = loadArsenal()) => { const [kind, id] = key.split(':'); return (kind === 'auto' ? a.mounts : kind === 'melee' ? a.melee : a.owned)?.[id] ? 1 + (a.extra?.[key] || 0) : 0; };
 const canBeMany = (a) => (key) => { const [kind, id] = key.split(':'); return kind === 'auto' ? !!(BIKE_GUNS[id] && a.mounts[id]) : kind === 'gun' && !!((LOST[id] || UNIQUES[id] || WEAPONS[id]?.price) && a.owned[id]); };
 
@@ -317,10 +329,10 @@ export function loadArsenal() {
     if (raw) {
       const a = JSON.parse(raw);
       const q = { ...DEFAULTS, ...a, owned: { ...DEFAULTS.owned, ...(a.owned || {}) }, mounts: { ...(a.mounts || {}) } };
-      const melee = clean(a.melee); return { ...q, melee, found: cleanFound(a.found, melee), blow: typeof a.blow === 'string' ? a.blow : null, extra: extras(a.extra, canBeMany(q)) };
+      const melee = clean(a.melee); return { ...q, melee, found: cleanFound(a.found, melee), blow: typeof a.blow === 'string' ? a.blow : null, extra: extras(a.extra, canBeMany(q)), spare: cleanSpares(a.spare) };
     }
   } catch { /* fresh rider */ }
-  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {}, melee: {}, found: {} };
+  return { ...DEFAULTS, owned: { ...DEFAULTS.owned }, mounts: {}, extra: {}, spare: {}, melee: {}, found: {} };
 }
 
 export function saveArsenal(a) {

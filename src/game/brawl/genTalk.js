@@ -1,4 +1,5 @@
 import { TOLL } from './road.js';
+import { FACE, introOf } from './regularTalk.js';
 
 // ---------------------------------------------------------------------------
 // The words for a fight that nobody has written down (plan.js, gen.js). First
@@ -140,8 +141,8 @@ export function sceneOf(P, x, first = '') {
   return first ? `${first} ${stands(far, o, n)}` : stands(N, o, n);
 }
 export function pageOfPlan(P, x0, walls) {
-  const W = WHY[P.who][P.why], x = { ...x0, ask: TOLL(x0.level) };
-  return { title: W.title, story: W.story || null, own: W.own || [], text: [sceneOf(P, x, W.feud ? W.feud(x) : ''), groundLine(P.ground, walls), W.say ? W.say(x) : ''].filter(Boolean).join(' '), opts: W.opts(x), won: W.won, find: W.find, fx: W.fx };
+  const W = WHY[P.who][P.why], x = { ...x0, ask: TOLL(x0.area) };
+  return { title: x.lead ? FACE[x.lead].name : W.title, story: W.story || null, own: W.own || [], text: [sceneOf(P, x, W.feud ? W.feud(x) : ''), groundLine(P.ground, walls), x.lead ? introOf(x.lead, { alone: x.n === 1, met: x.met }) : '', W.say ? W.say(x) : ''].filter(Boolean).join(' '), opts: W.opts(x), won: W.won, find: W.find, fx: W.fx };
 }
 
 // ---- what you are up against, in plain words: how many, what they carry, how much they have on

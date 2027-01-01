@@ -575,7 +575,7 @@ export default function HubScreen({ hunting = false, met = null, onMet, rpg, set
           {node.contract && <RoadPlate c={node.contract} />}
           {node.prey && <PreyPlate kind={node.prey} town={townId} />}
           {node.bout && <BoutPlate p={node.bout} rpg={rpg} side={node.side} />}
-          {node.haul && <Bill H={haulsHere()} q={node.haul} s={rpg} slim />}
+          {node.haul && <Bill H={haulsHere()} q={node.haul} s={rpg} slim bike={bikeId} />}
           {node.way && <WayPlate w={node.way} town={townId} />}{node.work && <WorkPlate w={node.work} />}
           {node.gear && <GearPlate id={node.gear} rpg={rpg} />}
           {node.arm && <ArmPlate id={node.arm} rpg={rpg} guns={guns} />}

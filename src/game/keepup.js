@@ -1,5 +1,4 @@
-import { ON_BIKE, UPGRADES, applyUpgrades, topOf } from './career.js';
-import { EDGE, ROAD_BIKE, getBike, surfaceMods } from './bikes.js';
+import { UPGRADES, applyUpgrades, topOf } from './career.js';
 import { tuneBike } from './gear.js';
 import { BIKE_GUNS, handGun, loadArsenal, lvlOf } from './weapons.js';
 import { mountedGun } from './crewRide.js';
@@ -11,7 +10,10 @@ import { PERKS_MOST } from './perks.js';
 // harder, and on the two best of them a gun on the bike, once you have one.
 //
 //   - The machine is the same for all of them, and it is never more than yours,
-//     unless RIVAL SKILL is at 9 or 10 (dial in bikes.js), or the race is for a road (roadReady).
+//     unless RIVAL SKILL is at 9 or 10 (dial in bikes.js). Out in the wasteland it is not
+//     yours at all but what is ridden around there (regions.js), and of what follows here only
+//     your perks and parts count for it, not the bike or the work on it. Armour, life and guns
+//     are the same everywhere.
 //     Nothing here looks at where anybody is in the race.
 //   - They are a few rides behind. What you buy is all yours on the first ride
 //     after it; then the field closes in, and stops short of you.
@@ -58,26 +60,6 @@ export function yours(up, mods = {}, a = loadArsenal()) {
     fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.4 * (1 / (mods.gunCd ?? 1) - 1)) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
     body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount, craft: 1 + Math.min(1, (mods.perks || 0) / PERKS_MOST),
   };
-}
-
-// ---- a race for a road ------------------------------------------------------
-// On the contract that wins a road (claim: roadClaim in rpg.js) nobody comes on less than ROAD_BIKE with
-// everything a mechanic can do to it, and one step of RIVAL SKILL on top (EDGE), whatever you ride. At RIVAL
-// SKILL 5 a clean ride on the bike you begin with is some 20 seconds too slow, with all its upgrades still two
-// or three, and VIPERA SENIOR with all of them is just fast enough. With more under you than that they follow
-// you as they always do. Every other ride, and your own crew, keep to the rule that nobody has more than you.
-export const DONE_UP = Object.fromEntries(ON_BIKE.map((k) => [k, topOf(k)]));
-const roadBike = () => applyUpgrades(getBike(ROAD_BIKE), DONE_UP);
-export function roadReady(b, def, wet = false, edge = 1) {
-  const f = roadBike(), e = edge * (1 + EDGE), m = surfaceMods(def, b), y = surfaceMods(def, f), o = { ...b }; if (wet) f.grip *= 0.84;
-  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.max(b[k], (e * f[k] * y[k]) / m[k]);
-  o.brake = Math.max(b.brake, e * f.brake); for (const k of ['maxLean', 'leanSpeed']) o[k] = Math.max(b[k], f[k]); return o;
-}
-// How much longer a road takes on this bike than on that one: 0.15 is 15 % slower. What clean rides on four roads
-// and thirteen bikes came to: top speed is worth about half of itself, pull an eighth, and the rest next to nothing
-export function behindRoad(b, def) {
-  const f = roadBike(), m = surfaceMods(def, b), y = surfaceMods(def, f), part = (k) => (f[k] * y[k]) / (b[k] * m[k]);
-  return part('topSpeed') ** 0.52 * part('accel') ** 0.12 - 1;
 }
 
 const load = () => { try { const f = JSON.parse(localStorage.getItem(KEY)); return f && ALL.every((k) => f[k] === undefined || f[k] >= 1) ? f : null; } catch { return null; } };

@@ -43,7 +43,7 @@ export default function Haul({ rpg, setRpg, bikeId: riding, onDone, onOut, trial
 
   if (at.k === 'ride') {
     const { leg } = at, { road } = leg, over = (results, earned) => { keep(rode(s, leg, results, earned, real)); setAt((a) => ({ ...a, told: 1 })); };
-    return <RaceScreen key={`haul${at.n}`} bikeId={bikeId} trackId={road.trackId} mode={leg.mode} rpgMods={perkMods(s.perks, s.gear)} life={goIn(s)} reverse={!!road.reversed} banners={{ start: SETTLEMENTS[leg.from].name, finish: SETTLEMENTS[road.dest].name }}
+    return <RaceScreen key={`haul${at.n}`} bikeId={bikeId} trackId={road.trackId} mode={leg.mode} rpgMods={perkMods(s.perks, s.gear)} life={goIn(s)} town={road.dest} reverse={!!road.reversed} banners={{ start: SETTLEMENTS[leg.from].name, finish: SETTLEMENTS[road.dest].name }}
       hunt={leg.hunt} contract={leg.game} grid={leg.grid} brief={leg.brief} best={leg.best} onFinished={over} haul={{ ride: { Ride: HaulRide, ...leg.haul }, rain: leg.rain, stop }} leg={{ dest: SETTLEMENTS[road.dest].name, summary: null, haul: 1, page: at.told ? screen(true) : null }} onExit={() => setAt({ k: 'page' })} />;
   }
   if (at.k === 'fight') {

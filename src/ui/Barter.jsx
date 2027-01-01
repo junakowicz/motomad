@@ -125,7 +125,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
   const level = () => { const e = even(T.give, T.take, mine, their); play('pick'); setT({ give: e.give, take: e.take }); if (e.short) say('short', ` ${e.short} more.`); else if (e.over) say('over'); };
   const offer = () => {
     const r = strike(rpg, town, id, T.give, T.take, ctx);
-    if (!r.ok) { play('back'); say(r.why === 'short' && r.by > w.take * 0.5 ? 'far' : r.why, r.why === 'short' ? ` ${r.by} short.` : r.why === 'bag' ? ` ${r.by} too many.` : ''); return; }
+    if (!r.ok) { play('back'); say(r.why === 'short' && r.by > w.take * 0.5 ? 'far' : r.why, r.why === 'short' ? ` ${r.by} short.` : r.why === 'bag' ? ` You need ${r.by} more ${r.by > 1 ? 'places' : 'place'}.` : ''); return; }
     setT({ give: {}, take: {} }); setDone((d) => d + 1); setAt((q) => ({ ...q, i: 0, col: q.col === 'btn' ? 'their' : q.col })); say(w.fuel ? 'fuelswap' : L.give.some(([r]) => r.kind === 'bike') ? 'sold' : !w.take && !L.take.length ? 'gift' : !w.give ? 'take' : 'deal'); onStrike(r);
   };
   const BTN = [['even', 'BALANCE', level, !any], ['offer', 'OFFER', offer, !any], ['talk', 'TALK', onTalk, false], ['leave', 'LEAVE', onClose, false]];
@@ -151,7 +151,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
   // a finger looks first and moves with the second tap; a mouse has already looked
   const cells = (col) => L[col].map(([r, n], i) => { const on = at.col === col && row === r; return <Row key={r.key} r={r} n={n} on={on} side={col} hot={col === 'mine' && r.key === `good:${like}`} worn={(col === 'mine' || col === 'give') && (r.under || (r.kind === 'wear' && dress.includes(r.id)))} onSee={() => { if (!many && !on) setAt({ col, i }); }} onPick={(e) => { const mouse = e.nativeEvent?.pointerType !== 'touch'; if (on || mouse) { setAt({ col, i }); act(col, r, n); } else { play('move'); setAt({ col, i }); } }} />; });
   const shelfOf = (col) => { const out = [], all = cells(col); let sec = null; L[col].forEach(([r], i) => { if (r.sec !== sec) { sec = r.sec; const name = SECS.find((q) => q[0] === sec)?.[1]; if (name) out.push(<h4 key={sec}>{name}</h4>); } out.push(all[i]); }); return out; };
-  const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); }, days = nextDelivery(rpg, id), full = bagCount(rpg);
+  const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(); }, days = nextDelivery(rpg, id), full = bagCount(rpg, ctx.arsenal);
   return (
     <div className="bt" ref={box} data-testid="barter">
       <div className="bt-who"><b>{person.name}</b><span>{person.role}</span></div>

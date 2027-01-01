@@ -24,19 +24,21 @@ const AI_GUNS = ['pistol', 'smg', 'scatter', 'rail', 'thumper']; // weapon frame
 const ochre = () => `#${FACTION.color.toString(16)}`, FIELD = ['purge', 'duel', 'escort']; // a function: these files import each other in a ring
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function castOf(e) {
-  if (e.wild) return wildCast(e.wild); // the four who only ride in LAST ONE STANDING
+// rides: out in the wasteland, (the bike they own, a number of theirs) -> { bike, engine }, what they come on around here (regions.js)
+export function castOf(e, rides = null) {
+  if (typeof rides !== 'function') rides = null; // .map(castOf) hands it a number
+  if (e.wild) { const w = wildCast(e.wild); return rides && typeof e.wild === 'string' ? { ...w, ...rides(w.bike, w.number) } : w; } // the four who only ride in LAST ONE STANDING
   if (e.side === 'foe') { // one of the twelve: everything hangs on their number, whoever else turned up
-    const { i } = e, R = RIVALS[i], look = LOOKS[i], bike = bikeOf(R.name), hue = (i * 0.31) % 1;
+    const { i } = e, R = RIVALS[i], look = LOOKS[i], own = bikeOf(R.name), { bike, engine } = rides ? rides(own, i) : { bike: own }, hue = (i * 0.31) % 1;
     const body = new THREE.Color().setHSL(hue, 0.46, 0.4), accent = new THREE.Color().setHSL((hue + 0.5) % 1, 0.35, i % 2 ? 0.82 : 0.22);
     const colors = { body: body.getHex(), accent: accent.getHex(), rider: look.rider, helmet: i % 3 === 0 ? 0xeeeeee : body.getHex() };
-    if (bike.stock) Object.assign(colors, bike.colors, { rider: look.rider }); // you should know it when you see it
+    if (bike.stock && bike === own) Object.assign(colors, bike.colors, { rider: look.rider }); // you should know it when you see it
     // the grid is ranked, so the front of it rides in heavier plate and better
     // hardware. The silhouette is honest: the armour you can see is the armour
     // you have to chew through.
     const tier = i < 2 ? 3 : i < 5 ? 2 : i < 9 ? 1 : 0;
     return { side: 'foe', id: i, i, friend: false, name: R.name, tag: R.tag, stars: R.stars, style: R.style, look, bike, colors, number: i,
-      dot: `#${(bike.stock ? new THREE.Color(bike.tag || bike.colors.body) : body).getHexString()}`, tier, rank: tier, armorMax: 70 + 30 * tier, engine: levelOf('engine', i < 3 ? 3 : i < 7 ? 2 : i < 10 ? 1 : 0),
+      dot: `#${(bike.stock && bike === own ? new THREE.Color(bike.tag || bike.colors.body) : body).getHexString()}`, tier, rank: tier, armorMax: 70 + 30 * tier, engine: engine ?? levelOf('engine', i < 3 ? 3 : i < 7 ? 2 : i < 10 ? 1 : 0),
       gun: AI_GUNS[(i * 3 + 1) % AI_GUNS.length], gunLvl: 1, power: 1, mount: null, robot: false };
   }
   const k = e.kit, bike = getBike(k.bike), relic = !!UNIQUES[k.gun];

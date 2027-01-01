@@ -49,7 +49,7 @@ export const JOBS = {
   neon: J('neon', 'healer', 'THE FALSE AMBULANCE', 'hard', 'wear:hood', 'wear:plank', 'good:filler:1'),
   copper: J('neon', 'maker', 'THE CABLE UNDER THE ROAD', 'even', 'wear:spanner', 'wear:tools', 'good:bandage:2'),
   night: J('neon', 'more', 'THE TRAM CLEANERS', 'hard', 'gun:smg', 'gun:scatter', 'good:filler:1'),
-  gorge: J('gorge', 'dealer', 'A BOX OF DETONATORS', 'hard', 'gun:thumper', 'gun:rail', 'good:filler:1'),
+  gorge: J('gorge', 'dealer', 'A BOX OF DETONATORS', 'hard', 'gun:rail', 'gun:scatter', 'good:filler:1'),
   air: J('gorge', 'healer', 'AIR FOR THE MINE', 'even', 'wear:gas', 'wear:lid:mask', 'good:bandage:2'),
   kampong: J('kampong', 'maker', 'THE RACING ENGINE', 'even', 'part:hubmotor', 'wear:hump', 'good:bandage:2'),
   boy: J('kampong', 'dealer', 'THE BOY FROM THE END HOUSE', 'even', 'wear:pelt', 'wear:nails', 'good:bandage:2'),
@@ -63,7 +63,7 @@ export const JOBS = {
   tomorrow: J('tomorrow', 'elder', 'A TENT ON THE LAWN', 'easy', 'wear:coat', 'wear:scarf', 'good:bandage:2'),
   monomer: J('monomer', 'elder', 'BEADS SOLD AS SALT', 'even', 'wear:tools+good:bandage:2', 'good:filler:1+good:bandage:1'),
   marrow: J('marrow', 'maker', 'THE YOUNG BIKE', 'hard', 'wear:spine', 'wear:plank', 'good:bandage:2'),
-  bitomer: J('bitomer', 'elder', 'PEOPLE WITH CROWBARS', 'hard', 'gun:rail', 'gun:thumper', 'good:filler:1'),
+  bitomer: J('bitomer', 'elder', 'PEOPLE WITH CROWBARS', 'hard', 'gun:thumper', 'gun:rail', 'good:filler:1'),
 };
 export const jobsOf = (town) => Object.keys(JOBS).filter((id) => JOBS[id].town === town);
 

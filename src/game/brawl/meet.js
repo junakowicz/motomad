@@ -14,13 +14,17 @@ import { dice } from './hex.js';
 import { SAID, afterOf, pageOf as jobPage, pageOfMade } from './jobTalk.js';
 import { endJob, jobAt } from './jobs.js';
 import { rider } from './kinds.js';
-import { goalOf, wordFor } from './match.js';
+import { goalOf, odds as oddsOf, wordFor } from './match.js';
+import { areaOf } from '../regions.js';
+import { CAP, RICH, homeSide } from './home.js';
 import { planOf } from './plan.js';
 import { ANYBODY, LAND, MEET, TOLL, around, roadOf } from './road.js';
 import { TALK } from './roadTalk.js';
 import { STAND, pageOf } from './stand.js';
 import { JOBS } from './work.js';
 import { leftBy, packOf, pileFrom } from './spoils.js';
+import { MET, metOne } from './regulars.js';
+import { calledOf } from './regularTalk.js';
 import { MOST, guest } from './mates.js';
 import { RECRUITS, flagState } from '../faction.js';
 
@@ -32,10 +36,11 @@ import { RECRUITS, flagState } from '../faction.js';
 // and banner.js for the ones that belong to a town; spoils.js has the things on
 // the ground.
 //
-// How hard it is depends on what you and your riders have on and in your hands
-// right now, and never on the town: match.js looks at you, and gen.js makes the
-// others about as strong. Nothing here can end a game. Losing costs what losing
-// in the pit does, and they go through your pockets on top.
+// How hard it is depends on the town you ride towards, and never on you: home.js
+// says who belongs there, gen.js makes the others a match for somebody like that,
+// and match.js works out how it stands between them and you. Nothing here can end
+// a game. Losing costs what losing in the pit does, and they go through your
+// pockets on top.
 // ---------------------------------------------------------------------------
 const Cap = (t) => t.toLowerCase().replace(/(^|[ -])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 export const nameOf = (town) => Cap(SETTLEMENTS[town]?.name || town);
@@ -62,19 +67,19 @@ const specOf = (s, on, n) => { // n: how many of yours are there
 const pageFor = (s, on, F, x) => (on.id === ANYBODY ? F.page : on.id === 'stand' ? pageOf(on.to) : on.id === 'job' ? F?.page || jobPage(s, on.job) : on.id === 'banner' ? bannerPage(s, on.to) : TALK[on.id]);
 // somebody of that level with a pistol and nothing else, for whoever does not say who is standing there
 export const plainSide = (s) => ({ you: rider(gunAt('pistol', 1), {}, { level: levelFromXp(s.xp), bag: {} }), mates: [] });
-// the fight itself, the same one however often it is asked for: { name, ground, foes, odds .. }. side: { you, mates } as rules.js wants them, with the
-// life they have now. A little less of it, and it is a little less of a fight
+// the fight itself, the same one however often it is asked for, whoever asks: { name, ground, foes, odds .. }. side: { you, mates } as rules.js wants
+// them, with the life they have now. Only the odds depend on them, and how much room there is for others
 export function fightAt(s, on, side = plainSide(s), o = {}) {
-  const x = { ...around(s, on), mates: side.mates.length }, fuel = ['sand', 'city', 'yard', 'ditch'].includes(x.land) ? 1 : 0, J = on.id === 'job' ? jobAt(s, on.to, on.job)?.made && jobAt(s, on.to, on.job) : null, P = on.id === ANYBODY ? planOf(on.plan) : J ? planOf(J.made.p) : null, W = P ? null : specOf(s, on, side.mates.length); if (!P && !W) return null;
-  const helper = W?.guest ? guest(W.guest) : null, G = P ? muster(P, x, side, on.seed, J ? { mood: J.hard, ...o } : o) : gather({ ...W, goal: goalOf(W.mood || 'even', side.you, side.mates) + (W.more || 0) + (W.miss || 0), guests: helper ? [helper] : [], room: (W.room || seats(side.mates.length)) - 1 - side.mates.length }, side, on.seed);
-  const odds = Math.min(0.97, Math.max(0.05, G.odds - (W?.miss || 0))), foes = G.foes, men = foes.filter((f) => !f.beast).length, beasts = foes.length - men, base = pageBase(s, x, side.mates.length), say = { ...base, n: foes.length, men, dogs: beasts, guests: G.guests.length, cloth: G.cloth, odds }, walls = WALLS[x.land] || WALLS.sand, page = J ? pageOfMade(J, G.plan, say, walls) : P ? pageOfPlan(G.plan, say, walls) : null;
+  const area = areaOf(on.to), home = homeSide(area), cap = CAP[area], came = side.mates.length, room = seats(came) - 1 - came, x = { ...around(s, on), mates: came }, fuel = ['sand', 'city', 'yard', 'ditch'].includes(x.land) ? 1 : 0, J = on.id === 'job' ? jobAt(s, on.to, on.job)?.made && jobAt(s, on.to, on.job) : null, P = on.id === ANYBODY ? planOf(on.plan) : J ? planOf(J.made.p) : null, W = P ? null : specOf(s, on, home.mates.length); if (!P && !W) return null;
+  const helper = W?.guest ? guest(W.guest) : null, G = P ? muster(P, x, home, on.seed, { cap, came, room, lead: on.lead, ...(J && { mood: J.hard }), ...o }) : gather({ ...W, cap, goal: goalOf(W.mood || 'even', home.you, home.mates) + (W.more || 0) + (W.miss || 0), guests: helper ? [helper] : [], room: W.room ? W.room - 1 - came : room }, home, on.seed);
+  const foes = G.foes, odds = Math.min(0.97, Math.max(0.02, oddsOf(side.you, [...side.mates, ...G.guests.map((g) => g.a)], foes, G.tilt) - (W?.miss || 0))), men = foes.filter((f) => !f.beast).length, beasts = foes.length - men, base = pageBase(s, x, side.mates.length), say = { ...base, n: foes.length, men, dogs: beasts, guests: G.guests.length, cloth: G.cloth, odds, lead: foes.some((f) => f.own) ? on.lead : null, met: roadOf(s).folk[on.lead] === MET }, walls = WALLS[x.land] || WALLS.sand, page = J ? pageOfMade(J, G.plan, say, walls) : P ? pageOfPlan(G.plan, say, walls) : null;
   const how = G.how, word = P ? G.plan.ground : W.ground || 'strewn', ground = groundOf(word, x.land, { with: page?.own || W?.own || [], beasts: !men, fuel, mid: middle(how) }); place(foes, lay(on.seed, ground), how, dice(on.seed + 9));
-  foes.forEach((f, i) => { f.pack = packOf(f, on.seed * 131 + i * 17 + 3); }); const q = sight(foes);
+  foes.forEach((f, i) => { f.pack = packOf(f, on.seed * 131 + i * 17 + 3, { rich: RICH[area] }); }); const q = sight(foes);
   return { name: '', foes, guests: G.guests, ground, how, word, plan: G.plan || null, mood: G.mood || W?.mood || 'even', goal: G.goal, odds, page, men, beasts, facts: factLines(q), stands: wordFor(odds) };
 }
 
 // ---- what is in front of you. n: how many of yours got off with you
-const pageBase = (s, x, n) => { const toll = TOLL(x.level), r = roadOf(s); return { ...x, town: nameOf(x.to), home: nameOf(x.from), mates: n, toll: Math.min(toll, s.scrap), owe: toll + 6, pass: r.pass, share: lifeOf(s).at }; };
+const pageBase = (s, x, n) => { const toll = TOLL(x.area), r = roadOf(s); return { ...x, town: nameOf(x.to), home: nameOf(x.from), mates: n, toll: Math.min(toll, s.scrap), owe: toll + 6, pass: r.pass, share: lifeOf(s).at }; };
 export const viewOf = (s, on, n = 0) => pageBase(s, around(s, on), n);
 const bagOf = (s, id) => s.bag?.[id] || 0;
 export function meeting(s, side = plainSide(s), on = roadOf(s).on, o = {}) {
@@ -96,7 +101,7 @@ function effects(s, fx, on) { // -> { state, level, xp, life, trust, pass }
   const { q, level } = gain(s, fx?.xp || 0), out = { xp: fx?.xp || 0, level, life: 0, trust: null, pass: 0 }; let n = q;
   if (fx?.life) { const was = lifeOf(n).at; n = give(n, fx.life); out.life = lifeOf(n).at - was; } if (fx?.trust) { if (!trusts(n, on.to)) { n = { ...n, vouch: { ...n.vouch, [on.to]: 1 } }; out.trust = on.to; } } if (fx?.pass) { n = { ...n, road: { ...roadOf(n), pass: 1 } }; out.pass = 1; } return { state: n, ...out };
 }
-const close = (s, on, list, who = null) => ({ ...s, road: { ...roadOf(s), on: null, pile: pileFrom(on.id, list, who) } });
+const close = (s, on, list, who = null, fell = false) => ({ ...s, road: { ...roadOf(s), on: null, pile: pileFrom(on.id, list, who), ...(on.lead && { folk: metOne(roadOf(s).folk, on.lead, fell) }) } });
 
 // whoever asked you, and what they say when you are back
 const after = (M, how, kept) => (M.job ? { id: M.job.who.id, line: afterOf(M.job, how, kept) } : null);
@@ -114,9 +119,9 @@ export function settleFight(s, { how, out = null, used = {}, down = [], mates = 
   const on = roadOf(s).on; if (!M || !on || on.id !== M.on.id) return null; const T = M.T, won = how === 'won', S = M.stand, home = S || M.banner, wild = !!M.F && !M.F.men, r = bodies(s, { how, out, used, mates }); let q = r.state;
   const e = effects(q, won ? { ...T.fx, xp: M.job?.made ? XP / 2 + down.length : XP + 2 * down.length + (T.fx?.xp || 0) } : null, on); q = e.state; const lost = how === 'lost' && !home ? Math.min(STRIP, Math.floor(q.scrap * LOSS)) : 0, fuel = how === 'left' && !home ? Math.min(4, Math.floor(q.fuel)) : 0;
   // what somebody gives you, or what was in the car, lies on nobody: it is on the last page
-  const made = !!M.job?.made, L = won && !(made && wild) ? leftBy(down, undefined, made ? ['gun', 'melee', 'junk', 'wear'] : null) : { who: null, things: [] }, list = won && !made ? [...L.things, ...things(T.find, on.seed)] : L.things; q = close({ ...q, scrap: q.scrap - lost, fuel: q.fuel - fuel }, on, list, L.who); if (on.id === 'stand') q = { ...q, road: { ...q.road, stood: { ...q.road.stood, [S]: q.legsRidden || 0 } } }; let prize = null, kept = []; if (M.job) ({ state: q, prize, kept } = endJob(q, S, M.job.id, how, keep === saveRpg));
+  const fell = !!on.lead && down.some((a) => a.own === on.lead), made = !!M.job?.made, L = won && !(made && wild) ? leftBy(down, undefined, made ? ['gun', 'melee', 'junk', 'wear'] : null) : { who: null, things: [] }, list = won && !made ? [...L.things, ...things(T.find, on.seed)] : L.things; q = close({ ...q, scrap: q.scrap - lost, fuel: q.fuel - fuel }, on, list, L.who, fell); if (on.id === 'stand') q = { ...q, road: { ...q.road, stood: { ...q.road.stood, [S]: q.legsRidden || 0 } } }; let prize = null, kept = []; if (M.job) ({ state: q, prize, kept } = endJob(q, S, M.job.id, how, keep === saveRpg));
   if (M.banner) { const o = owedAt(q, M.banner), owed = { ...q.owed }; delete owed[M.banner]; if (won) q = { ...q, owed, freed: { ...q.freed, [M.banner]: 1 } }; else if (o) q = { ...q, owed: { ...owed, [M.banner]: { seed: o.seed, at: q.legsRidden || 0, life: lifeOf(q).at } } }; } keep(q);
-  const got = carried(mates), text = won ? `${out && !(out.left > 0) && got ? `You were knocked out, and ${got.replace('Your', 'your')} finished the fight without you. ` : ''}${line(T.won, M.x)}${M.job?.made && !wild ? ' Their scrap and goods go back to the owners, but you can keep the weapons.' : ''}` : M.banner ? `${how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'} ` : ''}${line(T[how], M.x)}` : S ? (how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'}` : 'You get away from there and go back to town.') : how === 'lost' ? `${wild ? 'They lost interest in you and left you lying by the road.' : 'They searched your pockets and left you lying by the road.'} ${got ? `${got} brought you to ${M.x.town}.` : `Somebody from ${M.x.town} came by with a cart and took you along.`}` : 'You get back to the bike and take a long way round.';
+  const got = carried(mates), text = won ? `${out && !(out.left > 0) && got ? `You were knocked out, and ${got.replace('Your', 'your')} finished the fight without you. ` : ''}${line(T.won, M.x)}${M.job?.made && !wild ? ' Their scrap and goods go back to the owners, but you can keep the weapons.' : ''}${M.F?.foes.some((f) => f.own) ? (fell ? ` You will not see ${calledOf(on.lead)} again.` : ` ${calledOf(on.lead)} got away.`) : ''}` : M.banner ? `${how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'} ` : ''}${line(T[how], M.x)}` : S ? (how === 'lost' ? `You wake up in ${M.x.town}. ${got ? `${got} carried you into town.` : 'Somebody has carried you into town.'}` : 'You get away from there and go back to town.') : how === 'lost' ? `${wild ? 'They lost interest in you and left you lying by the road.' : 'They searched your pockets and left you lying by the road.'} ${got ? `${got} brought you to ${M.x.town}.` : `Somebody from ${M.x.town} came by with a cart and took you along.`}` : 'You get back to the bike and take a long way round.';
   return { state: q, summary: { how, title: M.title, stand: S, after: after(M, how, kept), banner: M.banner, freed: won && M.banner ? M.banner : null, roads: won && M.banner ? roadsLeft(q, M.banner) : null, prize, kept, text, lost, wild, fuel, find: list.length, xp: e.xp, trust: e.trust, pass: e.pass, level: e.level, life: r.life, mates: r.mates } };
 }
 // what is still between you and your own flag there
