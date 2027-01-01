@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SETTLEMENTS, loadRpg } from '../game/rpg.js';
-import { ALL, pageOf } from '../game/plotBeats.js';
+import { ALL, pageOf, quietAt } from '../game/plotBeats.js';
 import { LETTER } from '../game/southTalk.js';
 import { EVERY, LATER, LONG } from '../game/plot.js';
 import { mapSheet } from '../ui/wastelandMap.js';
@@ -14,7 +14,7 @@ import '../ui/wasteland.css';
 const KINDS = [['start', 'The first time somebody opens the map'], ['need', 'What people in a town without a flag say'], ['now', 'What they say once the flag is up'], ['road', 'Two towns with a flag, and help between them'], ['veil', 'Letters from Mother Veil, after so many flags'], ['quiet', 'Why the Quiet happened, after so many flags, and the day Version Nine is beaten'], ['area', 'The first time in a new area'], ['foe', 'The hostile factions']];
 const SHOWN = { start: 0, need: 3, now: 8, road: 12, veil: 0, area: 6, foe: 5 };
 function saveFor(page) { // a made-up save in which this page could come
-  const towns = Object.keys(SETTLEMENTS), n = ['veil', 'quiet'].includes(page.kind) ? +page.id.split(':')[1] || 16 : SHOWN[page.kind], must = ['now', 'road'].includes(page.kind) ? page.towns : [], not = page.kind === 'need' ? page.towns : [];
+  const towns = Object.keys(SETTLEMENTS), v = page.id.split(':')[1], n = page.kind === 'veil' ? +v : page.kind === 'quiet' ? (v === 'end' ? 16 : quietAt(v)) : SHOWN[page.kind], must = ['now', 'road'].includes(page.kind) ? page.towns : [], not = page.kind === 'need' ? page.towns : [];
   const flags = Object.fromEntries([...new Set([...must, ...towns.filter((t) => !not.includes(t))])].slice(0, n).map((t) => [t, 1])), first = page.kind === 'start';
   return { ...loadRpg(), founded: +!first, letter: +!first, xp: first ? 0 : 4000, legsRidden: first ? 0 : 30, location: page.towns[0] || 'ember', flags, goal: null, ended: 0 };
 }

@@ -281,7 +281,7 @@ whole scene draws in a few hundred calls.
   (every four once you have done forty) it shows one page about it: what people in
   a town without a flag go through, what has changed in a town that has one, help
   that came along a joined road, or a letter from Mother Veil. Fourteen pages, from
-  2 to 18 flags, tell why the Quiet happened (`QUIET` in `plotTalk.js`): Version Nine,
+  2 to 15 flags, tell why the Quiet happened (`QUIET` in `plotTalk.js`): Version Nine,
   the program in Bitomer, had seen that every disaster led to something better in the
   long run, and that people and machines who have everything come to a dead end. So it
   burned a small part to save the whole, and it waits for people to end it too. What

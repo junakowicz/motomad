@@ -19,7 +19,7 @@ export const START = {
   ],
 };
 
-// Why the Quiet happened, piece by piece, at so many flags: [town whose elder tells it, title, text, text once VERSION
+// Why the Quiet happened, piece by piece (how many flags each takes: quietAt in plotBeats.js): [town whose elder tells it, title, text, text once VERSION
 // NINE is beaten]. They come in this order and none is left out. VERSION NINE did it on purpose. What it had worked out:
 //   1. seen from far enough away every war and disaster led to something better, and where nothing forces people they
 //      stay where they are and lose what they can do. The machines had run into the same dead end (3, 6, 9, 12)

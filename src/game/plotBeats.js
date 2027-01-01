@@ -45,6 +45,11 @@ export function pageOf(id, s) {
 }
 export const ALL = ['start', ...towns.flatMap((t) => [`need:${t}`, `now:${t}`]), ...ROADS.map((r) => `road:${r.trackId}`), ...Object.keys(VEIL).map((n) => `veil:${n}`), ...Object.keys(QUIET).map((n) => `quiet:${n}`), 'quiet:end', ...Object.keys(AREAS).map((n) => `area:${n}`), ...Object.keys(FOES).map((id) => `foe:${id}`)];
 
+// How many flags it takes until a page about the Quiet may come: one more for each, from 2 on. The last flags go up quickly
+// one after another, so the last page has to be due well before them. The numbers in QUIET are only names, older saves know them.
+const LATE = 12;
+export const quietAt = (n) => 2 + Object.keys(QUIET).indexOf(String(n));
+
 // what is true at the moment, the most fitting first
 function fits(s) {
   const here = s.location, aim = s.founded ? aimOf(s) : null, near = ROADS.filter((r) => r.a === here || r.b === here).map((r) => (r.a === here ? r.b : r.a)), order = [...new Set([here, aim, ...near, ...towns].filter(Boolean))];
@@ -63,8 +68,8 @@ function news(s) {
 // -> the page that the map should show now, or null
 export function nextPage(s) {
   const n = news(s); if (n) return { ...pageOf(n[0], s), also: n[1] }; if (!isDue(s)) return null;
-  const { seen } = plotOf(s), last = seen.at(-1)?.split(':')[0], why = Object.keys(QUIET).find((n) => !seen.includes(`quiet:${n}`)); // why the Quiet happened: the next piece as soon as there are flags enough, at most every third page, so that the towns and the next flag are not forgotten
-  if (why && s.founded && +why <= flagCount(s) && !seen.slice(-2).some((id) => id.startsWith('quiet:'))) return { ...pageOf(`quiet:${why}`, s), also: [] };
+  const { seen } = plotOf(s), last = seen.at(-1)?.split(':')[0], why = Object.keys(QUIET).find((n) => !seen.includes(`quiet:${n}`)); // why the Quiet happened: the next piece as soon as there are flags enough, at most every third page, so that the towns and the next flag are not forgotten. Every second one near the end, or fast players would miss the last of them
+  if (why && s.founded && quietAt(why) <= flagCount(s) && !seen.slice(flagCount(s) < LATE ? -2 : -1).some((id) => id.startsWith('quiet:'))) return { ...pageOf(`quiet:${why}`, s), also: [] };
   // everything once. What a town suffers and what has become better take turns, whatever letter came in between, and so do the sorts within each. Then again from the one you read longest ago
   const l = fits(s), fresh = l.filter((id) => !seen.includes(id)), sort = (q) => q.split(':')[0], good = (q) => ['now', 'road'].includes(sort(q)), plain = seen.filter((q) => good(q) || ['need', 'foe'].includes(sort(q)));
   const turn = !!plain.length && !good(plain.at(-1)), side = fresh.filter((q) => good(q) === turn), before = plain.filter((q) => good(q) === turn).at(-1);
