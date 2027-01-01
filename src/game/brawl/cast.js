@@ -13,6 +13,7 @@ import { grunge } from '../materials.js';
 import { person } from '../physique.js';
 import { styledColors, playerLook } from '../style.js';
 import { getBike } from '../bikes.js';
+import { upgradesOn } from '../career.js';
 import { cubes, infight, wish } from '../voxel.js';
 import { peltOf } from './pelt.js';
 import { mend, putOn } from '../wounds.js';
@@ -208,7 +209,7 @@ function body(w, a, look, paint, base, mark, mat) {
   const p = new Person(w, a, r, gun, { mat, long: LONG.has(weaponBase(base)), tall: 1.76 * (look.build?.tall || 1) }); p.heft = HEFT[weaponBase(base)] || 6; if (a.foe && a.armed === false) p.fists = true; return p; // somebody who only came with a tyre iron
 }
 function mine(w, a, you = {}, mat) {
-  const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0 }); fitTownGear(pm, you.gear || []);
+  const b = getBike(you.bikeId || undefined), pm = createBikeMesh(styledColors(b.colors, you.style), w.def.open ? b.style : 'sport', 7, playerLook(you.style), true), r = pm.rider; applyGearVisuals(pm, { weaponId: you.gun || 'pistol', weaponLvl: you.gunLvl || 1, tint: you.tint || null, armourLvl: you.plate || 0, ...(w.def.open && ((up) => ({ engineLvl: up.engine, upgrades: up }))(upgradesOn(b.id))) }); fitTownGear(pm, you.gear || []);
   w.livery = new Livery({ px: lvl.paint }); w.livery.dress(pm, 'me', 2); r.group.removeFromParent(); w.disp.push(pm.mat);
   if (w.def.open) { poseBike(pm, 0.4, 0, 0); pm.group.position.set(-1.9, 0, 11.4); pm.group.rotation.set(0, 2.7, -0.13); pm.group.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); w.scene.add(pm.group); } else pm.group.traverse((o) => { o.geometry?.dispose(); }); // out here it stands where you got off it
   r.afoot(); poseFolk(r);
