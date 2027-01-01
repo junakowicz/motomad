@@ -39,10 +39,11 @@ import { PARTS, missing, partDeal, partWith } from './parts.js';
 import { SECTIONS, item, owns, putOn, stock, takeOff, wearPrice, worn } from './rack.js';
 import { lentCount, lentTo, RECRUITS } from './faction.js';
 import { howTrust } from './quarry.js';
+import { perkRoom } from './perks.js';
 import { MELEE, SOLD, blowsIn, hasBlow, meleePrice, meleeWorth, metalOf, used } from './melee.js';
 
 export const BAG = 24; // pieces of plain goods that fit on a motorcycle
-export const bagSize = (s) => (s?.gear || []).reduce((n, id) => n + (GEAR[id]?.room || 0), BAG); // and what else you have to put them in
+export const bagSize = (s) => (s?.gear || []).reduce((n, id) => n + (GEAR[id]?.room || 0), BAG + perkRoom(s)); // and what else you have to put them in
 const RESALE = 0.4, BACK = 0.6; // of the list price: what they give for your things, and what they want to part with them again
 const RIDES = 4; // between deliveries
 const RELIC = { pistol: 420, smg: 480, scatter: 540, rail: 680, thumper: 760, gear: 440, suit: 780, helmet: 420, shoulders: 400 }; // nobody sells one, so somebody had to put a number on them

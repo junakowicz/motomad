@@ -91,7 +91,7 @@ export function meeting(s, side = plainSide(s), on = roadOf(s).on, o = {}) {
 // ---- what comes of it
 const line = (v, x) => (typeof v === 'function' ? v(x) : v || '');
 export function things(list, seed) { const r = dice(seed * 53 + 11); return (list || []).flatMap(([k, n]) => (k === 'good' ? Array.from({ length: n }, () => ({ k: `good:${PLAIN[Math.floor(r() * PLAIN.length)]}`, n: 1 })) : [{ k, n }])); }
-function gain(s, xp) { const q = { ...s, xp: s.xp + xp }, up = levelFromXp(q.xp) - levelFromXp(s.xp); if (up > 0) q.pendingPerks = (q.pendingPerks || 0) + up; return { q, level: up > 0 ? levelFromXp(q.xp) : null }; }
+function gain(s, xp) { const q = { ...s, xp: s.xp + xp }, up = levelFromXp(q.xp) - levelFromXp(s.xp); return { q, level: up > 0 ? levelFromXp(q.xp) : null }; }
 function effects(s, fx, on) { // -> { state, level, xp, life, trust, pass }
   const { q, level } = gain(s, fx?.xp || 0), out = { xp: fx?.xp || 0, level, life: 0, trust: null, pass: 0 }; let n = q;
   if (fx?.life) { const was = lifeOf(n).at; n = give(n, fx.life); out.life = lifeOf(n).at - was; } if (fx?.trust) { if (!trusts(n, on.to)) { n = { ...n, vouch: { ...n.vouch, [on.to]: 1 } }; out.trust = on.to; } } if (fx?.pass) { n = { ...n, road: { ...roadOf(n), pass: 1 } }; out.pass = 1; } return { state: n, ...out };

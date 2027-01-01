@@ -21,6 +21,7 @@ import { BIKES, getBike } from '../game/bikes.js';
 import BikeBars from './BikeBars.jsx';
 import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../game/style.js';
 import { BODY, plainly } from '../game/physique.js';
+import { PERKS_ALL, PERKS_MOST, nextPerk, perksDue } from '../game/perks.js';
 import { PERKS, SETTLEMENTS, loadRpg, saveRpg, levelFromXp } from '../game/rpg.js';
 import { wares } from '../game/wares.js';
 import { lentTo, takeBack } from '../game/faction.js';
@@ -215,11 +216,11 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
       return { id, name: UPGRADES[id].name, lvl, max, note: cost === null ? 'COMPLETE' : `${lvl} OF ${max}`, bike: applyUpgrades(b, up), then: cost === null ? null : applyUpgrades(b, { ...up, [id]: lvl + 1 }),
         text: cost === null ? `Every step is done. ${workDoes(id, bikeId, up)}` : <><b>The next step:</b> {workDoes(id, bikeId, up)} {does4you('maker', `does it for ${cost} scrap`)}</>, acts: cost === null ? [] : seeThem('maker', { page: 'work' }) };
     }); }
-    if (at === 'skills') { const got = rpg.perks.filter((id) => PERKS[id]), ahead = Object.keys(PERKS).length - got.length; return [...IDS.map((id) => {
+    if (at === 'skills') { const got = rpg.perks.filter((id) => PERKS[id]), ahead = PERKS_MOST - got.length, due = perksDue(rpg), at = nextPerk(rpg); return [...IDS.map((id) => {
       const lvl = career.skills[id], cost = nextPrice(career, id);
       return { id, name: SKILLS[id].name, lvl, max: TOP, note: `${lvl} OF ${TOP}`, text: cost === null ? `${does(id, lvl)} You have learned all of it.` : <><b>The next level:</b> {gain(id, lvl)} {does4you('healer', `teaches it for ${inPoints(cost)}`)}</>, acts: cost === null ? [] : seeThem('healer', { page: 'teach' }) };
     }), ...got.map((id) => ({ id, sec: 'perk', name: PERKS[id].name, note: 'PERK', text: `${PERKS[id].desc} It works only in the wasteland.`, acts: [] })),
-    ...(ahead ? [{ id: 'perks', sec: 'perk', dim: true, name: got.length ? `${ahead} MORE PERKS` : 'NO PERK YET', note: '', text: 'A perk costs nothing. Every new level lets you choose one, until you have all eight. You choose it on the map of the wasteland, and it works only there.', acts: [] }] : [])]; }
+    ...(ahead ? [{ id: 'perks', sec: 'perk', dim: true, name: got.length ? `${ahead} MORE ${ahead > 1 ? 'PERKS' : 'PERK'}` : 'NO PERK YET', note: '', text: `A perk costs nothing and works only in the wasteland. You choose it on the map there. ${due ? 'You can choose one now.' : `The next one comes at level ${at}.`} There are ${PERKS_ALL} perks, and you can have ${PERKS_MOST} of them.`, acts: [] }] : [])]; }
     if (at === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, n = lvl ? pieces('gun', id) : 1, cost = factoryPrice(id, lvl, n), on = lvl > 0 && arsenal.equipped === id, h = held('gun', id, on);
       return { id, name: d.name, dim: !lvl, text: `${d.blurb}${many('gun', id)}${h.say}${cost === null ? '' : lvl ? ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${cost} scrap.` : ` ${does4you('dealer', `sells it for ${cost} scrap`)}`}`, kind: `w:${id}`, lvl, max: d.levels.length, tiers: true, on, note: on ? 'CARRIED' : h.note || (lvl ? 'YOURS' : `${cost} SCRAP`),

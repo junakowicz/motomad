@@ -1,7 +1,8 @@
 import React from 'react';
 import { IDS, SKILLS, TOP, allLearned, freePoints, gain, inPoints, nextPrice, pointsAt, xpForLevel } from '../game/skills.js';
 import { loadCareer, toSpend } from '../game/career.js';
-import { PERKS, loadRpg } from '../game/rpg.js';
+import { loadRpg } from '../game/rpg.js';
+import { perksDue } from '../game/perks.js';
 import './points.css';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +54,6 @@ export function levelSays() {
   const s = loadRpg(), c = loadCareer(), n = freePoints(c, s.xp), out = [];
   if (toSpend(s.xp, c)) out.push(`You have ${n === 1 ? 'a skill point' : inPoints(n)}. You can use ${n === 1 ? 'it' : 'them'} to learn a skill from any healer.`);
   else if (n && !allLearned(c)) out.push(`You have ${inPoints(n)}, and the next level costs ${Math.min(...IDS.map((k) => nextPrice(c, k) ?? 99))}.`);
-  if (s.legsRidden > 0 && s.pendingPerks > 0 && Object.keys(PERKS).some((id) => !s.perks.includes(id))) out.push('You can choose a perk on the map.');
+  if (s.legsRidden > 0 && perksDue(s) > 0) out.push('You can choose a perk on the map.');
   return out.join(' ');
 }

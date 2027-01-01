@@ -23,6 +23,7 @@ import { ATTEMPTS, atStake, attempt, bossPay } from './bosses.js';
 import { payFor, relic, spent, won } from './iron.js';
 import { comeOut } from './life.js';
 import { rollRoad } from './brawl/road.js';
+import { PERKS, perkMods, spread } from './perks.js';
 import { levelFromXp, sound, xpForLevel } from './skills.js';
 
 const KEY = 'motomad-rpg';
@@ -155,55 +156,8 @@ export function fuelCost(road, state) {
   return Math.round(road.km * 2 * mul);
 }
 
-// --------------------------------------------------------------------- perks
-export const PERKS = {
-  tailgater: {
-    name: 'TAILGATER', mods: { draft: 1.45 },
-    desc: 'The slipstream behind another bike pulls you 45% harder.',
-  },
-  deadeye: {
-    name: 'DEADEYE', mods: { gunCd: 0.78 },
-    desc: 'All your guns fire 22% faster.',
-  },
-  ironhide: {
-    name: 'IRONHIDE', mods: { armour: 0.82 },
-    desc: 'Hits and rocket blasts stun you for 18% less time.',
-  },
-  deadmans: {
-    name: 'DEAD MAN’S THROTTLE', mods: { selfStun: 0.6 },
-    desc: 'When another rider shoots you, you are stunned for 40% less time.',
-  },
-  scraprat: {
-    name: 'SCRAP RAT', mods: {},
-    desc: 'You earn 30% more scrap.',
-  },
-  coldfocus: {
-    name: 'COLD FOCUS', mods: { focus: 1.35 },
-    desc: 'You have 35% more bullet time.',
-  },
-  leadwrist: {
-    name: 'LEAD WRIST', mods: { gunStun: 1.25 },
-    desc: 'The riders you hit are stunned for 25% longer.',
-  },
-  wastelander: {
-    name: 'WASTELANDER', mods: {},
-    desc: 'Every ride costs 25% less fuel.',
-  },
-};
-
-// multiplies applied inside Game from the owned perk set
-export function perkMods(perks, gear = []) {
-  const m = { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 };
-  for (const id of perks) {
-    const p = PERKS[id];
-    if (!p) continue;
-    for (const k in p.mods) m[k] *= p.mods[k];
-  }
-  // town parts: each touches its own key, or stacks on a perk's
-  for (const id of gear) for (const [k, v] of Object.entries(GEAR[id]?.mods || {})) m[k] = (m[k] ?? 1) * v;
-  m.gear = gear;
-  return m;
-}
+// -------------------------------------------------------------- perks: perks.js
+export { PERKS, perkMods };
 
 // ------------------------------------------------------------------ levelling
 export { xpForLevel, levelFromXp }; // skills.js has the numbers
@@ -213,23 +167,7 @@ export { xpForLevel, levelFromXp }; // skills.js has the numbers
 // else's page. -> { xp, gain, was, level }
 export function gainXp(n) {
   const s = loadRpg(), gain = Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0, was = levelFromXp(s.xp); if (!gain) return { xp: s.xp, gain, was, level: was };
-  s.xp += gain; const level = levelFromXp(s.xp); s.pendingPerks += level - was; saveRpg(s); return { xp: s.xp, gain, was, level };
-}
-
-// deterministic 3-perk offer for a given level-up (unowned first)
-export function perkOffer(level, owned) {
-  const pool = Object.keys(PERKS).filter((id) => !owned.includes(id));
-  const out = [];
-  let seed = level * 2654435761 >>> 0;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  while (out.length < Math.min(3, pool.length)) {
-    const pick = pool[Math.floor(rnd() * pool.length)];
-    if (!out.includes(pick)) out.push(pick);
-  }
-  return out;
+  s.xp += gain; saveRpg(s); return { xp: s.xp, gain, was, level: levelFromXp(s.xp) };
 }
 
 // ------------------------------------------------------------------ contracts
@@ -432,14 +370,14 @@ export function raidHere(state) { const roads = roadsFrom(state.location); retur
 const half = (c) => c && { ...c, reward: Math.round((c.reward * WAGE) / 5) * 5 };
 // what becomes of one of the three -> new state, or null
 export function settlePower(state, id, how) {
-  const s = endPower(state, id, how); if (!s) return null; s.xp += WISER; s.pendingPerks += levelFromXp(s.xp) - levelFromXp(state.xp); return s;
+  const s = endPower(state, id, how); if (!s) return null; s.xp += WISER; return s;
 }
 
 // a machine lies on its side in the arena of the town you are in -> { state, summary }
 // out: what the fight left of you (Flesh.out() in life.js). Losing one costs no life: the attempt is the price
 export function applyBoss(state, out = null) {
   const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], after = comeOut(state, out), s = { ...after.state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
-  const up = levelFromXp(s.xp) - levelFromXp(state.xp); s.pendingPerks += up; saveRpg(s); return { state: s, summary: { scrap, xp, first, life: after.news, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
+  const up = levelFromXp(s.xp) - levelFromXp(state.xp); saveRpg(s); return { state: s, summary: { scrap, xp, first, life: after.news, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
 }
 
 // it won, or you left in the middle -> { state, summary: { road: { trackId, from } | null, tries, chances } }
@@ -481,7 +419,7 @@ export function contractDone(contract, results, earned) {
 // ------------------------------------------------------------------ save file
 const DEFAULTS = {
   scrap: 20, fuel: 34, fuelMax: 44,
-  xp: 0, perks: [], pendingPerks: 0,
+  xp: 0, perks: [], saw: [], // what you have chosen, and the three you chose from the last time: perks.js
   location: 'ember', legsRidden: 0,
   gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, asked: {}, wear: [], // the settlements' side of things
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
@@ -501,7 +439,7 @@ export const firstScrap = DEFAULTS.scrap;
 export function loadRpg() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const old = JSON.parse(raw), s = { ...DEFAULTS, ...old, xp: sound(old.xp), pendingPerks: Number.isInteger(old.pendingPerks) && old.pendingPerks > 0 ? old.pendingPerks : 0 }; if (!old.powers) s.freed = settled(s); return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
+    if (raw) { const old = JSON.parse(raw), q = { ...DEFAULTS, ...old, xp: sound(old.xp) }, s = 'pendingPerks' in old ? spread(q) : q; if (!old.powers) s.freed = settled(s); return s.met?.patch && (s.met.reception || s.met.temp) && !s.met.hotfix ? { ...s, met: { ...s.met, hotfix: 1 } } : s; } // two people used to share one id
   } catch (e) { /* fresh rider */ }
   return { ...DEFAULTS };
 }
@@ -558,7 +496,6 @@ export function applyLegResult(state, { road, contract }, results, earned, { hau
   const before = levelFromXp(s.xp);
   s.xp += xp;
   const after = levelFromXp(s.xp);
-  if (after > before) s.pendingPerks += after - before;
   const told = contract?.key ? { who: contract.by, text: roadJob(contract.key)[contractOk ? 'won' : 'lost'] } : null; // whoever wanted it done has heard
   const news = afterLeg(s, { road, contract }, results, earned); // the crew, and whose road it is now
   if (!haul) {

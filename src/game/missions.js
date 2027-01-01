@@ -14,7 +14,8 @@
 //     effort what it costs you, roughly in scrap: the cheapest one is suggested
 // ---------------------------------------------------------------------------
 import { pointsOf } from './skills.js';
-import { SETTLEMENTS, ROADS, PERKS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
+import { nextPerk } from './perks.js';
+import { SETTLEMENTS, ROADS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { ROAD_BIKE, getBike } from './bikes.js';
 import { behindRoad } from './keepup.js';
 import { BIKE_GUNS, LOST, loadArsenal } from './weapons.js';
@@ -268,7 +269,7 @@ export function rumours(s, own = owns()) {
 
 // what a level brings, for the bar on the faction page
 export function levelBrings(level, s) {
-  const slot = SLOTS.indexOf(level), perk = s.perks.length + s.pendingPerks < Object.keys(PERKS).length;
+  const slot = SLOTS.indexOf(level), at = nextPerk(s), perk = at !== null && at <= level;
   return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : `${pointsOf(level) > 1 ? 'Two skill points' : 'A skill point'}${perk ? ' and a perk' : ''}`;
 }
 export const levelOf = (s) => levelFromXp(s.xp), roadsTotal = ROADS.length * 2;

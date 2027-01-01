@@ -11,6 +11,7 @@
 import { SUITS } from './suits.js';
 import { LIDS } from './lids.js';
 import { WEAR, SLOTS, fits } from './wear.js';
+import { SUM, addMods } from './mods.js';
 
 export const SECTIONS = [['suit', 'SUIT'], ['helmet', 'HELMET'], ...SLOTS];
 const FREE = ['suit:race', 'lid:road', 'lid:cross'];
@@ -67,8 +68,7 @@ export const STATS = {
   spanner: { breach: 1.08 }, bottles: { mend: 1.12 }, cape: { draft: 1.05 }, coat: { plate: 4, rain: 1.04 }, hump: { top: 1.01, draft: 1.03 }, humpalu: { top: 1.01, lean: 1.02 }, spine: { plate: 10 },
   chain: { plate: 5 }, rope: { brake: 1.02 }, scarf: { mend: 1.06 }, tools: { recharge: 1.04 }, pots: { plate: 3 },
 };
-const SUM = ['plate', 'life', 'regen', 'shut', 'grow'], DRY = 1 / 0.84; // rain takes a sixth of the grip, and nothing gives you more than that back
-export function addMods(a, b) { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = SUM.includes(k) ? (o[k] || 0) + v : (o[k] ?? 1) * v; if (o.rain > DRY) o.rain = DRY; return o; }
+export { addMods };
 export const worn = (st) => { st = known(st) || {}; return [st.suit && `suit:${st.suit}`, st.lid && `lid:${st.lid}`, ...Object.values(st.wear || {}).map((v) => v?.[0])].filter((id) => id && item(id)); };
 export const wearMods = (st) => worn(st).filter((id) => id.includes(':') || fits(st, id)).reduce((m, id) => addMods(m, STATS[id]), {}); // st: a style, or somebody's `dress`; no room for it, so it is not on you
 const pc = (v) => `${Math.round(Math.abs(v - 1) * 100)}%`, SAY = {

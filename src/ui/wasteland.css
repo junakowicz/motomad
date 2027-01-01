@@ -99,6 +99,7 @@
 .wl-cards { display: flex; gap: calc(var(--u) * 3); margin-top: calc(var(--u) * 4); transform-style: preserve-3d; transform: rotateY(calc(var(--mx, 0) * 7deg)) rotateX(calc(var(--my, 0) * -5deg)); }
 .wl .wl-card { width: calc(var(--u) * 40); min-height: calc(var(--u) * 46); display: flex; flex-direction: column; border: calc(var(--u) * 3) solid transparent; border-image: var(--steel) 40 fill / calc(var(--u) * 4) stretch; transition: transform .22s cubic-bezier(.15,.9,.25,1), filter .2s; filter: brightness(.75); animation: mm-in .5s calc(var(--i) * 80ms) cubic-bezier(.15,.85,.25,1) backwards; }
 .wl-card.on { transform: translateZ(calc(var(--u) * 7)); filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 2) rgba(0,0,0,.7)); } .wl-card svg { width: calc(var(--u) * 13); height: calc(var(--u) * 13); margin: calc(var(--u) * 1.5) 0 calc(var(--u) * 3) calc(var(--u) * 1); stroke-width: 5; -webkit-mask: var(--wear) 0 0 / calc(var(--u) * 24); mask: var(--wear) 0 0 / calc(var(--u) * 24); }
+.wl-perk-n { margin: calc(var(--u) * 3) 0 0; font-size: calc(var(--u) * 2.5); color: #b9a888; }
 .wl-card b { font-family: var(--heavy); font-weight: 400; font-size: calc(var(--u) * 3.9); line-height: 1.05; padding: 0 calc(var(--u) * 1); } .wl-card.on b { color: var(--amber); } .wl-card span { font-size: calc(var(--u) * 2.5); line-height: 1.25; color: #d5c5a6; padding: calc(var(--u) * 1.4) calc(var(--u) * 1); }
 
 /* in town */
@@ -162,7 +163,7 @@
   .ways { font-size: calc(var(--u) * 2.9); } .ways i { height: calc(var(--u) * 4.6); } .ways svg { width: calc(var(--u) * 3); height: calc(var(--u) * 3); } .wl-brief > .ways + .wl-text .wl-goal { padding-right: calc(var(--u) * 26); }
   .wl .wl-gate small { display: block; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wl-gate:not(:only-child) b { font-size: calc(var(--u) * 4.1); } .wl-gate:not(:only-child) small { font-size: calc(var(--u) * 2.9); } .wl-sign p { font-size: calc(var(--u) * 3.1); }
   .wl .wl-gate { height: calc(var(--u) * 11.5); } .wl-gate b { font-size: calc(var(--u) * 4.6); } .wl-gate small { font-size: calc(var(--u) * 3.2); } .wl-board { gap: calc(var(--u) * 1.4); }
-  .wl-says, .wl .wl-opt, .wl-card span { font-size: calc(var(--u) * 4); } .wl .wl-opt { padding-block: calc(var(--u) * 2.2); } .wl .wl-card { width: calc(var(--u) * 54); }
+  .wl-says, .wl .wl-opt, .wl-card span, .wl-perk-n { font-size: calc(var(--u) * 4); } .wl .wl-opt { padding-block: calc(var(--u) * 2.2); } .wl .wl-card { width: calc(var(--u) * 54); }
 }
 /* upright phones: one scrolling column */
 @media (max-aspect-ratio: 9/10) {
@@ -178,7 +179,7 @@
   .wl-gate:not(:only-child) b { font-size: calc(var(--u) * 5); } .wl-gate:not(:only-child) small { font-size: calc(var(--u) * 3.3); }
   .wl .wl-gate { height: calc(var(--u) * 17); } .wl-gate b { font-size: calc(var(--u) * 6); } .wl-gate small { font-size: calc(var(--u) * 3.8); } .wl-photo { flex-basis: calc(var(--u) * 34) !important; }
   .wl-sheet { width: 100%; aspect-ratio: 1.08; } .wl-nextrow { position: relative; left: auto; right: auto; bottom: auto; height: auto; margin: calc(var(--u) * -1) calc(var(--u) * 4); justify-content: space-between; } .wl .wl-quick { font-size: calc(var(--u) * 3.6); padding: calc(var(--u) * 2.6) calc(var(--u) * 2.2); white-space: normal; max-width: calc(var(--u) * 34); } .wl .wl-next { height: auto; font-size: calc(var(--u) * 3.7); line-height: 1.15; white-space: normal; justify-content: flex-start; } .wl-next em { display: none; } .wl-row > svg { width: calc(var(--u) * 5.4); height: calc(var(--u) * 5.4); }
-  .wl-cards { flex-direction: column; } .wl .wl-card { width: calc(var(--u) * 84); min-height: 0; } .wl-card svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin-bottom: calc(var(--u) * 1); } .wl-card span { font-size: calc(var(--u) * 3.6); }
+  .wl-perk-stage .mm-title { font-size: calc(var(--u) * 7.4); } .wl-cards { flex-direction: column; } .wl .wl-card { width: calc(var(--u) * 84); min-height: 0; } .wl-card svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin-bottom: calc(var(--u) * 1); } .wl-card span, .wl-perk-n { font-size: calc(var(--u) * 3.6); }
 }
 
 /* the hunt: words only, the town does the talking */

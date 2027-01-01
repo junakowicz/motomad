@@ -101,7 +101,7 @@ function placeIn(t) { const l = ORDER(t); return t ? l.findIndex(([n]) => n === 
 
 const inBag = (s, g) => s.bag?.[g] || 0;
 const out = (bag, g, n) => { const b = { ...bag, [g]: Math.max(0, (bag[g] || 0) - n) }; if (!b[g]) delete b[g]; return b; };
-function learn(s, xp, lines) { const q = { ...s, xp: s.xp + xp }, up = levelFromXp(q.xp) - levelFromXp(s.xp); if (up > 0) { q.pendingPerks = (q.pendingPerks || 0) + up; lines?.push(['good', `You are level ${levelFromXp(q.xp)} now.`]); } return q; }
+function learn(s, xp, lines) { const q = { ...s, xp: s.xp + xp }, up = levelFromXp(q.xp) - levelFromXp(s.xp); if (up > 0) lines?.push(['good', `You are level ${levelFromXp(q.xp)} now.`]); return q; }
 const both = (s, scrap, xp) => put({ ...s, scrap: s.scrap + scrap }, { got: { scrap: on(s).got.scrap + scrap, xp: on(s).got.xp + xp } });
 
 // something that changes hands: 'good:oil', 'part:belt', 'gun:brinedog', 'gear:tolltank', 'wear:cape' (or just 'cape') -> { state, name, had }. Of a relic gun there can be several: iron.js

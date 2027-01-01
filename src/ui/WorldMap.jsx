@@ -3,7 +3,7 @@ import { gangOf, ridesLeft } from '../game/siege.js';
 import { isQuiet } from '../game/threat.js';
 import {
   SETTLEMENTS, ROADS, roadsFrom, fuelCost, contractsAt,
-  PERKS, perkOffer, levelFromXp, xpForLevel, saveRpg,
+  levelFromXp, xpForLevel, saveRpg,
 } from '../game/rpg.js';
 import { TRACKS } from '../game/tracks.js';
 import { formatTime } from '../game/Game.js';
@@ -28,6 +28,7 @@ import { POWERS, waiting, atFork, atMast, bannerIn, canEnd, heldBy, owedAt, stat
 import { toMast } from '../game/brawl/road.js';
 import { countLine, openIn } from '../game/brawl/jobs.js';
 import { GLYPH } from './glyphs.js';
+import { PERKS, PERKS_MOST, choosePerk, nextPerk, perkOffer, perksDue, perksOf } from '../game/perks.js';
 import { Arena, CHALLENGE, GATE, HowOurs, Ways } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { plateThumb, plateFull } from './menuScene.js';
@@ -88,8 +89,8 @@ function useKeys(handler) { // one listener, always the latest state. One press 
   useEffect(() => { const on = (e) => { if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey) f.current(e); }; window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on); }, []);
 }
 
-function PerkPick({ level, owned, onPick }) {
-  const root = useTilt(), kit = useMemo(grunge, []), offer = perkOffer(level + owned.length, owned), [sel, setSel] = useState(0);
+function PerkPick({ rpg, onPick }) {
+  const root = useTilt(), kit = useMemo(grunge, []), offer = perkOffer(rpg), n = perksOf(rpg).length + 1, more = perksDue(rpg) > 1, at = nextPerk(rpg), [sel, setSel] = useState(0);
   const pick = (id) => { play('launch'); setSel(0); onPick(id); };
   useKeys((e) => {
     const d = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 }[e.key];
@@ -99,7 +100,7 @@ function PerkPick({ level, owned, onPick }) {
     <div className="mm wl wl-perks" ref={root} style={kit.vars}>
       <div className="wl-back" style={{ backgroundImage: `url(${plateThumb('mojave')})` }} /><div className="wl-shade" />
       <div className="wl-perk-stage">
-        <div className="mm-tag">LEVEL {level}</div>
+        <div className="mm-tag">LEVEL {levelFromXp(rpg.xp)}</div>
         <h2 className="mm-title">YOU MAY CHOOSE A PERK</h2>
         <div className="wl-cards">
           {offer.map((id, i) => (
@@ -109,6 +110,7 @@ function PerkPick({ level, owned, onPick }) {
             </button>
           ))}
         </div>
+        <p className="wl-perk-n" data-testid="perk-n">Perk {n} of {PERKS_MOST}. {more ? 'You can choose another one after this.' : at ? `The next one comes at level ${at}.` : 'This is the last one.'}</p>
       </div>
       <footer className="mm-keys wl-keys"><Key k="←→">Choose</Key><Key k="ENTER">Take this perk</Key></footer>
     </div>
@@ -170,7 +172,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   useEffect(() => { if (!trip) return undefined; const t = setTimeout(arrive, 850); return () => clearTimeout(t); }, [trip]);
   const pickTown = useCallback((id) => { const i = jobs.findIndex((j) => j.to === id && j.c), k = i >= 0 ? i : jobs.findIndex((j) => j.to === id && !j.haul); if (k >= 0) { chose.current = true; play('move'); setSel(k); } }, [jobs]);
   const [picked, setPicked] = useState(0), points = useMemo(() => toSpend(rpg.xp), [rpg.xp]); // points: for the healer in the town
-  const pending = rpg.legsRidden > 0 && picked < 3 && rpg.pendingPerks > 0 && Object.keys(PERKS).some((id) => !rpg.perks.includes(id));
+  const pending = rpg.legsRidden > 0 && picked < 3 && perksDue(rpg) > 0;
 
   const mail = canFound(rpg), done = allOurs(rpg), map = usePaper(rpg.location, to, !pending, !!job.haul);
   useEffect(() => { if (pending) return; if (mail && !rpg.letter) setPaper('letter'); else if (done && !rpg.ended) setPaper('ending'); }, [pending, mail, done]);
@@ -182,7 +184,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
     if (['ArrowDown', 's', 'ArrowRight'].includes(k)) { e.preventDefault(); choose((sel + 1) % jobs.length); } else if (['ArrowUp', 'w', 'ArrowLeft'].includes(k)) { e.preventDefault(); choose((sel + jobs.length - 1) % jobs.length); } else if (k === 'c' && !e.repeat) garage(); else if (k === 'Enter' && !e.repeat) { if (document.activeElement?.matches?.('button:focus-visible')) return; e.preventDefault(); ride(); } else if (k === 'Escape') exit(); else if (e.repeat) return; else if (k === 'f') refuel(); else if (k === 'r') patch(); else if (k === 't') town(); else if (k === 'h') shoot(); else if (k === 'b') gate(); else if (k === 'n') under(); else if (k === 'g') go(fast.includes(to) && !job.haul ? to : goal?.fast); else if (k === 'l' || k === 'p') { play('pick'); setLedger('missions'); } else if (k === 'e' && mail) { play('pick'); setPaper('letter'); } else if (k === 'z') map.toggle(); else if (k === 'm') toggleMute();
   });
 
-  if (pending) return <PerkPick level={level} owned={rpg.perks} onPick={(id) => { setPicked(picked + 1); save({ perks: [...rpg.perks, id], pendingPerks: rpg.pendingPerks - 1 }); }} />; // whoever has raced a lot before their first ride out here has many to pick: three at a time
+  if (pending) return <PerkPick rpg={rpg} onPick={(id) => { const q = choosePerk(rpg, id); if (!q) return; setPicked(picked + 1); save(q); }} />; // whoever has raced a lot before their first ride out here has many to pick: three at a time
 
   const strangers = Object.values(TOWNSFOLK[rpg.location] || {}).filter((p) => p?.id && !rpg.met?.[p.id]).length, upgrades = gearIn(rpg.location).filter((id) => !rpg.gear.includes(id)).length;
   // a machine or a gun is a rumour until you have stood in front of whoever sells it

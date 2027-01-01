@@ -3,6 +3,7 @@ import { EDGE, ROAD_BIKE, getBike, surfaceMods } from './bikes.js';
 import { tuneBike } from './gear.js';
 import { BIKE_GUNS, handGun, loadArsenal, lvlOf } from './weapons.js';
 import { mountedGun } from './crewRide.js';
+import { PERKS_MOST } from './perks.js';
 
 // ---------------------------------------------------------------------------
 // The others go shopping too. Whatever you own beyond the basics, the riders
@@ -19,6 +20,10 @@ import { mountedGun } from './crewRide.js';
 //     the garage, parts out of the towns, and the perks. Tread for the rain and
 //     forks for the dirt help them where they help you, and whoever has learned
 //     to sit in a slipstream has shown them how.
+//   - They learn while you do. The more perks you have chosen, whichever they are, the
+//     closer they get to everything your machine can do (and with all of them, all the
+//     way), the sooner they are themselves again after a hit of yours, and the less they
+//     wait between two shots (WISE).
 //   - Whoever has to be brought through safely (escort) owns nothing, so the ones
 //     after them wear what they always wore.
 //
@@ -31,8 +36,9 @@ import { mountedGun } from './crewRide.js';
 const KEY = 'motomad-field';
 const PACE = 0.45; // of what is missing, after every race you finish
 const RIDE = 0.85, HIDE = 0.4, PUNCH = 0.7; // how much of your lead they make up in the end: on the road nearly all of it, or a bike with everything on it wins on its own
+const WISE = { stun: 0.2, rest: 0.2 }; // with all your perks: a fifth less of both. LEAD WRIST makes up for the first, no more
 const TOUGH = 1.5; // and never more plate and life than this many times the plain rider
-const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], KNACK = ['tow', 'dirt', 'wet'], ALL = [...DRIVE, ...KNACK, 'fire', 'body', 'mount'];
+const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], KNACK = ['tow', 'dirt', 'wet'], ALL = [...DRIVE, ...KNACK, 'fire', 'body', 'mount', 'craft'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // what one full charge does to a rider, against the pistol you began with (1).
@@ -49,8 +55,8 @@ export function yours(up, mods = {}, a = loadArsenal()) {
   const mount = Math.max(0, ...Object.entries(a.mounts || {}).filter(([id]) => BIKE_GUNS[id]).map(([, l]) => Math.min(3, l)));
   return {
     ...Object.fromEntries(DRIVE.map((k) => [k, bike[k]])), tow: mods.draft ?? 1, dirt: mods.dirt ?? 1, wet: mods.rain ?? 1,
-    fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
-    body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount,
+    fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.4 * (1 / (mods.gunCd ?? 1) - 1)) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
+    body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount, craft: 1 + Math.min(1, (mods.perks || 0) / PERKS_MOST),
   };
 }
 
@@ -87,10 +93,12 @@ export class Field {
     }
     if (!this.has || ALL.some((k) => !this.has[k])) this.keep((this.has = { ...Object.fromEntries(ALL.map((k) => [k, Math.max(1, this.you[k])])), ...this.has })); // somebody who has been riding for a while: so have they
     const at = (k) => Math.max(1, Math.min(this.has[k], this.you[k])); // lent it away, or left it in the wasteland: they do not have it either
-    const mix = (a, b) => a + (b - a) * even, now = (k) => mix(at(k), Math.max(1, this.you[k])), ride = mix(RIDE, 1); // RIVAL SKILL 8 and up: all of it, and at once
+    const mix = (a, b) => a + (b - a) * even, now = (k) => mix(at(k), Math.max(1, this.you[k])), wise = Math.min(1, now('craft') - 1), ride = mix(RIDE + (1 - RIDE) * wise, 1); // RIVAL SKILL 8 and up: all of it, and at once
+    this.stun = kind === 'escort' ? 1 : 1 - WISE.stun * wise;
     this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + ride * (now(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
     this.punch = 1 + PUNCH * (at('body') - 1);
+    this.rest = kind === 'escort' ? 1 : Math.max(1 - WISE.rest * wise, this.punch / at('body')); // never more lead in all than your plate and life make up for
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
     const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
     this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / UPGRADES.engine.gives.topSpeed), gun: clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };

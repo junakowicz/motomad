@@ -64,5 +64,5 @@ export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind:
 // ---- you. m: the same mods the road uses (perks, town gear and clothes), level: rpg.js, plate: levels of the armour upgrade
 export function rider(w, m = {}, { level = 1, plate = 0, bag = {} } = {}) {
   const armor = Math.max(0, 90 + 30 * plate + (m.plate || 0)), hp = 100 + (m.life || 0), lean = Math.round(((m.lean || 1) - 1) * 100);
-  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8, apMax: 8, quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: blowOf('iron', 1, level), bag: { ...bag } };
+  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8 + (m.ap || 0), apMax: 8 + (m.ap || 0), quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: blowOf('iron', 1, level), bag: { ...bag } };
 }

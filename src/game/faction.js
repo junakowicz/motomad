@@ -25,6 +25,7 @@ import { person } from './physique.js';
 import { TOP_RANK } from './siege.js';
 import { heldBy, mayJoin, strays } from './powers.js';
 import { opOf } from './ops.js';
+import { perkCrew } from './perks.js';
 
 export const FACTION = { name: 'THE UNDERGROWTH', cap: 'kindcap', color: 0xd9a441, dark: 0x3a2413 };
 
@@ -122,7 +123,7 @@ export function plateRider(s, id) { const m = s.crew.find((q) => q.id === id), c
 // what they really turn up on: something you took back for yourself is not there
 export function kitOf(s, m, ctx) {
   const has = (slot) => (m[slot] && share(s, slot, m[slot], ctx).crew.includes(m.id) ? m[slot] : null), a = ctx.arsenal, bike = has('bike'), gun = has('gun'), mount = has('mount');
-  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: wearMods(m.dress).plate || 0 }; // of what you dress them in, only the armour counts for them
+  return { bike: bike || RECRUITS[m.id].bike, lent: !!bike, gun: gun || 'pistol', gunLvl: gun ? a.owned[gun] : 1, mount: mount ? { id: mount, lvl: a.mounts[mount] } : null, plate: m.plate, worn: (wearMods(m.dress).plate || 0) + perkCrew(s) }; // of what you dress them in, only the armour counts for them
 }
 
 // ---- the grid ----------------------------------------------------------------------
@@ -156,8 +157,8 @@ export function flagState(s, town) {
 }
 export const canPlant = (s) => !!s.founded && flagState(s, s.location).ready;
 export function plantFlag(s) { // you have to be standing there. A town that is ours vouches for you and shares its fuel
-  if (!canPlant(s)) return null; const again = !!s.fallen?.[s.location], fallen = { ...s.fallen }; delete fallen[s.location]; const xp = s.xp + (again ? 0 : 150), up = levelFromXp(xp) - levelFromXp(s.xp);
-  return { ...s, xp, fallen, pendingPerks: s.pendingPerks + up, flags: { ...s.flags, [s.location]: 1 }, vouch: { ...s.vouch, [s.location]: 1 } };
+  if (!canPlant(s)) return null; const again = !!s.fallen?.[s.location], fallen = { ...s.fallen }; delete fallen[s.location]; const xp = s.xp + (again ? 0 : 150);
+  return { ...s, xp, fallen, flags: { ...s.flags, [s.location]: 1 }, vouch: { ...s.vouch, [s.location]: 1 } };
 }
 // Both ends of a road ours: no need to race it any more. Over any number of such
 // roads in one go. It pays nothing, costs nothing and is not a ride: jobs, hunts

@@ -1444,6 +1444,7 @@ export class Game {
     if (ours) { ai.mineT = this.raceT; if (this.net) ai.by = this.net.blame ?? this.net.me; } // our doing, whatever comes of it
     if (by?.side === 'crew') { ai.crewT = this.raceT; ai.crewBy = by.name; }
     if (ours && this.crew) { const k = this.crew.yours(ai); dmg *= k; stunDur *= k; } else if (this.crew && ai === this.crew.guest) dmg *= this.crew.stray(); // whatever comes down the road was meant for you
+    if (ours && !ai.friend) stunDur *= this.field?.stun ?? 1; // they have been through this before: keepup.js
     const r = ai.takeHit(dmg, stunDur, type); this.harm.ai(ai, r, type, dmg, by, ours);
     if (!ai.eliminated && r !== 'dead') this.audio.say('hurt', ai.voice); // plate takes the bullet, not the punch
     if (r !== 'armor') {
@@ -2459,7 +2460,7 @@ export class Game {
     const ai = this.ais[i];
     ai.aiming = false;
     c.target = null;
-    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1) * (!ai.friend && ai.cast.mount ? 1.6 : 1); // the other gun does part of it
+    c.cd = (3 + Math.random() * 3.5) * (this.crew ? this.crew.rest(ai) : 1) * (!ai.friend && ai.cast.mount ? 1.6 : 1) /* the other gun does part of it */ * (ai.friend ? 1 : this.field?.rest ?? 1);
     c.hideT = 0.35;
   }
 

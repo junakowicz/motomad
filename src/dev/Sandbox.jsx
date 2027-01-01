@@ -10,6 +10,7 @@ import { RANGE, RangeList, RangeStage } from './Range.jsx';
 import { PIT, PitFight, PitList, PitStage } from './Pit.jsx';
 import { HAUL } from './haulWalk.js';
 import { HaulList, HaulStage, HaulTrial, haulAt } from './Hauls.jsx';
+import PerkList from './Perks.jsx';
 import BikeBars from '../ui/BikeBars.jsx';
 import { ON_BIKE, applyUpgrades } from '../game/career.js';
 import { GEAR } from '../game/gear.js';
@@ -25,7 +26,7 @@ const KIND = { // what the engine is, so that you know what to listen for
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', hauls: 'Long hauls', numbers: 'Numbers' }, WORN = ['wear', 'rider'];
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', hauls: 'Long hauls', perks: 'Perks', numbers: 'Numbers' }, WORN = ['wear', 'rider'];
 const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
 const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
@@ -136,6 +137,7 @@ export default function Sandbox() {
             <div className="sb-pick"><button data-testid="wound-limb" onClick={() => stage.current.limb()}>TAKE SOMETHING OFF</button><button data-testid="wound-open" onClick={() => stage.current.open()}>CUT THEM OPEN</button><button data-testid="wound-half" onClick={() => stage.current.mend(0.5)}>HEAL HALF</button><button data-testid="wound-none" onClick={() => stage.current.mend()}>WHOLE AGAIN</button></div></>}
           {tab === 'pit' && <PitList {...{ past, verdict, mood }} go={enter} />}
           {tab === 'hauls' && <HaulList {...{ haul, verdict, mood }} past={ends} set={pickHaul} go={(o) => setOut({ ...haul, ...o })} />}
+          {tab === 'perks' && <PerkList {...{ verdict, mood }} />}
           {tab === 'numbers' && <Suspense fallback={<p>Loading…</p>}><Numbers {...{ num, bal, setBal, sel, see, lvl, setLvl, parts, setParts, verdict, mood, pick }} set={(o) => setNum((q) => ({ ...q, ...o }))} fire={(r, at, dist, nums) => { aim({ gun: r.id, mount: r.kind === 'mount', lvl: at, dist: dist > 40 ? 50 : dist > 20 ? 25 : dist, nums }); setTab('range'); }} /></Suspense>}
           {tab === 'range' && <RangeList {...{ ask, game, verdict, mood, pick, hold }} set={aim} />}
           {tab === 'mounts' && <><p>{mk}</p><ul>{Object.entries(BIKE_GUNS).map(([id, w]) => row({ id: `mount ${id}`, name: w.name, what: `${w.what}. ${w.does}`, tint: w.color, on: sel.kind === 'mount' && sel.id === id, onSee: () => see('mount', id), children: <>

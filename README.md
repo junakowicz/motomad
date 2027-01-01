@@ -196,6 +196,11 @@ whole scene draws in a few hundred calls.
   factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
   with the engine at level 4: a bike is sold slower than that. The garage sells nothing: it shows what
   you have and takes you to whoever does the next step.
+- **Perks** — at sixteen levels, from 3 to 40, you choose one of three perks on
+  the map (`perks.js`). Somebody who wins four races in ten gets one about every
+  twelve rides, and the last when some 70% of the game are behind them. There are
+  24, and the strongest turn up last. Older saves keep the perks they have, and the
+  rest is spread over the levels still to come. `/devsandbox` lists them all.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
   the hard ones) fills armour, gun and bullet time; the first, fifth and tenth
@@ -486,7 +491,11 @@ whole scene draws in a few hundred calls.
   heavier plate and harder guns, and the two best a gun on the bike once you have
   one. Same machine for all of them. RIVAL SKILL decides how close it comes to
   yours (`dial` in `bikes.js`): up to 5 a little behind, at 8 the same with every
-  upgrade at once, at 9 and 10 3 and 6 % more engine, speed, tyre and brake
+  upgrade at once, at 9 and 10 3 and 6 % more engine, speed, tyre and brake.
+  They learn with your perks as well (`WISE`): the more you have chosen, the closer
+  they come, up to all of it with sixteen. They also get over a hit up to a fifth
+  sooner and shoot up to a fifth more often, but never so much that your armour and
+  life do not make up for it
 - 12 AI opponents with corner-speed lookahead, paced off a simulated ideal
   run: at race start the game runs the AI model at full commitment to find
   the theoretical best stage time, then assigns each grid slot a target

@@ -26,6 +26,7 @@ export const TUNE = {
   crew: 0.88, tough: 0.89, faced: 0.31,  // your riders: what they do, how long they last, how much of the shooting is meant for each of them, next to you
   aim: 0.22,                             // how much more a good eye is worth than it says
   covered: 11.27, waste: 0.17,           // per cent that something in between takes off a shot; part of a hit that goes into somebody already down
+  rich: 0.6, much: 0.6,                  // everything good at once is worth less than the sum of it, from about the middle of worth() on
   frail: 0.38,                           // how much worse it is for you if you come hurt
   crowd: 0.12, heal: 1.02, plate: 2.03, worn: 1.03,                                                                                            // what every one of them more than three is worth on top; bandages; armour next to life, and what you and yours have on next to that
   far: { pistol: 5, smg: 4.34, scatter: 3.33, rail: 7.5, thumper: 5.5 },                                                                       // how far away they mostly shoot from
@@ -74,10 +75,11 @@ export function stands(you, mates, foes, T = TUNE) {
 }
 const REACH = { irons: 'short', close: 'short', teeth: 'short', long: 'long' };
 export const tiltOf = (p, T = TUNE) => (p ? (T.how[p.how] || 0) + (T.ground[p.ground] || 0) + (T[REACH[p.arms]]?.[p.how] || 0) : 0);
-export const odds = (you, mates, foes, tilt = 0, T = TUNE) => 1 / (1 + Math.exp(-T.sure * (stands(you, mates, foes, T) - T.even + tilt)));
+export const odds = (you, mates, foes, tilt = 0, T = TUNE) => 1 / (1 + Math.exp(-T.sure * (stands(you, mates, foes, T) - T.even + tilt - T.rich * Math.max(0, worth(you, mates) - T.much))));
 // how good what you have on you is, 0 for somebody who has just begun to 1 for the best there is
 const DUMMY = { hp: 76, armor: 30, dodge: 0 };
-export const gradeOf = (you, mates = []) => { const one = (a) => ((a.hpMax + a.armorMax) / 100) * Math.max(0.2, swing(a, DUMMY)), v = one(you) + mates.reduce((n, m) => n + one(m) * 0.25, 0); return clamp(Math.log(v / 0.42) / Math.log(7), 0, 1); };
+const worth = (you, mates = []) => { const one = (a) => ((a.hpMax + a.armorMax) / 100) * Math.max(0.2, swing(a, DUMMY)), v = one(you) + mates.reduce((n, m) => n + one(m) * 0.25, 0); return Math.log(v / 0.42) / Math.log(7); }; // perks and town gear on top of the best guns: more than 1
+export const gradeOf = (you, mates) => clamp(worth(you, mates), 0, 1);
 export const goalOf = (mood, you, mates = []) => (GOAL[mood] ?? GOAL.even) + BETTER * (gradeOf(you, mates) - 0.5);
 export const moodOf = (roll) => (roll < MOODS[0] ? 'easy' : roll < MOODS[1] ? 'hard' : 'even');
 const WORDS = [[0.88, 'YOU’RE MUCH STRONGER'], [0.74, 'YOU’RE STRONGER'], [0.565, 'EVEN'], [0.42, 'THEY’RE STRONGER'], [0, 'THEY’RE MUCH STRONGER']];
