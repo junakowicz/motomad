@@ -5,6 +5,7 @@ import { TALES } from './tales/index.js';
 import { facts, offers } from './haulKinds.js';
 import { holds, thingName } from './haulRun.js';
 import { cap, wayTo } from './missions.js';
+import { rivets } from './money.js';
 
 // ---------------------------------------------------------------------------
 // Long hauls in the towns and in the ledger: who asks you for one, what you say to bring it up, who is only standing there because of it, what
@@ -28,4 +29,4 @@ export function afterwards(s, id) {
 export const asked = (s, id) => { const T = TALES.find((q) => q.id === id), h = haulOf(s); return !!T && !T.example && h.done[id] === undefined && holds(T.when, s, null) && (h.again[id] || 0) <= (s.legsRidden || 0); };
 // the ones that are told once and that somebody is asking for now, as rows for missions.js: whoever you have met, or who is only here for this
 export const open = (s) => Object.keys(SETTLEMENTS).flatMap((t) => (TALES.some((T) => T.town === t) ? offers(s, t).filter((q) => !q.kind && (typeof q.story.by === 'object' ? s.location === t || (s.legsRidden || 0) > 2 : s.met?.[q.story.by])).map((q) => ({ ...q, town: t, km: wayTo(s.location, t).km })) : [])).sort((a, b) => a.km - b.km);
-export function told(q, s) { const T = q.story, f = facts(T, s), W = cap(asker(T).name), brings = T.pay?.relic ? thingName(T.pay.relic) : null; return { id: `haul:${T.id}`, name: T.name, does: T.short, who: W, town: q.town, brings: brings && (f.swap ? `${f.swap} scrap instead of ${cap(brings)}, because you already have that` : `${f.again ? 'another ' : ''}${cap(brings)}`), legs: f.legs[1], fights: f.way.filter((w) => w.k === 'fight').length, ready: q.ready, why: q.why, where: T.by.where || '' }; }
+export function told(q, s) { const T = q.story, f = facts(T, s), W = cap(asker(T).name), brings = T.pay?.relic ? thingName(T.pay.relic) : null; return { id: `haul:${T.id}`, name: T.name, does: T.short, who: W, town: q.town, brings: brings && (f.swap ? `${rivets(f.swap)} instead of ${cap(brings)}, because you already have that` : `${f.again ? 'another ' : ''}${cap(brings)}`), legs: f.legs[1], fights: f.way.filter((w) => w.k === 'fight').length, ready: q.ready, why: q.why, where: T.by.where || '' }; }

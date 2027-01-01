@@ -33,6 +33,7 @@ import { SIGNED } from './Waybill.jsx';
 import { play } from './uiSound.js';
 import { joined } from '../game/plotBeats.js';
 import './ledger.css';
+import { rivets } from '../game/money.js';
 
 // ---------------------------------------------------------------------------
 // The ledger: one book for what to do next, what you carry, who rides with you
@@ -86,7 +87,7 @@ function Missions({ rpg, save, nav, narrow }) {
         <div><h3>{m.name}</h3><p>{m.does}</p></div>
       </header>
       <div className="lg-mid">
-        {m.who && <p className="lg-from">{m.what} from {m.who} in {cap(m.town)}, {m.price} scrap.</p>}
+        {m.who && <p className="lg-from">{m.what} from {m.who} in {cap(m.town)}, {rivets(m.price)}.</p>}
         <ol className={m.any ? 'any' : ''}>{m.steps.map((q, n) => <li key={q.key || n} className={`${q.state} ${q === at1 ? 'here' : ''}`}><b>{q.text}{q === at1 && <em>HERE</em>}</b>{q.note && q.state !== 'done' && <span>{q.note}</span>}</li>)}</ol>
         {way && <p className="lg-way">{way.first ? `${way.free ? `By fast travel to ${cap(way.roads[way.free - 1].dest)}` : 'How to get there'}${way.roads[way.free] ? `${way.free ? ', then ' : ': '}${way.roads.length - way.free > 1 ? `${way.roads.length - way.free} roads, first ` : ''}${trackName(way.roads[way.free].trackId)} to ${cap(way.roads[way.free].dest)}` : ''}.` : step.ride ? `You are in the right town. The road is ${trackName(step.ride.trackId)}.` : 'You are in the right town.'}</p>}
       </div>
@@ -97,7 +98,7 @@ function Missions({ rpg, save, nav, narrow }) {
     <React.Fragment key={q.id}>
       <button className={`lg-row ${q === m ? 'on' : ''} ${rpg.goal === q.id ? 'pinned' : ''}`} onClick={press(() => { if (q !== m) { play('move'); setAt(q.id); } })} data-testid={`mission-${q.id}`}>
         <i><Icon kind={q.kind} power={q.power} /></i><b>{q.name}<small>{(hereStep(q, rpg) || q.next)?.text}</small></b>
-        {rpg.goal === q.id ? <em className="pin">PINNED</em> : q.kind === 'flag' ? <Ways f={q.state} /> : q.pays ? <em><small>pays </small>{q.pays}</em> : q.price ? <em>{q.price}<small> scrap</small></em> : null}
+        {rpg.goal === q.id ? <em className="pin">PINNED</em> : q.kind === 'flag' ? <Ways f={q.state} /> : q.pays ? <em><small>pays </small>{q.pays}</em> : q.price ? <em>{q.price}<small> rivets</small></em> : null}
       </button>
       {narrow && q === m && sheet}
     </React.Fragment>
@@ -128,12 +129,12 @@ function Bag({ rpg, nav, ctx }) {
   const plain = (id) => id.replace(/^spare:/, ''), hand = Object.keys(a.owned).filter((id) => a.owned[id] && WEAPONS[id]), iron = Object.keys(a.owned).filter((id) => a.owned[id] && (UNIQUES[id] || LOST[id])), rack = Object.keys(a.mounts).filter((id) => a.mounts[id] && BIKE_GUNS[id]);
   return (
     <div className="lg-bag" ref={box}>
-      <section className="lg-purse"><div><b>{rpg.scrap}</b><span>scrap</span></div><div><b>{rpg.fuel}<small> of {rpg.fuelMax}</small></b><span>fuel</span></div></section>
+      <section className="lg-purse"><div><b>{rpg.scrap}</b><span>rivets</span></div><div><b>{rpg.fuel}<small> of {rpg.fuelMax}</small></b><span>fuel</span></div></section>
       <section className="wide"><h4>PARTS</h4>
         {parts.length ? <ul className="lg-parts round">{parts.map(([id, w]) => <li key={id} data-testid={`bag-${id}`}><Preview still thing={`part:${id}`}><PartIcon id={id} /></Preview><b>{PARTS[id].name}</b><small>{w.known ? `For ${w.name}. ${cap(w.who.name)} in ${cap(w.town)} is waiting.` : 'No builder has asked for it yet.'}</small></li>)}</ul> : <p className="lg-none">You carry no parts. The people who build bikes and guns tell you which parts they need.</p>}
       </section>
       <section className="all"><h4>GOODS FOR BARTER <small data-testid="bag-room">{bagCount(rpg, a)} of {bagSize(rpg)} places{ironRoom(rpg, a) > 0 && `, ${ironRoom(rpg, a)} of them for spare guns`}</small></h4>{goods.length ? <ul className="lg-parts three">{goods.map(([id, n]) => { const m = market(id, rpg); return <li key={id} data-testid={`bag-${id}`}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GOODS[id].glyph} /></svg><b>{GOODS[id].name}{n > 1 && ` ×${n}`}</b><small>{GOODS[id].care ? GOODS[id].text : m.dear.length ? `They pay more in ${both(m.dear.map(cap))}.` : m.cheap.length ? `It is cheap in ${both(m.cheap.map(cap))}, so sell it in another town.` : 'Some towns pay more for it than others.'}</small></li>; })}</ul> : <p className="lg-none">You carry no goods. You can barter with everybody in a town. Buy goods where there are many of them, and sell them where they are missing.</p>}</section>
-      {left.length > 0 && <section className="all"><h4>WHAT YOU HAVE SOLD</h4><ul className="lg-parts three plain">{left.map((q) => <li key={q.key + q.who.id} data-testid={`left-${q.key}`}><b>{q.name}{q.lvl > 1 && ` MK${q.lvl}`}{q.n > 1 && ` ×${q.n}`}</b><small>{cap(q.who.name)} in {cap(q.town)} has {q.n > 1 ? 'them' : 'it'}. {q.price} scrap and {q.n > 1 ? 'one of the two' : 'it'} is yours again.</small></li>)}</ul></section>}
+      {left.length > 0 && <section className="all"><h4>WHAT YOU HAVE SOLD</h4><ul className="lg-parts three plain">{left.map((q) => <li key={q.key + q.who.id} data-testid={`left-${q.key}`}><b>{q.name}{q.lvl > 1 && ` MK${q.lvl}`}{q.n > 1 && ` ×${q.n}`}</b><small>{cap(q.who.name)} in {cap(q.town)} has {q.n > 1 ? 'them' : 'it'}. {rivets(q.price)} and {q.n > 1 ? 'one of the two' : 'it'} is yours again.</small></li>)}</ul></section>}
       <section><h4>BIKES</h4><ul className="lg-things">{things('bike', ctx.career.bikes, (id) => getBike(id).name, () => 0)}</ul></section>
       <section><h4>GUNS</h4><ul className="lg-things">{things('gun', hand.flatMap((id) => (sparesOf(id, a).length ? [id, `spare:${id}`] : [id])), (id) => WEAPONS[plain(id)].name, (id) => (isSpare(id) ? sparesOf(id, a)[0] : a.owned[id]), (id) => gunKind(plain(id)))}</ul></section>
       <section><h4>RELICS</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => lvlOf(a.owned[id]), gunKind)}</ul> : <p className="lg-none">You have none yet. People give them as pay for hard work, and a few builders in the south make them.</p>}</section>
@@ -188,13 +189,13 @@ function Crew({ rpg, save, nav, ctx }) {
                 <p className="trust">Trust <Caps n={who.trust} label={`trust ${who.trust} of 3`} /></p>
                 <p className="record">{who.rides} {who.rides === 1 ? 'ride' : 'rides'}, {who.wins} won</p><Health v={opOf(who) || who.hurt ? 0 : lifeIn(who)} op={!!opOf(who)} hurt={who.hurt > 0} /></div>
             </header>
-            <p className={`mood ${who.hurt || opOf(who) ? 'bad' : who.trust === 1 || who.rest ? '' : 'talk'}`}>{opOf(who) ? (sure === who.id ? `Then somebody else pays for the operation. If you want them back later, it costs ${joinDeal(who.id, dropRider(rpg, who.id)).cost} scrap.` : opMood(opOf(who))) : who.hurt ? `Hurt. Cannot ride for ${who.hurt} more ${who.hurt === 1 ? 'ride' : 'rides'}.` : who.trust === 1 ? 'You have hit them too often. If you hit them once more, they leave.' : who.rest ? 'Stays at home on the next ride.' : sorry}</p>
+            <p className={`mood ${who.hurt || opOf(who) ? 'bad' : who.trust === 1 || who.rest ? '' : 'talk'}`}>{opOf(who) ? (sure === who.id ? `Then somebody else pays for the operation. If you want them back later, it costs ${rivets(joinDeal(who.id, dropRider(rpg, who.id)).cost)}.` : opMood(opOf(who))) : who.hurt ? `Hurt. Cannot ride for ${who.hurt} more ${who.hurt === 1 ? 'ride' : 'rides'}.` : who.trust === 1 ? 'You have hit them too often. If you hit them once more, they leave.' : who.rest ? 'Stays at home on the next ride.' : sorry}</p>
             {SLOT.map(([slot, label], k) => {
               const cost = plateCost(who), mine = slot !== 'plate' && now(who, slot), away = slot !== 'plate' && who[slot] && !mine;
               return (
                 <button key={slot} className={`lg-slot ${n === c && r === k ? 'on' : ''} ${mine ? 'lent' : ''} ${slot === 'plate' && (cost == null || rpg.scrap < cost) ? 'poor' : ''}`} onClick={press(() => { setSure(null); setAt([n, k]); start(who, slot); })} data-testid={`slot-${who.id}-${slot}`}>
                   <small>{label}</small>
-                  {slot === 'plate' ? <><b className="lg-pips">{[1, 2, 3].map((v) => <i key={v} className={v <= who.plate ? 'on' : ''} />)}</b><span>{cost == null ? 'the best there is' : `the next step, ${cost} scrap`}</span></>
+                  {slot === 'plate' ? <><b className="lg-pips">{[1, 2, 3].map((v) => <i key={v} className={v <= who.plate ? 'on' : ''} />)}</b><span>{cost == null ? 'the best there is' : `the next step, ${rivets(cost)}`}</span></>
                     : <><b>{slot === 'bike' ? getBike(kit.bike).name : slot === 'gun' ? stock(rpg, 'gun', ctx).find((q) => q.id === mine)?.name || 'PISTOL' : mine ? BIKE_GUNS[mine].name : 'NOTHING'}</b><span>{away ? (share(rpg, slot, who[slot], ctx).n > 1 ? 'you are using the last one' : 'you took it back') : mine ? 'lent by you' : slot === 'mount' ? '' : 'their own'}</span></>}
                 </button>
               );
@@ -242,7 +243,7 @@ function Faction({ rpg, save, nav, onEnding }) {
         <section className="lg-name"><img src={flagArt()} alt="" /><div><h3>{FACTION.name}</h3><p>{flagCount(rpg)} of {TOWNS_ALL()} towns<br />{bossCount(rpg)} of {Object.keys(BOSSES).length} bosses beaten<br /><span data-testid="fac-net">{joined(rpg).length} {joined(rpg).length === 1 ? 'road' : 'roads'} joined by the mycelium</span></p></div></section>
         {bar}
         <section className="lg-foes" data-testid="foes"><h4>HOSTILE FACTIONS</h4>{IDS.map((id) => { const q = stateOf(rpg, id), P = POWERS[id], t = townsOf(rpg, id); return <p key={id} className={isGone(rpg, id) ? 'gone' : ''}><img src={bannerArt(id)} alt="" /><span><b>{P.name}</b> {isGone(rpg, id) ? 'Beaten, and gone for good.' : `${t.length ? `Their banner flies over ${t.map(cap).join(', ')}.` : 'They hold no towns.'} ${q.on ? `${q.step} of ${P.jobs.length} contracts done.` : `${cap(P.from.name)} in ${cap(P.from.town)} knows how to stop them.`}`}</span></p>; })}</section>
-        <section className="lg-gives"><h4>WHAT A FLAG GIVES YOU</h4><p>The mettacap under it joins the town to its neighbours. Fuel and the healer are free, all prices are a quarter lower, and you get 3 scrap for every ride. Fast travel works between your towns.</p>{rpg.ended ? <p data-testid="after">You held every town on the map. From time to time a gang attacks one of them. Come first on any road into it before the time is up, or you lose the flag.{rpg.held ? ` You have stopped ${rpg.held} attacks so far.` : ''}</p> : <p>With all {TOWNS_ALL()} flags no town is alone any more, and you get gold paint and the highest rank.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST LETTER</button>}</section>
+        <section className="lg-gives"><h4>WHAT A FLAG GIVES YOU</h4><p>The mettacap under it joins the town to its neighbours. Fuel and the healer are free, all prices are a quarter lower, and you get 3 rivets for every ride. Fast travel works between your towns.</p>{rpg.ended ? <p data-testid="after">You held every town on the map. From time to time a gang attacks one of them. Come first on any road into it before the time is up, or you lose the flag.{rpg.held ? ` You have stopped ${rpg.held} attacks so far.` : ''}</p> : <p>With all {TOWNS_ALL()} flags no town is alone any more, and you get gold paint and the highest rank.</p>}{(done || rpg.ended > 0) && <button className="lg-act hot" onClick={press(() => { play('pick'); onEnding?.(); })} data-testid="ending-open">READ THE LAST LETTER</button>}</section>
       </div>
       <div className="lg-side">
         <div className="lg-towns" ref={grid}>

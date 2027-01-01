@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Everything you can put on a table: plain goods, a can of fuel, a heap of scrap,
+// Everything you can put on a table: plain goods, a can of fuel, a heap of rivets,
 // and the parts the builders wait for (thingParts.js; the ones that lie about in
 // the open are in loot.js). Little models, about a metre across, on y = 0.
 //   MADE[id](K, G, B)  K: what is solid, G: what is glass, B: what is a mirror -> where to look from { az, el }, or nothing
@@ -10,7 +10,7 @@ import { PARTS } from './parts.js';
 import { buildLoot } from './loot.js';
 import { jerry } from './scrap.js';
 import { PARTS_MADE } from './thingParts.js';
-import { F, TAU, bag, ball, blot, bolt, cog, coil, dent, disc, fin, flat, hex, kept, lathe, mixC, noise3, place, print, rag, rbox, ring, rng, rod, roundOn, sheet, spring, ss, sub, thick, tin, tube, turn } from './thingKit.js';
+import { F, TAU, bag, ball, blot, bolt, coil, dent, disc, fin, flat, hex, kept, lathe, mixC, noise3, place, print, rag, rbox, ring, rng, rod, roundOn, sheet, ss, sub, thick, tin, tube, turn } from './thingKit.js';
 
 // a cartridge standing on its base. b: bullet long, n: neck, 0 for a straight case, sh: where the shoulder is
 function round(T, { r, h, b, n = 0, sh = 0.7, f, tip }) {
@@ -200,16 +200,13 @@ const MADE = {
     { const T = sub(K, 0, 0.785, 0.2); T.add(lathe([[0.075, -0.02], [0.075, 0.04], [0.06, 0.05]], 22), red); T.add(lathe([[0.001, 0.115], [0.062, 0.115], [0.07, 0.105], [0.07, 0.05], [0.06, 0.045]], 22), F.steel); T.add(rbox(0.03, 0.05, 0.19, 0.008, 0, 0.12, -0.02), F.steel); T.add(rbox(0.1, 0.03, 0.03, 0.006, 0, 0.1, -0.11), F.iron); }
     K.add(tube([[0.06, 0.8, 0.26], [0.1, 0.77, 0.28], [0.152, 0.7, 0.26], [0.153, 0.44, 0.25]], (t) => 0.011 * (t > 0.97 ? 0.4 : 0.7 + 0.5 * ss(0.7, 0.95, t)), 26, 7), kept(0x2c1a0c, 0.06)); K.add(sheet((u, v) => { const a = -u * TAU, q = v * 0.12 * (1 + 0.25 * Math.sin(a * 2 + 1) + 0.1 * Math.sin(a * 5)); return [0.26 + Math.cos(a) * q, 0.006, 0.26 + Math.sin(a) * q * 1.3]; }, 30, 3), kept(0x1d120a, 0.04)); return { az: 1.05, el: 0.22 };
   },
-  scrap(K) {
-    const r = rng(31), rust = fin(blot(0x7a4a2c, 0x4a2c1c, 9, 0.5, 1), 0.85, 0.35, 0.95), worn = fin(blot(0x8a8a86, 0x6a4630, 7, 0.55, 5), 0.42, 0.8, 0.4), paint = fin(blot(0x4d6350, 0x6a4a34, 7, 0.56, 8), 0.65, 0.2, 0.6, 0, 1), old = fin(blot(0xa38a34, 0x6a4a2c, 8, 0.55, 3), 0.6, 0.2, 0.6, 0, 1);
-    { const g = dent(ball(0.3, 0, 0, 0, 26, 12).scale(1.4, 0.55, 1.1), 4, 0.05, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.002) p.setY(i, 0.002); g.computeVertexNormals(); K.add(g, fin(0x33261c, 0.95, 0.2, 0.9)); } // what is under it all has long since grown together
-    const on = (x, z) => 0.165 * Math.sqrt(Math.max(0, 1 - (x / 0.42) ** 2 - (z / 0.33) ** 2)), S = (x, z, up, rx, ry, rz, s = 1) => sub(K, x, on(x, z) + up, z, rx, ry, rz, s);
-    S(0.02, 0.02, 0.05, 0.5, 0.3, 0.28).add(cog(0.2, 18, 0.05, { hole: 0.32, depth: 0.13 }), worn); S(-0.22, 0.16, 0.03, 0.75, 1, -0.3).add(cog(0.115, 13, 0.045, { hole: 0.3, depth: 0.16 }), rust); S(0.27, 0.14, 0.05, 1.2, 0.4, 0.2).add(lathe([[0.055, -0.035], [0.12, -0.035], [0.125, -0.02], [0.125, 0.02], [0.12, 0.035], [0.055, 0.035], [0.05, 0]], 28), worn);
-    { const T = S(-0.2, -0.12, 0.09, 0.9, 0.4, 0.5); T.add(dent(thick(sheet((u, v) => { const x = (0.5 - u) * 0.42, z = (v - 0.5) * 0.3; return [x, 0.07 * Math.sin(x * 7) + 0.03 * Math.sin(z * 14), z]; }, 16, 10), 0.008), 4, 0.008, 9), paint); } { const T = S(0.21, -0.14, 0.11, -0.75, 0.2, -0.45); T.add(dent(thick(sheet((u, v) => { const x = (0.5 - u) * 0.34, z = (v - 0.5) * 0.26; return [x + 0.03 * Math.sin(z * 20), 0.05 * Math.cos(x * 9), z]; }, 14, 10), 0.008), 7, 0.007, 9), old); }
-    S(-0.05, 0.24, 0.05, 0.3, 0, 1.25).add(spring(0.052, 0.3, 6, 0.0115), rust); K.add(rod([-0.5, 0.05, 0.02], [-0.02, 0.33, -0.1], 0.026, 10), rust); K.add(tube([[0.12, 0.27, 0.02], [0.3, 0.3, 0.08], [0.44, 0.17, 0.12], [0.5, 0.03, 0.2]], 0.021, 22, 9), worn); { const T = S(0.13, 0.27, 0.035, 1.3, 0.2, 0.7); T.add(hex(0.075, 0.06), worn); T.add(rod([0, 0.05, 0], [0, 0.27, 0], 0.036, 12), worn); for (let i = 0; i < 9; i++) T.add(ring(0.036, 0.005, 0.14 + i * 0.014, 14, 5), worn); }
-    for (let i = 0; i < 26; i++) { const a = i * 2.4, q = 0.36 + r() * 0.2, x = Math.cos(a) * q, z = Math.sin(a) * q * 0.82, T = sub(K, x, 0.022, z, (r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5); if (i % 4 === 0) { const g = hex(0.034, 0.028, -0.014); T.add(g, i % 8 ? rust : worn); T.add(rod([0, -0.012, 0], [0, 0.0142, 0], 0.017, 10), F.dark); } else if (i % 4 === 1) T.add(lathe([[0.017, -0.004], [0.042, -0.004], [0.042, 0.004], [0.017, 0.004], [0.017, -0.004]], 18), worn); else if (i % 4 === 2) { T.add(hex(0.026, 0.02, -0.01).rotateZ(Math.PI / 2), rust); T.add(rod([0, 0, 0], [0.09, 0, 0], 0.0125, 8), rust); } else T.add(rod([-0.06, 0, 0], [0.05, 0, 0.0], 0.009, 7), F.rust); }
-    { const p = [[-0.28, 0.23, 0.2], [-0.16, 0.24, 0.27], [-0.04, 0.2, 0.33], [0.06, 0.1, 0.4], [0.02, 0.03, 0.48], [-0.12, 0.02, 0.5]], c = new THREE.CatmullRomCurve3(p.map((q) => new THREE.Vector3(...q))); for (let i = 0; i < 17; i++) { const a = c.getPointAt(i / 16), t = c.getTangentAt(i / 16), T = { add: (g, f) => K.add(g.rotateX(i % 2 ? 1.571 : 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), t)).translate(a.x, a.y, a.z), f) }; T.add(new THREE.TorusGeometry(0.019, 0.0075, 6, 14).scale(1.4, 1, 1), rust); } } // and a bit of chain
-    return { az: 0.3, el: 0.4 };
+  scrap(K) { // the money: a heap of copper rivets, most of them dull from sixty years of hands and pockets
+    const r = rng(31), worn = kept(blot(0xa65a1c, 0x6a3512, 9, 0.52, 1), 0.34, 0.95, 0.08, 0, 0.35), dull = kept(blot(0x5c3416, 0x38200e, 8, 0.5, 4), 0.5, 0.8, 0.15, 0, 0.5), fresh = kept(0xcc7a30, 0.22, 1, 0.02, 0, 0.15), green = kept(blot(0x4c6450, 0x5c3616, 10, 0.5, 7), 0.7, 0.4, 0.15, 0, 0.5);
+    { const g = ball(0.3, 0, 0, 0, 26, 12).scale(0.96, 0.66, 0.7), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.002) p.setY(i, 0.002); g.computeVertexNormals(); K.add(g, kept(0x160b05, 0.96, 0, 0, 0, 0)); } // what lies under the ones you see
+    const one = (T, f) => T.add(lathe([[0.001, 0.024], [0.03, 0.022], [0.043, 0.015], [0.05, 0.004], [0.05, 0], [0.027, -0.001], [0.026, -0.108], [0.02, -0.117], [0.001, -0.117]], 16), f), of = (i) => (i % 11 === 3 ? green : i % 7 === 2 ? fresh : i % 3 ? worn : dull);
+    for (let i = 0; i < 118; i++) { const q = Math.sqrt((i + 0.5) / 118), a = i * 2.39996, x = Math.cos(a) * q * 0.39, z = Math.sin(a) * q * 0.32, y = 0.21 * Math.sqrt(Math.max(0, 1 - q * q)) + 0.028; one(sub(K, x, y + r() * 0.03, z, Math.PI / 2 * (r() < 0.1 ? 0.2 : 0.8 + r() * 0.4), r() * TAU, (r() - 0.5) * 0.9), of(i)); }
+    for (let i = 0; i < 17; i++) { const a = i * 2.4 + 0.5, q = 0.45 + r() * 0.17; one(sub(K, Math.cos(a) * q, 0.033, Math.sin(a) * q * 0.82, Math.PI / 2 + 0.2, 0, r() * TAU), of(i + 5)); } // the ones that rolled away
+    return { az: 0.3, el: 0.42 };
   },
 };
 const clampy = (v) => Math.min(1, Math.max(0, v)), sub3 = (K, s) => ({ add: (g, f) => K.add(g.scale(s, s, s), f) });

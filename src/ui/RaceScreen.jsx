@@ -14,6 +14,7 @@ import { LifeNote } from './Life.jsx';
 import LessonCard from './Lesson.jsx';
 import Tip, { onward, tipLeft, useTip } from './Tip.jsx';
 import './menu.css';
+import { rivets } from '../game/money.js';
 
 const HOLD = 8000; // a contract stays up this long unless waved away
 
@@ -28,7 +29,7 @@ function LoadCard({ trackId, gone, brief, place, held, tip, crew, best, life = n
       {brief ? (
         <div className="mm-load-text job" data-testid="briefing">
           <small>{brief.tag || 'YOUR CONTRACT'}, {place}</small><h2><span>{brief.goal}</span></h2><p>{brief.by && <b className="by">{brief.by} </b>}{brief.desc}</p>
-          {!brief.haul && <p className="pay">Pays {brief.relicId ? `with ${brief.again ? 'another ' : ''}${brief.relicName}` : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with the trust of the town' : `${brief.reward} scrap`}</p>}
+          {!brief.haul && <p className="pay">Pays {brief.relicId ? `with ${brief.again ? 'another ' : ''}${brief.relicName}` : brief.partName ? `with ${the(brief.partName)}` : brief.trust ? 'with the trust of the town' : rivets(brief.reward)}</p>}
           {crew.length > 0 && <Riding crew={crew} />}{best && <ToBeat t={best.t} />}{life && <LifeNote life={life} />}
           <div className={`go ${held ? 'on' : ''}`}>{held ? onward('RIDE') : 'LOADING'}<i style={{ animationDuration: `${HOLD}ms` }} /></div>
         </div>

@@ -140,7 +140,7 @@ function Sheet({ end, boss, home, town, rpg, onAgain, onDone }) {
     <div className={`mm rr a-end ${end.won ? 'won' : 'lost'}`} style={grunge().vars} data-testid={end.won ? 'arena-won' : 'arena-lost'}><div className="rr-left">
       <div className="mm-tag">{boss.name}</div><h2 className="mm-title">{end.won ? 'YOU WON' : end.left ? 'YOU LEFT' : 'YOU LOST'}</h2>
       <p className="a-line">{end.won ? boss.beaten : boss.lost}</p>
-      {end.won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Scrap</td><td /><td>+{end.scrap}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
+      {end.won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Rivets</td><td /><td>+{end.scrap}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
       {end.won && end.levelUp && <p className="a-road good"><b>LEVEL {end.levelUp}</b>{levelSays()}</p>}
       {end.life && <LifeNews n={end.life} />}
       {flag && <p className="a-road good"><b>YOU CAN PLANT YOUR FLAG</b>You have beaten the boss of {cap(town)} , and nothing stands in the way of your flag.</p>}

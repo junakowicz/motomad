@@ -6,6 +6,7 @@ import { cap, gunKind, gunPic } from './Parts.jsx';
 import { play } from './uiSound.js';
 import './barter.css';
 import './copier.css';
+import { rivets } from '../game/money.js';
 
 // The copy machine in Tomorrow (copy.js). What you point at stands in the machine
 // itself (worlds/copier.js), so the panel leaves that part of the picture free: a
@@ -53,13 +54,13 @@ export default function Copier({ hub, rpg, ctx, onMade, onLend, onClose }) {
       <div className="cp-list">
         {rows.map((r) => { const head = r.kind !== sec && (sec = r.kind), on = r.key === key; return (
           <React.Fragment key={r.key}>{head && <h4>{SECS[r.kind]}</h4>}
-            <button className={`bt-row ${on ? 'on' : ''} ${r.lock ? 'lock' : ''}`} data-testid={`cp-${r.key}`} data-on={on || undefined} disabled={busy} onClick={press(() => see(r.key))}><i><Pic r={r} /></i><b>{nameOf(r)}</b>{r.n > 1 ? <u>×{r.n}</u> : <u />}<em>{r.lock || <>{r.cost}<small> scrap</small></>}</em></button>
+            <button className={`bt-row ${on ? 'on' : ''} ${r.lock ? 'lock' : ''}`} data-testid={`cp-${r.key}`} data-on={on || undefined} disabled={busy} onClick={press(() => see(r.key))}><i><Pic r={r} /></i><b>{nameOf(r)}</b>{r.n > 1 ? <u>×{r.n}</u> : <u />}<em>{r.lock || <>{r.cost}<small> rivets</small></>}</em></button>
           </React.Fragment>); })}
       </div>
       {row && <div className={`cp-what ${row.lock ? 'lock' : ''}`} data-testid="cp-what"><b>{nameOf(row)}</b><p data-testid="cp-whose">{whose(row)}</p>
         <p className="small">{row.lock ? row.why : row.kind === 'bike' ? 'The copy is like a new bike from the factory. The upgrades of engine, tyres and brakes that you paid for stay on yours.' : `${row.lvl > 1 ? `The copy is MK${row.lvl}, the same as yours. ` : ''}If you improve this gun later, you pay the price once for each one you have.`}</p></div>}
       <div className="cp-acts">
-        <button className={`go ${off || busy ? 'off' : ''}`} onClick={press(copy)} aria-disabled={off || busy} data-testid="cp-copy"><b>{busy ? 'COPYING' : 'MAKE A COPY'}</b><span>{!row || row.lock ? 'this one cannot be copied' : short ? `${row.cost} scrap, and you have ${purse}` : `${row.cost} of your ${purse} scrap`}</span></button>
+        <button className={`go ${off || busy ? 'off' : ''}`} onClick={press(copy)} aria-disabled={off || busy} data-testid="cp-copy"><b>{busy ? 'COPYING' : 'MAKE A COPY'}</b><span>{!row || row.lock ? 'this one cannot be copied' : short ? `${rivets(row.cost)}, and you have ${purse}` : `${row.cost} of your ${rivets(purse)}`}</span></button>
         {rpg.crew.length > 0 && <button className={made ? 'hot' : ''} onClick={press(onLend)} data-testid="cp-lend">LEND IT TO YOUR CREW</button>}
         <button onClick={press(onClose)} data-testid="cp-leave">LEAVE</button>
       </div>

@@ -6,6 +6,7 @@ import { cap } from '../game/missions.js';
 import { folk } from '../game/wares.js';
 import { KEEPERS, roadJob } from '../game/keepers.js';
 import { variantThumb } from './thumbs.js';
+import { rivets } from '../game/money.js';
 
 export { cap };
 export const PartIcon = ({ id }) => <svg viewBox="0 0 64 64" aria-hidden="true"><path d={PARTS[id].glyph} /></svg>;
@@ -23,8 +24,8 @@ export function terms(id, rpg) {
   if (p.seen) return d.open ? 'free to take' : roadJob(id) ? 'for a contract on the road' : 'for some work in the town';
   if (p.job) return 'the pay for a contract';
   if (p.trust) return d.open ? 'a gift' : 'only if the town trusts you';
-  if (d.left) return `${d.left} more ${d.left === 1 ? DEEDS[p.deed[0]].replace(/s\b/, '') : DEEDS[p.deed[0]]}${d.cost ? `, or ${d.cost} scrap` : ''}`;
-  return d.cost ? `${d.cost} scrap` : d.fuel ? `${d.fuel} fuel` : 'earned';
+  if (d.left) return `${d.left} more ${d.left === 1 ? DEEDS[p.deed[0]].replace(/s\b/, '') : DEEDS[p.deed[0]]}${d.cost ? `, or ${rivets(d.cost)}` : ''}`;
+  return d.cost ? rivets(d.cost) : d.fuel ? `${d.fuel} fuel` : 'earned';
 }
 
 // the parts one machine or gun needs, ticked off

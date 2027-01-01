@@ -47,6 +47,7 @@ import { LifeChip } from './Life.jsx';
 import { Pips, PointsTag, Purse } from './Points.jsx';
 import './menu.css';
 import './garage.css';
+import { rivets } from '../game/money.js';
 
 // The lock-up itself: one scene for the life of the page. Paint and parts swap
 // the bike inside it, so nothing flashes black when you press a swatch.
@@ -158,7 +159,7 @@ const WHAT = { incendiary: 'It sets riders on fire', shock: 'It shocks riders, e
 const lately = (at) => { if (!at) return ''; const day = (t) => new Date(t).setHours(0, 0, 0, 0), n = Math.round((day(Date.now()) - day(at)) / 864e5); return `You last played it ${n < 1 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? `${n} days ago` : `on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`}.`; };
 const RELIC_LEVEL = 3; // nobody pays with one before that (iron.js)
 // beside a machine you do not own
-const tagOf = (w) => (!w.known ? 'NOT YOURS YET' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : `${w.price} SCRAP`);
+const tagOf = (w) => (!w.known ? 'NOT YOURS YET' : w.left ? `${w.parts.length - w.left} OF ${w.parts.length} PARTS` : rivets(w.price, true));
 const HANDS = [...Object.keys(WEAPONS), ...Object.keys(LOST)], CALLED = { maker: 'mechanic', dealer: 'dealer', healer: 'healer' };
 
 // Look, choose, compare, wear, paint. Nothing is sold in here: whoever does the next step stands in a town,
@@ -182,13 +183,13 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   // who does the next step, in the town you stand in. The everyday work is the same for the same price in all of them
   const folk = useMemo(() => ({ maker: mechanicOf(town), dealer: TOWNSFOLK[town].dealer, healer: healerOf(town) }), [town]);
   const does4you = (role, what) => `${cap(folk[role].name)} in ${cap(town)} ${what}. The ${CALLED[role]} in any other town does it too.`;
-  const shops = (id, cost) => (soldFrom(id) < 2 ? does4you('dealer', `sells it for ${cost} scrap`) : `${sells(town, id) ? `${cap(folk.dealer.name)} in ${cap(town)} sells it for ${cost} scrap.` : `It costs ${cost} scrap, but nobody in ${cap(town)} sells it.`} You can buy it in ${firstSold(id).map((t) => cap(SETTLEMENTS[t].name)).join(', ')} and every more dangerous town.`);
+  const shops = (id, cost) => (soldFrom(id) < 2 ? does4you('dealer', `sells it for ${rivets(cost)}`) : `${sells(town, id) ? `${cap(folk.dealer.name)} in ${cap(town)} sells it for ${rivets(cost)}.` : `It costs ${rivets(cost)}, but nobody in ${cap(town)} sells it.`} You can buy it in ${firstSold(id).map((t) => cap(SETTLEMENTS[t].name)).join(', ')} and every more dangerous town.`);
   const seeThem = (role, to) => (onTown ? [{ label: `GO TO ${folk[role].name}`, test: `go-${role}`, go: () => { onTown({ id: folk[role].id, ...to }); return true; } }] : []);
   // with no spare left, a gun a rider of yours has comes back the moment you carry it, and stays with you until you lend it again
   const pieces = (slot, id) => gunCount(`${slot === 'mount' ? 'auto' : 'gun'}:${id}`, arsenal), many = (slot, id) => { const n = pieces(slot, id); return n > 1 ? ` You have ${n} of them.` : ''; }, spares = (id) => { const n = sparesOf(id, arsenal).length; return n ? ` You also have ${n === 1 ? 'a spare one' : `${n} spare ones`}${id === 'pistol' ? ' to sell' : ' to sell or to lend to your riders'}.` : ''; };
   const held = (slot, id, on) => { const n = !on && lentTo(rpg, slot, id, pieces(slot, id)); return n ? { note: `WITH ${n}`, say: ` ${cap(n)} is using it. If you take it back, ${cap(n)} has to do without it.`, take: 'TAKE IT BACK' } : { say: '' }; };
   // the next mark, for anything that shoots: every dealer, the full price, and whoever built it asks friends for less
-  const better = (key, lvl) => { const n = lvl ? gunCount(key, arsenal) : 0, cost = n ? betterPrice(key, lvl, n) : null, from = (BIKE_GUNS[key.split(':')[1]] || LOST[key.split(':')[1]])?.town, less = cost != null && from && rpg.vouch?.[from] ? betterPrice(key, lvl, n, rpg) : cost; return cost == null ? '' : ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${cost} scrap.${less < cost ? ` In ${cap(from)}, where it was built, it costs ${less}.` : ''}`; };
+  const better = (key, lvl) => { const n = lvl ? gunCount(key, arsenal) : 0, cost = n ? betterPrice(key, lvl, n) : null, from = (BIKE_GUNS[key.split(':')[1]] || LOST[key.split(':')[1]])?.town, less = cost != null && from && rpg.vouch?.[from] ? betterPrice(key, lvl, n, rpg) : cost; return cost == null ? '' : ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${rivets(cost)}.${less < cost ? ` In ${cap(from)}, where it was built, it costs ${less}.` : ''}`; };
   const toBetter = (key, lvl) => (lvl && lvl < 3 ? seeThem('dealer', { put: `up:${key}` }) : []);
   const mineAgain = (slot, id) => { const s = takeBack(rpg, slot, id, arsenal); if (s !== rpg) { saveRpg(s); setRpg(s); } }, carry = (id) => { const a = equipWeapon(id); if (a) { mineAgain('gun', id); setArsenal({ ...a }); } return !!a; };
   const H = useHauls(), now = useMemo(() => (at === 'relics' ? rareNow(rpg, H, arsenal) : []), [at, rpg, H, arsenal]);
@@ -198,7 +199,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   const rows = useMemo(() => {
     if (at === 'games') {
       const me = saved[0], NO = 'This browser has no room for another copy, so nothing was changed. Delete a game that you do not need, or remove large drawings under DECALS.', fresh = blank(), hard = ({ hard: h }) => `Rival skill ${h.riding}, missile fire rate ${h.missiles || 'off'}, rival gunfire ${h.aggression || 'off'}.`;
-      const nums = (g) => () => [['LEVEL', g.level], ['SCRAP', g.scrap.toLocaleString('en-US')], ['RIDES', g.rides], ['BIKES', g.bikes], ['YOUR TOWNS', `${g.flags} OF ${Object.keys(SETTLEMENTS).length}`], ['CREW', g.crew]];
+      const nums = (g) => () => [['LEVEL', g.level], ['RIVETS', g.scrap.toLocaleString('en-US')], ['RIDES', g.rides], ['BIKES', g.bikes], ['YOUR TOWNS', `${g.flags} OF ${Object.keys(SETTLEMENTS).length}`], ['CREW', g.crew]];
       return [...saved.map((g, i) => ({ id: g.id || 'now', name: g.name || 'NO NAME', tint: hexed(styledColors(getBike(g.bike).colors, g.style).body), note: i ? `LEVEL ${g.level}` : 'YOU PLAY IT', stats: nums(g), ...(i ? { game: g } : {}),
         text: !i ? `This is the game you are playing. It is saved by itself after everything you do. ${hard(g)}` : doomed === g.id ? <>Do you want to delete the game of <b>{g.name || 'NO NAME'}</b>, level {g.level}? Everything in it is lost, and <b>you cannot get it back</b>.</> : <>{stuck && <b>{NO} </b>}{cap(g.name || 'NO NAME')} rides the {getBike(g.bike).name}{g.town && SETTLEMENTS[g.town] ? ` and is in ${cap(g.town)}` : ''}. {lately(g.at)} {hard(g)} Your present game is kept when you change.</>,
         acts: !i ? [] : doomed === g.id ? [{ label: 'KEEP IT', test: 'keep-game', go: () => { setDoomed(null); return true; } }, { label: 'DELETE FOR GOOD', test: 'delete-yes', go: () => { deleteGame(g.id); setDoomed(null); setSel(0); setCut((n) => n + 1); return true; } }] : [{ label: 'PLAY THIS GAME', test: 'play-game', quiet: true, go: () => { change(playGame(g.id)); return true; } }, { label: 'DELETE', test: 'delete-game', go: () => { setDoomed(g.id); return true; } }] })),
@@ -208,14 +209,14 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
     if (at === 'machine') { const mine = ownedBikes(career); return BIKES.map((b) => { // every machine there is; pick one of yours and you ride it
       const own = mine.includes(b), w = shelf.find((x) => x.id === b.id), n = bikeCount(b.id, career), who = own ? lentTo(rpg, 'bike', b.id, n) : null, on = b.id === bikeId, seller = own ? '' : cap(w.who.name), sold = w?.sold, hunt = !own && !sold && w.known && w.left > 0;
       return { id: b.id, bike: own ? applyUpgrades(b, upgradesOn(b.id, career)) : b, fit: own ? upgradesOn(b.id, career) : null, name: b.name, own, sold: !!sold, dim: !own, on, tint: hexed(b.colors.body), note: own ? (on ? 'YOU RIDE IT' : who ? `WITH ${who}` : n > 1 ? `${n} OF THEM` : 'YOURS') : sold ? 'SOLD' : tagOf(w), need: hunt ? b.id : null,
-        text: own ? `${b.tagline}${n > 1 ? ` You have ${n} of these.` : ''}${who ? ` You have lent ${n > 1 ? 'one' : 'it'} to ${cap(who)}. When you ride ${n > 1 ? 'the last one' : 'it'} yourself, ${cap(who)} rides their own bike.` : ''}` : sold ? `${b.tagline} You sold it to ${cap(sold.who.name)} in ${cap(sold.town)}. You can buy it back for ${leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price} scrap.` : hunt ? `${seller} in ${cap(w.town)} builds it for ${w.price} scrap if you bring these parts:`
+        text: own ? `${b.tagline}${n > 1 ? ` You have ${n} of these.` : ''}${who ? ` You have lent ${n > 1 ? 'one' : 'it'} to ${cap(who)}. When you ride ${n > 1 ? 'the last one' : 'it'} yourself, ${cap(who)} rides their own bike.` : ''}` : sold ? `${b.tagline} You sold it to ${cap(sold.who.name)} in ${cap(sold.town)}. You can buy it back for ${rivets(leftWith(rpg).find((q) => q.key === `bike:${b.id}`)?.price)}.` : hunt ? `${seller} in ${cap(w.town)} builds it for ${rivets(w.price)} if you bring these parts:`
           : `${b.tagline} ${!w.known ? `It is sold in one town only. ${b.rider} rides one. ${b.clue}` : !w.parts.length ? `${seller} in ${cap(w.town)} sells it, ready to ride.` : `You have every part. ${seller} in ${cap(w.town)} can build it now.`}`,
         acts: own ? [] : [{ label: sold || (w.known && !w.left) ? 'TO THE MAP' : 'TO THE MAP', test: 'go-look', go: () => { onWorld(); return true; } }] };
     }); }
     if (at === 'work') { const up = upgradesOn(bikeId, career), b = getBike(bikeId); return ON_BIKE.map((id) => {
       const { lvl, max, cost } = workOn(id, bikeId, career);
       return { id, name: UPGRADES[id].name, lvl, max, note: cost === null ? 'COMPLETE' : `${lvl} OF ${max}`, bike: applyUpgrades(b, up), then: cost === null ? null : applyUpgrades(b, { ...up, [id]: lvl + 1 }),
-        text: cost === null ? `Every step is done. ${workDoes(id, bikeId, up)}` : <><b>The next step:</b> {workDoes(id, bikeId, up)} {does4you('maker', `does it for ${cost} scrap`)}</>, acts: cost === null ? [] : seeThem('maker', { page: 'work' }) };
+        text: cost === null ? `Every step is done. ${workDoes(id, bikeId, up)}` : <><b>The next step:</b> {workDoes(id, bikeId, up)} {does4you('maker', `does it for ${rivets(cost)}`)}</>, acts: cost === null ? [] : seeThem('maker', { page: 'work' }) };
     }); }
     if (at === 'skills') { const got = rpg.perks.filter((id) => PERKS[id]), ahead = PERKS_MOST - got.length, due = perksDue(rpg), at = nextPerk(rpg); return [...IDS.map((id) => {
       const lvl = career.skills[id], cost = nextPrice(career, id);
@@ -224,7 +225,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
     ...(ahead ? [{ id: 'perks', sec: 'perk', dim: true, name: got.length ? `${ahead} MORE ${ahead > 1 ? 'PERKS' : 'PERK'}` : 'NO PERK YET', note: '', text: `A perk costs nothing and works only in the wasteland. You choose it on the map there. ${due ? 'You can choose one now.' : `The next one comes at level ${at}.`} There are ${PERKS_ALL} perks, and you can have ${PERKS_MOST} of them.`, acts: [] }] : [])]; }
     if (at === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, n = lvl ? pieces('gun', id) : 1, cost = factoryPrice(id, lvl, n), on = lvl > 0 && arsenal.equipped === id, h = held('gun', id, on);
-      return { id, name: d.name, dim: !lvl, text: `${d.blurb}${many('gun', id)}${spares(id)}${h.say}${cost === null ? '' : lvl ? ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${cost} scrap.` : ` ${shops(id, cost)}`}`, kind: `w:${id}`, lvl, max: d.levels.length, tiers: true, on, note: on ? 'CARRIED' : h.note || (lvl ? 'YOURS' : `${cost} SCRAP`),
+      return { id, name: d.name, dim: !lvl, text: `${d.blurb}${many('gun', id)}${spares(id)}${h.say}${cost === null ? '' : lvl ? ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${rivets(cost)}.` : ` ${shops(id, cost)}`}`, kind: `w:${id}`, lvl, max: d.levels.length, tiers: true, on, note: on ? 'CARRIED' : h.note || (lvl ? 'YOURS' : rivets(cost, true)),
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => card(gunAt(id, v)), acts: [...(on ? [{ label: 'CARRIED', off: true }] : lvl ? [{ label: h.take || 'CARRY THIS GUN', test: `equip-${id}`, go: () => carry(id) }] : []), ...(cost === null || (!lvl && !sells(town, id)) ? [] : seeThem('dealer', { put: `${lvl ? 'up:' : ''}gun:${id}` }))] };
     }), ...Object.entries(LOST).map(([id, g]) => { // you aim, they do the rest; built and tuned in one town, like the ones on the bike
       const w = shelf.find((x) => x.id === id), lvl = arsenal.owned[id] || 0, on = lvl > 0 && arsenal.equipped === id, built = SETTLEMENTS[g.town].name, h = held('gun', id, on), who = cap(w.who.name), hunt = !lvl && w.known && w.left > 0;
@@ -234,7 +235,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
     })];
     if (at === 'melee') return BLOWS.map((id) => {
       const M = MELEE[id], lvl = blowLvl(arsenal, id), on = chosen(arsenal) === id, gone = !lvl && heldBy(rpg, `melee:${id}`), here = blowsIn(town).includes(id), far = (M.towns || []).map(cap);
-      return { id, name: M.name, dim: !lvl, kind: `m:${id}`, lvl, max: M.price ? 3 : 1, tiers: true, on, note: on ? 'IN YOUR HAND FIRST' : lvl ? 'YOURS' : gone ? 'SOLD' : `${M.price} SCRAP`, text: `${M.blurb} ${M.does}.${lvl ? better(`melee:${id}`, lvl) : gone ? ` You sold it to ${cap(gone.who.name)} in ${cap(gone.town)}, and you can buy it back there.` : ` It costs ${meleePrice(id)} scrap from the dealer in ${far.slice(0, -1).join(', ')} or ${far.at(-1)}.`}`,
+      return { id, name: M.name, dim: !lvl, kind: `m:${id}`, lvl, max: M.price ? 3 : 1, tiers: true, on, note: on ? 'IN YOUR HAND FIRST' : lvl ? 'YOURS' : gone ? 'SOLD' : rivets(M.price, true), text: `${M.blurb} ${M.does}.${lvl ? better(`melee:${id}`, lvl) : gone ? ` You sold it to ${cap(gone.who.name)} in ${cap(gone.town)}, and you can buy it back there.` : ` It costs ${rivets(meleePrice(id))} from the dealer in ${far.slice(0, -1).join(', ')} or ${far.at(-1)}.`}`,
         tierNote: (v) => (v === lvl ? 'YOURS' : ''), stats: (v) => blowCard(id, v), acts: [...(on ? [{ label: 'IN YOUR HAND FIRST', off: true }] : lvl ? [{ label: 'START WITH THIS ONE', test: `blow-${id}`, go: () => { const a = useBlow(id); if (a) setArsenal({ ...a }); return !!a; } }] : []), ...(!lvl && here && !gone ? seeThem('dealer', { put: `melee:${id}` }) : M.price ? toBetter(`melee:${id}`, lvl) : [])] };
     });
     if (at === 'mounts') return Object.entries(BIKE_GUNS).map(([id, g]) => { // looks after itself; built and tuned out there, only fitted here
@@ -305,7 +306,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
         <button className="mm-back" onClick={press(leave)} data-testid="garage-back"><i>‹</i> {back}</button>
         <h2 className="mm-title">GARAGE</h2>
       </header>
-      <div className="mm-pts" data-testid="points"><b>{rpg.scrap.toLocaleString('en-US')}</b><span>SCRAP</span></div>{rpg.legsRidden > 0 && <LifeChip s={rpg} />}
+      <div className="mm-pts" data-testid="points"><b>{rpg.scrap.toLocaleString('en-US')}</b><span>{rpg.scrap === 1 ? 'RIVET' : 'RIVETS'}</span></div>{rpg.legsRidden > 0 && <LifeChip s={rpg} />}
 
       <div className={`gx-board at-${at} ${['machine', 'mounts', 'guns', 'melee'].includes(at) ? 'long' : ''} ${['mounts', 'guns', 'melee'].includes(at) ? 'lean' : ''}`}>
         <div className={`gx-tabs ${sel < 0 ? 'focus' : ''}`}>
@@ -320,7 +321,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           <>
             {at === 'work' && <div className="gx-how" data-testid="work-how"><p>These upgrades are on the <b>{getBike(bikeId).name}</b> and stay with it{n > 1 ? ', and copies of the bike do not have them' : ''}. To see another bike, choose it under YOUR BIKES.{bolted.length > 0 && ` This gear is fitted too, and works in the wasteland only: ${bolted.slice(0, 4).join(', ')}${bolted.length > 4 ? ` and ${bolted.length - 4} more` : ''}.`}</p></div>}
             {at === 'skills' && <Purse n={freePoints(career, rpg.xp)} level={levelFromXp(rpg.xp)} xp={rpg.xp} />}
-            {at === 'games' && <div className="gx-how" data-testid="games-how"><p>Every game keeps its own rider, bikes, guns, scrap, crew, towns, skills, looks, best times, championship and difficulty. All other settings are the same for all of them. Your games are only in this browser on this device.</p></div>}
+            {at === 'games' && <div className="gx-how" data-testid="games-how"><p>Every game keeps its own rider, bikes, guns, rivets, crew, towns, skills, looks, best times, championship and difficulty. All other settings are the same for all of them. Your games are only in this browser on this device.</p></div>}
             {at === 'melee' && <div className="gx-how" data-testid="melee-how"><p>These are only for fights on foot. You have all your weapons with you in a fight and can change between them there.</p></div>}
             {at === 'relics' && (
               <div className="gx-how" data-testid="relics-how">

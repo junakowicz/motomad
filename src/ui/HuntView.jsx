@@ -5,6 +5,7 @@ import { RECRUITS } from '../game/faction.js';
 import { cap, tester, the } from '../game/missions.js';
 import { folk } from '../game/wares.js';
 import { play } from './uiSound.js';
+import { rivets } from '../game/money.js';
 
 // What changes in a town on the day it starts to trust you.
 const gains = (town, s) => ['Everything in this town is now a quarter cheaper for you.',
@@ -64,8 +65,8 @@ export default function HuntView({ hunt, rpg, setRpg, town, townId, onAgain, onD
       {s.phase === 'ready' && (
         <div className="hunt-card" data-testid="hunt-brief">
           <h2>SHOOT THE {q.many}</h2>
-          {trial ? <><p>{q.n} of them are running around near {town}. Hit {need} or more, and the town trusts you.</p><p>{pays ? `Each one also pays ${each} scrap.` : 'This hunt pays no scrap, because you have already been paid since your last ride.'} {q.hint}</p></>
-            : <><p>{q.n} of them are running around near {town}. Each one that you hit pays {each} scrap.</p><p>{q.hint}</p></>}
+          {trial ? <><p>{q.n} of them are running around near {town}. Hit {need} or more, and the town trusts you.</p><p>{pays ? `Each one also pays ${rivets(each)}.` : 'This hunt pays no rivets, because you have already been paid since your last ride.'} {q.hint}</p></>
+            : <><p>{q.n} of them are running around near {town}. Each one that you hit pays {rivets(each)}.</p><p>{q.hint}</p></>}
           <button className="mm-start" onClick={() => { play('pick'); hunt.begin(); }} data-testid="hunt-go"><span>START THE HUNT</span></button>
           <small>{TOUCH() ? 'Tap an animal to shoot at it. Tap the gun’s name to reload.' : 'Mouse or arrows to aim. Click or Enter to shoot. R to reload.'}</small>
         </div>
@@ -73,11 +74,11 @@ export default function HuntView({ hunt, rpg, setRpg, town, townId, onAgain, onD
       {s.phase === 'done' && end && (
         <div className={`hunt-card ${end.won ? 'won' : ''}`} data-testid="hunt-done">
           <h2>{end.won ? `${town} TRUSTS YOU` : `${s.hits} OF ${q.n}`}</h2>
-          {end.won && <p className="pay">{s.hits} OF {q.n}{end.scrap > 0 ? `, +${end.scrap} SCRAP` : ''}</p>}
-          {!end.won && (pays || !trial) && <p className="pay">+{end.scrap} SCRAP</p>}
+          {end.won && <p className="pay">{s.hits} OF {q.n}{end.scrap > 0 ? `, +${rivets(end.scrap, true)}` : ''}</p>}
+          {!end.won && (pays || !trial) && <p className="pay">+{rivets(end.scrap, true)}</p>}
           {trial && who && <p className="says">“{end.won ? who.test.won : who.test.lost}” <b>{who.name}</b></p>}
           {end.won ? end.gains.map((g) => <p className="gain" key={g}>{g}</p>)
-            : end.lost ? <p>{need - s.hits} more, and the town would trust you.{pays && end.scrap > 0 ? ' If you try again now, it pays no scrap.' : ''}</p>
+            : end.lost ? <p>{need - s.hits} more, and the town would trust you.{pays && end.scrap > 0 ? ' If you try again now, it pays no rivets.' : ''}</p>
               : <p>{s.hits >= q.n ? 'You hit every one of them.' : s.hits ? `The ${q.many.toLowerCase()} return after your next ride.` : 'You hit none of them. They return after your next ride.'}</p>}
           <div className="hunt-acts">
             {end.lost && <button className={`mm-start ${sel ? 'dim' : ''}`} onPointerEnter={() => setSel(0)} onClick={retry} data-testid="hunt-again"><span>TRY AGAIN</span></button>}

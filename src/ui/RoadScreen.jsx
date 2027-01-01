@@ -27,6 +27,7 @@ import './arena.css';
 import './wasteland.css';
 import './barter.css';
 import './road.css';
+import { rivets } from '../game/money.js';
 
 // ---------------------------------------------------------------------------
 // WHAT MEETS YOU ON THE ROAD, on screen: who it is and what you can do, the
@@ -94,7 +95,7 @@ function After({ sum, s, town, pit, fought, keep, write, onGo, again }) {
   const [had] = useState(() => !!pileOf(s)?.things.length), [inPit] = useState(!!pit), lines = [], on = again ? 'BACK TO THE SANDBOX' : `${sum?.stand || inPit ? 'BACK TO' : sum?.banner ? 'GO INTO' : 'RIDE ON TO'} ${town.toUpperCase()}`;
   if (sum) {
     if (sum.freed) lines.push(['good', `You have taken down the banner in ${nameOf(sum.freed)}. ${sum.roads}`]); if (sum.prize) lines.push(['good', `You get ${prizeNames(sum.prize)}.`]); if (sum.kept?.length) lines.push(['', `Your bag is full. ${cap(prizeNames(sum.kept.map((k) => ({ kind: 'good', ...k }))))} is kept for you in ${town} until you have room.`]);
-    if (sum.how === 'lost' && !sum.stand && !sum.banner) { if (!sum.wild) lines.push(['bad', sum.lost ? `They took ${sum.lost} scrap from you.` : 'You had nothing that they wanted.']); else if (sum.lost) lines.push(['bad', `You lost ${sum.lost} scrap on the way.`]); } if (sum.paid) lines.push(['', `You paid ${sum.paid} scrap.`]); if (sum.fuel) lines.push(['', `You used ${sum.fuel} fuel.`]);
+    if (sum.how === 'lost' && !sum.stand && !sum.banner) { if (!sum.wild) lines.push(['bad', sum.lost ? `They took ${rivets(sum.lost)} from you.` : 'You had nothing that they wanted.']); else if (sum.lost) lines.push(['bad', `You lost ${rivets(sum.lost)} on the way.`]); } if (sum.paid) lines.push(['', `You paid ${rivets(sum.paid)}.`]); if (sum.fuel) lines.push(['', `You used ${sum.fuel} fuel.`]);
     if (sum.gave) lines.push(['', `${Object.entries(sum.gave).map(([g, k]) => `${k} ${GOODS[g].name.toLowerCase()}`).join(', ')} gone.`]); if (sum.life > 0) lines.push(['good', `You got back ${percent(sum.life)}% of your life.`]);
     if (sum.xp) lines.push(['good', `+${sum.xp} XP.`]); if (sum.trust) lines.push(['good', `${nameOf(sum.trust)} trusts you now.`]); if (sum.pass) lines.push(['good', 'They gave you a receipt. From now on you do not have to pay at any of their road blocks.']);
     if (sum.level) lines.push(['good', `Level ${sum.level}. ${levelSays()}`]);
@@ -136,10 +137,10 @@ function Loot({ s, on, keep, write, onGo }) {
   return (
     <div className="rr-right road-loot" data-testid="road-loot" ref={box}><div className="rr-sheet">
       <div className="road-two">
-        <section className="bt-shelf"><header><b>ON THE GROUND</b></header><div>{pile.length ? pile.map((t, k) => row(0, k, t, t.metal ? 0 : t.n, `${t.can ? '' : 'lock'} ${['gun', 'melee', 'wear'].includes(t.kind) ? 'fine' : ''}`, t.metal ? `${t.metal} SCRAP` : t.why ? t.why.replace('.', '') : '')) : <p>There is nothing left here.</p>}</div></section>
+        <section className="bt-shelf"><header><b>ON THE GROUND</b></header><div>{pile.length ? pile.map((t, k) => row(0, k, t, t.metal ? 0 : t.n, `${t.can ? '' : 'lock'} ${['gun', 'melee', 'wear'].includes(t.kind) ? 'fine' : ''}`, t.metal ? rivets(t.metal, true) : t.why ? t.why.replace('.', '') : '')) : <p>There is nothing left here.</p>}</div></section>
         <section className="bt-shelf"><header><b>YOUR BAG</b><span className={full >= bagSize(s) ? 'full' : ''} data-testid="road-room">{full} of {bagSize(s)}</span></header><div>{bag.length ? bag.map((t, k) => row(1, k, t, t.n, t.can ? '' : 'lock', t.room > t.n ? `${t.room} PLACES` : '')) : <p>It is empty.</p>}</div></section>
       </div>
-      <p className="road-note">{look ? <><b>{look.name}</b> {look.note}{look.back ? ' Click a thing to put it down.' : look.why ? ` ${look.why}` : ''}</> : `You have ${s.scrap} scrap.`}</p>
+      <p className="road-note">{look ? <><b>{look.name}</b> {look.note}{look.back ? ' Click a thing to put it down.' : look.why ? ` ${look.why}` : ''}</> : `You have ${rivets(s.scrap)}.`}</p>
       <div className="road-acts"><button className={`${some ? '' : 'off'} ${col === 2 && i === 0 ? 'on' : ''}`} onClick={(e) => { e.currentTarget.blur(); all(); }} data-testid="road-all">TAKE EVERYTHING</button><button className={`go ${col === 2 && i === 1 ? 'on' : ''}`} onClick={(e) => { e.currentTarget.blur(); onGo(); }} data-testid="road-on">{on}</button></div>
     </div></div>
   );

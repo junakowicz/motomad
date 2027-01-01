@@ -43,7 +43,7 @@ export function SkillLine({ s: { id, lvl, cost, dear } }) {
 export function WorkLine({ name, w: { key, lvl, max, cost, dear, does } }) {
   return (
     <span className={`pt-skill ${dear ? 'dear' : ''} ${cost === null ? 'full' : ''}`} data-testid={`work-${key}`}>
-      <b>{name}</b><Pips lvl={lvl} of={max} /><em>{cost === null ? 'COMPLETE' : <>{cost}<small> scrap</small></>}</em>
+      <b>{name}</b><Pips lvl={lvl} of={max} /><em>{cost === null ? 'COMPLETE' : <>{cost}<small> rivets</small></>}</em>
       <u>{does}</u>
     </span>
   );

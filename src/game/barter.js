@@ -164,13 +164,13 @@ const place = (town) => SETTLEMENTS[town].name.toLowerCase().replace(/(^|[ -])\p
 // give: what you have put on the table so far
 export function theirs(s, town, id, ctx, give = null) {
   const c = folkOf(town, id), S = shelf(s, town, id), purse = S.purse + tinFor(give), out = [], add = (key, o, lvl) => out.push({ ...thing(key, lvl), ...o }), held = (key) => !!S.hold[key];
-  if (purse > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'SCRAP', n: purse, price: 1, lvl: 0 });
+  if (purse > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'RIVETS', n: purse, price: 1, lvl: 0 });
   const needs = (what) => { const l = missing(what, s).length; return l ? { lock: `NEEDS ${l} PART${l > 1 ? 'S' : ''}`, why: 'It is built to order, so you have to bring the parts first.' } : {}; };
   const pid = partWith(id);
   if (pid && !s.parts?.[pid]) {
     const d = partDeal(pid, s), p = PARTS[pid];
     if (d.cost) add(`part:${pid}`, { price: d.cost, why: d.left ? `It costs you nothing after ${d.left} more ${DEEDS[p.deed[0]]}.` : '' });
-    else if (d.fuel) add(`part:${pid}`, { price: 0, fuel: d.fuel, why: `They do not want scrap for it. They want ${d.fuel} fuel out of your tank.` });
+    else if (d.fuel) add(`part:${pid}`, { price: 0, fuel: d.fuel, why: `They do not want rivets for it. They want ${d.fuel} fuel out of your tank.` });
     else if (d.open) add(`part:${pid}`, { price: 0, gift: true, why: 'You have earned it, so it costs you nothing.' });
     else add(`part:${pid}`, { price: 0, lock: p.trust ? 'THEY DO NOT TRUST YOU' : 'EARN IT FIRST', why: p.trust ? `The town has to trust you first. To earn its trust, ${howTrust(town, 'here')}.` : `You still need ${d.left} more ${DEEDS[p.deed[0]]}.` });
   }
@@ -202,7 +202,7 @@ export function theirs(s, town, id, ctx, give = null) {
 // ---- your side ----------------------------------------------------------------------------
 export function yours(s, town, id, ctx) {
   const out = [], a = ctx.arsenal, add = (key, o = {}, lvl) => out.push({ ...thing(key, lvl), price: sellPrice(key, lvl, s, ctx), ...o, ...(o.lock ? { sec: 'keep', price: 0 } : {}) });
-  if (s.scrap > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'SCRAP', n: s.scrap, price: 1, lvl: 0 });
+  if (s.scrap > 0) out.push({ key: 'scrap', id: 'scrap', kind: 'scrap', sec: 'money', name: 'RIVETS', n: s.scrap, price: 1, lvl: 0 });
   const pid = partWith(id), want = pid && !s.parts?.[pid] ? partDeal(pid, s).fuel : 0; if (want && s.fuel > 0) out.push({ key: 'fuel', id: 'fuel', kind: 'fuel', sec: 'money', name: 'FUEL', n: s.fuel, price: 0, lvl: 0 });
   for (const [k, n] of bagged(s)) add(`good:${k}`, { n, price: payFor(k, town, id) });
   // you sell the ones that are not out with your riders; the one you use yourself goes last
@@ -310,12 +310,12 @@ const LINES = {
   empty: ['You haven’t put anything on the table.', 'What are you offering?'],
   short: ['No, that’s not enough.', 'You’re close, but I need a bit more.', 'I’d lose money on that. Add something.', 'Sorry, I can’t do it for that.', 'Put a little more down and we’ve got a deal.'],
   far: ['You can’t be serious. That’s nowhere near enough.', 'No. It’s worth a lot more than that.', 'Please make me a real offer.'],
-  fuel: ['I don’t want scrap for that one. I need fuel.'],
+  fuel: ['I don’t want rivets for that one. I need fuel.'],
   bag: ['You can’t carry all that. Your bags are full.'],
   both: ['Do you want to upgrade it or trade it? You can’t do both at once.'],
   walk: ['That’s your only bike. How would you get home? Keep one.', 'If you give me all of them, you’ll be stuck here.'],
-  sold: ['I’ll keep it here. You can buy it back if you change your mind.', 'Thanks. I’ll take good care of it.', 'I’ll put it over there. If you miss it, come back with scrap.', 'It’ll be right here if you want to see it.'],
-  over: ['That’s too much, and I’ve got no scrap left for change. Take something else as well.'],
+  sold: ['I’ll keep it here. You can buy it back if you change your mind.', 'Thanks. I’ll take good care of it.', 'I’ll put it over there. If you miss it, come back with rivets.', 'It’ll be right here if you want to see it.'],
+  over: ['That’s too much, and I’ve got no rivets left for change. Take something else as well.'],
   gone: ['Sorry, that’s gone.'],
   locked: ['I can’t sell you that one yet.'],
 };

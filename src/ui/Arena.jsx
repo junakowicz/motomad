@@ -7,6 +7,7 @@ import { cap, flagMission, lostRoad } from '../game/missions.js';
 import { WEAK, lifeOf, percent } from '../game/life.js';
 import { healPrice, healerOf } from '../game/healers.js';
 import { play } from './uiSound.js';
+import { rivets } from '../game/money.js';
 
 // the arena's gate, a grille in an arch. 24 x 24, drawn in lines
 export const GATE = 'M3 21.5V11a9 9 0 0 1 18 0v10.5M7.6 19.5V8M12 19.5V6.2M16.4 19.5V8M3.4 13h17.2M6.4 19.4l1.2 2.4 1.2-2.4M10.8 19.4l1.2 2.4 1.2-2.4M15.2 19.4l1.2 2.4 1.2-2.4';
@@ -39,7 +40,7 @@ export function HowOurs({ rpg, town, onClose }) {
           { key: 'plant', text: `Plant the flag in ${T}.` },
         ].map((q) => line(q, true))}</ul>
         <h3>WHAT YOU GET</h3>
-        <p>The mettacap under the flag joins the town to its neighbours that have one too. In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 scrap for every ride you finish. Between two of your towns you can use fast travel, without a race.</p>
+        <p>The mettacap under the flag joins the town to its neighbours that have one too. In a town with your flag, fuel and the healer are free and everything is a quarter cheaper. The town gives you 3 rivets for every ride you finish. Between two of your towns you can use fast travel, without a race.</p>
         </div></div>
         <nav><button className="mm-start" onClick={() => shut.current()} data-testid="how-ok"><span>CLOSE</span></button></nav>
       </section>
@@ -67,10 +68,10 @@ export function Arena({ rpg: s0, town, onFight, onClose }) {
         <p className="what">{boss.what}.</p>
         <div className="ar-size" aria-label={`${boss.size} metres long`}><i style={{ width: `${(100 * boss.size) / 74}%` }}><b>{boss.size} METRES</b></i><span><u style={{ width: `${(100 * 2.1) / 74}%` }} />you</span></div>
         <p className="hint">{boss.hint}</p>
-        <p className="pay">{again ? `You have beaten this boss before. Another win pays ${pay.scrap} scrap, and you risk nothing.` : `If you beat it, you get ${pay.scrap} scrap${s0.founded && !s0.flags[town] ? ` and can plant your flag in ${cap(town)}` : ''}. Later wins pay ${later}.`}</p>
+        <p className="pay">{again ? `You have beaten this boss before. Another win pays ${rivets(pay.scrap)}, and you risk nothing.` : `If you beat it, you get ${rivets(pay.scrap)}${s0.founded && !s0.flags[town] ? ` and can plant your flag in ${cap(town)}` : ''}. Later wins pay ${later}.`}</p>
         {risk && <p className="ar-tries" data-testid="stake"><span aria-hidden="true">{Array.from({ length: ATTEMPTS }, (_, i) => <i key={i} className={i + 1 < tryNo ? 'gone' : i + 1 === tryNo ? 'now' : ''} />)}</span><b>{tryNo === ATTEMPTS ? 'LAST ATTEMPT' : `ATTEMPT ${tryNo} OF ${ATTEMPTS}`}</b>{tryNo === ATTEMPTS ? 'If you lose or leave during the fight, you lose one of the roads into this town.' : 'If you lose all three, you lose one of the roads into this town. Leaving during the fight uses up one attempt.'}</p>}
         {risk && poor && <p className="risk" data-testid="poor">You carry only the pistol, which does very little damage to a machine of this size.</p>}
-        {lifeOf(s0).at < WEAK && <p className="risk" data-testid="weak">You only have {percent(lifeOf(s0).at)}% of your life. {cap(healerOf(town).name)} can heal you here{healPrice(s0, town) ? ` for ${healPrice(s0, town)} scrap` : ' free of charge'}.</p>}
+        {lifeOf(s0).at < WEAK && <p className="risk" data-testid="weak">You only have {percent(lifeOf(s0).at)}% of your life. {cap(healerOf(town).name)} can heal you here{healPrice(s0, town) ? ` for ${rivets(healPrice(s0, town))}` : ' free of charge'}.</p>}
         <nav><button className={`mm-start ${again ? '' : 'long'}`} onClick={press(onFight)} data-testid="arena-go"><span>{again ? 'FIGHT IT AGAIN' : CHALLENGE}</span></button><button className="ar-no" onClick={press(() => { play('back'); onClose(); })} data-testid="arena-no">NOT NOW</button></nav>
       </section>
     </div>

@@ -22,6 +22,7 @@ import { grunge } from './grunge.js';
 import { play } from './uiSound.js';
 import './menu.css';
 import './race.css';
+import { rivets } from '../game/money.js';
 
 // The menu's own list, for anywhere a race stops: arrows + Enter, mouse, thumbs.
 // It ignores held keys and the first moment on screen, so a rider still leaning
@@ -119,7 +120,7 @@ function packLine({ how, mine, who, place, own }) {
 function saving() {
   const s = loadRpg(), list = missions(s).filter((m) => m.price), m = list.find((q) => q.id === s.goal) || list.filter((q) => q.next?.key === 'buy').sort((a, b) => a.price - b.price)[0]; if (!m) return null;
   if (m.next?.key !== 'buy') return ['', `${m.name}.`, `Next: ${m.next.text}`];
-  return s.scrap >= m.price ? ['big', `YOU HAVE ENOUGH SCRAP FOR ${m.name}`, `${m.who} in ${cap(m.town)} sells it for ${m.price} scrap.`] : ['', `You are saving for ${m.name}.`, `${s.scrap} of ${m.price} scrap.`];
+  return s.scrap >= m.price ? ['big', `YOU HAVE ENOUGH RIVETS FOR ${m.name}`, `${m.who} in ${cap(m.town)} sells it for ${rivets(m.price)}.`] : ['', `You are saving for ${m.name}.`, `${s.scrap} of ${rivets(m.price)}.`];
 }
 
 // what the ride changed for the crew and for the town, one plain line each
@@ -129,10 +130,10 @@ function News({ sum, dest }) {
   const sg = n?.siege, gang = sg && GANGS[sg.gang].name, held = sg?.what === 'held';
   const pw = n?.power, them = pw && POWERS[pw.id].name;
   if (pw?.what === 'raid') lines.push(pw.ok ? ['big', `YOU MAY FIGHT FOR THE BANNER IN ${SETTLEMENTS[pw.town].name}`, pw.now ? 'The people who guard the banner will not take it down for you. You have to fight them on foot, and you do it now.' : 'The people who guard the banner will not take it down for you. You were in no state to fight, so go there when you are ready.'] : ['bad', `The banner is still flying over ${cap(pw.town)}.`, 'You can win the race for it another time. The contract is on the board.']);
-  if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They have paid you what was agreed.'] : ['bad', `${them} beat your crew.`, pw.stake ? `It cost you ${pw.stake} scrap.` : '']);
+  if (pw?.what === 'dare') lines.push(pw.ok ? ['big', `YOU BEAT ${them}`, 'They have paid you what was agreed.'] : ['bad', `${them} beat your crew.`, pw.stake ? `It cost you ${rivets(pw.stake)}.` : '']);
   if (pw?.what === 'quest' && pw.ok) lines.push(pw.fork ? ['big', 'YOU HAVE TO DECIDE SOMETHING', `${cap(pw.who)} in ${cap(POWERS[pw.id].from.town)} wants to talk to you before your next ride.`] : ['big', pw.next ? 'ONE LAST DECISION' : `${them} ARE BEATEN`, pw.next ? `The next contract is ${cap(pw.next)}. You find it in the ledger.` : `${cap(pw.who)} is waiting in ${cap(POWERS[pw.id].from.town)}. You have to decide what happens to their leader.`]);
-  if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap} scrap.` : ''}`]);
-  if (sum.sweep) lines.push(['big', 'YOU TOOK ALL OF THEM OUT', `You get ${sum.sweep.scrap} scrap and ${sum.sweep.xp} experience more for it.${sg?.all ? ' They will not come back soon.' : ''}`]);
+  if (n?.echo) lines.push(['big', `NEWS OF ${POWERS[n.echo.id].lead.name}`, `${n.echo.text}${n.echo.scrap ? ` ${rivets(n.echo.scrap > 0 ? `+${n.echo.scrap}` : n.echo.scrap)}.` : ''}`]);
+  if (sum.sweep) lines.push(['big', 'YOU TOOK ALL OF THEM OUT', `You get ${rivets(sum.sweep.scrap)} and ${sum.sweep.xp} experience more for it.${sg?.all ? ' They will not come back soon.' : ''}`]);
   if (held) lines.push(['big', `${SETTLEMENTS[sg.town].name} IS SAFE`, `${n.first === 'you' ? 'You' : cap(n.first)} came first, and ${gang} gave up the attack.`]);
   if (sg?.what === 'fell') lines.push(['big bad', `YOU HAVE LOST ${SETTLEMENTS[sg.town].name}`, `${gang} took down your flag and hold one road. Win that road again, and then plant the flag.`]);
   if (sg?.what === 'comes') lines.push(['big bad', `${gang} ARE GOING TO ATTACK`, `They want ${cap(sg.town)}. You have ${ridesLeft(sg.left).replace(' left', '')} to come first on any road into it.`]);
@@ -203,7 +204,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
           <div className={`rr-leg ${sum.contractOk === false ? 'bad' : ''}`}>
             <b>{sum.contractOk === true ? 'CONTRACT PAID' : sum.contractOk === false ? 'CONTRACT FAILED' : me.out ? `YOU DID NOT REACH ${leg.dest}` : `YOU HAVE REACHED ${leg.dest}`}</b>
             {sum.back && <span data-testid="woke">You were wrecked, and somebody brought you back to {cap(sum.back)}.</span>}
-            <span>+{sum.scrap} scrap, +{sum.xp} XP{sum.relicWon && `. You get ${sum.relicWon}`}</span>
+            <span>+{rivets(sum.scrap)}, +{sum.xp} XP{sum.relicWon && `. You get ${sum.relicWon}`}</span>
             {sum.life && <LifeNews n={sum.life} />}
             {sum.best && <BestLine {...sum.best} />}
             {sum.trustWon && <span className="won" data-testid="trust-won">{cap(sum.trustWon)} trusts you</span>}

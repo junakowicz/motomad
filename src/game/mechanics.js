@@ -33,7 +33,7 @@ const SAYS = { // their own words, when you have asked
   burr: 'If it turns, I can make it turn better. Mind the bench, because the blade is still running.',
   barnacle: 'To me a bike is a small boat with two wheels. I can make it faster, give it more grip and help it stop sooner.',
   patch: 'I keep ninety fans running with worse tools than these. Bring the bike in.',
-  crank: 'Bring it here, and the winch will lift it. I do one thing at a time, and I do it properly. It costs scrap.',
+  crank: 'Bring it here, and the winch will lift it. I do one thing at a time, and I do it properly. It costs rivets.',
   bilge: 'It smells better than a boat engine. Shall I do the engine, the tyres or the brakes?',
   rotor: 'I’ve got parts here from the engines of an airliner, and some of them will fit your bike.',
   solder: 'I work on motors, tyres and brakes. Every customer gets a receipt, and the bike runs when it leaves.',

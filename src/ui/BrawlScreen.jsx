@@ -30,6 +30,7 @@ import './race.css';
 import './arena.css';
 import './brawl.css';
 import './road.css';
+import { rivets } from '../game/money.js';
 
 // ---------------------------------------------------------------------------
 // THE PIT on screen: loading card, the fight with its panel along the bottom,
@@ -185,10 +186,10 @@ function Sheet({ end, R, i, n, town, home, items, onDone }) { // items: a trial 
     <div className={`mm rr a-end ${won ? 'won' : 'lost'}`} style={grunge().vars} data-stops-keys="1" data-testid={`brawl-${end.how}`}><div className="rr-left">
       <div className="mm-tag">THE PIT OF {home}</div><h2 className="mm-title">{won ? 'YOU WON' : end.how === 'left' ? 'YOU LEFT' : 'YOU LOST'}</h2>
       <p className="a-line">{won ? `${Cap(inWords(R.name))}. ${end.fell ? 'You went down, but your crew won the fight.' : 'You are paid, and the people here will remember it.'}` : `${end.how === 'left' ? 'You left the fight, so you are not paid.' : end.mates.length ? 'You and your crew were carried out. You are not paid.' : 'You were carried out. You are not paid.'}${items ? '' : ' You can try the same fight again after your next ride.'}`}</p>
-      {won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Scrap</td><td /><td>+{end.pay}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
+      {won && <div className="rr-sheet rr-pay"><table><tbody><tr><td>Rivets</td><td /><td>+{end.pay}</td></tr><tr><td>Experience</td><td /><td>+{end.xp}</td></tr></tbody></table></div>}
       {top && <p className="a-road good" data-testid="brawl-top"><b>YOU HAVE WON EVERY FIGHT IN THIS PIT</b>You also get {top} for it.</p>}
       {end.trust && <p className="a-road good" data-testid="brawl-trust"><b>{home} TRUSTS YOU NOW</b>You have won two fights in this pit. Everything in this town is now a quarter cheaper for you.</p>}
-      {next && !top && <p className="a-road good"><b>THE NEXT FIGHT: {next.name}</b>{next.pay} scrap. You have to finish a ride first.</p>}
+      {next && !top && <p className="a-road good"><b>THE NEXT FIGHT: {next.name}</b>{rivets(next.pay)}. You have to finish a ride first.</p>}
       {end.levelUp && !items && <p className="a-road good"><b>LEVEL {end.levelUp}</b>{levelSays()}</p>}
       {some.length > 0 && <ul className="road-facts" data-testid="brawl-mates">{some.map((m) => <li key={m.id} className={m.down ? 'bad' : ''}>{m.op ? opLine(Name(RECRUITS[m.id].name), m.op) : m.down ? `${Name(RECRUITS[m.id].name)} is hurt and stays at home for one ride.` : `${Name(RECRUITS[m.id].name)} has ${percent(m.fit)}% life left. It comes back little by little with each ride.`}</li>)}</ul>}
       {end.life && <LifeNews n={end.life} />}

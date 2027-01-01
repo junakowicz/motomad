@@ -20,7 +20,7 @@ import './barter.css';
 // Two shelves with a table between them. Yours on the left, theirs on the right;
 // what is on the table changes hands when both of you like it.
 const ICON = {
-  scrap: 'M32 6l6 8 10-2 2 10 9 5-5 9 5 9-9 5-2 10-10-2-6 8-6-8-10 2-2-10-9-5 5-9-5-9 9-5 2-10 10 2zM40 32a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
+  scrap: 'M30.4 12.4A15 10 45 0 1 51.6 33.6zM45.9 27.9L24.7 49.2L20.5 49.2L14.8 43.5L14.8 39.3L36.1 18.1',
   fuel: 'M12 58V16h24l8 8v34zM20 16V8h12v8M20 28l16 20M36 28 20 48M44 28h8v18a4 4 0 0 1-8 0',
   bike: 'M25 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M61 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M14 44l10-18h18l8 18M24 26l10 18h16M42 26l-4-10h8M18 22h12',
 };
@@ -69,7 +69,7 @@ const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{ga
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is and what it does.</p></div>;
   let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
-  if (r.kind === 'scrap') text = other ? 'This is the scrap they have with them. When it is used up, take the rest of the price in goods. Only for a bike do they always have enough.' : 'Scrap is the money here. Everybody accepts it.';
+  if (r.kind === 'scrap') text = other ? 'These are the rivets they have with them. When they are used up, take the rest of the price in goods. Only for a bike do they always have enough.' : 'Copper rivets are the money here. Everybody accepts them.';
   else if (r.kind === 'fuel') text = 'This comes straight out of your tank. Keep enough for the next ride.';
   else if (r.kind === 'good') {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;
@@ -171,7 +171,7 @@ export default function Barter({ person, town, rpg, ctx, put = null, onStrike, o
       <section className={`bt-shelf their ${half === 'their' ? 'show' : ''}`}><header><b>THEIR GOODS</b><span>new goods in {days} {days === 1 ? 'ride' : 'rides'}</span></header><div>{shelfOf('their')}</div><footer>Pays more for {GOODS[like].name.toLowerCase()}.</footer></section>
       {many && (
         <div className="bt-many" data-testid="bt-many" onPointerDown={(e) => { if (e.target === e.currentTarget) setMany(null); }}>
-          <div><h3>HOW MUCH?</h3><p>{first(many.r.name.toLowerCase())}{many.r.kind === 'good' && many.r.price ? `, ${many.r.price} each` : ''}</p>
+          <div><h3>HOW MANY?</h3><p>{first(many.r.name.toLowerCase())}{many.r.kind === 'good' && many.r.price ? `, ${many.r.price} each` : ''}</p>
             <div className="n"><button onClick={press(() => count(-1))} aria-label="One less">−</button><b data-testid="bt-n">{many.n}</b><button onClick={press(() => count(1))} aria-label="One more">+</button></div>
             <input type="range" min="1" max={many.max} value={many.n} aria-label="How much" onChange={(e) => setMany({ ...many, n: +e.target.value })} />
             <div className="ok"><button onClick={press(() => setMany({ ...many, n: many.max }))} data-testid="bt-all">ALL {many.max}</button><button className="go" onClick={press(sure)} data-testid="bt-sure">{many.col === 'mine' || many.col === 'their' ? 'OFFER IT' : 'TAKE IT BACK'}</button></div></div>

@@ -27,6 +27,7 @@ import { flagState } from './faction.js';
 import { lifeOf } from './life.js';
 import { goMast } from './brawl/road.js';
 import { PACK } from './package.js';
+import { rivets } from './money.js';
 
 const L = (suit, trim, cloth, o = {}) => ({ suit, trim, cloth, ...o });
 export const POWERS = {
@@ -139,8 +140,8 @@ export const POWERS = {
       yes: '“You had everything read out,” he says. “All the names, hers as well. I’d have sold you that list, and I’ve never met anybody who wanted the whole of it.” He wipes his face. “I’m big, and I’m slow to move. Let me ride in front of somebody who needs it.”', no: '“You kept some of the names back,” he says. “You wanted to be kind. I had a kind reason as well, the first time.” He is not angry. He is going to walk to Gullport alone, and tell them who he is.', noAfter: 'He knocked on the door of everybody on that list. Some of them hit him, and one gave him soup. He sweeps the harbour now, although nobody told him to.',
       joined: 'Dennis writes to me from the road. He’s started a list of people he’s let past without paying, and he wants me to check the addition.' },
     ends: [
-      { label: 'Give the money back.', say: 'I’ll start with the families of the dead. It’ll take me until winter. There’ll be nothing left for a wall, so I’ll put up a sign at the bend.', after: 'I’ve got to page sixty. One man cried because he got eleven scrap back. Three more people have gone over at the bend, and I’m writing them down in a new book, just as he did.', trust: ['brine', 'highcliff'], lose: ['ember'] },
-      { label: 'Build the wall, and keep a small toll.', say: 'Then it’ll be an honest toll. I’ll keep the books, and anybody can read them. Somebody has already called me Queen, and I didn’t like it.', after: 'Nobody’s gone over the edge since the wall went up. Yesterday a family turned round at the gate because they were one scrap short, and I let them through. I had to write it down as something, so I wrote savings.', trust: ['highcliff', 'ember'], lose: ['gullport'] },
+      { label: 'Give the money back.', say: 'I’ll start with the families of the dead. It’ll take me until winter. There’ll be nothing left for a wall, so I’ll put up a sign at the bend.', after: 'I’ve got to page sixty. One man cried because he got eleven rivets back. Three more people have gone over at the bend, and I’m writing them down in a new book, just as he did.', trust: ['brine', 'highcliff'], lose: ['ember'] },
+      { label: 'Build the wall, and keep a small toll.', say: 'Then it’ll be an honest toll. I’ll keep the books, and anybody can read them. Somebody has already called me Queen, and I didn’t like it.', after: 'Nobody’s gone over the edge since the wall went up. Yesterday a family turned round at the gate because they were one rivet short, and I let them through. I had to write it down as something, so I wrote savings.', trust: ['highcliff', 'ember'], lose: ['gullport'] },
       { label: 'Hand Dennis over to Gullport.', gone: true, say: 'All right. I’ll walk up with him, because after nineteen years somebody should. You can have what’s in his bags. I don’t want to count it.', after: 'He asked how many had come, so that he could count them. There were forty-one. Gullport says that it feels better now, but when I went back on Sunday nobody looked at me. The raiders are on the cliff road again.', scrap: 220, trust: ['gullport'], lose: ['highcliff'] },
     ],
   },
@@ -215,7 +216,7 @@ export function challenge(s, roads) {
   const n = s.legsRidden || 0; if (!s.founded || n % 3 !== 1) return null; const near = IDS.filter((id) => !isGone(s, id) && roads.some((r) => POWERS[id].towns.includes(r.dest) || POWERS[id].towns.includes(s.location))), pool = near.length ? near : alive(s); if (!pool.length) return null;
   const id = pool[n % pool.length], P = POWERS[id], who = team(P, s, 3), road = roads[(n * 5 + s.location.length) % roads.length]; who.push(P.boss);
   return { type: 'milkrun', pos: 1, team: true, road, foes: who, banner: id, stake: Math.min(STAKE, s.scrap), reward: 220, xp: 200, title: `${P.name} CHALLENGE YOUR CREW`, goal: 'Come first, you or one of your crew',
-    desc: `They say that your crew is slow, and they want to prove it. Four of them race against you and yours. If one of your side comes first, they pay you. If not, you pay them ${Math.min(STAKE, s.scrap)} scrap. ${SWEEP_TEXT}` };
+    desc: `They say that your crew is slow, and they want to prove it. Four of them race against you and yours. If one of your side comes first, they pay you. If not, you pay them ${rivets(Math.min(STAKE, s.scrap))}. ${SWEEP_TEXT}` };
 }
 export function powerJobs(s, helpers) {
   const at = s.location, roads = roadsFrom(at), out = []; for (const id of IDS) { const c = questJob(s, id, at, helpers); if (c) out.push(c); }

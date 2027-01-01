@@ -31,7 +31,7 @@ export const PARTS = {
   // SILVER REGENT
   wingskin: { for: 'regent', town: 'verde', who: 'delay', trust: 1, name: 'WING PANEL', glyph: 'M5 46 42 8h17L36 56H14zM21 38l19 8M31 27l16 5M42 16l12 3' },
   canopy: { for: 'regent', town: 'pinehollow', who: 'whistler', deed: ['gunships', 2], or: 150, name: 'GUNSHIP CANOPY', glyph: 'M5 46c2-24 15-34 29-34 16 0 25 15 25 34zM5 46h54v9H5zM29 13c-4 10-5 20-5 33M44 16c4 9 4 19 4 30' },
-  rivets: { for: 'regent', town: 'gorge', name: 'SACK OF COPPER RIVETS', seen: 'Half a sack of copper rivets, under a tarpaulin. The tag says BITOMER, PAYROLL.', glyph: 'M5 19a9 9 0 0 1 18 0zM11 19v24h6V19M41 19a9 9 0 0 1 18 0zM47 19v24h6V19M23 34a9 9 0 0 1 18 0zM29 34v24h6V34' },
+  rivets: { for: 'regent', town: 'gorge', name: 'SACK OF UNUSED RIVETS', seen: 'Half a sack of copper rivets, under a tarpaulin. Nobody has ever used them. The tag says BITOMER, PAYROLL.', glyph: 'M5 19a9 9 0 0 1 18 0zM11 19v24h6V19M41 19a9 9 0 0 1 18 0zM47 19v24h6V19M23 34a9 9 0 0 1 18 0zM29 34v24h6V34' },
   // CYCLONE 2019
   gyro: { for: 'akira', town: 'verde', name: 'CABIN GYRO', seen: 'The gyro from the cockpit of the airliner. It is still spinning.', glyph: 'M58 32a26 26 0 1 1-52 0 26 26 0 1 1 52 0M50 32c0 6-8 10-18 10s-18-4-18-10 8-10 18-10 18 4 18 10M32 6v52' },
   key: { for: 'akira', town: 'neon', who: 'vesper', deed: ['wins', 3], name: 'THE OTHER KEY', glyph: 'M31 19a13 13 0 1 1-26 0 13 13 0 1 1 26 0M28 28l31 31M43 43l8-8M52 52l7-7M19 19a1 1 0 1 1-2 0 1 1 0 1 1 2 0' },

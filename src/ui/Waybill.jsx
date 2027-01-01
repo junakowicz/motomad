@@ -7,6 +7,7 @@ import { CLOSE, PLAIN, areaOf, behindField, fieldAt } from '../game/regions.js';
 import { gunsOn } from '../game/missions.js';
 import { FRAIL } from '../game/roadguns.js';
 import './haul.css';
+import { rivets } from '../game/money.js';
 
 // How a long haul looks wherever it turns up: a waybill, on brown paper, with the way printed on it and a stamp for every road that is done.
 
@@ -33,8 +34,8 @@ export const Tag = ({ n = null }) => <span className="hl-tag">LONG HAUL{n ? `, $
 const many = (n, one, more = `${one}S`) => <span><b>{n}</b> {n === 1 ? one : more}</span>;
 // what it brings, in words: [what counts most, the rest]
 export function brings(H, T, f) {
-  const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU ALREADY HAVE, SO YOU GET ${f.swap} SCRAP MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
-  return [f.each ? `${f.each % 1 ? f.each.toFixed(1) : f.each} SCRAP FOR EACH OF ${f.load.n}${f.scrap ? `, AND ${f.scrap}` : ''}` : `${f.scrap} SCRAP`, `${f.xp} XP`, ...more];
+  const P = T.pay || {}, name = P.relic && H.thingName(P.relic), more = [name && (f.swap ? `${name}, WHICH YOU ALREADY HAVE, SO YOU GET ${rivets(f.swap, true)} MORE` : f.again ? `ANOTHER ${name}` : name), P.part && H.thingName(`part:${P.part}`), P.trust && `THE TRUST OF ${SETTLEMENTS[P.trust].name}`, ...Object.entries(P.get || {}).map(([g, n]) => `${n} ${H.things(g, n).toUpperCase()}`)].filter(Boolean);
+  return [f.each ? `${rivets(f.each % 1 ? f.each.toFixed(1) : f.each, true)} FOR EACH OF ${f.load.n}${f.scrap ? `, AND ${f.scrap}` : ''}` : rivets(f.scrap, true), `${f.xp} XP`, ...more];
 }
 // how strong the rivals on the way are, and if what you ride is a match for the strongest of them (regions.js)
 function onTheWay(f, bike, s) {
@@ -48,7 +49,7 @@ export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false, bike = nu
       <header><b>{T.name}</b><span>{q.kind ? H.KIND[q.kind].label : 'CAN BE DONE ONLY ONCE'}</span></header>
       <p className="hl-size">{many(f.legs[1], 'ROAD')}{many(fights, 'FIGHT')}<span>ABOUT <b>{f.minutes}</b> MIN</span></p>
       <Strip v={{ n: 0, here: T.town, way: f.way }} />
-      <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF THE SCRAP, THE OTHERS NOTHING' : 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'WHEN IT IS DONE, YOU GET'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
+      <p className="hl-gets"><small>{q.kind === 'round' ? T.pay?.relic ? 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF THE RIVETS, THE OTHERS NOTHING' : 'FOR FIRST PLACE. SECOND PLACE GETS TWO THIRDS OF IT, THE OTHERS NOTHING' : 'WHEN IT IS DONE, YOU GET'}</small>{get.map((t, i) => <b key={t} className={i > 1 ? 'extra' : ''}>{t}</b>)}</p>
       {bag && <p className={`hl-own ${bag.have < bag.need ? 'short' : ''}`} data-testid="haul-own"><i><s style={{ width: `${(100 * bag.have) / bag.need}%` }} /></i>You have {bag.have} of {bag.need} {H.things(bag.good, bag.need)}</p>}
       {!slim && <p className="hl-ask"><b>{by?.name}<small>{T.by.where || by?.role}</small></b>{H.say(T.ask, s)}</p>}
       <p className="hl-rule" data-testid="haul-area">{onTheWay(f, bike, s)}</p>
