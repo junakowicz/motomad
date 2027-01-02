@@ -5,7 +5,7 @@ import { loadArsenal } from './weapons.js';
 import { levelFromXp, loadRpg } from './rpg.js';
 import { HURTS } from './roadguns.js';
 import { buildBlow } from './blowModels.js';
-import { AIM, calmOf, inFives, swingOdds } from './chance.js';
+import { AIM, calmOf, inFives, swingOdds, learnt } from './chance.js';
 import { loadCareer } from './career.js';
 import { play } from '../ui/uiSound.js';
 
@@ -21,7 +21,7 @@ import { play } from '../ui/uiSound.js';
 // None of this in a race with other people on their own computers, and none against a boss.
 // ---------------------------------------------------------------------------
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), HAND = 1.15; // how high a blow lands
-const THEIRS = 50; // where the others begin (you: AIM in chance.js), times how well they shoot in this area (roadguns.js)
+const THEIRS = 50; // how well the others hit who have learned everything, times how much of it they have (sharp in chance.js) and how good they are in this area (roadguns.js)
 const WARM = 8; // seconds before the first of them tries it
 
 export class RoadBlows {
@@ -48,7 +48,7 @@ export class RoadBlows {
 
   // ---- the chance to hit whoever is in reach, per cent: yours is the number on the screen
   odds(a) { const G = this.G; return inFives(swingOdds({ aim: AIM, arm: this.arm, calm: this.calm, weapon: this.b.aim, lean: Math.abs(G.player.visLean || 0), slow: !!G.btActive, down: a.stunTimer > 0 }).chance); }
-  theirs(a, b, to) { return swingOdds({ aim: THEIRS * (this.G.local?.aim ?? 1), weapon: b.aim, lean: Math.abs(a.lean || 0), down: to.stunTimer > 0 }).chance; }
+  theirs(a, b, to) { return swingOdds({ aim: THEIRS * (a.friend ? learnt(AIM * (this.G.field?.you?.aim ?? 9)) : (this.G.local?.aim ?? 1) * (this.G.field?.aim ?? 1)), weapon: b.aim, lean: Math.abs(a.lean || 0), down: to.stunTimer > 0 }).chance; }
 
   // ---- you ---------------------------------------------------------------------------------------------
   near(room = 0) { // the closest rival there is a point in swinging at

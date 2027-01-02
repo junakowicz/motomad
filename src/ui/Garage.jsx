@@ -10,7 +10,7 @@ import { KEYS, mine, relic } from '../game/iron.js';
 import { card } from '../game/gunWords.js';
 import { BLOWS, MELEE, blowCard, blowLvl, blowsIn, chosen, meleePrice } from '../game/melee.js';
 import { heldBy, leftWith } from '../game/barter.js';
-import { ARMS, EVERY, TOP, does, freePoints, gain, inPoints, nameOf, nextPrice } from '../game/skills.js';
+import { ARMS, EVERY, does, freePoints, gain, inPoints, mostOf, nameOf, nextPrice } from '../game/skills.js';
 import { WEAPONS, UNIQUES, betterPrice, gunAt, gunModel, loadArsenal, factoryPrice, equipWeapon, firstSold, gunCount, sells, soldFrom, sparesOf, lvlOf, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun, useBlow } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
@@ -220,7 +220,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
     }); }
     if (at === 'skills') return EVERY.map((id) => {
       const lvl = career.skills[id], cost = nextPrice(career, id);
-      return { id, name: nameOf(id), lvl, max: TOP, note: `${lvl} OF ${TOP}`, text: cost === null ? `${does(id, lvl)} You have learned all of it.` : <><b>The next level:</b> {gain(id, lvl)} {does4you('healer', `teaches it for ${inPoints(cost)}`)}</>, acts: cost === null ? [] : seeThem('healer', { page: ARMS[id] ? 'arms' : 'teach' }) };
+      return { id, name: nameOf(id), lvl, max: mostOf(id), note: `${lvl} OF ${mostOf(id)}`, text: cost === null ? `${does(id, lvl)} You have learned all of it.` : <><b>The next level:</b> {gain(id, lvl)} {does4you('healer', `teaches it for ${inPoints(cost)}`)}</>, acts: cost === null ? [] : seeThem('healer', { page: ARMS[id] ? 'arms' : 'teach' }) };
     });
     if (at === 'perks') { const got = perksOf(rpg); return got.length ? got.map((id) => { const l = levelIn(rpg, id); return { id, name: titleOf(id, l), note: PERKS[id].foot ? 'ON FOOT' : '', text: l > 1 ? textOf(id, l) : <>{textOf(id, l)} <b>The second level:</b> {textOf(id, 2, true)}</>, acts: [] }; }) : [{ id: 'perks', dim: true, name: 'NO PERK YET', note: '', text: 'Every few levels you can choose one of three perks on the map of the wasteland.', acts: [] }]; }
     if (at === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {

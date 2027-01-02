@@ -17,7 +17,7 @@ import { endJob, jobAt } from './jobs.js';
 import { rider } from './kinds.js';
 import { goalOf, odds as oddsOf, wordFor } from './match.js';
 import { areaOf } from '../regions.js';
-import { harden } from './hard.js';
+import { harden, sharpen } from './hard.js';
 import { richer, wiser } from '../perks.js';
 import { CAP, RICH, homeSide } from './home.js';
 import { planOf } from './plan.js';
@@ -75,8 +75,8 @@ export const plainSide = (s) => ({ you: rider(gunAt('pistol', 1), {}, { level: l
 // them, with the life they have now. Only the odds depend on them, and how much room there is for others
 export function fightAt(s, on, side = plainSide(s), o = {}) {
   const area = areaOf(on.to), home = homeSide(area), cap = CAP[area], came = side.mates.length, room = seats(came) - 1 - came, x = { ...around(s, on), mates: came }, fuel = ['sand', 'city', 'yard', 'ditch'].includes(x.land) ? 1 : 0, J = on.id === 'job' ? jobAt(s, on.to, on.job)?.made && jobAt(s, on.to, on.job) : null, P = on.id === ANYBODY ? planOf(on.plan) : J ? planOf(J.made.p) : null, W = P ? null : specOf(s, on, home.mates.length); if (!P && !W) return null;
-  const helper = W?.guest ? guest(W.guest) : null, G = P ? muster(P, x, home, on.seed, { cap, came, room, lead: on.lead, ...(J && { mood: J.hard }), ...o }) : gather({ ...W, cap, goal: goalOf(W.mood || 'even', home.you, home.mates) + (W.more || 0) + (W.miss || 0), guests: helper ? [helper] : [], room: W.room ? W.room - 1 - came : room }, home, on.seed);
-  const foes = harden(G.foes), odds = Math.min(0.97, Math.max(0.02, oddsOf(side.you, [...side.mates, ...G.guests.map((g) => g.a)], foes, G.tilt) - (W?.miss || 0))), men = foes.filter((f) => !f.beast).length, beasts = foes.length - men, base = pageBase(s, x, side.mates.length), say = { ...base, n: foes.length, men, dogs: beasts, guests: G.guests.length, cloth: G.cloth, odds, lead: foes.some((f) => f.own) ? on.lead : null, met: roadOf(s).folk[on.lead] === MET }, walls = WALLS[x.land] || WALLS.sand, page = J ? pageOfMade(J, G.plan, say, walls) : P ? pageOfPlan(G.plan, say, walls) : null;
+  const helper = W?.guest ? guest(W.guest, cap.sharp) : null, G = P ? muster(P, x, home, on.seed, { cap, came, room, lead: on.lead, ...(J && { mood: J.hard }), ...o }) : gather({ ...W, cap, goal: goalOf(W.mood || 'even', home.you, home.mates) + (W.more || 0) + (W.miss || 0), guests: helper ? [helper] : [], room: W.room ? W.room - 1 - came : room }, home, on.seed);
+  const foes = harden(sharpen(G.foes, area, side.you)), odds = Math.min(0.97, Math.max(0.02, oddsOf(side.you, [...side.mates, ...G.guests.map((g) => g.a)], foes, G.tilt) - (W?.miss || 0))), men = foes.filter((f) => !f.beast).length, beasts = foes.length - men, base = pageBase(s, x, side.mates.length), say = { ...base, n: foes.length, men, dogs: beasts, guests: G.guests.length, cloth: G.cloth, odds, lead: foes.some((f) => f.own) ? on.lead : null, met: roadOf(s).folk[on.lead] === MET }, walls = WALLS[x.land] || WALLS.sand, page = J ? pageOfMade(J, G.plan, say, walls) : P ? pageOfPlan(G.plan, say, walls) : null;
   const how = G.how, word = P ? G.plan.ground : W.ground || 'strewn', ground = groundOf(word, x.land, { with: page?.own || W?.own || [], beasts: !men, fuel, mid: middle(how) }); place(foes, lay(on.seed, ground), how, dice(on.seed + 9));
   foes.forEach((f, i) => { f.pack = packOf(f, on.seed * 131 + i * 17 + 3, { rich: RICH[area] * richer(s) }); }); const q = sight(foes);
   return { name: '', foes, guests: G.guests, ground, how, word, plan: G.plan || null, mood: G.mood || W?.mood || 'even', goal: G.goal, odds, page, men, beasts, facts: factLines(q), stands: wordFor(odds) };

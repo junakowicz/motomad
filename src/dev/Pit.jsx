@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { WEAPONS, UNIQUES, LOST } from '../game/weapons.js';
 import { PITS, inWords } from '../game/brawl/ladder.js';
 import { KINDS } from '../game/brawl/kinds.js';
-import { ARM_IDS, HIT, LIKE } from '../game/skills.js';
+import { ARM_IDS, ARM_PRICE, HIT, LIKE } from '../game/skills.js';
 import { SETTLEMENTS, loadRpg, xpForLevel } from '../game/rpg.js';
 import { SUITS } from '../game/suits.js';
 import { STATS, statLines } from '../game/rack.js';
@@ -42,9 +42,9 @@ const cap = (t) => t && t[0].toUpperCase() + t.slice(1), townName = (t) => SETTL
 const BAGS = [[{}, 'Empty'], [{ cans: 2, bandage: 1 }, 'A few things'], [{ cans: 3, bandage: 3, powder: 3, filler: 3 }, 'Full']];
 export const KITS = [ // what people have on them by the time they get there: the same as in brawl/kits.js, which the odds were worked out with
   ['A new rider', { gun: 'pistol', mark: 1, suit: 'race', level: 1, plate: 0, arm: 0, bag: 0 }],
-  ['Ember Flat', { gun: 'smg', mark: 1, suit: 'jacket', level: 4, plate: 2, arm: 1, bag: 1 }],
-  ['Neo-City', { gun: 'scatter', mark: 2, suit: 'scrap', level: 7, plate: 3, arm: 2, bag: 1 }],
-  ['Low Water', { gun: 'rail', mark: 3, suit: 'power', level: 10, plate: 5, arm: 3, bag: 1 }],
+  ['Ember Flat', { gun: 'smg', mark: 1, suit: 'jacket', level: 4, plate: 2, arm: 3, bag: 1 }],
+  ['Neo-City', { gun: 'scatter', mark: 2, suit: 'scrap', level: 7, plate: 3, arm: 6, bag: 1 }],
+  ['Low Water', { gun: 'rail', mark: 3, suit: 'power', level: 10, plate: 5, arm: 7, bag: 1 }],
 ];
 export const PIT = { mine: false, ...KITS[1][1], life: 1, fresh: false, crew: 1, to: '', seed: 7, who: '', about: '' };
 // everything on the road that somebody has written down. at: the town it is shown in, if nobody has picked one
@@ -88,7 +88,7 @@ export function PitStage({ pit, set, pick, go }) {
       {line('Melee weapon', `${MELEE[pit.blow || 'iron'].does}. The others are with you as well, and so are the guns every dealer sells: WEAPONS in the fight, or G.`, <><select aria-label="Melee weapon" data-testid="pit-blow" value={pit.blow || 'iron'} onChange={(e) => set({ blow: e.target.value })}>{BLOWS.map((id) => <option key={id} value={id}>{MELEE[id].name}</option>)}</select>{pick('Its mark', [[1, 'MK1'], [2, 'MK2'], [3, 'MK3']], pit.edge || 1, (edge) => set({ edge }))}</>)}
       {line('Clothes', suit || 'Does nothing for you', <select aria-label="Clothes" data-testid="pit-suit" value={pit.suit} onChange={(e) => set({ suit: e.target.value })}>{Object.entries(SUITS).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}</select>)}
       {line('Level', 'The higher, the harder you hit with a melee weapon', pick('Level', [1, 4, 7, 10, 15].map((n) => [n, n]), pit.level, (level) => set({ level })))}
-      {line('Weapon skills', `SHORT GUNS, LONG GUNS, ENERGY GUNS and MELEE, all at this level. Each level lets you hit ${HIT}% more often.`, pick('Weapon skills', LIKE.map((_, n) => [n, n || 'none']), pit.arm || 0, (arm) => set({ arm })))}
+      {line('Weapon skills', `SHORT GUNS, LONG GUNS, ENERGY GUNS and MELEE, all at this level. Each level lets you hit ${HIT}% more often.`, pick('Weapon skills', [0, ...ARM_PRICE].map((_, n) => [n, n || 'none']), pit.arm || 0, (arm) => set({ arm })))}
       {line('Tough', 'The skill a healer teaches', pick('Tough', LIKE.map((_, n) => [n, n || 'none']), pit.plate, (plate) => set({ plate })))}
       {line('Life', '', pick('Life', [[1, '100%'], [0.7, '70%'], [0.4, '40%']], pit.life, (life) => set({ life })))}
       {line('Bag', Object.entries(BAGS[pit.bag][0]).map(([k, n]) => `${n} ${{ cans: 'tinned food', bandage: n > 1 ? 'bandages' : 'bandage', powder: 'blasting powder', filler: 'filler paste' }[k]}`).join(', '), pick('Bag', BAGS.map(([, n], i) => [i, n]), pit.bag, (bag) => set({ bag })))}

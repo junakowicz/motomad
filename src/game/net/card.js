@@ -1,11 +1,11 @@
 import { loadProfile, cleanName } from '../profile.js';
-import { ON_BIKE, applyUpgrades, topOf, upgradesOn } from '../career.js';
+import { ON_BIKE, applyUpgrades, loadCareer, topOf, upgradesOn } from '../career.js';
 import { getBike } from '../bikes.js';
 import { tuneBike } from '../gear.js';
 import { loadStyle, playerLook, styledColors } from '../style.js';
 import { known, addMods, wearMods } from '../rack.js';
 import { tallyMods } from '../tally.js';
-import { IDS, LIKE, TOP } from '../skills.js';
+import { ARM_IDS, IDS, LIKE, TOP, mostOf } from '../skills.js';
 import { artOf, cleanPaint, loadPaint } from '../decals.js';
 import { loadRpg } from '../rpg.js';
 import { BIKE_GUNS, fittedBikeGun, getEquippedWeapon, gunModel, LOST, UNIQUES, WEAPONS } from '../weapons.js';
@@ -25,7 +25,7 @@ const TINT = { kinetic: 0xffc23a, incendiary: 0xff5a1a, shock: 0x38c8ff, corrosi
 const STEPS = 3, asCard = (up) => ({ ...up, ...Object.fromEntries(ON_BIKE.map((k) => [k, (up[k] * STEPS) / topOf(k)])) });
 export function myCard() {
   const p = loadProfile(), up = asCard(upgradesOn(getBike(p.bike).id)), st = loadStyle(), paint = loadPaint(), w = getEquippedWeapon();
-  return { v: 1, name: p.name || 'RIDER', bike: p.bike, up, mods: addMods(addMods(PLAIN, wearMods(st)), tallyMods()), style: st, paint: { v: 1, logo: loadRpg().founded ? paint.logo : null, who: { me: artOf(paint, 'me') } }, gun: { id: w.id, lvl: w.lvl || 1 }, auto: fittedBikeGun() };
+  return { v: 1, name: p.name || 'RIDER', bike: p.bike, up, mods: addMods(addMods(PLAIN, wearMods(st)), tallyMods()), style: st, paint: { v: 1, logo: loadRpg().founded ? paint.logo : null, who: { me: artOf(paint, 'me') } }, gun: { id: w.id, lvl: w.lvl || 1 }, auto: fittedBikeGun(), arms: Object.fromEntries(ARM_IDS.map((k) => [k, loadCareer().skills?.[k] || 0])) };
 }
 
 const real = (g) => (WEAPONS[g?.id] || UNIQUES[g?.id] || LOST[g?.id] ? { id: g.id, lvl: Math.round(num(g.lvl, 1, 3, 1)) } : { id: 'pistol', lvl: 1 });
@@ -36,6 +36,7 @@ export const armsOf = (c) => ({ owned: { [c.arm.id]: c.arm.lvl }, mounts: c.auto
 // a card as it may be used
 export function readCard(c) {
   const up = {}, mods = { ...PLAIN }; for (const k of ON_BIKE) up[k] = Math.round((num(c?.up?.[k], 0, STEPS, 0) * topOf(k)) / STEPS); for (const k of IDS) up[k] = num(c?.up?.[k], 0, LIKE[TOP], 0); // what they have learned comes in halves and thirds (skills.js)
+  up.skills = Object.fromEntries(ARM_IDS.map((k) => [k, Math.round(num(c?.arms?.[k], 0, mostOf(k), 0))])); // how well they shoot, for the rivals (keepup.js)
   for (const [k, v] of Object.entries(c?.mods || {})) if (/^[a-zA-Z]{2,12}$/.test(k) && Number.isFinite(v)) mods[k] = k === 'plate' || k === 'life' ? num(v, -60, 400, 0) : num(v, 0.4, 2.5, 1);
   const bike = getBike(c?.bike), st = known(c?.style && typeof c.style === 'object' ? c.style : {}) || {}, auto = BIKE_GUNS[c?.auto?.id] ? { id: c.auto.id, lvl: Math.round(num(c.auto.lvl, 1, 3, 1)) } : null;
   return { name: cleanName(c?.name).trim() || 'RIDER', bike, up, mods, look: playerLook(st), colors: styledColors(bike.colors, st), paint: { ...cleanPaint(c?.paint), ...(!c?.paint?.logo && { logo: null }) }, auto,

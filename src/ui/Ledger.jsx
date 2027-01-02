@@ -11,7 +11,7 @@ import { WEAPONS, UNIQUES, LOST, BIKE_GUNS, isSpare, loadArsenal, lvlOf, sparesO
 import { PARTS, partDeal } from '../game/parts.js';
 import { bagCount, bagSize, bagged, ironRoom, leftWith, market } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
-import { EVERY, TOP, allLearned, does, freePoints, inPoints, nameOf } from '../game/skills.js';
+import { EVERY, allLearned, does, freePoints, inPoints, mostOf, nameOf } from '../game/skills.js';
 import { TALLY, loadTally, perkAhead, perkLevel, perkText, roman } from '../game/tally.js';
 import { wares } from '../game/wares.js';
 import { TRACKS } from '../game/tracks.js';
@@ -141,7 +141,7 @@ function Bag({ rpg, nav, ctx }) {
       <section><h4>RELICS</h4>{iron.length ? <ul className="lg-things">{things('gun', iron, (id) => (UNIQUES[id] || LOST[id]).name, (id) => lvlOf(a.owned[id]), gunKind)}</ul> : <p className="lg-none">You have none yet. People give them as pay for hard work, and a few builders in the south make them.</p>}</section>
       <section><h4>BIKE GUNS</h4>{rack.length ? <ul className="lg-things">{things('mount', rack, (id) => BIKE_GUNS[id].name, (id) => a.mounts[id], (id) => `a:${id}`)}</ul> : <p className="lg-none">You have none yet.</p>}</section>
       <section className="all" data-testid="bag-tally"><h4>WHAT YOU HAVE SHOT DOWN</h4><ul className="lg-parts three plain">{Object.entries(TALLY).map(([k, t]) => { const n = tally[k], l = perkLevel(k, n), next = perkAhead(k, n); return <li key={k}><b>{t.label.toUpperCase()} {n}</b><small>{l > 0 && `${t.perk} ${roman(l)}: ${perkText(k, l)}. `}{next ? `${l ? 'The next step comes' : `${t.perk}, ${perkText(k, 1)},`} at ${next}.` : 'This is the highest step.'}</small></li>; })}</ul></section>
-      <section className="all" data-testid="bag-skills"><h4>YOUR SKILLS</h4><ul className="lg-parts three plain">{EVERY.map((k) => <li key={k}><b>{nameOf(k)} {me.skills[k]} of {TOP}</b><small>{does(k, me.skills[k])}</small></li>)}</ul><p className="lg-none">{allLearned(me) ? 'You have learned everything.' : `You have ${inPoints(freePoints(me, rpg.xp))}. A healer in any town teaches you a skill for them, and every new level brings more.`}</p></section>
+      <section className="all" data-testid="bag-skills"><h4>YOUR SKILLS</h4><ul className="lg-parts three plain">{EVERY.map((k) => <li key={k}><b>{nameOf(k)} {me.skills[k]} of {mostOf(k)}</b><small>{does(k, me.skills[k])}</small></li>)}</ul><p className="lg-none">{allLearned(me) ? 'You have learned everything.' : `You have ${inPoints(freePoints(me, rpg.xp))}. A healer in any town teaches you a skill for them, and every new level brings more.`}</p></section>
       {rpg.perks.length + rpg.gear.length > 0 && <section className="all"><h4>YOUR PERKS AND GEAR</h4><ul className="lg-parts three">{perksOf(rpg).map((id) => { const l = levelIn(rpg, id); return <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg><b>{titleOf(id, l)}</b><small>{textOf(id, l)}</small></li>; })}{rpg.gear.filter((id) => GEAR[id]).map((id) => <li key={id}><svg viewBox="0 0 64 64" aria-hidden="true"><path d={GEAR[id].glyph} /></svg><b>{GEAR[id].name}</b><small>{GEAR[id].does}</small></li>)}</ul></section>}
     </div>
   );

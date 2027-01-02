@@ -3,7 +3,7 @@ import { tuneBike } from './gear.js';
 import { BIKE_GUNS, handGun, loadArsenal, lvlOf } from './weapons.js';
 import { mountedGun } from './crewRide.js';
 import { PERKS_ROAD } from './perks.js';
-import { AIM, TOP, calmOf } from './chance.js';
+import { AIM, BEAR, TOP, bears, calmOf, sharp } from './chance.js';
 import { against } from './roadguns.js';
 import { HIT, LIKE, armOf } from './skills.js';
 
@@ -29,9 +29,10 @@ import { HIT, LIKE, armOf } from './skills.js';
 //     closer they get to everything your machine can do (all the way if every choice you have
 //     was for the road. A second level counts like a new perk), the sooner they are themselves again after a hit of yours, and the less they
 //     wait between two shots (WISE).
-//   - What you have learned about aiming reaches them by half (EYE): the best of your weapon
-//     skills that goes with a gun you own, and FOCUS with all that adds to it. Against
-//     you they hit that much more often, and always less than you have gained by it.
+//   - They aim as badly as you do when you begin, and what you have learned about it reaches them
+//     by half (sharp in chance.js): the best of your weapon skills that goes with a gun you own,
+//     and FOCUS with all that adds to it. In the wasteland they aim at least as well as
+//     people of that area have learned to. What they wear stands less while you hit less (bears).
 //   - Whoever has to be brought through safely (escort) owns nothing, so the ones
 //     after them wear what they always wore.
 //
@@ -55,7 +56,6 @@ const bite = (w) => (6 * w.dmg * (w.pellets > 1 ? w.pellets * 0.7 : 1) * (w.boom
 // a relic at MK2 gets better at what only it does, and that is more than its damage says. 1 at MK1
 const more = (w) => (w.refund ? 1 + (w.refund - 8) * 0.06 : 1) * (w.nth ? 14 / w.nth : 1) * (w.both ? (1 + w.both) / 2.35 : 1) * (w.through ? 0.35 + w.through : 1) * (w.burn ? 1 + (w.burn - 3) * 0.04 : 1);
 const stats = (id, lvl) => handGun(id)?.levels[lvlOf(lvl) - 1];
-const EYE = 0.5; // and how much of what you have learned about aiming
 
 export function yours(up, mods = {}, a = loadArsenal()) {
   const one = Object.fromEntries(DRIVE.map((k) => [k, 1])), bike = tuneBike(applyUpgrades(one, up), mods, { rain: false, dirt: false });
@@ -87,13 +87,13 @@ export class Field {
     const mix = (a, b) => a + (b - a) * even, now = (k) => mix(at(k), Math.max(1, this.you[k])), wise = Math.min(1, now('craft') - 1), ride = mix(RIDE + (1 - RIDE) * wise, 1); // RIVAL SKILL 8 and up: all of it, and at once
     this.stun = kind === 'escort' ? 1 : 1 - WISE.stun * wise;
     this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + ride * (now(k) - 1)]));
-    this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
+    const ease = bears(AIM * this.you.aim); this.wear = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1)); this.tough = this.wear * ease; // ease: who hits less often has less to shoot through
     this.punch = 1 + PUNCH * (at('body') - 1);
-    this.aim = kind === 'escort' || local ? 1 : 1 + EYE * (at('aim') - 1); // how much more often they hit you. Out there it goes by the area (roadguns.js)
+    this.aim = sharp(local?.area || 1, kind === 'escort' ? 0 : AIM * at('aim')); // how often they hit, next to somebody who has learned everything
     this.rest = kind === 'escort' ? 1 : Math.max(1 - WISE.rest * wise, this.punch / at('body')); // never more lead in all than your plate and life make up for
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
-    if (local) { this.tough = kind === 'escort' ? 1 : Math.max(local.solid, against(this.you.fire)); this.punch = 1; this.rest = kind === 'escort' ? 1 : 1 - WISE.rest * wise; this.mount = local.mount; } // their guns are those of the area, or those your armour stands. What they wear goes by the best gun you own
-    const plate = (this.tough - 1) / (TOUGH - 1); // what you can see of it
+    if (local) { const gun = against(this.you.fire); this.wear = kind === 'escort' ? 1 : Math.max(local.solid, gun); this.tough = kind === 'escort' ? ease : Math.max(local.solid * BEAR[local.area], gun * ease); this.punch = 1; this.rest = kind === 'escort' ? 1 : 1 - WISE.rest * wise; this.mount = local.mount; } // their guns are those of the area, or those your armour stands. What they wear goes by the best gun you own
+    const plate = (this.wear - 1) / (TOUGH - 1); // what you can see of it
     this.look = { plate: Math.round(2 * plate), engine: Math.round((this.drive.topSpeed - 1) / UPGRADES.engine.gives.topSpeed), gun: local ? local.mark : clamp(1 + Math.round(plate + (this.punch - 1) / 0.5), 1, 3) };
   }
 

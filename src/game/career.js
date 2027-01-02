@@ -4,7 +4,7 @@
 // learned already (skills.js), so it can neither be lost nor counted twice.
 
 import { BIKES } from './bikes.js';
-import { ARMS, MOST_CREDIT, SKILLS, arm, canLearn, cleanSkills, convert, freePoints, nextPrice, sound, worth } from './skills.js';
+import { ARMS, ARM_IDS, MOST_CREDIT, SKILLS, canLearn, cleanSkills, convert, freePoints, nextPrice, sound, tenLevels, worth } from './skills.js';
 
 const KEY = 'motomad-career', RIDER = 'motomad-rpg';
 export const FREE = BIKES.filter((b) => !b.price).map((b) => b.id); // everybody starts with these
@@ -52,7 +52,7 @@ const experience = () => { try { return sound(JSON.parse(localStorage.getItem(RI
 
 function defaults() {
   return {
-    v: 3, // 2: from before there were weapon skills. 1, or nothing: from when races paid PTS, and a mechanic had three levels of everything
+    v: 4, // 3: a weapon skill had seven levels, and some were a gift. 2: from before there were weapon skills. 1, or nothing: from when races paid PTS, and a mechanic had three levels of everything
     bikes: [...FREE],
     skills: cleanSkills(), credit: 0, // points nobody rode for: see convert() in skills.js
     tuned: {}, // per machine: { engine, tires, brakes }. They stay on yours: a copy is a new machine
@@ -68,10 +68,11 @@ export function loadCareer() {
     const bikes = [...new Set([...FREE, ...(Array.isArray(c.bikes) ? c.bikes : [])])], { engine = 0, tires = 0, brakes = 0 } = plain(c.upgrades) ? c.upgrades : {};
     // a save from when all machines shared one set: each one you have by now keeps it
     const tuned = Object.fromEntries(Object.entries(plain(c.tuned) ? c.tuned : Object.fromEntries(bikes.map((id) => [id, { engine, tires, brakes }]))).map(([id, t]) => [id, fitted(t, old)]));
-    const { points, upgrades, told, ...rest } = c, now = old ? convert(upgrades, points, experience()) : { skills: cleanSkills(c.skills), credit: Number.isFinite(c.credit) ? Math.min(MOST_CREDIT, Math.max(0, Math.floor(c.credit))) : 0, told }, unarmed = !old && !(c.v >= 3);
-    if (unarmed) { const a = arm(now, experience()); now.skills = a.skills; now.had = a.had; now.credit = Math.min(MOST_CREDIT, a.credit); } // from before there were weapon skills
-    const n = { ...rest, v: 3, skills: now.skills, credit: now.credit, had: now.had ?? (Number.isInteger(c.had) && c.had > 0 ? Math.min(3, c.had) : 0), ...(plain(now.told) && { told: now.told }), tuned, bikes, extra: extras(c.extra, (id) => bikes.includes(id) && BIKES.some((b) => b.id === id && b.price)) };
-    if (old) { if (!localStorage.getItem(`${KEY}-pts`)) localStorage.setItem(`${KEY}-pts`, raw); saveCareer(n); } else if (unarmed) saveCareer(n); // at once, and then never again. What it was before stays beside it
+    const { points, upgrades, told, had, ...rest } = c, older = !old && !(c.v >= 4), seven = older && c.v >= 3, whole = (v, most) => (Number.isFinite(v) ? Math.min(most, Math.max(0, Math.floor(v))) : 0);
+    let now = old ? convert(upgrades, points, experience()) : { skills: cleanSkills(c.skills), credit: whole(c.credit, seven ? 1e3 : MOST_CREDIT), told };
+    if (seven) now = { told, ...tenLevels(now, whole(had, 3)) }; else if (older) for (const k of ARM_IDS) now.skills[k] = 0; // from before there were any
+    const n = { ...rest, v: 4, skills: now.skills, credit: Math.min(MOST_CREDIT, now.credit), ...(plain(now.told) && { told: now.told }), tuned, bikes, extra: extras(c.extra, (id) => bikes.includes(id) && BIKES.some((b) => b.id === id && b.price)) };
+    if (old) { if (!localStorage.getItem(`${KEY}-pts`)) localStorage.setItem(`${KEY}-pts`, raw); saveCareer(n); } else if (older) saveCareer(n); // at once, and then never again. What it was before the PTS went stays beside it
     return n;
   } catch {
     return defaults();

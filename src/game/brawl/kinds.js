@@ -1,6 +1,6 @@
 import { blowOf } from '../melee.js';
 import { ARMS, HIT as PER, SORE, armOf } from '../skills.js';
-import { AIM, calmOf } from '../chance.js';
+import { AIM, calmOf, shareOf } from '../chance.js';
 
 // ---------------------------------------------------------------------------
 // Who fights in the pit and with what. All numbers of the fights on foot that
@@ -69,6 +69,8 @@ export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind:
 export const kindOf = (g, fist) => (fist ? 'melee' : armOf(g)), lineOf = (g, fist) => ARMS[kindOf(g, fist)].name;
 const learned = (a, g, fist) => a.arms?.[kindOf(g, fist)] || 0;
 export const knows = (a, g, fist) => PER * learned(a, g, fist), aimOf = (a, g, fist) => a.skill + (a.calm || 0) + knows(a, g, fist); // calm: what FOCUS adds, with every weapon
+// what a deduction takes from them (chance.js): you by how well you aim, everybody else by how much of what they will ever learn they have (sure: sharp() of their area)
+export const shareFor = (a, eye) => (a.kind === 'you' ? shareOf(eye) : a.sure ?? 1);
 export const luckOf = (a, g, fist, aimed = false) => 6 + (a.luck || 0) + SORE * learned(a, g, fist) + (fist ? 4 + (a.slay || 0) : aimed ? a.snipe || 0 : 0) + (g.crit || 0);
 export const EXTRA = 1.6; // and how much more that is
 

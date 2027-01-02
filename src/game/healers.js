@@ -51,7 +51,7 @@ const patching = {
   pages: { healed: ({ c }) => ({ text: c.done, heals: true, options: [{ label: 'Thank you.', end: true }] }) },
 };
 const DONE = { ...Object.fromEntries(ARM_IDS.map((k) => [k, `Good. You hit more often with ${ARMS[k].covers} now.`])), armour: 'That’s it. Your armour takes more now, and a hit won’t hold you up for as long.', gun: 'Good. Your gun fires faster now, and it hits harder.', focus: 'Well done. Bullet time lasts longer now, and it comes back sooner.' };
-const teaching = { // two pages: what works on the road, and the weapon skills for the fights on foot
+const teaching = { // two pages: what works on the road, and the weapon skills
   asks({ s, career }) { const n = freePoints(career, s.xp); return [{ label: canLearn(career, s.xp) ? `Teach me a skill. I have ${inPoints(n)}.` : 'What can you teach me?', to: canLearn(career, s.xp, IDS) || !canLearn(career, s.xp, ARM_IDS) ? 'teach' : 'arms' }]; },
   pages: {
     teach: (x) => lesson(x, IDS, { to: 'arms', label: 'Teach me to use a weapon.', said: x.c.teach, all: 'You know everything I can teach you about these three.' }),

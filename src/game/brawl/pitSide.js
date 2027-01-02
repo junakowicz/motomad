@@ -1,8 +1,8 @@
 import { dice } from './hex.js';
 import { made } from './gen.js';
 import { KINDS, foe } from './kinds.js';
-import { harden } from './hard.js';
-import { foesOf } from './ladder.js';
+import { harden, sharpen } from './hard.js';
+import { aims, foesOf } from './ladder.js';
 import { stands } from './match.js';
 import { callsOf } from './roughs.js';
 import { matesOf } from './mates.js';
@@ -42,7 +42,7 @@ const TOUGH = 0.09;                     // what the sums miss about riders who a
 const EARLY = 1.3, HOPE = -0.55;       // you come far too early, so alone you would stand no chance (HOPE, on the scale of match.js): then your riders are the fight, and count for more than the sums say
 const SKINS = [0xc79a7c, 0xa97a5e, 0x7f573b, 0x6a452e, 0xb98a6c];
 
-const body = (p) => {
+const bodyOf = (p) => {
   if (p.g != null) { const [stars, plate, suit, lid, mark] = GRADES[p.g]; return made({ rough: p.rough, skin: p.skin, cloth: p.cloth, suit, lid, plate, stars, mark, arm: p.g ? (p.g < FIRST ? 'pistol' : p.arm) : 'iron' }); }
   if (p.u === 1) return foe(p.k, p.o); const o = p.o || {}, b = !!KINDS[p.k].beast; return foe(p.k, { ...o, up: (o.up || 1) * p.u, hits: (o.hits || 1) * (0.5 + 0.5 * p.u), ...(b && { scale: (o.scale || KINDS[p.k].scale || 1) * Math.min(1.3, Math.cbrt(p.u)) }) });
 };
@@ -52,9 +52,10 @@ const COUNT = ['NOBODY', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 
 export const titleOf = (R, n) => (R.more?.many && n !== R.them.length ? `${COUNT[n] || n} ${R.more.many}` : R.name);
 export function pitWith(s, town, ctx, { alone = false, trial = null } = {}) { // trial: as you.js has it, and { seed, crew }
   const { R } = pitOf(s, town), mates = alone ? [] : trial ? trial.crew || [] : matesOf(s, ctx), { you } = youOf(s, ctx.bikeId, trial); you.hp = you.hpMax * goIn(s).share;
-  const foes = harden(pitSide(R, { you, mates: mates.map((m) => m.a) }, trial?.seed ?? seedOf(s, town), trial ? mates.map((m) => m.id) : (s.crew || []).map((c) => c.id))); return { R, mates, foes, title: titleOf(R, foes.length) };
+  const foes = harden(sharpen(pitSide(R, { you, mates: mates.map((m) => m.a) }, trial?.seed ?? seedOf(s, town), trial ? mates.map((m) => m.id) : (s.crew || []).map((c) => c.id)), R.area, you)); return { R, mates, foes, title: titleOf(R, foes.length) };
 }
 export function pitSide(R, { you, mates = [] }, seed = 1, ours = []) {
+  const body = (p) => aims(bodyOf(p), R);
   const them = R.them.map(([k, o]) => ({ k, u: 1, o: o?.who && ours.includes(o.who) ? instead(o, R) : o })), M = R.more; if (!mates.length || !M) return them.map(body);
   const alone = stands(you, [], foesOf(R)), goal = alone - EARLY * Math.min(0.5, Math.max(0, HOPE - alone)) - (M.miss?.[Math.min(3, mates.length) - 1] || 0) - TOUGH * mates.reduce((n, m) => n + Math.min(1, Math.max(0, (m.armorMax / Math.max(1, you.armorMax) - 0.6) / 0.2)), 0) ** 1.6, how = (l) => stands(you, mates, l.map(body)), r = dice(seed * 31 + 5), mix = (l) => l.map((v) => [r(), v]).sort((x, y) => x[0] - y[0]).map((x) => x[1]), rough = [...mix([0, 1, 2, 3, 7]), ...mix([4, 5, 6])]; // those you can tell apart by their build first: each has something else to be called by
   const one = (n, g) => (M.kin ? { k: M.kin, o: M.o, u: g, more: 1 } : { g, rough: rough[n % 8], skin: SKINS[Math.floor(rough[n % 8] * 1.7) % 5], cloth: M.cloth, arm: M.arms[n % M.arms.length], more: 1 }), sizes = M.kin ? [1, 0.85, 0.7, SMALL] : [PLAIN, 3, 1, 0];

@@ -1,5 +1,6 @@
 import { dice, disc, dist, line, round } from './hex.js';
-import { EXTRA, PARTS, aimOf, knows, lineOf, luckOf } from './kinds.js';
+import { eased } from '../chance.js';
+import { EXTRA, PARTS, aimOf, knows, lineOf, luckOf, shareFor } from './kinds.js';
 import { think } from './minds.js';
 import { BANDAGE } from '../life.js';
 import { ending } from './finish.js';
@@ -79,18 +80,20 @@ export class Brawl {
   }
   parts(t) { return PARTS[t.shape]; }
   // from: ask what it would be from another hex. -> { ok, why, ap, chance, list: [[what, how much]] , lo, hi }
+  // good: the same as if somebody who has learned everything stood there. The minds and the bot go by it, or whoever aims badly would never find a place worth shooting from
   odds(a, t, { part = 'body', fist = !a.armed, from = a.at } = {}) {
     const P = this.parts(t)[part] || this.parts(t).body, d = dist(from, t.at), g = fist ? a.fist : a.gun, ap = (g ? this.price(a, fist) : 9) + (part === 'body' ? 0 : COST.aim), list = [];
-    if (!g) return { ok: false, why: 'YOU HAVE NO WEAPON', ap, chance: 0, list }; let c = aimOf(a, g, fist); const k0 = knows(a, g, fist); list.push(['AIM', a.skill]); if (a.calm) list.push(['FOCUS', a.calm]); if (k0) list.push([lineOf(g, fist), k0]); const b = fist ? null : this.between(from, t.at, a);
-    if (fist) { c += g.aim || 0; if (g.aim) list.push(['THIS WEAPON', g.aim]); if (d > (g.reach || 1)) return { ok: false, why: 'OUT OF REACH', ap, chance: 0, list }; if (d > 1) { const w = this.between(from, t.at, a); if (!w.see || w.bodies) return { ok: false, why: 'SOMETHING IS IN THE WAY', ap, chance: 0, list }; } } // a long one goes over what is low, and not past anybody
+    if (!g) return { ok: false, why: 'YOU HAVE NO WEAPON', ap, chance: 0, list }; let c = aimOf(a, g, fist); const k0 = knows(a, g, fist), less = shareFor(a, c); list.push(['AIM', a.skill]); if (a.calm) list.push(['FOCUS', a.calm]); if (k0) list.push([lineOf(g, fist), k0]); const b = fist ? null : this.between(from, t.at, a);
+    if (fist) { if (g.aim) list.push(['THIS WEAPON', g.aim]); if (d > (g.reach || 1)) return { ok: false, why: 'OUT OF REACH', ap, chance: 0, list }; if (d > 1) { const w = this.between(from, t.at, a); if (!w.see || w.bodies) return { ok: false, why: 'SOMETHING IS IN THE WAY', ap, chance: 0, list }; } } // a long one goes over what is low, and not past anybody
     else {
       if (!b.see) return { ok: false, why: 'NO CLEAR SHOT', ap, chance: 0, list }; const far = r5(Math.max(0, d - g.near) * g.drop), close = Math.max(0, (g.min || 0) - d) * 8, long = g.long && this.against(a).some((x) => dist(x.at, from) === 1) ? g.long : 0;
-      if (far) list.push(['FAR', -far]); if (close) list.push(['TOO CLOSE', -close]); if (long) list.push(['ENEMY NEXT TO YOU', -long]); const cov = g.act === 'seek' ? 0 : b.cover; if (cov) list.push(['COVER', -cov]); if (b.bodies) list.push(['SOMEBODY IN THE WAY', -10 * b.bodies]); c -= far + close + long + cov + 10 * b.bodies;
+      if (far) list.push(['FAR', -far]); if (close) list.push(['TOO CLOSE', -close]); if (long) list.push(['ENEMY NEXT TO YOU', -long]); const cov = g.act === 'seek' ? 0 : b.cover; if (cov) list.push(['COVER', -cov]); if (b.bodies) list.push(['SOMEBODY IN THE WAY', -10 * b.bodies]);
     }
-    if (a.cornered && a.hp < a.hpMax / 2) { c += a.cornered; list.push(['BACK TO THE WALL', a.cornered]); } if (a.bad.arm) { c -= 18; list.push(['HURT ARM', -18]); } if (fist && a.pack) { const n = this.all.filter((x) => x !== a && !x.out && x.foe === a.foe && dist(x.at, t.at) === 1).length; if (n) { c += n * 7; list.push(['SURROUNDED', n * 7]); } }
-    if (t.dodge && !t.down) { c -= t.dodge; list.push([t.dodge > 0 ? 'QUICK TARGET' : 'SLOW TARGET', -t.dodge]); } if (t.down) { c += 25; list.push(['ON THE GROUND', 25]); } const k = this.kept(t); if (k && !t.down) { c -= k; list.push(['TARGET ON GUARD', -k]); }
-    if (P.aim) { const n = r5(P.aim * (a.eye ?? 1)); c -= n; list.push([P.name, -n]); }
-    const [lo, hi] = g.dmg, m = P.dmg * (g.shots || 1) * (g.pellets || 1); return { ok: true, why: a.ap < ap ? 'NOT ENOUGH AP' : !fist && g.left < g.cost ? 'THE GUN HAS NO CHARGE' : null, ap, chance: clamp(r5(c), LOW_ODDS, TOP_ODDS), list, lo: r5(lo * m), hi: r5(hi * m), d, cover: b?.by ?? null };
+    if (a.cornered && a.hp < a.hpMax / 2) list.push(['BACK TO THE WALL', a.cornered]); if (a.bad.arm) list.push(['HURT ARM', -18]); if (fist && a.pack) { const n = this.all.filter((x) => x !== a && !x.out && x.foe === a.foe && dist(x.at, t.at) === 1).length; if (n) list.push(['SURROUNDED', n * 7]); }
+    if (t.dodge && !t.down) list.push([t.dodge > 0 ? 'QUICK TARGET' : 'SLOW TARGET', -t.dodge]); if (t.down) list.push(['ON THE GROUND', 25]); const k = this.kept(t); if (k && !t.down) list.push(['TARGET ON GUARD', -k]);
+    if (P.aim) { const n = r5(P.aim * (a.eye ?? 1)); if (n) list.push([P.name, -n]); }
+    const out = eased(list, less).filter(([, v], i) => !i || v); c = out.reduce((n, [, v]) => n + v, 0);
+    const [lo, hi] = g.dmg, m = P.dmg * (g.shots || 1) * (g.pellets || 1); return { ok: true, why: a.ap < ap ? 'NOT ENOUGH AP' : !fist && g.left < g.cost ? 'THE GUN HAS NO CHARGE' : null, ap, chance: clamp(r5(c), LOW_ODDS, TOP_ODDS), good: clamp(c, LOW_ODDS, TOP_ODDS) / Math.max(0.2, less), list: out, lo: r5(lo * m), hi: r5(hi * m), d, cover: b?.by ?? null };
   }
   can(a, o) { return !this.over && a === this.who && !a.out && a.ap >= o; }
 
@@ -138,7 +141,7 @@ export class Brawl {
   }
   // at a thing rather than at somebody: a drum of fuel
   shootAt1(h) { const a = this.who, o = this.oddsAt(h); if (!o.ok || o.why || !this.can(a, o.ap)) return null; a.ap -= o.ap; a.did.shot = a.seen; const g = a.gun; g.left -= g.cost; const ok = this.rnd() * 100 < o.chance; this.say('shot', { i: a.i, to: null, thing: h, gun: g.id, shots: [ok ? { ok, at: h, thing: h } : { ok, ...this.stray(a, { at: h, i: -1 }, g, null) }] }); if (ok) this.blow(h, a); this.cold(a); this.settle(); return true; }
-  oddsAt(h, a = this.who) { const g = a.gun; if (!a.armed || !g || !this.fuel.has(h)) return { ok: false, chance: 0, ap: 0, list: [] }; const d = dist(a.at, h), L = line(a.at, h), see = !L.some((x) => this.tall.has(x)), ap = this.price(a, false); return { ok: see, why: !see ? 'NO CLEAR SHOT' : a.ap < ap ? 'NOT ENOUGH AP' : g.left < g.cost ? 'THE GUN HAS NO CHARGE' : null, ap, chance: clamp(r5(aimOf(a, g, false) + 12 - Math.max(0, d - g.near) * g.drop), LOW_ODDS, TOP_ODDS), list: [], d, lo: 0, hi: 0 }; }
+  oddsAt(h, a = this.who) { const g = a.gun; if (!a.armed || !g || !this.fuel.has(h)) return { ok: false, chance: 0, ap: 0, list: [] }; const d = dist(a.at, h), L = line(a.at, h), see = !L.some((x) => this.tall.has(x)), ap = this.price(a, false), eye = aimOf(a, g, false), less = shareFor(a, eye), c = eye + 12 - Math.max(0, d - g.near) * g.drop * less; return { ok: see, why: !see ? 'NO CLEAR SHOT' : a.ap < ap ? 'NOT ENOUGH AP' : g.left < g.cost ? 'THE GUN HAS NO CHARGE' : null, ap, chance: clamp(r5(c), LOW_ODDS, TOP_ODDS), good: clamp(c, LOW_ODDS, TOP_ODDS) / Math.max(0.2, less), list: [], d, lo: 0, hi: 0 }; }
   roll([lo, hi]) { return lo + this.rnd() * (hi - lo); }
   stray(a, t, g, cover) { // where a miss lands. Whoever stands in the way or behind may be unlucky, whichever side they are on, and so may whatever is hidden behind
     const into = (b, h) => ({ at: h, into: 'body', other: b.i, ...this.hurt(b, this.roll(g.dmg), { by: a, type: g.type, stun: g.stun }) });

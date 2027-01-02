@@ -3,6 +3,7 @@ import { STATS } from '../rack.js';
 import { gunAt, soldFrom } from '../weapons.js';
 import { DIRS, at as spot, dice, dist, hex, qOf, rOf } from './hex.js';
 import { lay } from './ground.js';
+import { slight } from '../chance.js';
 import { KINDS, foe, footGun } from './kinds.js';
 import { blowOf } from '../melee.js';
 import { goalOf, moodOf, odds, tiltOf } from './match.js';
@@ -35,10 +36,11 @@ const LIGHT = { suit: ['rags', 'jacket', 'robe'], lid: ['cap', 'wrap', 'open'] }
 export const seats = (n) => (n > 2 ? 9 : 8); // on the ground at once, you and yours among them, when n of yours come along: every one of them has to be drawn
 
 // p: { rough: which body, cloth, suit, lid, plate 0..3, stars 1..5, arm: a gun out of the shop or 'iron', blow: what those with an iron have instead of one (melee.js), mark, who: a rider with a name, own: somebody else with a name (regularTalk.js), who keeps what they wear and carry, beast: a kind out of kinds.js, up }
-export function made(p) {
-  if (p.beast) { const up = p.up || 1, K = KINDS[p.beast]; return { ...foe(p.beast, { up, hits: 0.6 + 0.4 * up, ...(p.beast !== 'heavy' && { scale: p.scale || (K.scale || 1) * Math.cbrt(up) }), ...(p.name && { name: p.name }), ...(p.hide != null && { hide: p.hide }), ...(p.dog && { dog: 1 }) }), up }; }
+export const made = (p) => slight({ ...whole(p), sure: p.sharp ?? 1 }, p.from); // from: the area they belong to
+function whole(p) {
+  if (p.beast) { const up = p.up || 1, K = KINDS[p.beast]; return { ...foe(p.beast, { up, skill: Math.round(K.skill * (p.sharp ?? 1)), hits: 0.6 + 0.4 * up, ...(p.beast !== 'heavy' && { scale: p.scale || (K.scale || 1) * Math.cbrt(up) }), ...(p.name && { name: p.name }), ...(p.hide != null && { hide: p.hide }), ...(p.dog && { dog: 1 }) }), up }; }
   const g = footGun(gunAt(p.arm === 'iron' ? 'pistol' : p.arm, p.mark || 1)), S = STATS[`suit:${p.suit}`] || {}, L = STATS[`lid:${p.lid}`] || {}, big = p.who ? 0 : SIZE[p.rough] || 0, hp = 76 + 18 * big + (p.who ? 4 : 0) + (S.life || 0) + (L.life || 0), armor = Math.max(0, (p.who ? 45 : (S.plate || 0) + (L.plate || 0)) + 25 * (p.plate || 0)), lean = Math.round(((S.lean || 1) * (L.lean || 1) - 1) * 100);
-  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: 52 + 3 * (p.stars || 1) + (p.aim || 0), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: blowOf((p.arm === 'iron' && p.blow) || 'iron'), name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.own && { own: p.own }), ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
+  return { kind: 'rough', shape: 'man', mind: 'gang', ideal: IDEAL[p.arm] || 1, ap: 7, apMax: 7, quick: p.quick ?? FIRST[p.arm] ?? 6, skill: Math.round((52 + 3 * (p.stars || 1) + (p.aim || 0)) * (p.sharp ?? 1)), dodge: clamp(lean - 4 * big, -8, 8), hp, hpMax: hp, armor, armorMax: armor, limb: 24 + 6 * big, runs: p.who || p.stays ? 0 : 0.25, gun: g, ...(p.arm === 'iron' && { armed: false }), fist: blowOf((p.arm === 'iron' && p.blow) || 'iron'), name: p.name || 'SOMEBODY', plate: p.plate || 0, ...(p.own && { own: p.own }), ...(p.who ? { who: p.who, aims: 1 } : { rough: p.rough, suit: p.suit, lid: p.lid, cloth: p.cloth, skin: p.skin }) };
 }
 // one of the riders with a name, off the bike, with the gun and the plates they always have
 export function known(id, o = {}) { const R = POWER_RIDERS.find((q) => q.id === id); return { who: id, name: R.name, arm: ['smg', 'scatter', 'rail', 'thumper'].includes(R.gun) ? R.gun : 'pistol', mark: 1, stars: R.stars, plate: 1, cloth: R.power, ...o }; }
@@ -126,9 +128,10 @@ const armsIn = (w, cap) => { while (cap?.arms && !cap.arms.includes(w) && LESS[w
 const STEPS = ['thumper', 'rail', 'scatter', 'smg', 'pistol'], armAt = (p, area) => ({ ...p, arm: STEPS.slice(STEPS.indexOf(p.arm)).find((g) => soldFrom(g) <= area) }); // somebody with a name has their own gun, or the best one that is sold where you meet them
 export function gather({ lead = [], kin = null, dogs = 0, cloth = 'dust', arms = 'pistols', how = 'line', ground = null, least = 1, most = 6, goal = 0.65, many = 0, guests = [], room = null, met = [], cap = undefined, keep = 0 }, side, seed) {
   const r = dice(seed * 131 + 7), top = Math.max(1, Math.min(most, (room ?? seats(side.mates.length) - 1 - side.mates.length) - guests.length)), base = { side, guests: guests.map((g) => g.a), many, goal, cap, r };
+  const known = (l) => (cap ? l.map((p) => ({ ...p, sharp: cap.sharp, from: cap.area })) : l); // as much as people there have learned about aiming
   const draft = (w) => (n, d) => {
-    const L = lead.slice(0, n), m = n - L.length, d2 = dogs && n > 1 ? Math.min(m, Math.ceil((n - 1) / 2)) : 0; if (m < 1) return L;
-    return [...L, ...(kin ? Array.from({ length: m }, () => ({ beast: kin, up: 0.8, most: { rat: 4.6, coyote: 3.8, lizard: 3.2 }[kin] || 2.8 })) : [...poor(d, m - d2, { arms: w, cloth, met }).map((p) => ({ ...p, aim: cap?.aim || 0 })), ...Array.from({ length: d2 }, () => ({ beast: 'coyote', up: 0.8, most: 2.4, dog: 1, name: 'THE COYOTE' }))])];
+    const L = known(lead.slice(0, n)), m = n - L.length, d2 = dogs && n > 1 ? Math.min(m, Math.ceil((n - 1) / 2)) : 0; if (m < 1) return L;
+    return known([...L, ...(kin ? Array.from({ length: m }, () => ({ beast: kin, up: 0.8, most: { rat: 4.6, coyote: 3.8, lizard: 3.2 }[kin] || 2.8 })) : [...poor(d, m - d2, { arms: w, cloth, met }).map((p) => ({ ...p, aim: cap?.aim || 0 })), ...Array.from({ length: d2 }, () => ({ beast: 'coyote', up: 0.8, most: 2.4, dog: 1, name: 'THE COYOTE' }))])]);
   };
   if (cap) lead = lead.map((p) => (STEPS.includes(p.arm) ? armAt(p, cap.area) : p)).map((p) => (p.beast ? p : { ...p, aim: cap.aim })); if (!keep) arms = armsIn(arms, cap); let w = arms, h = how, out = null; const go = (low) => { let q = null, k = arms; out = null; for (let i = 0; i < 4; i++) { q = raise(draft(k), { ...base, least: Math.min(top, Math.max(low, lead.length, dogs ? 2 : 1)), most: top, arms: k, tilt: tiltOf({ how: h, ground, arms: kin ? 'teeth' : k }) }); if (!out || q.p > out.p) { out = q; w = k; } if (!q.short || !LESS[k]) break; k = LESS[k]; } };
   go(Math.max(least, NEED[h] || 1)); if (out.short && NEED[h]) { h = 'line'; go(least); } // too poor for that many
@@ -140,12 +143,12 @@ const HARDER = 0.1; // somebody with a name does not stand there with the weakes
 const LAWLESS = ['toll', 'red', 'cut'], KIN = { coyotes: 'coyote', rats: 'rat', lizards: 'lizard', scorpions: 'scorpion' };
 export function muster(plan, x, side, seed, { room = undefined, mood = null, goal = null, cap = undefined, came = side.mates.length, lead = null } = {}) { // came: how many of yours are really there, and need room
   const r = dice(seed * 37 + 11), m = mood || moodOf(dice(seed * 17 + 3)()), W = plan.who, kin = KIN[W] || null, cloth = LAWLESS.includes(W) ? W : W === 'deserters' ? pick(r, LAWLESS) : W === 'feud' && x.power ? x.power : pick(r, PLAIN_CLOTH);
-  const G = gather({ lead: W === 'iron' ? [{ beast: 'heavy', name: 'THE ONE IN IRON', up: 0.55, most: 1.9 }] : kin || !lead ? [] : [leader(lead, LAWLESS.includes(W) || W === 'deserters' ? cloth : null)], kin, dogs: W === 'hunters', cloth, arms: plan.arms, how: plan.how, ground: plan.ground, most: kin ? 7 : 6, goal: goal ?? goalOf(m, side.you, side.mates) - (lead && !kin && x.area > 1 ? HARDER : 0), guests: W === 'feud' ? friends(r, came) : [], cap, ...(room && { room }) }, side, seed);
+  const G = gather({ lead: W === 'iron' ? [{ beast: 'heavy', name: 'THE ONE IN IRON', up: 0.55, most: 1.9 }] : kin || !lead ? [] : [leader(lead, LAWLESS.includes(W) || W === 'deserters' ? cloth : null)], kin, dogs: W === 'hunters', cloth, arms: plan.arms, how: plan.how, ground: plan.ground, most: kin ? 7 : 6, goal: goal ?? goalOf(m, side.you, side.mates) - (lead && !kin && x.area > 1 ? HARDER : 0), guests: W === 'feud' ? friends(r, came, cap?.sharp) : [], cap, ...(room && { room }) }, side, seed);
   return { ...G, mood: m, plan: { ...plan, how: G.how, arms: G.arms } };
 }
 // people who are already in it when you get there, and glad to see you. As mates.js hands your own riders over
-export function friends(r, taken) {
-  const n = taken >= 2 ? 1 : 1 + Math.floor(r() * 2), cloth = pick(r, PLAIN_CLOTH), list = christen(poor(r, n, { arms: 'pistols', cloth }).map((p) => ({ ...p, arm: 'pistol', stars: 2, plate: 1 })));
+export function friends(r, taken, sharp = 1) {
+  const n = taken >= 2 ? 1 : 1 + Math.floor(r() * 2), cloth = pick(r, PLAIN_CLOTH), list = christen(poor(r, n, { arms: 'pistols', cloth }).map((p) => ({ ...p, arm: 'pistol', stars: 2, plate: 1, sharp })));
   return list.map((p, i) => ({ id: `guest${i}`, name: p.name, plate: 0, wounds: [], gun: p.arm, mark: 1, guest: 1, a: { ...made(p), kind: 'mate', id: `guest${i}`, guest: 1, mind: 'mate', quick: 5, runs: undefined, limb: 45, bag: {} } }));
 }
 

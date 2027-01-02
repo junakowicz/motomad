@@ -1,4 +1,4 @@
-import { EXTRA, aimOf, luckOf } from './kinds.js';
+import { EXTRA, aimOf, luckOf, shareFor } from './kinds.js';
 
 // ---------------------------------------------------------------------------
 // WHO IS STRONGER. Before a fight on the road is made up, somebody has to know
@@ -24,26 +24,26 @@ export const GOAL = { easy: 0.82, even: 0.65, hard: 0.5 }, MOODS = [0.16, 0.3]; 
 export const BETTER = 0.07;   // somebody with the best there is wins this much more often than somebody with nothing. The rest of what they have goes into who they meet
 
 export const TUNE = {
-  sure: 2.67, even: -0.084,              // how steep the way from losing to winning is, and where the middle of it lies
-  crew: 0.88, tough: 0.89, faced: 0.31,  // your riders: what they do, how long they last, how much of the shooting is meant for each of them, next to you
-  aim: 0.22,                             // how much more a good eye is worth than it says
-  covered: 11.27, waste: 0.17,           // per cent that something in between takes off a shot; part of a hit that goes into somebody already down
-  rich: 0.6, much: 0.6,                  // everything good at once is worth less than the sum of it, from about the middle of worth() on
-  frail: 0.38,                           // how much worse it is for you if you come hurt
-  crowd: 0.12, heal: 1.02, plate: 2.03, worn: 1.03,                                                                                            // what every one of them more than three is worth on top; bandages; armour next to life, and what you and yours have on next to that
-  far: { pistol: 5, smg: 4.34, scatter: 3.33, rail: 7.5, thumper: 5.5 },                                                                       // how far away they mostly shoot from
-  late: { scatter: 0.16, iron: 1.26, rat: 1.7, coyote: 3.41, lizard: 3.48, heavy: 0.83 },                                                      // turns until they are there
-  fear: { pistol: 0.9, smg: 1.16, scatter: 1.22, rail: 0.81, thumper: 1.13, iron: 0.75, rat: 0.65, coyote: 0.84, lizard: 1.24, scorpion: 0.5, heavy: 0.73 }, // what the sums miss about each of them, in their hands
-  hand: { pistol: 1.35, smg: 0.88, scatter: 0.87, rail: 0.97, thumper: 0.68 },                                                                 // and in yours
-  lent: { pistol: 0.99, smg: 1.05, scatter: 1.02, rail: 1.08, thumper: 1 },                                                                    // and in the hands of your riders, on top of that
-  rushed: { pistol: 0.96, smg: 1.02, scatter: 1.08, rail: 0.82, thumper: 0.92 },                                                               // the same against those who come at you with their hands or teeth
-  arm: 0.5, wide: 0.5, off: 1.15, reach: 1.15,                                                                                                 // what you hit with, next to a gun; and what is worth something on top of the blow itself: those next to them, off their feet, two hexes
-  blow: { knuckles: 1.13, knife: 1.03, chain: 0.84, machete: 0.98, spear: 0.97, sledge: 0.97, prod: 1.25, saw: 0.97, piston: 0.92 },                                                                                                                                    // the same for each thing people hit you with (melee.js)
-  type: { incendiary: 0.54, corrosive: 0.82, cryo: 1, shock: 1 },                                                                              // the same for what kind of damage it does
-  how: { cover: 0.077, busy: 0.121, line: 0.109, split: 0.156, ring: 0.11, tail: 0.2, near: 0.011, far: 0.06 },                               // and about how they stand, and the ground: more is better for you
-  short: { cover: 0.004, busy: 0.117, line: 0.124, split: -0.015, ring: 0.081, tail: -0.161, near: -0.195, far: 0.143 }, long: { cover: -0.214, busy: -0.095, line: -0.376, split: -0.23, ring: 0.032, tail: -0.171, near: -0.211, far: -0.289 }, // on top of how, for those who have to come close (irons, scatterguns, teeth), and for those with a rail gun
-  count: { 1: 0.4, 2: 0.18, 3: -0.006, 4: 0.021, 5: 0.058, 6: -0.001 }, with: { 0: -0.21, 1: -0.12, 2: -0.025, 3: 0.18 },                      // and about how many of them there are, and how many come with you
-  ground: { narrow: 0.11, thick: 0.11, strewn: 0.092, drums: 0.045, wrecks: 0.13, open: 0.096, bar: 0.1 },
+  sure: 2.01, even: -0.2,               // how steep the way from losing to winning is, and where the middle of it lies
+  crew: 1.03, tough: 0.89, faced: 0.49,  // your riders: what they do, how long they last, how much of the shooting is meant for each of them, next to you
+  aim: -0.02,                             // how much more a good eye is worth than it says
+  covered: 13.1, waste: 0.19,           // per cent that something in between takes off a shot; part of a hit that goes into somebody already down
+  rich: 1.4, much: 0.63,                  // everything good at once is worth less than the sum of it, from about the middle of worth() on
+  frail: 0.068,                           // how much worse it is for you if you come hurt
+  crowd: 0.14, heal: 1.8, plate: 1.73, worn: 1.03,                                                                                            // what every one of them more than three is worth on top; bandages; armour next to life, and what you and yours have on next to that
+  far: { pistol: 5, smg: 4.17, scatter: 3.91, rail: 7.5, thumper: 5.5 },                                                                       // how far away they mostly shoot from
+  late: { scatter: 0.16, iron: 0.9, rat: 2.03, coyote: 2.55, lizard: 3.18, heavy: 0.77 },                                                      // turns until they are there
+  fear: { pistol: 0.98, smg: 1.18, scatter: 1.27, rail: 0.88, thumper: 1.14, iron: 0.64, rat: 0.63, coyote: 0.73, lizard: 1.57, scorpion: 0.6, heavy: 0.69 }, // what the sums miss about each of them, in their hands
+  hand: { pistol: 1.38, smg: 0.78, scatter: 0.76, rail: 0.83, thumper: 0.72 },                                                                 // and in yours
+  lent: { pistol: 1.03, smg: 1.35, scatter: 1.23, rail: 1.07, thumper: 1 },                                                                    // and in the hands of your riders, on top of that
+  rushed: { pistol: 0.99, smg: 1.02, scatter: 1.24, rail: 0.84, thumper: 0.83 },                                                               // the same against those who come at you with their hands or teeth
+  arm: 0.5, wide: 0.37, off: 1.71, reach: 1.28,                                                                                                 // what you hit with, next to a gun; and what is worth something on top of the blow itself: those next to them, off their feet, two hexes
+  blow: { knuckles: 1.22, knife: 1.04, chain: 0.65, machete: 0.84, spear: 0.98, sledge: 1.04, prod: 0.75, saw: 1.13, piston: 0.7 },                                                                                                                                    // the same for each thing people hit you with (melee.js)
+  type: { incendiary: 0.54, corrosive: 0.99, cryo: 1, shock: 1 },                                                                              // the same for what kind of damage it does
+  how: { cover: 0.098, busy: 0.013, line: 0.11, split: 0.15, ring: 0.074, tail: 0.16, near: 0.13, far: 0.17 },                               // and about how they stand, and the ground: more is better for you
+  short: { cover: -0.13, busy: 0.18, line: 0.065, split: -0.028, ring: 0.036, tail: -0.086, near: -0.072, far: 0.2 }, long: { cover: -0.56, busy: -0.072, line: -0.19, split: -0.16, ring: -0.062, tail: 0.018, near: -0.33, far: -0.76 }, // on top of how, for those who have to come close (irons, scatterguns, teeth), and for those with a rail gun
+  count: { 1: 0.87, 2: 0.24, 3: -0.074, 4: 0.076, 5: 0.21, 6: 0.15 }, with: { 0: -0.19, 1: -0.13, 2: 0.11, 3: 0.16 },                      // and about how many of them there are, and how many come with you
+  ground: { narrow: 0.086, thick: 0.074, strewn: 0.021, drums: -0.054, wrecks: 0.16, open: 0.048, bar: 0.046 },
 };
 
 const WAY = { drill: 0.74, pair: 0.88, notice: 1.45, lift: 1.1, twice: 1.2 }; // what a relic with a way of its own (kinds.js) is worth on top of its numbers
@@ -56,13 +56,13 @@ export function swing(a, t, T = TUNE) {
 function with1(a, g, f, t, T) {
   const turn = a.apMax - 1, eye = aimOf(a, g || f, !g); let dmg, c, n, past = 0, type = 'kinetic'; // trigger1, combo1: the first one of every turn costs so much less (price in rules.js)
   if (a.lob && g) { const l = a.lob; dmg = ((l.dmg[0] + l.dmg[1]) / 2) * 0.35 + (g.dmg[0] + g.dmg[1]) / 2; c = 100; n = 1; } // the one that is marked on the ground can be walked away from
-  else if (!g) { dmg = ((f.dmg[0] + f.dmg[1]) / 2) * (f.shots || 1) * (f.wide ? 1 + f.wide * T.wide : 1) * (f.push || f.floor ? T.off : 1) * (f.reach > 1 ? T.reach : 1) + (a.sting ? 5 : 0); type = f.type; past = f.bore || 0; c = eye + (f.aim || 0) - (t.dodge || 0) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor((turn + (f.ap > 2 ? a.combo1 || 0 : 0)) / f.ap)); }
+  else if (!g) { dmg = ((f.dmg[0] + f.dmg[1]) / 2) * (f.shots || 1) * (f.wide ? 1 + f.wide * T.wide : 1) * (f.push || f.floor ? T.off : 1) * (f.reach > 1 ? T.reach : 1) + (a.sting ? 5 : 0); type = f.type; past = f.bore || 0; c = eye + Math.max(0, f.aim || 0) - (Math.max(0, -(f.aim || 0)) + (t.dodge || 0)) * shareFor(a, eye) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor((turn + (f.ap > 2 ? a.combo1 || 0 : 0)) / f.ap)); }
   else {
     const d = T.far[g.base] || 5, per = Math.max(1, Math.floor((turn + (g.ap > 2 ? a.trigger1 || 0 : 0)) / g.ap)), back = a.recharge || 1, spare = a.apMax - per * g.ap >= 2 ? 18 : 6;
-    c = eye - Math.max(0, d - g.near) * g.drop - (g.act === 'seek' ? 0 : T.covered) - (t.dodge || 0); type = g.type; n = Math.min(per, (g.pool / 6 + (6 + spare) * back) / g.cost);
+    c = eye - (Math.max(0, d - g.near) * g.drop + (g.act === 'seek' ? 0 : T.covered) + (t.dodge || 0)) * shareFor(a, eye); type = g.type; n = Math.min(per, (g.pool / 6 + (6 + spare) * back) / g.cost);
     dmg = ((g.dmg[0] + g.dmg[1]) / 2) * (g.shots || 1) * (g.pellets || 1) * (g.pellets ? clamp(1.12 - (d - 1) * g.fall, 0.12, 1) : 1) * (g.blast ? 1.25 : 1) * (g.act === 'learn' ? 1.15 : g.act === 'echo' ? 1.8 : g.act === 'link' ? 1.3 : g.act === 'shove' || g.act === 'turn' || g.act === 'well' ? 1.6 : 1) * (WAY[g.way] || 1);
   }
-  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn) * (1 - past); if (ours && g) c += T.aim * (eye - 74); if (a.cornered) c += a.cornered * 0.3; const own = luckOf(a, g || f, !g) - 6 - (g ? 0 : 4) - ((g || f).crit || 0), more = 1 + (own / 100) * (EXTRA * (a.deep || 1) - 1) + (a.deep ? 0.06 * EXTRA * (a.deep - 1) : 0), less = (t.thick || 1) * (a.beast && a.beast !== 'heavy' ? t.tame || 1 : 1); /* what was learned on top of what everybody has */ const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
+  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn) * (1 - past); if (ours && g) c *= 1 + (T.aim * (Math.min(eye, 90) - 74)) / 74; if (a.cornered) c += a.cornered * 0.3; const own = luckOf(a, g || f, !g) - 6 - (g ? 0 : 4) - ((g || f).crit || 0), more = 1 + (own / 100) * (EXTRA * (a.deep || 1) - 1) + (a.deep ? 0.06 * EXTRA * (a.deep - 1) : 0), less = (t.thick || 1) * (a.beast && a.beast !== 'heavy' ? t.tame || 1 : 1); /* what was learned on top of what everybody has */ const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
   return ((clamp(c, 5, 95) / 100) * n * (ours ? (T.hand[g?.base] || 1) * (a.kind === 'mate' ? T.lent[g?.base] || 1 : 1) * (T.type[type] || 1) * (g && bare(t) ? T.rushed[g.base] || 1 : 1) : (T.fear[g || a.beast || a.mind === 'heavy' ? sort(a) : 'iron'] || 1) * (g || a.beast ? 1 : T.blow[f.id] || 1))) / Math.max(1, need / (dmg * 1.04 * more * less) + T.waste);
 }
 // both sides on paper -> how it stands: above nothing when they are gone before you are. The later, the closer

@@ -159,7 +159,7 @@ function Panel({ v, B, bag, setBag, some, touch }) {
         {v.me.face && <img key={v.me.i} className="bw-face" src={v.me.face} alt="" draggable={false} />}{v.crew.length > 0 && <div className="bw-who" data-testid="brawl-me"><b>{v.me.name}</b></div>}
         <div className="bw-stat life"><span>LIFE</span><i><s style={{ width: pc(v.hp, v.hpMax) }} /></i><b>{v.hp}</b></div>
         <div className="bw-stat arm"><span>ARMOUR</span><i><s style={{ width: pc(v.armor, v.armorMax) }} /></i><b>{v.armor}</b></div>
-        <div className="bw-ills">{v.bad.leg && <em>WOUNDED LEG, EACH HEX COSTS 2 AP</em>}{v.bad.arm && <em>WOUNDED ARM, 18% LESS TO HIT</em>}</div>
+        <div className="bw-ills">{v.bad.leg && <em>WOUNDED LEG, EACH HEX COSTS 2 AP</em>}{v.bad.arm && <em>WOUNDED ARM, YOU HIT LESS OFTEN</em>}</div>
       </div>
       <div className="bw-mid">
         <div className="bw-ap" role="meter" aria-valuemin={0} aria-valuemax={v.apMax} aria-valuenow={v.ap} aria-label="Action points" data-testid="brawl-ap" data-ap={v.ap}><span>AP</span>{Array.from({ length: v.apMax }, (_, i) => <i key={i} className={i < v.ap ? (i >= v.ap - v.cost ? 'use' : 'on') : ''} />)}<b>{v.mine ? v.cost ? `${v.ap} - ${v.cost}` : v.ap : ''}</b></div>

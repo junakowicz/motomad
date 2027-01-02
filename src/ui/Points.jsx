@@ -1,5 +1,5 @@
 import React from 'react';
-import { EVERY, TOP, allLearned, freePoints, gain, inPoints, nameOf, nextPrice, pointsAt, xpForLevel } from '../game/skills.js';
+import { EVERY, allLearned, freePoints, gain, inPoints, mostOf, nameOf, nextPrice, pointsAt, xpForLevel } from '../game/skills.js';
 import { loadCareer, toSpend } from '../game/career.js';
 import { loadRpg } from '../game/rpg.js';
 import { perksDue } from '../game/perks.js';
@@ -18,7 +18,7 @@ export function PointsTag({ n, onClick, title, className = '' }) {
   return onClick ? <button {...all} onClick={onClick} aria-label={`${inPoints(n)}. ${title || ''}`}>{inside}</button> : <span {...all}>{inside}</span>;
 }
 
-export const Pips = ({ lvl, of = TOP }) => <i className="pt-pips" aria-label={`${lvl} of ${of}`}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < lvl ? 'on' : ''} />)}</i>;
+export const Pips = ({ lvl, of }) => <i className="pt-pips" aria-label={`${lvl} of ${of}`}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < lvl ? 'on' : ''} />)}</i>;
 
 // what a level brings: "a skill point", or two of them, from one level to another
 export const brings = (was, now) => { const n = pointsAt(now) - pointsAt(was); return n > 0 ? inPoints(n) : ''; };
@@ -33,7 +33,7 @@ export function Purse({ n, level, xp }) {
 export function SkillLine({ s: { id, lvl, cost, dear } }) {
   return (
     <span className={`pt-skill ${dear ? 'dear' : ''} ${cost === null ? 'full' : ''}`} data-testid={`learn-${id}`}>
-      <b>{nameOf(id)}</b><Pips lvl={lvl} /><em>{cost === null ? 'LEARNED' : <>{cost}<small> {cost === 1 ? 'point' : 'points'}</small></>}</em>
+      <b>{nameOf(id)}</b><Pips lvl={lvl} of={mostOf(id)} /><em>{cost === null ? 'LEARNED' : <>{cost}<small> {cost === 1 ? 'point' : 'points'}</small></>}</em>
       <u>{cost === null ? 'You have learned everything.' : gain(id, lvl)}</u>
     </span>
   );

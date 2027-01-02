@@ -57,7 +57,7 @@ import { Flesh } from './life.js';
 import { lentTo, withYou } from './faction.js';
 import { gainXp, loadRpg } from './rpg.js';
 import { SCORE_XP, armOf, nameOf } from './skills.js';
-import { METAL, calmOf, inFives, shotOdds, theirOdds } from './chance.js';
+import { AIM, METAL, calmOf, inFives, shotOdds, theirOdds, learnt } from './chance.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PHYS_DT = 1 / 120;
@@ -1208,7 +1208,7 @@ export class Game {
     const carrier = pkg.holder === null ? null
       : pkg.holder === 'player' ? 'YOU' : this.ais[pkg.holder].name;
     const refS = pkg.holder === null ? pkg.s : carrierPose().s, who = this.has(all), last = who ? warn(all, who, end) : warn(all, all[0], end) === 3 ? 3 : 0;
-    for (let i = 0; i < this.ais.length; i++) this.ais[i].late = i === pkg.holder && last > 0; // a rival who has it and is last knows what that is worth
+    for (let i = 0; i < this.ais.length; i++) this.ais[i].cutOff = i === pkg.holder && last > 0; // a rival who has it and is last knows what that is worth
     this.hud.package = {
       carrier,
       last, // what being last means for it right now: warn in package.js
@@ -2398,13 +2398,13 @@ export class Game {
           if (carr && Math.abs(carr.progress - ai.progress) < 65 && (!this.crew || this.crew.fair(ai, carr))) best = carr;
         }
         if (ai.turnT > 0) { if (!(best = this.lost.grudge(ai, racers))) continue; } // spores: anybody but the player
-        else if (!best && this.local && !ai.late && (best = this.local.pick(ai, racers))); // over the shoulder, at you
-        else if (!best && this.crew && !ai.late) best = this.crew.pick(ai, racers);
+        else if (!best && this.local && !ai.cutOff && (best = this.local.pick(ai, racers))); // over the shoulder, at you
+        else if (!best && this.crew && !ai.cutOff) best = this.crew.pick(ai, racers);
         else if (!best) for (const r of racers) {
           if (r.ref === ai) continue;
           if (r.isPlayer && (this.playerImmunT > 0 || this.player.crashed || this.player.stunTimer > 0)) continue;
           if (!r.isPlayer && (r.ref.stunTimer > 0 || r.ref.spared)) continue;
-          if (ai.late && r.ref.finishTime != null) continue; // past the line there is nobody left to pass
+          if (ai.cutOff && r.ref.finishTime != null) continue; // past the line there is nobody left to pass
           const dp = r.progress - ai.progress;
           if (dp > 3 && dp < bestDp) { best = r; bestDp = dp; }
         }
@@ -2440,8 +2440,8 @@ export class Game {
     const muzzle = new THREE.Vector3();
     mesh.rider.muzzle.getWorldPosition(muzzle);
     this.gunBlast(this.aiRides[i], muzzle, _dir.set(tp.x, tp.y, tp.z).sub(muzzle).normalize(), this.ais[i].speed);
-    // the same kind of chance as yours (chance.js). In the hard parts of the wasteland they shoot better, elsewhere they learn from you (keepup.js)
-    const me = this.ais[i], at = c.target.isPlayer && !me.friend, riderHit = Math.random() * 100 < theirOdds({ good: at ? (this.local?.aim ?? 1) ** 2 * (this.field?.aim ?? 1) : 1, guns: me.friend ? undefined : this.local?.arms,
+    // the same kind of chance as yours (chance.js). They have learned as much as people of that area, and more when you have (keepup.js). Your own riders learn it with you
+    const me = this.ais[i], at = c.target.isPlayer && !me.friend, riderHit = Math.random() * 100 < theirOdds({ good: me.friend ? learnt(AIM * (this.field?.you?.aim ?? 9)) : (at ? (this.local?.aim ?? 1) ** 2 : 1) * (this.field?.aim ?? 1), guns: me.friend ? undefined : this.local?.arms,
       base: weaponBase(me.cast.gun || 'pistol'), dist, lean: me.lean, down: (c.target.isPlayer ? this.player : c.target.ref).stunTimer > 0 });
     const hit = riderHit || Math.random() < METAL; // some of the others land on the machine: sparks only
     const end = new THREE.Vector3(tp.x, tp.y, tp.z);

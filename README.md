@@ -97,11 +97,12 @@ rider's arm sweeps up from the holster (~0.35 s before you can fire) and
 then tracks the mouse reticle. Two hit zones: tag the RIDER and their
 steering scrambles behind a red haze; hit the MACHINE and it's just sparks
 and a ping. With the sight on a rider, a small number next to their name is your
-chance to hit (`src/game/chance.js`). It begins with 66 for everybody. Your skill in that
-kind of weapon, FOCUS, bullet time, being close and a stunned target raise it; distance,
+chance to hit (`src/game/chance.js`). It begins with 30 and every level of your skill in that
+kind of weapon adds 6. FOCUS, bullet time, being close and a stunned target raise it; distance,
 leaning and shooting behind you lower it. Every round has its own chance, and one in three
-misses strikes the bike, which does no damage. The others shoot by the same rule. Trucks,
-aircraft, rockets and bosses need no luck, only aim.
+misses strikes the bike, which does no damage. The others shoot by the same rule, and rivals in the
+first areas aim worse and stand less than those further on (`SHARP` and `BEAR` in `chance.js`).
+Trucks, aircraft, rockets and bosses need no luck, only aim.
 The AI wants the win just as badly, clean or dirty — every rider
 periodically draws on whoever is directly ahead (you included), visibly
 raises the arm, and fires with distance-based accuracy, paying the same
@@ -203,11 +204,11 @@ whole scene draws in a few hundred calls.
   it on a banner over the tail, so you know whom not to shoot.
 - **Skills and bike work** — things cost tape, skills cost points, and you get both
   from people in towns. Every race gives experience, every level one to three skill points
-  (`skills.js`). The healer in any town teaches seven skills in seven levels each, and the
-  first levels cost the fewest points: TOUGH, QUICK HANDS and FOCUS, and the weapon skills
-  SHORT GUNS, LONG GUNS, ENERGY GUNS and MELEE. A level of a weapon skill lets you hit 4% more
-  often with that kind of weapon, a level of FOCUS 2% more often with all of them, on the
-  road and on foot. The mechanic works on engine, tyres
+  (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in seven levels
+  each, and the weapon skills SHORT GUNS, LONG GUNS, ENERGY GUNS and MELEE in ten. Everybody
+  starts at 0, and the first levels cost the fewest points. A level of a weapon skill lets you
+  hit 6% more often with that kind of weapon, a level of FOCUS 2% more often with all of them,
+  on the road and on foot. Without any your aim is 30%. The mechanic works on engine, tyres
   and brakes in five levels, which belong to one bike and cost in proportion to its
   price (`costsOn` in `career.js`), and the dealer sells the
   factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
@@ -434,16 +435,18 @@ whole scene draws in a few hundred calls.
   the right one to turn it, and use the wheel to zoom. On a touch screen two fingers move and zoom
   and one turns. The view stays where you put it, and goes along only as far as it must when
   somebody acts outside the picture. C, or the button with four corners, shows everybody again.
-- **The chance to hit on foot** (`odds()` in `brawl/rules.js`) — it begins with the same 66,
+- **The chance to hit on foot** (`odds()` in `brawl/rules.js`) — it begins with the same 30,
   and your skill with that kind of weapon and FOCUS are added. Distance, cover, somebody
   in the way, an enemy next to you, a hurt arm and action points the other one has kept are
-  taken off, and so is a part of the body you aim at. It is never below 5 or above 95%. The
-  line above the buttons shows the sum.
+  taken off, and so is a part of the body you aim at. These deductions are a share of your aim, so
+  they cost a beginner fewer points than a good shot. It is never below 5 or above 95%. The
+  line above the buttons shows the sum. People in the first areas aim worse and have less life (`AFOOT` and `SLIGHT` in `chance.js`), and where you aim
+  better than people there usually do, the others follow by half of it (`sharpen()` in `hard.js`).
 - **How hard the fights on foot are** (`brawl/hard.js`) — FIGHTS ON FOOT in the settings, from
   1 to 10. It changes how well the others aim, how hard they hit and how much life and armour
   they have, and never who stands there or anything of yours. The page before a fight already
-  counts it when it says who is stronger. A program that plays them wins about 89% at 3, 61% at 5,
-  40% at 7 and 13% at 10.
+  counts it when it says who is stronger. A program that plays them wins about 91% at 3, 71% at 5,
+  48% at 7 and 14% at 10.
 - **Weapons in a fight on foot** — WEAPONS (G) lists every gun and melee weapon you own, with
   what each does. Changing costs 1 action point and all guns share one charge. Guns lent to the
   crew are not on the list, and the gun you carry on the road stays the same.
