@@ -106,12 +106,15 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
 
   // wasteland travel: the leg IS the stage; delivery contracts ride package mode
   const startHaul = (T) => { const s = haulsHere().begin(rpg, T, { bike: bikeId, here: rpg.location }); setRpgLeg(null); setLastLeg(null); setHunting(false); setMet(null); saveRpg(s); setRpg(s); }; // and from here on Haul.jsx has the screen
+  const gridOf = (road, contract, bike) => lineup(rpg, contract, { career: loadCareer(), arsenal: loadArsenal(), bikeId: bike, trackId: road.trackId });
+  // another bike for the race that is loading. The job stays, and so does everybody on the road, but one of your riders may have to give the bike back
+  const swapBike = (id) => { setBikeId(id); setRpgLeg((l) => l && { ...l, grid: gridOf(l.road, l.contract, id) }); };
   const startLeg = (road, contract) => {
     setSeason(null);
     // capture the origin now — rpg.location moves as soon as the leg is
     // applied, but the banners and remount key must stay stable
     // who is on it is settled here too: your riders come as they are equipped now
-    const grid = lineup(rpg, contract, { career: loadCareer(), arsenal: loadArsenal(), bikeId, trackId: road.trackId });
+    const grid = gridOf(road, contract, bikeId);
     setRpgLeg({ road, contract, grid, best: bestOn(rpg, road), from: rpg.location, seq: Date.now() });
     setRaceMode(contract && contract.type === 'delivery' ? 'package' : 'race');
     setScreen('race');
@@ -238,7 +241,8 @@ function Session({ cabinet, service, to, call, host, onScreen, onNewPlayer, onCh
     />
   ) : (
     <RaceScreen
-      key={`${bikeId}-${activeTrack}-${raceMode}-${season ? season.kind + season.race : 'single'}-${rpgLeg ? rpgLeg.seq : 'arc'}`}
+      onBike={swapBike}
+      key={`${activeTrack}-${raceMode}-${season ? season.kind + season.race : 'single'}-${rpgLeg ? rpgLeg.seq : 'arc'}`}
       bikeId={bikeId}
       trackId={rpgLeg ? rpgLeg.road.trackId : activeTrack}
       mode={raceMode}

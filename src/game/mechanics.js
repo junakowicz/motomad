@@ -20,7 +20,7 @@ const per = (x) => +(100 * x).toFixed(1), to = (a, b) => (a === b ? `${b}` : `${
 // what one more level changes, as a sentence; at the top, what all of it has done
 export function workDoes(key, bikeId, up) {
   const b = getBike(bikeId), top = up[key] >= UPGRADES[key].costs.length, was = applyUpgrades(b, top ? { ...up, [key]: 0 } : up), is = applyUpgrades(b, top ? up : { ...up, [key]: up[key] + 1 });
-  if (key === 'engine') { const [p, q] = [was, is].map((x) => measured('go', flatOut, x)); return `Top speed ${to(Math.round(p.top), Math.round(q.top))} km/h. 0 to 100 in ${to(p.to100.toFixed(2), q.to100.toFixed(2))} s.`; }
+  if (key === 'engine') { const [p, q] = [was, is].map((x) => measured('go', flatOut, x)); return `Top speed ${to(Math.round(p.top), Math.round(q.top))} km/h on flat asphalt. 0 to 100 in ${to(p.to100.toFixed(2), q.to100.toFixed(2))} s.`; }
   if (key === 'brakes') { const [p, q] = [was, is].map((x) => measured('stop', stopping, x).toFixed(1)); return `Stops from 100 km/h in ${to(p, q)} m.`; }
   const g = UPGRADES.tires.gives, n = top ? [0, up.tires] : [up.tires, up.tires + 1], [a, c] = [g.grip, g.leanSpeed].map((x) => to(per(x * n[0]), per(x * n[1]))); return n[0] ? `Grip ${a}% better than new. Leans into corners ${c}% quicker.` : `Grip ${per(g.grip * n[1])}% better than new. Leans into corners ${per(g.leanSpeed * n[1])}% quicker.`;
 }

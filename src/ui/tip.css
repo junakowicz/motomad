@@ -7,4 +7,5 @@
 .mm-load .go.tip-go.on { opacity: 1; }
 /* over a contract: the job is below, the rule is up in the corner */
 .mm-load > .tip { position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * 6); }
+@media (max-height: 520px) and (orientation: landscape) { .mm-load > .tip { top: calc(var(--u) * 4); max-width: 88vw; } } /* a phone on its side: wide and low, or it would run into the job */
 .mm-load.tip-load { z-index: 7; background: #050302; } .mm-load.tip-load .mm-title { font-size: calc(var(--u) * 9); }

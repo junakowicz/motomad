@@ -9,6 +9,7 @@
 //   minute    riders it takes out in a minute             bullets how many of theirs you can take
 // `w` is a set of numbers as weapons.js keeps them, so a changed one can be tried.
 // ---------------------------------------------------------------------------
+import { sameDice } from '../game/cleanRide.js';
 import * as THREE from 'three';
 import { Game } from '../game/Game.js';
 import { AIRider } from '../game/ai.js';
@@ -33,8 +34,7 @@ const road = {
   interpAt: (s) => ({ x: 0, y: 0, z: s, nx: 1, nz: 0, tx: 0, tz: 1, angle: 0, s, curv: 0, wallD: 12, wallL: 12, wallR: 12 }), sampleAt: (s) => road.interpAt(s),
   nearest: (x, z) => ({ index: 0, s: z, lateral: x, sample: road.interpAt(z) }), heightAt: () => 0, isInTunnel: () => false, isOnBridge: () => false, openAt: () => false,
 };
-// the same dice every time, so that a number does not flicker when nothing was changed
-export function sameDice(fn) { const was = Math.random; let a = 9; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; try { return fn(); } finally { Math.random = was; } }
+export { sameDice };
 
 function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, recharge = 1, gunStun = 1, ammoRegen = HOUSE.back, mount = null }) {
   const G = Object.create(Game.prototype), at = { d: dist };

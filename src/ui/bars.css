@@ -1,11 +1,12 @@
-/* the four bars of a machine: one strip each, cut into LEVELS pieces by a mask */
-.bars { --piece: calc(100% / var(--of)); list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u, 7px) * .4) calc(var(--u, 7px) * 2); }
+/* the five bars of a machine: one strip each, cut into LEVELS pieces by a mask. --s: as it was sold, --n: with the work done on it, --m: after the next step */
+.bars { --work: #58b9cf; --piece: calc(100% / var(--of)); list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--u, 7px) * .4) calc(var(--u, 7px) * 2); }
 .bars li { display: flex; align-items: center; gap: calc(var(--u, 7px) * .8); min-width: 0; }
 .bars small { flex: none; width: calc(var(--u, 7px) * 6); font-size: calc(var(--u, 7px) * 1.8); line-height: 1.2; color: #b9a684; }
-.bars b { flex: none; width: calc(var(--u, 7px) * 2.4); font-size: calc(var(--u, 7px) * 1.8); line-height: 1.2; font-weight: inherit; text-align: right; color: #ecd9b4; font-variant-numeric: tabular-nums; }
+.bars b { flex: none; width: calc(var(--u, 7px) * 3.9); font-size: calc(var(--u, 7px) * 1.8); line-height: 1.2; font-weight: inherit; text-align: right; color: #ecd9b4; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bars.bars.bars em { display: inline; margin: 0 .45em 0 0; font: inherit; font-size: .82em; color: var(--work); } /* said three times: a shop has its own idea of an em */
 .bars i { flex: 1; min-width: 0; height: calc(var(--u, 7px) * 1.1); transform: skewX(-14deg);
-  background: linear-gradient(90deg, #f0a83c calc(var(--n) * var(--piece)), #f3e3bd 0 calc(var(--m) * var(--piece)), rgba(255,255,255,.13) 0);
+  background: linear-gradient(90deg, #f0a83c calc(var(--s) * var(--piece)), var(--work) 0 calc(var(--n) * var(--piece)), #f3e3bd 0 calc(var(--m) * var(--piece)), rgba(255,255,255,.13) 0);
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(var(--piece) * .74), transparent 0 var(--piece)); mask: repeating-linear-gradient(90deg, #000 0 calc(var(--piece) * .74), transparent 0 var(--piece)); }
 .bars.big { gap: calc(var(--u) * 1.2) calc(var(--u) * 3); margin: calc(var(--u) * 1.5) calc(var(--u) * .6) calc(var(--u) * .7); }
-.bars.big small { width: calc(var(--u) * 6.4); font-size: calc(var(--u) * 2.4); color: #cfbd9c; letter-spacing: .04em; } .bars.big b { width: calc(var(--u) * 3); font-size: calc(var(--u) * 2.4); }
-.bars.big i { height: calc(var(--u) * 1.8); background: linear-gradient(180deg, transparent 0, rgba(70,25,0,.55)) 0 0 / calc(var(--n) * var(--piece)) 100% no-repeat, linear-gradient(90deg, #f7bd55 calc(var(--n) * var(--piece)), #f3e3bd 0 calc(var(--m) * var(--piece)), rgba(0,0,0,.6) 0); }
+.bars.big small { width: calc(var(--u) * 8.2); font-size: calc(var(--u) * 2.4); color: #cfbd9c; letter-spacing: .04em; } .bars.big b { width: calc(var(--u) * 6); font-size: calc(var(--u) * 2.4); }
+.bars.big i { height: calc(var(--u) * 1.8); background: linear-gradient(180deg, transparent 0, rgba(70,25,0,.55)) 0 0 / calc(var(--n) * var(--piece)) 100% no-repeat, linear-gradient(90deg, #f7bd55 calc(var(--s) * var(--piece)), var(--work) 0 calc(var(--n) * var(--piece)), #f3e3bd 0 calc(var(--m) * var(--piece)), rgba(0,0,0,.6) 0); }

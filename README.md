@@ -355,10 +355,20 @@ whole scene draws in a few hundred calls.
   (`src/dev/Spider.jsx`, scales in `axesOf`): drag a point to try another value. The dots
   in **Price and worth** can be dragged too: sideways is the price, up and down looks for
   the number that gets it there (`seek`). Whatever you click is shown on the stage beside it.
-- **The four bars of a bike** — SPEED, ACCEL, GRIP and DIRT go from 1 to 24 and are worked
-  out from the numbers in `src/game/bikes.js` (`bikeLevels`), so they never say anything
-  the bike doesn’t do. No bike has less than 3 in DIRT. Garage, shops and `/devsandbox` show the same ones
-  (`src/ui/BikeBars.jsx`).
+- **The five bars of a bike** — SPEED, ACCEL, BRAKES, GRIP and DIRT go from 1 to 24 and are
+  worked out from the numbers in `src/game/bikes.js` (`bikeLevels`), so they never say
+  anything the bike doesn’t do. GRIP is how well it holds the road in a corner. DIRT is how
+  much of its grip, speed and acceleration it keeps on a dirt road, and on asphalt it makes
+  no difference. No bike has less than 3 in DIRT. Amber is the bike as it is sold, blue is
+  what your upgrades have added, and pale is what the next one would add. Garage, shops and
+  `/devsandbox` show the same ones (`src/ui/BikeBars.jsx`).
+- **The road and the bike, before you ride** — the loading screen has a badge, DIRT or
+  ASPHALT, and says how fast your bike gets on this road. CHANGE BIKE (C) shows the
+  others you own and how many seconds each would be faster or slower here
+  (`src/ui/PickBike.jsx`). The numbers come from a ride over that very road by a careful
+  rider, with your upgrades and gear (`src/game/cleanRide.js`), so they are lower than the
+  top speed on flat asphalt that the mechanic quotes. The job, the rivals and the weather
+  stay the same when you change. In a long haul and in a race over the network you keep the bike you came on.
 - **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
   action points, against animals, a gang or one heavy, for tape and with the life and

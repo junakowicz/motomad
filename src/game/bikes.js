@@ -55,11 +55,11 @@ export const bikesIn = (town) => BIKES.filter((b) => b.town === town);
 export const offers = (p, town) => [p?.ride || []].flat().map((say) => [say.bike ? getBike(say.bike) : bikesIn(town)[0], say]);
 export const bikeOf = (rider) => BIKES.find((b) => b.rider === rider) || null;
 
-// The four bars of a machine, read off the real numbers: 1 to LEVELS. Every scale begins
-// just under the weakest one there is and ends at the best with its engine finished, so two bikes next to each
-// other in the list hardly ever look the same.
+// The five bars of a machine, read off the real numbers: 1 to LEVELS. Every scale begins just under the
+// weakest one there is and ends at the best with all of its engine, tyres and brakes done, so every step
+// of work on any bike has room to show, and two bikes next to each other in the list hardly ever look the same.
 export const LEVELS = 24;
-export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 108.8], ['ACCEL', 'accel', (b) => b.accel, 8.8, 22], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.65, 2.84], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
+export const BARS = [['SPEED', 'speed', (b) => b.topSpeed, 42, 108.8], ['ACCEL', 'accel', (b) => b.accel, 8.8, 22], ['BRAKES', 'brakes', (b) => b.brake, 24, 54.7], ['GRIP', 'grip', (b) => b.grip * Math.sqrt(b.leanSpeed), 1.62, 3.55], ['DIRT', 'dirt', (b) => b.soil ?? 0, 0, 1]];
 export const bikeLevels = (b) => Object.fromEntries(BARS.map(([, key, of, low, high]) => [key, Math.min(LEVELS, Math.max(1, Math.round(((of(b) - low) / (high - low)) * LEVELS)))]));
 
 // what this road's surface does to this machine

@@ -21,9 +21,8 @@ import { PARTS, partsOf } from '../game/parts.js';
 import { listPrice } from '../game/barter.js';
 import { RELICS } from '../game/iron.js';
 import { ROADS, SETTLEMENTS } from '../game/rpg.js';
-import { Track } from '../game/track.js';
 import { DIRT, TAR, bend, flatOut, stopping } from '../game/measure.js';
-import { AIRider } from '../game/ai.js';
+import { overRoad } from '../game/cleanRide.js';
 import { castOf, regulars } from '../game/crewRide.js';
 import { WEARS } from './fitting.js';
 import { HOUSE, bullets, empty, flood, minute, sameDice, single, strip, until } from './paper.js';
@@ -118,10 +117,9 @@ export const sane = (tries) => Object.fromEntries(Object.entries(tries && typeof
   const r = rowOf(key); return [key, r ? Object.fromEntries(Object.entries(own || {}).filter(([f, v]) => Number.isFinite(v) && ![undefined, v].includes(wasOf(r, f)))) : {}]; }).filter(([, own]) => Object.keys(own).length));
 
 // ---- bikes, ridden ---------------------------------------------------------------------------------
-const stages = {}; // the measuring itself is in src/game/measure.js: the mechanic in the towns quotes the same numbers
+// the measuring itself is in src/game/measure.js and cleanRide.js: the mechanic in the towns and the loading screen quote the same numbers
 export const COURSE = { tar: TAR.name, dirt: DIRT.name };
-// one and the same careful rider over a real road, start to finish, nobody else about
-export function lap(bike, def = TAR) { const T = (stages[def.id] ||= new Track(def)); return sameDice(() => { const a = new AIRider(T, bike, { skill: 0.93, startS: 0 }); let t = 0; while (a.progress < T.finishS && t < 900) { a.step(1 / 60, 9); t += 1 / 60; } return t; }); }
+export const lap = (bike, def = TAR) => overRoad(bike, def).t; // one and the same careful rider over a real road, start to finish, nobody else about
 function rideAll(b) { const s = flatOut(b), d = flatOut(b, DIRT), c = bend(b, 120), e = bend(b, 80, DIRT), tar = lap(b), dirt = lap(b, DIRT); return { top: s.top, to100: s.to100, to200: s.to200, stop: stopping(b), bend: c.r, tip: c.tip, tar, dirtTop: d.top, dirtBend: e.r, dirt, both: tar + dirt }; }
 
 // ---- what it comes to ---------------------------------------------------------------------------------
@@ -174,7 +172,7 @@ export const COLUMNS = {
   bike: [
     ...money, far,
     ...BARS.map(([name, k]) => ({ k: `bar-${k}`, name, what: `The ${name} bar as players see it in the garage and in the shops, 1 to ${LEVELS}, for the bike without upgrades`, good: 1, at: (q) => bikeLevels(q.s)[k], show: n0 })),
-    { k: 'top', name: 'Top speed', what: 'Kilometres an hour on a flat, straight, dry road, flat out until it goes no faster', good: 1, judge: true, at: (q) => q.x.top, show: (v) => `${n0(v)}` },
+    { k: 'top', name: 'Top speed, asphalt', what: 'Kilometres an hour on a flat, straight asphalt road, flat out until it goes no faster, without gear or clothes that change it. On dirt it is less: see the column for dirt', good: 1, judge: true, at: (q) => q.x.top, show: (v) => `${n0(v)}` },
     { k: 'to100', name: '0 to 100', what: 'Seconds to 100 km/h', good: -1, judge: true, at: (q) => q.x.to100, show: (v) => `${n2(v)} s`, none: 'never' },
     { k: 'to200', name: '0 to 200', what: 'Seconds to 200 km/h', good: -1, judge: true, at: (q) => q.x.to200, show: (v) => `${n1(v)} s`, none: 'never' },
     { k: 'stop', name: '100 to 0', what: 'Metres to stop from 100 km/h', good: -1, judge: true, at: (q) => q.x.stop, show: (v) => `${n1(v)} m` },
