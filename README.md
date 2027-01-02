@@ -357,7 +357,7 @@ whole scene draws in a few hundred calls.
   the number that gets it there (`seek`). Whatever you click is shown on the stage beside it.
 - **The four bars of a bike** — SPEED, ACCEL, GRIP and DIRT go from 1 to 24 and are worked
   out from the numbers in `src/game/bikes.js` (`bikeLevels`), so they never say anything
-  the bike doesn’t do. Garage, shops and `/devsandbox` show the same ones
+  the bike doesn’t do. No bike has less than 3 in DIRT. Garage, shops and `/devsandbox` show the same ones
   (`src/ui/BikeBars.jsx`).
 - **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
