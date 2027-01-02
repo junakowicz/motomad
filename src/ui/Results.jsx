@@ -182,7 +182,7 @@ const EARN = [ // what each pays is in career.js
 ].map(([label, k]) => [label, k, PAY[k]]);
 
 // net: a race with others, { season, setup, seat, onNext } as it was at the start; the boss writes the season down (Lan.jsx)
-export function Results({ hud, place, season, leg, net = null, onRestart, onExit }) {
+export function Results({ hud, place, season, leg, net = null, out = 'MAIN MENU', onRestart, onExit }) {
   const [v] = useState(() => (season ? settle(season, hud.results) : net ? verdict(net.season, net.setup, hud.results, net.seat) : null)); // counts from here on, whatever happens to the page
   const pals = new Set((net?.setup.grid || []).filter((g) => g.human).map((g) => g.name));
   const rows = v ? v.rows : hud.results, me = rows.find((r) => r.isPlayer) || { pos: rows.length }, e = hud.earned, sum = leg?.summary;
@@ -190,7 +190,7 @@ export function Results({ hud, place, season, leg, net = null, onRestart, onExit
     v && (v.over ? { name: 'FINAL STANDINGS', go: season.onNext, test: 'next-race' } : { name: 'NEXT RACE', line: v.kind === 'last' ? `${v.next}, ${v.left === 2 ? 'a duel' : `${v.left} riders`}` : `Race ${v.race + 1} of ${v.total}, ${v.next}`, go: season.onNext, test: 'next-race' }),
     { name: 'MENU', line: v && !v.over ? 'Your season is saved' : null, go: onExit, test: 'results-exit' },
   ].filter(Boolean) : leg ? [sum && leg.onTown && { name: sum.news?.power?.now ? 'FIGHT FOR THE BANNER' : `ENTER ${(sum.back || leg.dest).toUpperCase()}`, go: leg.onTown, test: 'enter-town' }, { name: sum ? 'TO THE MAP' : 'BACK TO THE MAP', go: onExit, test: 'results-exit' }].filter(Boolean)
-    : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: 'MAIN MENU', go: onExit, test: 'results-exit' }];
+    : [{ name: 'RACE AGAIN', go: onRestart, test: 'race-again' }, { name: out, go: onExit, test: 'results-exit' }];
   return (
     <div className={`mm rr ${v ? `sn-res ${v.kind}` : ''}`} style={grunge().vars} data-testid="results">
       <div className="rr-left">

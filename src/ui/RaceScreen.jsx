@@ -43,8 +43,8 @@ function LoadCard({ trackId, gone, brief, place, tip, crew, best, life = null, o
   );
 }
 // left: how long until it starts by itself, 0 when it waits for you. onChange: only for somebody who has another bike and may take it here
-function Foot({ held, left, wait, bikeId, track, mods, onChange }) {
-  const [top] = useState(() => topHere(bikeId, track, mods));
+function Foot({ held, left, wait, bikeId, track, mods, trial, onChange }) {
+  const [top] = useState(() => topHere(bikeId, track, mods, trial?.career, trial?.plain ? {} : undefined));
   return (
     <div className="pb-foot">
       <div className={`go tip-go ${held ? 'on' : ''}`} data-testid="load-line">{held ? onward('RIDE') : wait?.length ? `WAITING FOR ${list(wait).toUpperCase()}` : 'LOADING'}{left > 0 && <i style={{ animationDuration: `${left}ms` }} />}</div>
@@ -76,11 +76,12 @@ const TROUBLE = { boss: ['THE HOST IS GONE', 'The race was run on the host’s c
 // net: a race with others over the network, { link, setup, season, seat, onFinished(rows), onNext }
 // town: where the road goes, out in the wasteland: that is how strong the rivals are (regions.js)
 // haul: a road out of a long one, { ride: for Game, rain, stop: how to give up } (Haul.jsx). There is no riding it again from the pause then
+// trial: a ride from the sandbox, { career: the upgrades and skills to ride with, plain: nothing else counts either, rain, out: what the way back is called } (src/dev/Ride.jsx)
 // again: when there was no picture, everything from the start, the card included
 // onBike: another bike was chosen on the card, and everything is built again for that one. The weather stays as it was, or it could be chosen too
-export default function RaceScreen(props) { const [n, setN] = useState(0), [rain] = useState(() => Math.random() < 0.2); return <Ride key={`${n}-${props.bikeId}`} {...props} rain={props.haul ? props.haul.rain : rain} again={() => setN(n + 1)} />; }
+export default function RaceScreen(props) { const [n, setN] = useState(0), [rain] = useState(() => Math.random() < 0.2); return <Ride key={`${n}-${props.bikeId}`} {...props} rain={(props.haul || props.trial)?.rain ?? rain} again={() => setN(n + 1)} />; }
 
-function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, haul = null, town = null, rain, onBike = null, onExit, again }) {
+function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = null, reverse = false, banners = null, hunt = null, contract = null, grid = null, brief = null, best, onFinished, leg = null, net = null, haul = null, town = null, rain, trial = null, onBike = null, onExit, again }) {
   const [dark, setDark] = useState(null);
   const mountRef = useRef(null), timed = !onFinished && !net && mode !== 'knockout' ? trackId : null, [mine] = useState(() => (timed ? timeOn(timed) : best)); // your own time to beat; where the last one is taken out there is none, it ends before the line
   const gameRef = useRef(null);
@@ -109,7 +110,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
     // let the loading card reach the screen before the long build blocks it
     const buildTimer = setTimeout(() => {
       const lost = (what) => { drop(); clearInterval(asked); if (gameRef.current) { if (gameRef.current.hud.finished) return; if (!net) gameRef.current.paused = true; } setDark(what); };
-      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, town, ...(haul && { haul: haul.ride }), ...(!net && { rain }), ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
+      run = start(() => new Game(mountRef.current, { bikeId, trackId, mode, rpgMods, life, reverse, banners, hunt, contract, grid, best, timed, town, ...(haul && { haul: haul.ride }), ...(trial && { trial }), ...(!net && { rain }), ...(net && { net: { link: net.link, setup: net.setup } }) }), lost); game = run.game; if (!game) return;
       gameRef.current = game;
       window.__game = game; // debugging handle
       setReady(true);
@@ -160,22 +161,22 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
   };
   const restart = () => {
     if (gameRef.current.renderer.getContext().isContextLost()) { again(); return; } // nothing to draw on any more
-    gameRef.current.restart();
+    gameRef.current.restart(); if (trial) rpgReportedRef.current = false;
     setPaused(false);
   };
 
   return (
     <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} style={dark ? { visibility: 'hidden' } : undefined} />
-      {ready && !dark && <HUD gameRef={gameRef} touch={isTouchDevice()} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} />}
+      {ready && !dark && <HUD gameRef={gameRef} touch={isTouchDevice()} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} out={trial?.out} />}
       {ready && !net && !dark && mode === 'race' && <div className="hud" style={{ ...grunge().vars, zIndex: 12 }}><LessonCard gameRef={gameRef} touch={isTouchDevice()} /></div>}
       {ready && !held && going && !dark && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}
       {card && !dark && <LoadCard trackId={trackId} gone={ready && !held && going} brief={brief} place={place} tip={tip} crew={(grid || []).filter((r) => r.side === 'crew').map((r) => r.name)} best={mine} life={life} onTap={net ? () => setPaused(true) : undefined}
-        foot={<Foot held={held} left={held ? left : 0} wait={wait} bikeId={bikeId} track={road} mods={rpgMods} onChange={canPick && (!ready || held) ? () => (choice.current.on ? choice.current.choose() : (choice.current.early = true)) : null} />}
+        foot={<Foot held={held} left={held ? left : 0} wait={wait} bikeId={bikeId} track={road} mods={rpgMods} trial={trial} onChange={canPick && (!ready || held) ? () => (choice.current.on ? choice.current.choose() : (choice.current.early = true)) : null} />}
         over={pick && <PickBike bikeId={bikeId} track={road} mods={rpgMods} crew={!!leg} onPick={onBike} onClose={() => choice.current.close()} />} />}
-      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This ride does not count.' : ''} onExit={onExit} exitName={haul ? 'BACK' : leg ? 'BACK TO THE MAP' : 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
-        : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : 'MAIN MENU'} season={season} stop={haul?.stop} />}
+      {dark ? <Dark what={dark} place={place} note={net ? 'The others ride on without you.' : dark.late ? 'This ride does not count.' : ''} onExit={onExit} exitName={haul ? 'BACK' : leg ? 'BACK TO THE MAP' : trial?.out || 'MAIN MENU'} again={net ? null : again} /> : bad ? <Broken place={place} title={TROUBLE[bad][0]} onExit={onExit}>{TROUBLE[bad][1]}</Broken> : net ? paused && !gameRef.current?.hud.finished && <Paused place={place} onResume={resume} onExit={onExit} net={{ boss: net.link.isBoss, home: !!gameRef.current?.hud.net?.home, early: !going, wait, onGo: () => { gameRef.current?.net?.count(true); setPaused(false); } }} />
+        : paused && <Paused place={place} onResume={resume} onRestart={restart} onExit={onExit} exitName={leg ? 'BACK TO THE MAP' : trial?.out || 'MAIN MENU'} season={season} stop={haul?.stop} />}
     </div>
   );
 }

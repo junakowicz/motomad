@@ -67,3 +67,5 @@
 .sb-areas td small { display: block; font-size: 13px; line-height: 1.35; color: var(--dim); margin-top: 2px; } .sb-areas td small b { color: var(--bone); font-weight: 400; } .sb-areas td small.is-worse { color: #e0654a; } .sb-areas td small.is-better { color: #8fbf68; } .sb-areas .sb-table thead th { min-width: 84px; } .sb-areas .sb-card td, .sb-areas .sb-card th { border: 0; padding: 3px 12px 3px 0; }
 .sb-areas .sb-table td > i { position: relative; display: block; left: 0; right: auto; bottom: auto; width: 100%; margin-top: 6px; }
 .sb-story td.is-long { min-width: 340px; max-width: 620px; white-space: normal; line-height: 1.4; } .sb-story th small { display: block; color: var(--dim); font-size: 13px; } .sb-page { position: fixed; inset: 0; z-index: 40; }
+/* the tab Rides */
+.sb-ride { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }

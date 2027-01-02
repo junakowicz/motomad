@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Bill } from '../ui/Waybill.jsx';
 import { KITS, whoGoes, quiet } from './Pit.jsx';
 import { jobOf, skip, walk } from './haulWalk.js';
@@ -7,6 +7,7 @@ import { loadTowns } from '../game/rider.js';
 import { loadCareer } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { SETTLEMENTS } from '../game/rpg.js';
+import { useUntouched } from './untouched.js';
 
 // The long hauls in the sandbox: every one that is told once, and the seven that repeat, from any town with any number of roads. Start
 // one, or go straight to a stage in the middle. It is the real thing (ui/Haul.jsx), and it writes nothing down.
@@ -55,8 +56,7 @@ export function HaulStage({ haul, set, go, pick, bike }) {
 // h: what is chosen, and at: the stage to begin with -> what HaulTrial wants, or null if no way leads there
 export function haulAt(h, bike) { const T = jobOf(h); if (!T) return null; const { s, own, ctx } = riderOf(h, T, bike), q = walk(s, T, bike, h.at, ctx, h.at ? 1 + Math.floor(Math.random() * 1e5) : h.seed); return q && { s: q, own, ctx, id: h.id, h }; }
 export function HaulTrial({ at, bike, volume, end, again }) {
-  // what a race writes down by itself, whoever starts it: how good the others have become, and which tips you have seen
-  useEffect(() => { const own = ['motomad-field', 'motomad-tips'].map((k) => [k, localStorage.getItem(k)]); return () => own.forEach(([k, v]) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }); }, []);
+  useUntouched();
   const [now, setNow] = useState({ s: at.s, n: 0 }), o = now.s.haul.on, st = o && !o.over ? H.stageOf(now.s) : null, back = { name: 'BACK TO THE SANDBOX', test: 'hauls-out', go: () => end(o?.over ? `${{ done: 'Done', failed: 'Failed', quit: 'Given up' }[o.over.how]}${o.over.end ? `, the end called “${o.over.end}”` : ''}` : 'Left in the middle') };
   const over = (name, how, line) => ({ name, line, test: `hauls-${how}`, go: () => setNow((q) => ({ s: skip(q.s, how, at.ctx), n: q.n + 1 })) });
   const out = o?.over ? [{ name: 'ONCE MORE', test: 'hauls-again', go: again }, back] : [...(st?.ride ? [over('SKIP THE ROAD', 'won', 'as if it had gone well'), over('SKIP IT, AND LOSE', 'lost', 'as if it had gone wrong')] : st?.fight ? [over('SKIP THE FIGHT', 'won', 'as if you had won'), over('SKIP IT, AND LOSE', 'lost', 'as if they had won')] : []), back];

@@ -50,7 +50,7 @@ const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER TH
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIVALS', kills: 'TAKE OUT RIVALS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
 
-export default function HUD({ gameRef, onRestart, onExit, season, place, leg, net = null, touch = false }) {
+export default function HUD({ gameRef, onRestart, onExit, season, place, leg, net = null, out, touch = false }) {
   const [hud, setHud] = useState(null);
   const [mini, setMini] = useState(null), root = useRef(null);
 
@@ -124,7 +124,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
   const done = Math.min(1, Math.max(0, 1 - (hud.remainKm ?? 0) / (hud.totalKm || 1))), revs = Math.round((hud.rpm || 0) * REVS);
 
   if (hud.finished && hud.results && leg?.haul) return leg.page; // a long haul has its own page, and it comes when the ride has been counted (Haul.jsx)
-  if (hud.finished && hud.results) return <Results hud={hud} place={place} season={season} leg={leg} net={net} onRestart={onRestart} onExit={onExit} />;
+  if (hud.finished && hud.results) return <Results hud={hud} place={place} season={season} leg={leg} net={net} out={out} onRestart={onRestart} onExit={onExit} />;
 
   return (
     <div className="hud" style={grunge().vars} ref={root}>

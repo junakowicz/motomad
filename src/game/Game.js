@@ -67,14 +67,14 @@ const _tail = new THREE.Vector3();
 const _mz = new THREE.Vector3(), _dir = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _vel = new THREE.Vector3();
 
 export class Game {
-  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null, haul = null, town = null }) {
+  constructor(container, { bikeId, trackId, mode = 'race', rpgMods = null, reverse = false, banners = null, hunt = null, contract = null, quality = null, grid = null, arena = null, net = null, best, timed = null, life = null, rain = null, haul = null, town = null, trial = null }) {
     Game.making = this; this.container = container; // see start.js
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
     this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
     const wild = town && !net && !arena, hard = wild && isHard(contract); // town: where this road goes, out in the wasteland. What they ride there has nothing to do with you (regions.js)
     // what a mechanic did to the machine, and what a healer taught the rider
-    this.career = loadCareer();
+    this.career = trial?.career || loadCareer(); // trial: a ride from the sandbox, with upgrades nobody has bought (src/dev/Ride.jsx)
     const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
     this.missileMul = MISSILE_MULT[diff.missiles] ?? 1;
     this.aggroMul = AGGRO_MULT[diff.aggression] ?? 1;
@@ -87,8 +87,8 @@ export class Game {
     this.bikeDef = applyUpgrades(getBike(bikeId), up);
     if (this.rain) this.bikeDef = { ...this.bikeDef, grip: this.bikeDef.grip * 0.84 };
     // RPG perks stack multiplicatively on top of all that
-    const bought = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
-    const pmod = addMods(bought, tallyMods()); // and what you have shot down so far
+    const bought = addMods(rpgMods || { draft: 1, gunCd: 1, armour: 1, selfStun: 1, focus: 1, gunStun: 1 }, trial?.plain ? {} : wearMods(loadStyle())); // and so does whatever you have on, in every kind of race
+    const pmod = addMods(bought, trial?.plain ? {} : tallyMods()); // and what you have shot down so far
     // one-off parts from the settlements ride along in the same bundle
     this.townGear = pmod.gear || [];
     this.bikeDef = tuneBike(this.bikeDef, pmod, { rain: this.rain, dirt: getTrack(trackId).surface === 'dirt' });

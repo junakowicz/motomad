@@ -10,6 +10,7 @@ import { RANGE, RangeList, RangeStage } from './Range.jsx';
 import { PIT, PitFight, PitList, PitStage } from './Pit.jsx';
 import { HAUL } from './haulWalk.js';
 import { HaulList, HaulStage, HaulTrial, haulAt } from './Hauls.jsx';
+import { RIDE, RideList, RideStage, RideTrial } from './Ride.jsx';
 import PerkList from './Perks.jsx';
 import Areas from './Areas.jsx';
 import Story from './Story.jsx';
@@ -28,7 +29,7 @@ const KIND = { // what the engine is, so that you know what to listen for
 const HAS = { second: ['~', '!'], hush: ['!'], gardener: ['!'], yesterday: ['~', '!'], heavy: ['!'], growth: ['~', '!'], nerve: ['~', '!'], learner: ['!'], spare: ['!', '~'], cells: ['!', '~'] };
 const PART = { '!': 'ARRIVES', '~': 'IN BETWEEN' }, BACK = { '!': 'ARRIVES', '~': 'COMES BACK' };
 const SLIPS = [['lock', 'LOCK THE BACK WHEEL', 26], ['brake', 'BRAKE HARD', 45], ['wide', 'TOO FAST IN A BEND', 40], ['spin', 'SPIN THE WHEEL', 6], ['roll', 'JUST ROLL ON IT', 28], ['off', 'RUN OFF THE ROAD', 36]];
-const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', pit: 'Pit fights', hauls: 'Long hauls', perks: 'Perks', numbers: 'Numbers', areas: 'Areas', story: 'Main story' }, WORN = ['wear', 'rider'];
+const TABS = { bikes: 'Bikes', skids: 'Skids', hand: 'Guns in your hand', lost: 'Lost and found', mounts: 'Guns on the bike', wear: 'Wearables', riders: 'Riders', wounds: 'Wounds', range: 'Shooting range', ride: 'Rides', pit: 'Pit fights', hauls: 'Long hauls', perks: 'Perks', numbers: 'Numbers', areas: 'Areas', story: 'Main story' }, WORN = ['wear', 'rider'];
 const HARM = [['kinetic', 'Bullet', 'A hole, a way out on the other side, blood', '#c9a15a'], ['incendiary', 'Fire', 'Burnt cloth and embers that go out', '#ff5a1a'], ['shock', 'Shock', 'A pit and burns that branch', '#38c8ff'], ['corrosive', 'Acid', 'Eaten away, and it keeps running down', '#9be02a'], ['cryo', 'Ice', 'Frost, and cracks right through it', '#9db4ff'], ['explosion', 'Blast', 'A crater, soot and blood', '#d0561e'], ['scrape', 'The road', 'Torn cloth and dirt, after a fall', '#8a7a62']];
 const CUBES = [[0, 'Smooth'], [FINE, '1.3 cm'], [RACE, '1.75 cm'], [PACK, '2.6 cm']];
 const ANGLE = { corner: 'Corner', left: 'Left', right: 'Right', front: 'Front', back: 'Back', top: 'Top' };
@@ -41,9 +42,10 @@ export default function Sandbox() {
   const [tab, setTab] = useState(kept.tab || 'bikes'), [sel, setSel] = useState(kept.sel || { kind: 'bike', id: BIKES[0].id }), [lvl, setLvl] = useState(kept.lvl || 1);
   const [rider, setRider] = useState(kept.rider ?? true), [parts, setParts] = useState(kept.parts || 0), [worn, setWorn] = useState(kept.worn || false), [light, setLight] = useState(kept.light || 'studio'), [turn, setTurn] = useState(false), [cell, setCell] = useState(kept.cell ?? (wish().voxel ? FINE : 0)), [harm, setHarm] = useState({ type: 'kinetic', held: false, size: 1, ...kept.harm }), [lean, setLean] = useState(0);
   const [fit, setFit] = useState({ ...FIT, dye: {}, ...kept.fit }), dress = (o) => setFit((f) => ({ ...f, ...o })), clothes = WORN.includes(sel.kind);
-  const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = ['range', 'pit', 'hauls', 'areas', 'story'].includes(tab);
+  const [ask, setAsk] = useState({ ...RANGE, ...kept.ask }), aim = (o) => setAsk((q) => ({ ...q, ...o })), game = useRef(null), away = ['range', 'ride', 'pit', 'hauls', 'areas', 'story'].includes(tab);
   const [pit, setPit] = useState({ ...PIT, ...kept.pit }), [fight, setFight] = useState(null), [past, setPast] = useState({}), enter = (f) => setFight(f && { ...f, seed: f.plan || f.work ? f.seed : pit.fresh ? Math.floor(Math.random() * 1e6) : undefined, n: Math.random() });
   const [haul, setHaul] = useState({ ...HAUL, ...kept.haul }), [trip, setTrip] = useState(null), [ends, setEnds] = useState({}), pickHaul = (o) => setHaul((q) => ({ ...q, ...o })), setOut = (h) => { const at = haulAt(h, b.id); setTrip(at && { ...at, n: Math.random() }); return !!at; };
+  const [ride, setRide] = useState({ ...RIDE, ...kept.ride }), [leg, setLeg] = useState(null), [rides, setRides] = useState(kept.rides || []), road = { ride, past: rides, set: (o) => setRide((q) => ({ ...q, ...o })), go: (o) => setLeg({ ...ride, ...o, n: Math.random() }) };
   const [num, setNum] = useState(kept.num || null), [bal, setBal] = useState(() => read(localStorage, TRIES)); // the tab Numbers, and the numbers tried in it (numbers.js)
   const meter = useRef(null), mount = useRef(null), stage = useRef(null), pinEls = useRef({}), b = bench.bike;
   const set = (id, f) => setNotes((n) => { const q = f(n[id] || {}), all = { ...n, [id]: q }; if (!q.is && !q.say && !q.marks?.length) delete all[id]; return all; });
@@ -57,7 +59,7 @@ export default function Sandbox() {
     const s = (stage.current = new Stage(mount.current, { bench, onMark: (m) => latest.current.set(latest.current.lookId, (n) => ({ ...n, marks: [...(n.marks || []), { ...m, ...(latest.current.posed && { how: latest.current.posed }), say: '' }] })) })); let first = kept.view; s.onReady = () => { if (first) s.setView(first); first = null; }; if (import.meta.env.DEV) window.__stage = s;
     const save = () => { const o = latest.current.view; write(sessionStorage, VIEW, { ...o, view: s.view() }); }; window.addEventListener('pagehide', save); return () => { save(); window.removeEventListener('pagehide', save); s.dispose(); };
   }, [bench, kept]);
-  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit, cell, harm, ask, pit, haul, num }; const people = clothes || (sel.kind === 'bike' ? rider : sel.kind === 'gun' && worn), wounds = tab === 'wounds';
+  latest.current.view = { tab, sel, bike: b.id, lvl, rider, parts, worn, light, fit, cell, harm, ask, pit, haul, num, ride, rides }; const people = clothes || (sel.kind === 'bike' ? rider : sel.kind === 'gun' && worn), wounds = tab === 'wounds';
   useEffect(() => { stage.current.sleep(away); if (away) { bench.stop(); hush(); again(); } bench.away = away; }, [away]); useEffect(() => { stage.current.cubes(cell); }, [cell]); useEffect(() => { stage.current.aim = wounds ? harm : null; }, [wounds, cell, harm]); useEffect(() => { if (!wounds) return; if (!people) { setRider(true); setSel({ kind: 'bike', id: b.id }); } }, [wounds]);
   useEffect(() => { stage.current.show(wears || (sel.kind === 'bike' ? { ...sel, rider, parts } : { ...sel, lvl, worn, bike: b.id }), true); }, [sel, lvl, rider, parts, worn, b.id, fit]);
   useEffect(() => { stage.current.light(light); }, [light]); useEffect(() => { stage.current.turn(turn); }, [turn]); useEffect(() => { stage.current.lean = (lean * Math.PI) / 180; }, [lean]);
@@ -105,7 +107,8 @@ export default function Sandbox() {
   return <>
     {fight && <PitFight key={fight.n} at={fight} pit={pit} bike={b.id} volume={bench.volume} end={(r, to) => { if (r) setPast((q) => ({ ...q, [r.name]: r.how })); enter(to); }} />}
     {trip && <HaulTrial key={trip.n} at={trip} bike={b.id} volume={bench.volume} again={() => setOut(trip.h)} end={(how) => { if (how) setEnds((q) => ({ ...q, [trip.id]: how })); setTrip(null); }} />}
-    <div className="sb" hidden={!!fight || !!trip}>
+    {leg && <RideTrial key={leg.n} at={leg} bike={b.id} told={(r) => setRides((q) => [r, ...q].slice(0, 12))} end={() => setLeg(null)} />}
+    <div className="sb" hidden={!!fight || !!trip || !!leg}>
       <header>
         <h1>SANDBOX</h1>
         <div className="sb-meter" ref={meter}><b>{b.name}</b><span><i>0</i> km/h</span><span>gear <em>-</em></span><div /></div>
@@ -139,6 +142,7 @@ export default function Sandbox() {
             <div className="sb-pick"><button data-testid="wound-limb" onClick={() => stage.current.limb()}>TAKE SOMETHING OFF</button><button data-testid="wound-open" onClick={() => stage.current.open()}>CUT THEM OPEN</button><button data-testid="wound-half" onClick={() => stage.current.mend(0.5)}>HEAL HALF</button><button data-testid="wound-none" onClick={() => stage.current.mend()}>WHOLE AGAIN</button></div></>}
           {tab === 'pit' && <PitList {...{ past, verdict, mood }} go={enter} />}
           {tab === 'hauls' && <HaulList {...{ haul, verdict, mood }} past={ends} set={pickHaul} go={(o) => setOut({ ...haul, ...o })} />}
+          {tab === 'ride' && <RideList {...{ ...road, verdict, mood }} />}
           {tab === 'perks' && <PerkList {...{ verdict, mood }} />}
           {tab === 'areas' && <Areas />}
           {tab === 'story' && <Story />}
@@ -149,6 +153,7 @@ export default function Sandbox() {
         </section>
 
         {tab === 'pit' && <PitStage {...{ pit, pick }} go={enter} set={(o) => setPit((q) => ({ ...q, ...o }))} />}
+        {tab === 'ride' && <RideStage {...{ ...road, pick }} bike={b.id} setBike={(id) => see('bike', id)} />}
         {tab === 'hauls' && <HaulStage {...{ haul, pick }} bike={b.id} set={pickHaul} go={(o) => setOut({ ...haul, ...o })} />}
         {tab === 'range' && <RangeStage {...{ ask, game, pick }} set={aim} bike={b.id} volume={bench.volume} />}
         <section className="sb-stage" hidden={away}>

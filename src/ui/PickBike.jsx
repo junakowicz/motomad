@@ -16,8 +16,10 @@ import './pickbike.css';
 // The road in front of you and the bike for it, on the loading screen of a race: asphalt or dirt, how fast your bike
 // gets on it, and the others you own. The numbers come from a ride over this very road by a careful rider: with the
 // work done on the bike, your gear, perks and clothes (Game.js puts the same together), in dry weather.
-const tuned = (id, track, mods) => tuneBike(applyUpgrades(getBike(id), upgradesOn(id)), addMods(mods || {}, wearMods(loadStyle())), { rain: false, dirt: track.surface === 'dirt' });
-export const topHere = (id, track, mods) => Math.round(overRoad(tuned(id, track, mods), track).top);
+// c, worn: given only by the sandbox (src/dev/Ride.jsx), for upgrades that nobody has bought and a rider without clothes
+const tuned = (id, track, mods, c, worn = wearMods(loadStyle())) => tuneBike(applyUpgrades(getBike(id), upgradesOn(id, c)), addMods(mods || {}, worn), { rain: false, dirt: track.surface === 'dirt' });
+export const rideHere = (id, track, mods, c, worn) => overRoad(tuned(id, track, mods, c, worn), track);
+export const topHere = (...a) => Math.round(rideHere(...a).top);
 
 export const RoadBadge = ({ track }) => <em className={`pb-road ${track.surface === 'dirt' ? 'dirt' : 'tar'}`} data-testid="road-badge"><i />{track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}</em>;
 
