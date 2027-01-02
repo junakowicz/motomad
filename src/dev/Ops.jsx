@@ -12,7 +12,7 @@ import { grunge } from '../ui/grunge.js';
 import '../ui/menu.css';
 import '../ui/wasteland.css';
 import './finishes.css';
-import { rivets } from '../game/money.js';
+import { tape } from '../game/money.js';
 
 // ---------------------------------------------------------------------------
 // An operation in the sandbox: one to three of your riders who need one, in front of
@@ -26,7 +26,7 @@ const THERE = [['any', 'Nobody’s town'], ['friend', 'They trust you'], ['flag'
 const NEW = { ...loadRpg(), flags: {}, freed: {}, fallen: {}, powers: {}, vouch: {} }, HELD = Object.keys(SETTLEMENTS).filter((t) => heldBy(NEW, t));
 
 export function OpsRow({ go }) {
-  return <><h2>Operations</h2><ul><li className="sb-row" data-testid="ops"><span className="sb-name"><b>Somebody has to be put back together</b><small>One of your riders lost a piece of themselves. The talk with any healer, with or without a mortar and rivets, and what the ledger says</small></span><span className="sb-play"><button className="big" onClick={() => go({ ops: 1 })}>LOOK</button></span></li></ul></>;
+  return <><h2>Operations</h2><ul><li className="sb-row" data-testid="ops"><span className="sb-name"><b>Somebody has to be put back together</b><small>One of your riders lost a piece of themselves. The talk with any healer, with or without a mortar and tape, and what the ledger says</small></span><span className="sb-play"><button className="big" onClick={() => go({ ops: 1 })}>LOOK</button></span></li></ul></>;
 }
 
 const made = (o) => ({ ...NEW, founded: 1, xp: xpForLevel(12), legsRidden: 9, scrap: o.scrap, fuel: 20, bag: o.bag ? { [MORTAR]: o.bag } : {}, stalls: {}, sorry: {}, parts: {}, met: {}, life: { at: 1 }, goal: null, location: o.town, vouch: o.there === 'friend' || o.there === 'flag' ? { [o.town]: 1 } : {}, flags: o.there === 'flag' ? { [o.town]: 1 } : {}, freed: o.there === 'held' ? {} : { [o.town]: 1 },
@@ -41,12 +41,12 @@ export function Ops({ end }) {
   const some = (k, L) => L.map(([v, name]) => <button key={v} className={o[k] === v ? 'on' : ''} aria-pressed={o[k] === v} onClick={(e) => { e.currentTarget.blur(); set({ [k]: v }); }} data-testid={`ops-${k}-${v}`}>{name}</button>);
   return <div className="sb-ops"><div className="mm wl town ready" style={kit.vars} data-testid="ops-stage">
     <img src={plateFull(`town-${o.town}`)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div className="wl-grade" />
-    <header className="wl-sign"><h1 className="mm-title">{SETTLEMENTS[o.town].name}</h1><p>You have {rivets(s.scrap)} and {s.bag[MORTAR] || 'no'} {s.bag[MORTAR] > 1 ? 'mortars' : 'mortar'}.</p></header>
+    <header className="wl-sign"><h1 className="mm-title">{SETTLEMENTS[o.town].name}</h1><p>You have {tape(s.scrap)} and {s.bag[MORTAR] || 'no'} {s.bag[MORTAR] > 1 ? 'mortars' : 'mortar'}.</p></header>
     <div className="wl-dlg"><div className="wl-who"><b>{c.name}</b><span>{c.role}</span></div><p className="wl-says">{node.text}</p>{(node.op || node.up) && <OpPlate op={node.op} up={node.up} />}
       {node.options.map((q, i) => <button key={q.label} className={`wl-opt ${q.locked ? 'locked' : ''} ${pick === i ? 'on' : ''}`} onPointerEnter={() => setPick(i)} onClick={(e) => { e.currentTarget.blur(); choose(q); }}><i>{i + 1}</i>{q.label}</button>)}</div>
     {care && <Patch s={s} town={o.town} save={setS} onClose={() => setCare(false)} />}{book && <Ledger rpg={s} save={setS} tab={book} back="SANDBOX" onTab={setBook} onClose={() => setBook(null)} />}</div>
     {!book && !care && <div className="sb-finbar sb-hitbar" data-testid="ops-bar">
       <div className="sb-hitrow"><b>WAITING</b>{some('n', [[1, 'One'], [2, 'Two'], [3, 'All three']])}<i />{some('how', HOW.map((k) => [k, BAD[k].replace(/^./, (q) => q.toUpperCase())]))}<button onClick={() => end(null, null)} data-testid="ops-back">BACK TO THE SANDBOX</button></div>
       <div className="sb-hitrow"><b>WHERE</b><select aria-label="Town" value={o.town} onChange={(e) => set({ town: e.target.value, ...(o.there === 'held' && !HELD.includes(e.target.value) && { there: 'any' }) })} data-testid="ops-town">{Object.keys(SETTLEMENTS).map((t) => <option key={t} value={t}>{SETTLEMENTS[t].name}</option>)}</select><i />{some('there', THERE)}</div>
-      <div className="sb-hitrow"><b>YOU HAVE</b>{some('bag', [[0, 'No mortar'], [1, 'One'], [2, 'Two']])}<i />{some('scrap', [[0, 'No rivets'], [60, '60'], [300, '300'], [900, '900']])}<button onClick={() => setBook('crew')} data-testid="ops-ledger">THE LEDGER</button><button onClick={() => setBook('missions')} data-testid="ops-missions">WHAT TO DO NEXT</button><button onClick={() => setCare(true)} data-testid="ops-patch">PATCH UP</button><button onClick={() => set({})} data-testid="ops-again">FROM THE START</button></div></div>}</div>;
+      <div className="sb-hitrow"><b>YOU HAVE</b>{some('bag', [[0, 'No mortar'], [1, 'One'], [2, 'Two']])}<i />{some('scrap', [[0, 'No tape'], [60, '60'], [300, '300'], [900, '900']])}<button onClick={() => setBook('crew')} data-testid="ops-ledger">THE LEDGER</button><button onClick={() => setBook('missions')} data-testid="ops-missions">WHAT TO DO NEXT</button><button onClick={() => setCare(true)} data-testid="ops-patch">PATCH UP</button><button onClick={() => set({})} data-testid="ops-again">FROM THE START</button></div></div>}</div>;
 }

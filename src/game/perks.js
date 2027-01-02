@@ -32,7 +32,7 @@ export const PERKS = {
   deadeye: { name: 'DEADEYE', from: 0, mods: { gunCd: 0.78 }, desc: 'All your guns fire 22% faster.' },
   ironhide: { name: 'IRONHIDE', from: 0, mods: { armour: 0.82 }, desc: 'Hits and rocket blasts stun you for 18% less time.' },
   deadmans: { name: 'DEAD MAN’S THROTTLE', from: 0, mods: { selfStun: 0.6 }, desc: 'When another rider shoots you, you are stunned for 40% less time.' },
-  scraprat: { name: 'RIVET RAT', from: 0, mods: {}, desc: 'You earn 30% more rivets.' },
+  scraprat: { name: 'TAPE RAT', from: 0, mods: {}, desc: 'You earn 30% more tape.' },
   coldfocus: { name: 'COLD FOCUS', from: 0, mods: { focus: 1.35 }, desc: 'You have 35% more bullet time.' },
   leadwrist: { name: 'LEAD WRIST', from: 0, mods: { gunStun: 1.25 }, desc: 'The riders you hit are stunned for 25% longer.' },
   wastelander: { name: 'WASTELANDER', from: 0, mods: {}, desc: 'Every ride costs 25% less fuel.' },

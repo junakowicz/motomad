@@ -52,7 +52,7 @@ import { Bill, SIGNED } from './Waybill.jsx';
 import { rareIn, rareNow } from './Relics.jsx';
 import './menu.css';
 import './wasteland.css';
-import { rivets } from '../game/money.js';
+import { tape } from '../game/money.js';
 
 const trackOf = (id) => TRACKS.find((t) => t.id === id);
 const press = (fn) => (e) => { if (e.detail) e.currentTarget.blur(); fn(e); };
@@ -201,10 +201,10 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const shop = wares(rpg), hunt = wanted(shop), sale = (t) => shop.filter((w) => w.town === t && !w.own && !w.sold), mineIn = (t) => shop.find((w) => w.kind === 'bike' && w.sold?.town === t), partsIn = (t) => hunt.filter((p) => p.town === t), few = (l, max = 2) => (l.length > max ? `${the(l[0].name)} and ${l.length - 1} more` : names(l)), item = goal?.pinned && goal.mission.item, nuts = (t) => partsIn(t).filter((p) => !item || PARTS[p.id]?.for === item), // with something pinned, only its own parts are marked
      names = (l) => both(l.map((p) => the(p.name)));
   const { mounts, owned: arms } = loadArsenal(), tuneIn = (t) => { // every dealer makes every gun better, but whoever built it does it for less if they like you
-    for (const [id, have, key, name] of rpg.vouch?.[t] ? [[bikeGunIn(t), mounts, 'auto', BIKE_GUNS], [lostGunIn(t), arms, 'gun', LOST]] : []) { const lvl = id && have[id], cost = lvl ? betterPrice(`${key}:${id}`, lvl, gunCount(`${key}:${id}`), rpg) : null; if (cost != null) return `${name[id].name} MK${lvl + 1} for ${rivets(cost)}, a quarter off`; }
+    for (const [id, have, key, name] of rpg.vouch?.[t] ? [[bikeGunIn(t), mounts, 'auto', BIKE_GUNS], [lostGunIn(t), arms, 'gun', LOST]] : []) { const lvl = id && have[id], cost = lvl ? betterPrice(`${key}:${id}`, lvl, gunCount(`${key}:${id}`), rpg) : null; if (cost != null) return `${name[id].name} MK${lvl + 1} for ${tape(cost)}, a quarter off`; }
     return null;
   };
-  const built = (w) => w.known && !w.left, offer = (w) => (w.left ? `${w.name}, ${w.parts.length - w.left} of ${w.parts.length} parts found` : `${w.name}, ${rivets(w.price)}`);
+  const built = (w) => w.known && !w.left, offer = (w) => (w.left ? `${w.name}, ${w.parts.length - w.left} of ${w.parts.length} parts found` : `${w.name}, ${tape(w.price)}`);
   const why = (() => {
     const t = rpg.location, got = sale(t).filter(built), bike = sale(t).find((w) => w.kind === 'bike' && !w.known), gun = sale(t).find((w) => w.kind === 'gun' && !w.known), arm = sale(t).find((w) => w.kind === 'arm' && !w.known), litter = lyingIn(t, rpg.parts), who = recruitIn(t);
     if (canPlant(rpg)) return 'You can plant your flag here'; if (mast) return ''; // the button next to it says it
@@ -288,7 +288,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
           {lastLeg && came.current === rpg.location && (
             <div className={`wl-last ${lastLeg.contractOk === false || lastLeg.back ? 'bad' : ''}`} data-testid="last-leg">
               <b>{lastLeg.back ? `WRECKED ON THE ROAD TO ${lastLeg.dest}` : `PLACE ${lastLeg.pos} ON THE ROAD TO ${lastLeg.dest}`}</b>
-              <span>+{rivets(lastLeg.scrap)}, +{lastLeg.xp} XP{lastLeg.contractOk === true && '. Contract paid.'}{lastLeg.contractOk === false && '. Contract failed.'}{lastLeg.relicWon && ` You have earned ${lastLeg.relicWon}.`}{lastLeg.partWon && ` You have found ${the(lastLeg.partWon)}.`}{lastLeg.trustWon && ` ${cap(lastLeg.trustWon)} trusts you.`}</span>
+              <span>+{tape(lastLeg.scrap)}, +{lastLeg.xp} XP{lastLeg.contractOk === true && '. Contract paid.'}{lastLeg.contractOk === false && '. Contract failed.'}{lastLeg.relicWon && ` You have earned ${lastLeg.relicWon}.`}{lastLeg.partWon && ` You have found ${the(lastLeg.partWon)}.`}{lastLeg.trustWon && ` ${cap(lastLeg.trustWon)} trusts you.`}</span>
             </div>
           )}
         </div>
@@ -297,12 +297,12 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
 
       <div className="wl-dock">
         <div className="wl-gauge level"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i><PointsTag n={points} onClick={press(town)} title="A healer in a town can teach you" /></div>
-        <div className="wl-gauge"><span>RIVETS</span><b data-testid="scrap">{rpg.scrap}</b></div>
+        <div className="wl-gauge"><span>TAPE</span><b data-testid="scrap">{rpg.scrap}</b></div>
         <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
         <LifeGauge s={rpg} onOpen={press(patch)} />
         <div className="wl-serv">
-          <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${rivets(each)}` : 'free in your own town'}</span></button>
-          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'they return after your next ride' : trusts(rpg) ? `pays ${rivets(prey.pay)} each` : paysHunt(rpg) ? `pays ${rivets(prey.pay)} each, and trust` : 'to earn the town’s trust'}</span></button>
+          <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${tape(each)}` : 'free in your own town'}</span></button>
+          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'they return after your next ride' : trusts(rpg) ? `pays ${tape(prey.pay)} each` : paysHunt(rpg) ? `pays ${tape(prey.pay)} each, and trust` : 'to earn the town’s trust'}</span></button>
           <button className="list" onClick={press(() => { play('pick'); setLedger('missions'); })} data-testid="ledger-open"><b>LEDGER</b><span>{hunt.length ? `${hunt.length} ${hunt.length > 1 ? 'parts' : 'part'} to find` : shop.some((w) => built(w) && !w.own) ? 'ready to build' : 'bag, crew, faction'}</span></button>
           <button onClick={press(garage)} data-testid="map-garage"><b>GARAGE</b><span>bike, guns, clothes</span></button>
         </div>
@@ -313,11 +313,11 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
           {jobs.map((j, i) => (
             <React.Fragment key={i}>
               {(i === 0 || headOf(j) !== headOf(jobs[i - 1])) && <h3>{headOf(j)}</h3>}
-              {j.haul ? <button className={`wl-row haul ${i === sel ? 'on' : ''} ${j.haul.kind ? '' : 'once'} ${j.haul.ready ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={`haul-${i}`} data-haul={j.haul.key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={SIGNED} /></svg><b>{j.haul.story.name}<small>{j.f.legs[1]} roads without a stop, {countFights(j.f)}</small>{j.f.relic && !j.f.swap && <small className="rare">pays with {j.f.again ? 'another ' : ''}{relic(j.f.relic)?.name}</small>}</b><span>{j.f.relic && !j.f.swap ? 'A RELIC' : j.f.each ? rivets(Math.round(j.f.each * j.f.load.n), true) : rivets(j.f.scrap, true)}</span></button> :
+              {j.haul ? <button className={`wl-row haul ${i === sel ? 'on' : ''} ${j.haul.kind ? '' : 'once'} ${j.haul.ready ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={`haul-${i}`} data-haul={j.haul.key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={SIGNED} /></svg><b>{j.haul.story.name}<small>{j.f.legs[1]} roads without a stop, {countFights(j.f)}</small>{j.f.relic && !j.f.swap && <small className="rare">pays with {j.f.again ? 'another ' : ''}{relic(j.f.relic)?.name}</small>}</b><span>{j.f.relic && !j.f.swap ? 'A RELIC' : j.f.each ? tape(Math.round(j.f.each * j.f.load.n), true) : tape(j.f.scrap, true)}</span></button> :
               <button className={`wl-row ${i === sel ? 'on' : ''} ${j.c?.relicId ? 'relic' : ''} ${j.c?.partId || j.c?.trust ? 'part' : ''} ${j.c?.defend ? 'defend' : ''} ${j.c?.claim ? 'claim' : ''} ${j.c?.power || j.c?.banner ? 'power' : ''} ${canRide(j.road) ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={j.c ? `contract-${i}` : `road-${j.to}`}>
                 {j.c && (j.c.partId ? <PartIcon id={j.c.partId} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={j.c.defend ? SIGN.escort : j.c.team ? SIGN.team : SIGN[j.c.type]} /></svg>)}
-                <b>{j.c ? j.c.title : SETTLEMENTS[j.to].name}{j.c?.relicId && <small>pays with {j.c.again ? 'another ' : ''}{j.c.relicName}</small>}{j.c?.partId && <small>pays with {the(j.c.partName)}</small>}{j.c?.trust && <small>{cap(SETTLEMENTS[j.c.trust].name)} will trust you</small>}{j.c?.defend && <small>{ridesLeft(rpg.siege.left)}</small>}{j.c?.power && <small>for {cap(j.c.by)}</small>}{j.c?.claim && <small>{nextClaim(goal, j) ? 'leads to your pinned goal' : `wins the road for ${cap(j.to)}`}</small>}{j.c?.raid && <small>the banner race</small>}{j.c?.stake > 0 && <small className="stake">if you lose, you pay {rivets(j.c.stake)}</small>}{!j.c && !jobs.some((q) => q.to === j.to && nextClaim(goal, q)) && (goal?.fast ? j.to === goal.fast : j.road && j.road.trackId === towards) && <i title="leads to your pinned goal">{goal.town === j.to ? 'YOUR GOAL' : 'TOWARDS YOUR GOAL'}</i>}{!j.c && partsIn(j.to).length > 0 && <small>{partsIn(j.to).length > 1 ? `${partsIn(j.to).length} parts to find` : `for ${the(partsIn(j.to)[0].name)}`}</small>}</b>
-                <span>{!j.road ? 'FAST TRAVEL' : !canRide(j.road) ? `COSTS ${fuelCost(j.road, rpg)} FUEL` : j.c ? (j.c.partId ? 'A PART' : j.c.trust ? 'TRUST' : j.c.relicId ? 'A RELIC' : rivets(j.c.reward, true)) : `${fuelCost(j.road, rpg)} FUEL`}</span>
+                <b>{j.c ? j.c.title : SETTLEMENTS[j.to].name}{j.c?.relicId && <small>pays with {j.c.again ? 'another ' : ''}{j.c.relicName}</small>}{j.c?.partId && <small>pays with {the(j.c.partName)}</small>}{j.c?.trust && <small>{cap(SETTLEMENTS[j.c.trust].name)} will trust you</small>}{j.c?.defend && <small>{ridesLeft(rpg.siege.left)}</small>}{j.c?.power && <small>for {cap(j.c.by)}</small>}{j.c?.claim && <small>{nextClaim(goal, j) ? 'leads to your pinned goal' : `wins the road for ${cap(j.to)}`}</small>}{j.c?.raid && <small>the banner race</small>}{j.c?.stake > 0 && <small className="stake">if you lose, you pay {tape(j.c.stake)}</small>}{!j.c && !jobs.some((q) => q.to === j.to && nextClaim(goal, q)) && (goal?.fast ? j.to === goal.fast : j.road && j.road.trackId === towards) && <i title="leads to your pinned goal">{goal.town === j.to ? 'YOUR GOAL' : 'TOWARDS YOUR GOAL'}</i>}{!j.c && partsIn(j.to).length > 0 && <small>{partsIn(j.to).length > 1 ? `${partsIn(j.to).length} parts to find` : `for ${the(partsIn(j.to)[0].name)}`}</small>}</b>
+                <span>{!j.road ? 'FAST TRAVEL' : !canRide(j.road) ? `COSTS ${fuelCost(j.road, rpg)} FUEL` : j.c ? (j.c.partId ? 'A PART' : j.c.trust ? 'TRUST' : j.c.relicId ? 'A RELIC' : tape(j.c.reward, true)) : `${fuelCost(j.road, rpg)} FUEL`}</span>
               </button>}
             </React.Fragment>
           ))}
@@ -338,7 +338,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
           </div>
           <dl>
             <div><dt>DISTANCE</dt><dd>{(road ? road.km : job.way.reduce((a, r) => a + r.km, 0)).toFixed(1)} KM</dd></div><div className={ok ? '' : 'low'}><dt>FUEL</dt><dd>{cost}</dd></div>
-            <div><dt>PAYS</dt>{c?.relicId ? <dd style={{ color: c.relicColor }}>{c.relicName}<small> +{Math.round(c.reward * 0.5)}</small></dd> : <dd>{c ? rivets(c.reward, true) : road ? 'BY PLACE' : 'NOTHING'}</dd>}</div>
+            <div><dt>PAYS</dt>{c?.relicId ? <dd style={{ color: c.relicColor }}>{c.relicName}<small> +{Math.round(c.reward * 0.5)}</small></dd> : <dd>{c ? tape(c.reward, true) : road ? 'BY PLACE' : 'NOTHING'}</dd>}</div>
           </dl>
         </section>}
         <div className="wl-gates">

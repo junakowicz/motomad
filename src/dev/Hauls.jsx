@@ -42,7 +42,7 @@ export function HaulStage({ haul, set, go, pick, bike }) {
       {line('From', '', <select aria-label="From" data-testid="hauls-town" value={haul.town || 'ember'} onChange={(e) => set({ town: e.target.value })}>{Object.keys(SETTLEMENTS).map((t) => <option key={t} value={t}>{townName(t)}</option>)}</select>)}
       {line('Roads', '', pick('Roads', [2, 3, 4, 5].map((n) => [n, n]), haul.legs, (legs) => set({ legs })))}
       {line('Number', 'The same number is the same job, every time.', <><input type="number" min="1" max="999999" aria-label="Number" data-testid="hauls-seed" value={haul.seed} onChange={(e) => seed(+e.target.value)} /><button data-testid="hauls-other" onClick={() => seed(1 + Math.random() * 999998)}>ANOTHER ONE</button></>)}</>}
-    {line('Who rides', haul.who === 'mine' ? 'You, with everything you have. Nothing is used up.' : 'With 200 rivets, and with whatever the job asks for in the bag.', pick('Who rides', [...KITS.map(([n], i) => [i, n]), ['mine', 'You']], haul.who, (who) => set({ who })))}
+    {line('Who rides', haul.who === 'mine' ? 'You, with everything you have. Nothing is used up.' : 'With 200 tape, and with whatever the job asks for in the bag.', pick('Who rides', [...KITS.map(([n], i) => [i, n]), ['mine', 'You']], haul.who, (who) => set({ who })))}
     {!T && <p>There’s no way of {haul.legs} roads for this from {townName(haul.town || 'ember')}.</p>}
     {T && <><Bill H={H} q={{ key: T.id, kind: T.kind, story: T }} s={side} />
       <h2>What is in it</h2><p>START HERE takes you there as if everything before it had gone well, or as well as it has to for this page.</p>

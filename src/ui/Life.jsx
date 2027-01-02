@@ -9,7 +9,7 @@ import { loadStyle } from '../game/style.js';
 import { cap } from '../game/missions.js';
 import { play } from './uiSound.js';
 import './life.css';
-import { rivets } from '../game/money.js';
+import { tape } from '../game/money.js';
 
 // ---------------------------------------------------------------------------
 // Everything about life that you can see between races: the bar on the map, the
@@ -46,15 +46,15 @@ export function LifeNews({ n }) {
     </span>
   );
 }
-export const healLabel = (s, town) => (freeHere(s, town) ? 'free, because the town is yours' : `${rivets(healPrice(s, town))} for a full treatment`);
+export const healLabel = (s, town) => (freeHere(s, town) ? 'free, because the town is yours' : `${tape(healPrice(s, town))} for a full treatment`);
 
 // The panel. Every row is one press; save(state) writes it down.
 export function Patch({ s, save, onClose, town = s.location }) {
   const { at, cream, hold, set } = lifeOf(s), h = healerOf(town), cost = healPrice(s, town), full = !ails(s), short = s.scrap < cost, born = useRef(performance.now());
   const rows = [
-    h && { id: 'healer', glyph: CROSS, name: h.name, text: full ? (waitingFor(s).length ? `${waitingFor(s)[0].name} needs an operation. Go into ${cap(town)} and talk to the healer.` : 'You have lost no life, so there is nothing to heal.') : at >= 1 ? 'You have lost no life, but your crew has. Healing them is free.' : freeHere(s, town) ? `Gives you back all of your life. It is free, because ${cap(town)} has your flag.` : `Gives you back all of your life at once, here in ${cap(town)}.`, act: full ? 'FULL' : cost ? rivets(cost, true) : 'FREE', no: full || short, why: !full && short ? `You have ${rivets(s.scrap)}.` : null, go: () => heal(s, town) },
+    h && { id: 'healer', glyph: CROSS, name: h.name, text: full ? (waitingFor(s).length ? `${waitingFor(s)[0].name} needs an operation. Go into ${cap(town)} and talk to the healer.` : 'You have lost no life, so there is nothing to heal.') : at >= 1 ? 'You have lost no life, but your crew has. Healing them is free.' : freeHere(s, town) ? `Gives you back all of your life. It is free, because ${cap(town)} has your flag.` : `Gives you back all of your life at once, here in ${cap(town)}.`, act: full ? 'FULL' : cost ? tape(cost, true) : 'FREE', no: full || short, why: !full && short ? `You have ${tape(s.scrap)}.` : null, go: () => heal(s, town) },
     ...CARE.map((id) => { const g = GOODS[id], n = s.bag?.[id] || 0, row = { id, glyph: g.glyph, name: g.name, n, text: g.text }; if (n) { const no = cannot(s, id); return { ...row, act: 'USE', no: !!no, why: no, go: () => use(s, id) }; }
-      const q = onShelf(s, id, town); return { ...row, act: q.n ? `BUY, ${rivets(q.cost, true)}` : 'NONE', no: !!q.why, why: q.why, buy: 1, go: () => buyOne(s, id, { arsenal: loadArsenal(), career: loadCareer(), style: loadStyle() }, town) }; }), // none in the bag: from the healer here, one press
+      const q = onShelf(s, id, town); return { ...row, act: q.n ? `BUY, ${tape(q.cost, true)}` : 'NONE', no: !!q.why, why: q.why, buy: 1, go: () => buyOne(s, id, { arsenal: loadArsenal(), career: loadCareer(), style: loadStyle() }, town) }; }), // none in the bag: from the healer here, one press
   ].filter(Boolean);
   const first = Math.max(0, rows.findIndex((r) => !r.no)), [sel, setSel] = useState(first), keys = useRef(null);
   const go = (i) => { const r = rows[i]; if (!r || r.no) { play('back'); return; } const n = r.go(); if (!n) return; play(r.buy ? 'pick' : 'launch'); save(n); };

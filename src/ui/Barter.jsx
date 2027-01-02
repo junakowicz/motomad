@@ -1,3 +1,4 @@
+import { TAPE_ICON } from '../game/money.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SECS, askFor, bagCount, bagSize, even, likes, line, market, nextDelivery, payFor, rideHome, strike, theirs, weigh, yours } from '../game/barter.js';
 import { GOODS } from '../game/goods.js';
@@ -20,7 +21,7 @@ import './barter.css';
 // Two shelves with a table between them. Yours on the left, theirs on the right;
 // what is on the table changes hands when both of you like it.
 const ICON = {
-  scrap: 'M30.4 12.4A15 10 45 0 1 51.6 33.6zM45.9 27.9L24.7 49.2L20.5 49.2L14.8 43.5L14.8 39.3L36.1 18.1',
+  scrap: TAPE_ICON,
   fuel: 'M12 58V16h24l8 8v34zM20 16V8h12v8M20 28l16 20M36 28 20 48M44 28h8v18a4 4 0 0 1-8 0',
   bike: 'M25 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M61 44a11 11 0 1 1-22 0 11 11 0 1 1 22 0M14 44l10-18h18l8 18M24 26l10 18h16M42 26l-4-10h8M18 22h12',
 };
@@ -69,7 +70,7 @@ const Better = ({ k, lvl }) => <ul className="bt-vs" data-testid="bt-better">{ga
 function Detail({ r, theirs: other, rpg, town, id, ctx, home }) {
   if (!r) return <div className="bt-what none"><p>Point at a thing to see what it is and what it does.</p></div>;
   let text = '', small = null, extra = null; const tags = [], why = r.kind === 'wear' && !r.lock ? '' : r.why;
-  if (r.kind === 'scrap') text = other ? 'These are the rivets they have with them. When they are used up, take the rest of the price in goods. Only for a bike do they always have enough.' : 'Copper rivets are the money here. Everybody accepts them.';
+  if (r.kind === 'scrap') text = other ? 'This is the tape they have with them. When it is used up, take the rest of the price in goods. Only for a bike do they always have enough.' : 'Bitomer Universal Connection Tape, in pieces of ten centimetres. It was made for machines and robots, and in the right place it mends itself. Nobody can make any more of it, so it is the money here. Everybody accepts it.';
   else if (r.kind === 'fuel') text = 'This comes straight out of your tank. Keep enough for the next ride.';
   else if (r.kind === 'good') {
     const m = market(r.id, rpg), far = m.dear.filter((t) => t !== town).map(cap), near = m.cheap.filter((t) => t !== town).map(cap); text = GOODS[r.id].text;

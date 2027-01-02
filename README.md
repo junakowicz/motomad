@@ -150,7 +150,7 @@ whole scene draws in a few hundred calls.
   (long and bright at night, subtle by day, flaring under braking). In
   bullet time the streaks hang in the air.
 - **Clothes** — sixteen suits, fourteen helmets and 32 things to wear over
-  them, sold for rivets by one dealer in every town (`rack.js`, `suits.js`,
+  them, sold for tape by one dealer in every town (`rack.js`, `suits.js`,
   `lids.js`, `wear.js`). Every piece does something: metal stops bullets and
   slows you into corners, a leather cap gives more bullet time than an iron
   bucket (`STATS` in `rack.js`). GARAGE, RIDER, CLOTHES is where you and your riders change.
@@ -164,14 +164,14 @@ whole scene draws in a few hundred calls.
   aluminium. A plait grows out from under any helmet.
 - **Barter** — everybody in a town has an inventory and a purse (`barter.js`,
   `goods.js`). BARTER, or T, puts both on the table: goods, clothes, guns, gear
-  and machines against each other, with rivets to even it out. Plain goods come
+  and machines against each other, with tape to even it out. Plain goods come
   in stacks, are cheap where they are made and dear where they are missing;
   relics and machines you sell stay with whoever you gave them to until you want
-  them back. Anybody buys a bike for rivets, the one you came on
+  them back. Anybody buys a bike for tape, the one you came on
   as well: you leave on your next best, and the sold one stands beside its
   buyer in that town. The first bike is the one nobody wants.
 - **Hunting and trust** — every town has vermin (`quarry.js`, `hunt.js`). The
-  first hunt after a ride pays rivets. Hit more than half of the animals, once,
+  first hunt after a ride pays tape. Hit more than half of the animals, once,
   and the town trusts you: lower prices, and parts and riders that are only for
   friends. For the trust you can go out as often as you like. Whoever
   asks for the hunt also has a contract on the road to offer for the same trust
@@ -188,7 +188,7 @@ whole scene draws in a few hundred calls.
 - **Paint** — GARAGE, PAINT, DECALS: stencils and a brush for backs and bikes,
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
-- **Skills and bike work** — things cost rivets, skills cost points, and you get both
+- **Skills and bike work** — things cost tape, skills cost points, and you get both
   from people in towns. Every race gives experience, every level a skill point
   (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
   seven levels, each dearer than the one before. The mechanic works on engine, tyres
@@ -208,7 +208,7 @@ whole scene draws in a few hundred calls.
   of those bring a small perk that stays. The count is in the ledger, under BAG.
 - **Machines and bike guns** are not in every town. Each one has a single
   seller in a wasteland town, and a town may sell more than one. Five bikes
-  are ready made and cost rivets; the
+  are ready made and cost tape; the
   others, and all the automatic guns, first need one to three parts
   from other towns: bought, swapped, earned, given by friends or won from
   whoever guards them (`parts.js`, `wares.js`). A part that belongs to nobody
@@ -297,7 +297,7 @@ whole scene draws in a few hundred calls.
   their banner: win the banner race on a road that touches the town first, then the
   fight under the banner. Their
   riders (`POWER_RIDERS` in `wildcards.js`) turn up in ordinary races, more often
-  near home, and challenge your crew for rivets. Each of them has a quest: five
+  near home, and challenge your crew for tape. Each of them has a quest: five
   jobs on the road from somebody who knows them, with a decision halfway and
   another at the end. No answer is the right one: every one of them wins the
   trust of some towns and loses that of others. Then the
@@ -361,11 +361,11 @@ whole scene draws in a few hundred calls.
   (`src/ui/BikeBars.jsx`).
 - **The pit** — in Ember Flat, Neo-City and Low Water somebody runs fights on foot
   (`src/game/brawl/`). Ask Moth, Zero or Ballast about tonight's: it goes by turns and
-  action points, against animals, a gang or one heavy, for rivets and with the life and
+  action points, against animals, a gang or one heavy, for tape and with the life and
   the clothes you really have. Nobody has to, and nothing else in the game needs it.
   Two wins there are enough for the town to trust you.
   Up to three of your riders can come in with you (`pitSide.js`): there are more to fight
-  then, or stronger ones, and a win pays a tenth more rivets for each of them.
+  then, or stronger ones, and a win pays a tenth more tape for each of them.
 - **Your riders in a fight** — meet somebody in the road and your crew fights beside you.
   You play the turns of every one of them as well as your own, in the order you like.
   LET THEM DECIDE hands over one turn, YOU CONTROL: ONLY YOURSELF lets them think for
@@ -413,8 +413,8 @@ whole scene draws in a few hundred calls.
   own gun does not depend on how many spare ones you have. A spare gun that no rider of yours
   has takes room in the bag, 2 places for a pistol up to 6 for a thumper (`BULK` in `barter.js`),
   and the bag has 24. Your own guns take none. A melee weapon you already own turns
-  into rivets, and a dealer pays only for the metal of a found one until it has been upgraded.
-  Whoever ran away took everything along. In a job made up on the spot rivets and goods go back
+  into tape, and a dealer pays only for the metal of a found one until it has been upgraded.
+  Whoever ran away took everything along. In a job made up on the spot tape and goods go back
   to their owners.
 - **What people do on purpose** (`acts.js`) — blows, throws, ducking, getting up, bandages and
   gestures are only guides: a few places a hand, the chest or a foot goes through. They go on top
@@ -441,7 +441,7 @@ whole scene draws in a few hundred calls.
   once they are beaten. Some encounters are
   written, and happen only once. Your riders get off and fight beside you, up to three of
   them, with their own gun and life; nobody dies. When you’ve won, you go through what the
-  others left: goods, clothes, rivets, and their guns. In seven towns
+  others left: goods, clothes, tape, and their guns. In seven towns
   you earn trust by standing up for them in a fight like that. Hunting still works everywhere.
 - **Under the banner** (`banner.js`) — winning a banner race opens the way to the banner. To
   take it down you have to fight for it on foot. Lose, and it stays up, but you can come back

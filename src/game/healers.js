@@ -16,7 +16,7 @@ import { SETTLEMENTS } from './rpg.js';
 import { loadCareer } from './career.js';
 import { operating, waitingFor } from './surgery.js';
 import { IDS, SKILLS, allLearned, canLearn, freePoints, inPoints, levelFromXp, nextPrice } from './skills.js';
-import { rivets } from './money.js';
+import { tape } from './money.js';
 
 const WHOLE = 60;                // scrap for all of it, from nothing to full
 export const FRIEND = 0.75, HELD = 1.4; // of that: for a friend of the town, and under somebody else's banner
@@ -36,7 +36,7 @@ export function heal(s, town = s.location) { // -> new state, or null
 
 // one of their three things, over the counter: the same shelf and the same price as under BARTER, in one press.
 // ctx: what you own besides (barter.js) -> { n, cost, why } and the new state, or null
-export const onShelf = (s, id, town = s.location) => { const n = shelf(s, town, healerOf(town).id).goods[id] || 0, cost = askFor(id, town, s); return { n, cost, why: !n ? 'Sold out until after your next ride.' : !(s.scrap >= cost) ? `You only have ${rivets(s.scrap)}.` : bagCount(s) >= bagSize(s) ? 'Your bag is full.' : null }; };
+export const onShelf = (s, id, town = s.location) => { const n = shelf(s, town, healerOf(town).id).goods[id] || 0, cost = askFor(id, town, s); return { n, cost, why: !n ? 'Sold out until after your next ride.' : !(s.scrap >= cost) ? `You only have ${tape(s.scrap)}.` : bagCount(s) >= bagSize(s) ? 'Your bag is full.' : null }; };
 export function buyOne(s, id, ctx, town = s.location) { const q = onShelf(s, id, town), r = q.why ? null : strike(s, town, healerOf(town).id, { scrap: q.cost }, { [`good:${id}`]: 1 }, ctx); return r?.ok ? r.rpg : null; }
 
 // ---- what they do for you ------------------------------------------------------------
@@ -46,7 +46,7 @@ export function buyOne(s, id, ctx, town = s.location) { const q = onShelf(s, id,
 const patching = {
   asks({ s, town }) {
     if (!ails(s)) return []; const cost = healPrice(s, town), short = s.scrap < cost;
-    return [{ label: lifeOf(s).at >= 1 ? 'Please heal my crew.' : !cost ? 'Please heal me.' : short ? `Heal me. It costs ${rivets(cost)}, and you have ${s.scrap}.` : `Heal me. It costs ${rivets(cost)}.`, heal: true, locked: short }];
+    return [{ label: lifeOf(s).at >= 1 ? 'Please heal my crew.' : !cost ? 'Please heal me.' : short ? `Heal me. It costs ${tape(cost)}, and you have ${s.scrap}.` : `Heal me. It costs ${tape(cost)}.`, heal: true, locked: short }];
   },
   pages: { healed: ({ c }) => ({ text: c.done, heals: true, options: [{ label: 'Thank you.', end: true }] }) },
 };

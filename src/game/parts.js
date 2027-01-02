@@ -31,7 +31,7 @@ export const PARTS = {
   // SILVER REGENT
   wingskin: { for: 'regent', town: 'verde', who: 'delay', trust: 1, name: 'WING PANEL', glyph: 'M5 46 42 8h17L36 56H14zM21 38l19 8M31 27l16 5M42 16l12 3' },
   canopy: { for: 'regent', town: 'pinehollow', who: 'whistler', deed: ['gunships', 2], or: 150, name: 'GUNSHIP CANOPY', glyph: 'M5 46c2-24 15-34 29-34 16 0 25 15 25 34zM5 46h54v9H5zM29 13c-4 10-5 20-5 33M44 16c4 9 4 19 4 30' },
-  rivets: { for: 'regent', town: 'gorge', name: 'SACK OF UNUSED RIVETS', seen: 'Half a sack of copper rivets, under a tarpaulin. Nobody has ever used them. The tag says BITOMER, PAYROLL.', glyph: 'M5 19a9 9 0 0 1 18 0zM11 19v24h6V19M41 19a9 9 0 0 1 18 0zM47 19v24h6V19M23 34a9 9 0 0 1 18 0zM29 34v24h6V34' },
+  rivets: { for: 'regent', town: 'gorge', name: 'SACK OF COPPER RIVETS', seen: 'Half a sack of copper rivets, under a tarpaulin. The tag says BITOMER, PAYROLL.', glyph: 'M5 19a9 9 0 0 1 18 0zM11 19v24h6V19M41 19a9 9 0 0 1 18 0zM47 19v24h6V19M23 34a9 9 0 0 1 18 0zM29 34v24h6V34' },
   // CYCLONE 2019
   gyro: { for: 'akira', town: 'verde', name: 'CABIN GYRO', seen: 'The gyro from the cockpit of the airliner. It is still spinning.', glyph: 'M58 32a26 26 0 1 1-52 0 26 26 0 1 1 52 0M50 32c0 6-8 10-18 10s-18-4-18-10 8-10 18-10 18 4 18 10M32 6v52' },
   key: { for: 'akira', town: 'neon', who: 'vesper', deed: ['wins', 3], name: 'THE OTHER KEY', glyph: 'M31 19a13 13 0 1 1-26 0 13 13 0 1 1 26 0M28 28l31 31M43 43l8-8M52 52l7-7M19 19a1 1 0 1 1-2 0 1 1 0 1 1 2 0' },
@@ -77,7 +77,7 @@ export const PARTS = {
   cord: { for: 'thread', town: 'verde', job: 'duel', name: 'RUDDER CABLE', glyph: 'M32 8a24 24 0 1 0 24 24M32 16a16 16 0 1 0 16 16M32 24a8 8 0 1 0 8 8M32 8h22M56 32v24M50 50h12v10H50zM50 4h10v8H50z' },
   // YESTERDAY
   clock: { for: 'yesterday', town: 'noon', who: 'gnomon', trust: 1, name: 'THE STOPPED CLOCK', glyph: 'M58 34a26 26 0 1 1-52 0 26 26 0 1 1 52 0M32 34V14M32 34V20M32 11v3M32 54v3M9 34h3M52 34h3M24 4h16M32 4v4M34 34a2 2 0 1 1-4 0 2 2 0 1 1 4 0' },
-  countdown: { for: 'yesterday', town: 'gantry', name: 'THE LAST TEN SECONDS', seen: 'A reel of tape in a desk drawer. The label says TEN TO ONE. DO NOT PLAY WITHOUT APPROVAL.', glyph: 'M56 32a24 24 0 1 1-48 0 24 24 0 1 1 48 0M38 32a6 6 0 1 1-12 0 6 6 0 1 1 12 0M32 12v8M49 42l-7-4M15 42l7-4M50 48h10v10H46' },
+  countdown: { for: 'yesterday', town: 'gantry', name: 'THE LAST TEN SECONDS', seen: 'An old recording on a reel, in a desk drawer. The label says TEN TO ONE. DO NOT PLAY WITHOUT APPROVAL.', glyph: 'M56 32a24 24 0 1 1-48 0 24 24 0 1 1 48 0M38 32a6 6 0 1 1-12 0 6 6 0 1 1 12 0M32 12v8M49 42l-7-4M15 42l7-4M50 48h10v10H46' },
   // THE VALET
   ticket: { for: 'valet', town: 'lowwater', name: 'PARKING TICKET', seen: 'A parking ticket under the wiper of a ship. A small screen on it shows the fine, which is still going up.', glyph: 'M10 8h44v48l-5-5-6 5-5-5-6 5-6-5-5 5-6-5-5 5zM18 18h20M18 26h28M18 34h28M18 42h12M44 14v8' },
   tone: { for: 'valet', town: 'neon', job: 'duel', name: 'THE PARKING TONE', glyph: 'M8 24h12l14-12v40L20 40H8zM42 24c4 5 4 11 0 16M49 17c8 9 8 21 0 30M56 11c11 13 11 29 0 42' },
@@ -119,7 +119,7 @@ export const PARTS = {
   schoolbell: { for: 'learner', town: 'highcliff', name: 'SCHOOL BELL', seen: 'The bell from the school that fell into the sea. There are names scratched on the inside.', glyph: 'M32 6a4 4 0 1 0 .1 0M28 14c-10 4-12 14-13 26l-7 8h48l-7-8c-1-12-3-22-13-26zM8 48h48v5H8zM24 58h16' },
   // COMMON COLD
   hanky: { for: 'cold', town: 'lastlight', name: 'HANDKERCHIEF, USED', seen: 'A used handkerchief, folded, in the pocket of a coat that nobody came back for.', glyph: 'M8 12c10-4 16 4 24 0s16-2 24 2l-4 38c-8 4-14-4-22 0s-12 2-20-2zM16 20l30 26M46 20 18 46M12 40l8 12M46 14l8 10' },
-  sneeze: { for: 'cold', town: 'marrow', name: 'A RECORDED SNEEZE', seen: 'A tape on a bookshelf made of bone. The label says SNEEZE, MASTER COPY.', glyph: 'M12 10h40v44H12zM22 22a7 7 0 1 0 .1 0M42 22a7 7 0 1 0 .1 0M29 29h6M18 44h28M18 49h18M54 20l6-4M54 30h7M54 40l6 4' },
+  sneeze: { for: 'cold', town: 'marrow', name: 'A RECORDED SNEEZE', seen: 'A cassette on a bookshelf made of bone. The label says SNEEZE, MASTER COPY.', glyph: 'M12 10h40v44H12zM22 22a7 7 0 1 0 .1 0M42 22a7 7 0 1 0 .1 0M29 29h6M18 44h28M18 49h18M54 20l6-4M54 30h7M54 40l6 4' },
   // MILK TEETH
   tooth: { for: 'milk', town: 'marrow', name: 'A VERY LARGE TOOTH', seen: 'A tooth the size of a bucket. It is used to hold a door open.', glyph: 'M14 6c6-4 12 2 18 2s12-6 18-2c8 5 8 16 4 24-3 6-3 12-4 18-1 7-3 12-7 12-6 0-4-20-11-20s-5 20-11 20c-4 0-6-5-7-12-1-6-1-12-4-18C6 22 6 11 14 6zM20 16c4-3 8 1 12 1' },
   freshmuscle: { for: 'milk', town: 'mothercap', job: 'duel', name: 'A MUSCLE, NEVER USED', glyph: 'M4 10l8 2c14 4 36 24 42 38l4 8-8-3C36 50 14 30 8 18zM12 12c2 12 22 32 38 38M20 14c14 6 26 18 32 32M10 22c6 14 20 26 34 32' },

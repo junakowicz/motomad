@@ -44,7 +44,7 @@ import { canLearn, freePoints, inPoints } from './skills.js';
 import { haulOf, haulsHere } from './haul.js';
 import { BAD } from './ops.js';
 import { opDeal, waitingFor } from './surgery.js';
-import { rivets } from './money.js';
+import { tape } from './money.js';
 
 // EMBER FLAT -> Ember Flat, for the middle of a sentence; town ids work too
 export const cap = (t) => (SETTLEMENTS[t]?.name || t).toLowerCase().replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase());
@@ -89,8 +89,8 @@ function partStep(id, s) {
   if (p.seen) return step(s, { ...o, text: d.open ? `Take ${X} from ${cap(KEEPERS[id].name)} in ${T}.` : `Do a job for ${W2} in ${T} to get ${X}.`, note: d.open ? 'You have earned it.' : `Look for the glint in the town. ${jobOf(KEEPERS[id]).title.toLowerCase().replace(/^./, (q) => q.toUpperCase())}, without leaving the town.`, effort: d.open ? 4 : 10 });
   if (p.job) return step(s, { ...o, job: p.job, text: `Take the job in ${T} that pays with ${X}.`, note: JOB[p.job], effort: 34 });
   if (p.trust) return step(s, { ...o, effort: 5, text: d.open ? `${W} in ${T} will give you ${X}.` : `Get ${X} from ${W} in ${T}.`, note: d.open ? 'You only have to ask.' : `Earn the town’s trust first: ${howTrust(p.town)}.` });
-  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${rivets(d.cost)}.` : ''}` });
-  if (d.cost) return step(s, { ...o, effort: pays(s, d.cost), text: `Buy ${X} from ${W} in ${T} for ${rivets(d.cost)}.`, note: short(s.scrap, d.cost) });
+  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[p.deed[0]] || 30), d.cost ? pays(s, d.cost) : 1e4), text: `Get ${X} from ${W} in ${T}.`, note: `First ${DO[p.deed[0]](p.deed[1])}${d.left < p.deed[1] ? `, ${d.left} to go` : ''}.${d.cost ? ` Or pay ${tape(d.cost)}.` : ''}` });
+  if (d.cost) return step(s, { ...o, effort: pays(s, d.cost), text: `Buy ${X} from ${W} in ${T} for ${tape(d.cost)}.`, note: short(s.scrap, d.cost) });
   if (d.fuel) return step(s, { ...o, effort: d.fuel, text: `Swap ${d.fuel} fuel for ${X} with ${W} in ${T}.`, note: short(s.fuel, d.fuel) });
   return step(s, { ...o, text: `${W} in ${T} will give you ${X}.`, note: 'You earned it.' });
 }
@@ -113,7 +113,7 @@ function serves(w, s) {
 const does = (w) => (w.kind === 'bike' ? getBike(w.id).tagline : `${(w.kind === 'gun' ? BIKE_GUNS : LOST)[w.id].does}.${w.kind === 'gun' ? ' It aims by itself.' : ''}`);
 export function itemMission(w, s) { // w: a row of wares()
   const W = cap(w.who.name), T = cap(w.town), parts = w.parts.map((p) => partStep(p.id, s));
-  const buy = step(s, { town: w.town, key: 'buy', effort: pays(s, w.price), text: `${parts.length ? 'Bring' : 'Take'} ${rivets(w.price)} to ${W} in ${T}.`, note: short(s.scrap, w.price) || (parts.length ? '' : 'It needs no parts.') });
+  const buy = step(s, { town: w.town, key: 'buy', effort: pays(s, w.price), text: `${parts.length ? 'Bring' : 'Take'} ${tape(w.price)} to ${W} in ${T}.`, note: short(s.scrap, w.price) || (parts.length ? '' : 'It needs no parts.') });
   return mission({ id: `${w.kind}:${w.id}`, kind: w.kind, item: w.id, name: w.name, what: WHAT[w.kind], does: does(w) + serves(w, s), who: W, town: w.town, price: w.price }, parts, buy);
 }
 
@@ -135,7 +135,7 @@ function learnMission(s, own) {
 function opMission(s) {
   const l = s.founded ? waitingFor(s) : []; if (!l.length) return null; const T = cap(s.location), W = cap(HEALERS[s.location].name), d = opDeal(s, l[0].id), names = both(l.map((m) => m.name));
   return mission({ id: 'op', kind: 'crew', name: `AN OPERATION FOR ${l.length > 1 ? `${l.length} RIDERS` : l[0].name.toUpperCase()}`, what: 'Crew', does: `${l.length > 1 ? `${names} cannot` : `${names} was ${BAD[l[0].kind]}, and cannot`} ride or fight. A healer in any town can operate and needs one biopolymer mortar for each rider.` },
-    [step(s, { key: 'op', town: s.location, effort: 10 + pays(s, d.cost), text: d.why === 'none' ? `${W} in ${T} has no mortar left. Try another town.` : `Talk to ${W} in ${T}, under the green cross.`, note: d.why === 'none' ? '' : `${d.own ? 'You have a mortar. ' : ''}${d.cost ? `The ${l.length > 1 ? 'first ' : ''}operation costs ${rivets(d.cost)}.` : 'It costs you nothing.'} ${short(s.scrap, d.cost)}`.trim() })]);
+    [step(s, { key: 'op', town: s.location, effort: 10 + pays(s, d.cost), text: d.why === 'none' ? `${W} in ${T} has no mortar left. Try another town.` : `Talk to ${W} in ${T}, under the green cross.`, note: d.why === 'none' ? '' : `${d.own ? 'You have a mortar. ' : ''}${d.cost ? `The ${l.length > 1 ? 'first ' : ''}operation costs ${tape(d.cost)}.` : 'It costs you nothing.'} ${short(s.scrap, d.cost)}`.trim() })]);
 }
 
 function letterMission(s) {
@@ -147,10 +147,10 @@ function letterMission(s) {
 
 export function joinText(id, s) { // what it takes for one of them to come along
   const r = RECRUITS[id], d = joinDeal(id, s), W = cap(r.name), T = cap(r.town), o = { key: id, town: r.town };
-  if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${rivets(d.cost)}.`, note: d.owes ? 'Somebody else paid for the operation, and wants the money back.' : 'The rivets are your apology.' });
+  if (d.sorry) return step(s, { ...o, effort: pays(s, d.cost), text: `${W} in ${T} comes back for ${tape(d.cost)}.`, note: d.owes ? 'Somebody else paid for the operation, and wants the money back.' : 'The tape is your apology.' });
   if (d.trust) return step(s, { ...o, effort: 5, text: `Ask ${W} in ${T}.`, note: d.open ? '' : `Earn the town’s trust first: ${howTrust(r.town)}.` });
-  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[d.deed[0]] || 30), pays(s, d.cost)), text: `Ask ${W} in ${T}.`, note: `First ${DO[d.deed[0]](d.deed[1])}${d.left < d.deed[1] ? `, ${d.left} to go` : ''}. Or pay ${rivets(d.cost)}.` });
-  return step(s, { ...o, effort: pays(s, d.cost), text: d.cost ? `Ask ${W} in ${T}. It costs ${rivets(d.cost)}.` : `Ask ${W} in ${T}.`, note: d.cost ? short(s.scrap, d.cost) : 'You have done what they asked for.' });
+  if (d.left) return step(s, { ...o, effort: Math.min(d.left * (PAINS[d.deed[0]] || 30), pays(s, d.cost)), text: `Ask ${W} in ${T}.`, note: `First ${DO[d.deed[0]](d.deed[1])}${d.left < d.deed[1] ? `, ${d.left} to go` : ''}. Or pay ${tape(d.cost)}.` });
+  return step(s, { ...o, effort: pays(s, d.cost), text: d.cost ? `Ask ${W} in ${T}. It costs ${tape(d.cost)}.` : `Ask ${W} in ${T}.`, note: d.cost ? short(s.scrap, d.cost) : 'You have done what they asked for.' });
 }
 function crewMission(s) {
   if (!s.founded) return null; const n = s.crew?.length || 0, m = { id: 'crew', kind: 'crew', what: 'Crew', any: true };

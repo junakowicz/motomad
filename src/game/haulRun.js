@@ -24,7 +24,7 @@ import { opLine, opOf } from './ops.js';
 import { goOn, leftBy, pileFrom, takeAll, tell } from './brawl/spoils.js';
 import { bagCount, bagSize } from './barter.js';
 import { roadOf } from './brawl/road.js';
-import { rivets } from './money.js';
+import { tape } from './money.js';
 
 // ---------------------------------------------------------------------------
 // HOW A LONG HAUL GOES, from the first page to the last. A story, told once
@@ -130,7 +130,7 @@ function effects(s, e, lines, real) {
   if (e.clock !== undefined) { const left = typeof e.clock === 'string' ? clockFor(course(q).filter((c) => c.k === 'ride').map((c) => c.track), o().bike, q, e.clock) : e.clock; q = put(q, { clock: left ? { left, more: MORE, was: left } : null }); } if (e.clockBy && o().clock) q = put(q, { clock: { ...o().clock, left: Math.max(20, o().clock.left + e.clockBy) } });
   if (e.against) q = put(q, { table: { YOU: 0, ...Object.fromEntries(e.against.map((w) => [rival(w, storyOf(o())?.riders)?.name, 0])) } });
   if (e.life) { const was = lifeOf(q).at; q = e.life > 0 ? give(q, e.life / 100) : take(q, -e.life / 100); const d = percent(lifeOf(q).at) - percent(was); if (d) lines.push([d > 0 ? 'good' : 'bad', `Your life went ${d > 0 ? 'up' : 'down'} by ${Math.abs(d)}%.`]); }
-  if (e.scrap) { const n = Math.max(-q.scrap, e.scrap); q = both(q, n, 0); if (n) lines.push([n > 0 ? 'good' : '', n > 0 ? `+${rivets(n)}.` : `You paid ${rivets(-n)}.`]); }
+  if (e.scrap) { const n = Math.max(-q.scrap, e.scrap); q = both(q, n, 0); if (n) lines.push([n > 0 ? 'good' : '', n > 0 ? `+${tape(n)}.` : `You paid ${tape(-n)}.`]); }
   for (const [g, n] of Object.entries(e.give || {})) { const k = Math.min(n, inBag(q, g)); q = { ...q, bag: out(q.bag || {}, g, k) }; if (k) lines.push(['', `${k} ${things(g, k)} taken out of your bag.`]); }
   for (const [g, n] of Object.entries(e.get || {})) { const k = Math.min(n, Math.max(0, bagSize(q) - bagCount(q))); q = { ...q, bag: { ...q.bag, [g]: inBag(q, g) + k } }; lines.push([k ? 'good' : '', k ? `${k} ${things(g, k)} put into your bag.` : `There were ${n} ${things(g, n)} for you, but your bag is full.`]); }
   if (e.thing) { const r = handOver(q, e.thing, real); if (r.name && !r.had) { q = r.state; lines.push(['good', `You get ${r.name}.`]); } }
@@ -164,8 +164,8 @@ export const quit = (s) => fail(s, { how: 'quit', title: '', text: '', lines: []
 export function payOf(story, s, st = null) { const P = { ...story.pay, ...(st && typeof st.pay === 'object' ? st.pay : {}) }, f = st && typeof st.pay === 'number' ? st.pay : 1, m = WAGE(s); return { ...P, scrap: Math.round((P.scrap || 0) * f * m), xp: Math.round((P.xp || 0) * f), each: P.each ? P.each * f * m : 0 }; }
 function close(s, said, real) {
   const st = stageOf(s), T = storyOf(on(s)), h = haulOf(s), P = payOf(T, s, st), got = [], L = on(s).load; let q = s;
-  const scrap = P.scrap + Math.round(P.each * (L?.n || 0)); if (scrap) got.push(['good', `+${rivets(scrap)}${P.each && L ? ` for ${L.n} ${things(L.good, L.n)}` : ''}.`]); q = both({ ...q, deeds: { ...q.deeds, contracts: (q.deeds?.contracts || 0) + 1 } }, scrap, P.xp);
-  if (P.relic) { const r = handOver(q, P.relic, real), n = r.had ? swap(P.relic) : 0; if (n) { q = both(q, n, 0); got.push(['good', `You already have ${r.name}, so you get ${rivets(n)} instead.`]); } else if (r.name) { q = r.state; got.push(['big', r.n > 1 ? `ANOTHER ${r.name}` : r.name, P.relic]); } } if (P.part) { const r = handOver(q, `part:${P.part}`, real); if (r.name) { q = r.state; got.push(['good', `You get ${r.name}, a part for building a bike or a gun.`]); } }
+  const scrap = P.scrap + Math.round(P.each * (L?.n || 0)); if (scrap) got.push(['good', `+${tape(scrap)}${P.each && L ? ` for ${L.n} ${things(L.good, L.n)}` : ''}.`]); q = both({ ...q, deeds: { ...q.deeds, contracts: (q.deeds?.contracts || 0) + 1 } }, scrap, P.xp);
+  if (P.relic) { const r = handOver(q, P.relic, real), n = r.had ? swap(P.relic) : 0; if (n) { q = both(q, n, 0); got.push(['good', `You already have ${r.name}, so you get ${tape(n)} instead.`]); } else if (r.name) { q = r.state; got.push(['big', r.n > 1 ? `ANOTHER ${r.name}` : r.name, P.relic]); } } if (P.part) { const r = handOver(q, `part:${P.part}`, real); if (r.name) { q = r.state; got.push(['good', `You get ${r.name}, a part for building a bike or a gun.`]); } }
   if (P.trust && !trusts(q, P.trust)) { q = { ...q, vouch: { ...q.vouch, [P.trust]: 1 } }; got.push(['good', `${townName(P.trust)} trusts you now. Everything there costs you a quarter less.`]); } for (const [g, n] of Object.entries(P.get || {})) { q = { ...q, bag: { ...q.bag, [g]: inBag(q, g) + n } }; got.push(['good', `${n} ${things(g, n)} put into your bag.`]); }
   if (P.xp) { got.splice(scrap ? 1 : 0, 0, ['good', `+${P.xp} XP.`]); q = learn(q, P.xp, got); }
   q = put(q, { over: { how: 'done', end: st.end, good: st.good !== false, title: st.title || 'DONE', text: say(st.text, q), got } });
@@ -210,7 +210,7 @@ function did(st, s, leg, results, earned) {
 export function rode(s, leg, results, earned, real = true) {
   const o = on(s), st = stageOf(s), me = results.find((r) => r.isPlayer), x = earned?.haul || {}, wreck = !me || !!me.out, ok = !wreck && did(st, s, leg, results, earned), as = st.as || 'race', lines = [];
   const r = applyLegResult(s, { road: leg.road, contract: { ...leg.contract, reward: 0, xp: 0 } }, results, earned, { haul: 1 }), sum = r.summary; let q = { ...r.state, haul: s.haul };
-  if (sum.scrap) lines.push(['good', `+${rivets(sum.scrap)}, +${sum.xp} XP.`]); else lines.push(['good', `+${sum.xp} XP.`]); if (sum.levelUp) lines.push(['good', `You are level ${levelFromXp(q.xp)} now.`]); if (sum.best?.fresh && sum.best.old) lines.push(['good', 'This is your best time on this road.']);
+  if (sum.scrap) lines.push(['good', `+${tape(sum.scrap)}, +${sum.xp} XP.`]); else lines.push(['good', `+${sum.xp} XP.`]); if (sum.levelUp) lines.push(['good', `You are level ${levelFromXp(q.xp)} now.`]); if (sum.best?.fresh && sum.best.old) lines.push(['good', 'This is your best time on this road.']);
   q = put(q, { got: { scrap: o.got.scrap + sum.scrap, xp: o.got.xp + sum.xp }, last: me?.pos ?? 99, rain: x.rain ? 1 : 0 });
   if (o.load && x.load != null) { const n = Math.max(0, x.load - (wreck ? Math.round(o.load.of * DROP) : 0)), gone = o.load.n - n; if (gone > 0) lines.push(['bad', `You lost ${gone} ${things(o.load.good, gone)} on the road. ${n} left.`]); q = put(q, { load: { ...o.load, n } }); }
   if (o.guest && x.guest) { const life = x.guest.out ? 0 : Math.max(LEAST, x.guest.life); q = put(q, { guest: { ...o.guest, life } }); }
@@ -243,7 +243,7 @@ export function fought(s, F, { how, out: left = null, used = {}, down = [], mate
   if (won) {
     q = learn(both(q, 0, xp), xp, lines); lines.unshift(['good', `+${xp} XP.`]); const L = leftBy(down); q = { ...q, road: { ...roadOf(q), on: null, pile: pileFrom('haul', L.things, look ? L.who : null) } }; const had = q.scrap, all = look ? { state: q, took: [] } : takeAll(q, real ? () => {} : null), took = all.took; q = look ? q : goOn(all.state);
     const n = q.scrap - had; q = both({ ...q, scrap: had }, n, 0); const better = took.filter((t) => !['scrap', 'junk', 'hide'].includes(t.k.split(':')[0])).map((t) => { const w = tell({ k: t.k, n: t.n }, q); const name = w.kind === 'good' ? things(w.id, t.n) : Cap(w.name); return t.n > 1 ? `${t.n} ${name}` : w.kind === 'good' ? `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}` : name; });
-    if (n || better.length) lines.push(['good', `You took ${and([...(n ? [rivets(n)] : []), ...better])} from them.`]);
+    if (n || better.length) lines.push(['good', `You took ${and([...(n ? [tape(n)] : []), ...better])} from them.`]);
   } else if (how !== 'left' && o.load) { const gone = Math.min(o.load.n, Math.round(o.load.of * DROP)); if (gone) { q = put(q, { load: { ...o.load, n: o.load.n - gone } }); lines.push(['bad', `They took ${gone} ${things(o.load.good, gone)}. ${o.load.n - gone} left.`]); } }
   for (const m of r.mates) if (m.down || m.fit < 0.995) lines.push([m.down ? 'bad' : '', m.op ? opLine(Cap(RECRUITS[m.id].name), m.op) : m.down ? `${Cap(RECRUITS[m.id].name)} is hurt and cannot ride on the next road.` : `${Cap(RECRUITS[m.id].name)} has ${percent(m.fit)}% life left.`]);
   q = put(q, { m: o.m + 1, faces: [...new Set([...(o.faces || []), ...F.bodies])].slice(-7) }); const said = { how: won ? 'won' : 'lost', title: won ? 'YOU WON THE FIGHT' : how === 'left' ? 'YOU GOT AWAY' : 'YOU LOST THE FIGHT', text: '', lines, life: r.life };
@@ -278,12 +278,12 @@ export function shape(T) {
 }
 
 // what could be done on this page: a stable key, a label, a line under it, and why not
-function needs(o, s) { const pay = o.scrap < 0 ? -o.scrap : 0; if (pay > s.scrap) return `YOU HAVE ONLY ${rivets(s.scrap, true)}`; for (const [g, n] of Object.entries(o.give || {})) if (inBag(s, g) < n) return `YOU HAVE ${inBag(s, g) || 'NONE'}`; return ''; }
-const costs = (o) => [o.scrap < 0 ? rivets(-o.scrap, true) : '', ...Object.entries(o.give || {}).map(([g, n]) => `${n} ${things(g, n).toUpperCase()}`)].filter(Boolean).join(', ');
+function needs(o, s) { const pay = o.scrap < 0 ? -o.scrap : 0; if (pay > s.scrap) return `YOU HAVE ONLY ${tape(s.scrap, true)}`; for (const [g, n] of Object.entries(o.give || {})) if (inBag(s, g) < n) return `YOU HAVE ${inBag(s, g) || 'NONE'}`; return ''; }
+const costs = (o) => [o.scrap < 0 ? tape(-o.scrap, true) : '', ...Object.entries(o.give || {}).map(([g, n]) => `${n} ${things(g, n).toUpperCase()}`)].filter(Boolean).join(', ');
 export function guestPrice(s) { const g = on(s).guest; return g && g.life < 1 ? Math.max(1, Math.round((1 - g.life) * 20)) : 0; }
 function helpers(s) { // a healer, if there is one where you are, and whatever is in your own bag
   const o = on(s), st = stageOf(s), l = lifeOf(s), out = []; if (!st || o.over || st.end !== undefined) return out; const hurt = l.at < 1 || crewHurt(s) || (o.guest && o.guest.life < 1);
-  if (hurt && st.healer !== false && (o.n > 0 || st.healer)) { const c = healerOf(o.here), cost = st.healer === 'free' ? 0 : healPrice(s, o.here) + guestPrice(s), who = l.at < 1 ? 'SEE THE HEALER' : 'SEND THEM TO THE HEALER'; out.push({ key: 'heal', kind: 'help', label: who, line: `${c.name}, ${cost ? rivets(cost, true) : 'FREE OF CHARGE'}${s.scrap < cost ? `. YOU HAVE ONLY ${s.scrap}` : ''}`, locked: s.scrap < cost, cost }); }
+  if (hurt && st.healer !== false && (o.n > 0 || st.healer)) { const c = healerOf(o.here), cost = st.healer === 'free' ? 0 : healPrice(s, o.here) + guestPrice(s), who = l.at < 1 ? 'SEE THE HEALER' : 'SEND THEM TO THE HEALER'; out.push({ key: 'heal', kind: 'help', label: who, line: `${c.name}, ${cost ? tape(cost, true) : 'FREE OF CHARGE'}${s.scrap < cost ? `. YOU HAVE ONLY ${s.scrap}` : ''}`, locked: s.scrap < cost, cost }); }
   for (const id of CARE) if (inBag(s, id) && !cannot(s, id) && (id !== 'cream' || l.at < 1)) out.push({ key: `use:${id}`, kind: 'help', label: `USE ${id === 'filler' ? 'FILLER PASTE' : id === 'cream' ? 'CREAM' : 'A BANDAGE'}`, line: `${id === 'bandage' && l.at >= 1 ? 'IT CLOSES THE NEXT BAD HIT' : 'FROM YOUR BAG'}, YOU HAVE ${inBag(s, id)}` }); return out;
 }
 export function people(s) { // how everybody is: [{ name, v: 0..1, kind }]

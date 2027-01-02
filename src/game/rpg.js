@@ -187,7 +187,7 @@ function relicify(c, q) {
   else if (c.type === 'launchers') { c.n = 3; c.top = PLACE; c.goal = `Destroy 3 rocket towers${top}`; }
   else if (c.type === 'assassin') { c.top = 3; c.goal = `Take out ${c.targetName} and finish in the top 3`; c.title += ' AND REACH THE TOP 3'; }
   Object.assign(c, { relicId: q.key, relicName: r.name, relicColor: r.color, again: q.again, turn: q.turn, left: q.left, xp: Math.round(c.xp * 1.4) });
-  c.desc += q.again ? ` Instead of the full pay in rivets you get another ${r.name}. One of your riders could use it.` : ` Instead of the full pay in rivets you get ${r.name}. ${r.text}`;
+  c.desc += q.again ? ` Instead of the full pay in tape you get another ${r.name}. One of your riders could use it.` : ` Instead of the full pay in tape you get ${r.name}. ${r.text}`;
   return c;
 }
 function ironJob(loc, state) {

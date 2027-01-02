@@ -1,4 +1,4 @@
-import { rivets } from './money.js';
+import { tape } from './money.js';
 import { SETTLEMENTS, roadsFrom } from './rpg.js';
 import { TOWNSFOLK } from './townTalk.js';
 import { GOODS, MARKET, localWorth } from './goods.js';
@@ -105,12 +105,12 @@ function BUILD({ kind, from, end, way, n, r, s, easy, seed }, W) {
   }); after.forEach((f) => f());
   // a round pays the winner more, because the second gets less and the others nothing
   const worth = worthOf(tracks, fights + ({ hunt: -0.2, parcel: n * 0.45 }[kind] || 0)), more = kind === 'round' ? 1.35 : 1, pay = { scrap: Math.round((worth.scrap * more) / 5) * 5, xp: Math.round((worth.xp * more) / 10) * 10 }; let load = null;
-  if (kind === 'supplies' || kind === 'medic' || kind === 'bag') { const v = localWorth(good, end), of = easy ? 12 : kind === 'bag' ? Math.min(14, Math.max(8, Math.round(90 / v))) : Math.min(40, Math.max(12, 2 * Math.round(worth.scrap / v / 3.2))); load = { good, n: of, soft: ['glass', 'valves', 'water'].includes(good) ? 1.3 : 1 }; const total = worth.scrap + (kind === 'bag' ? v * of : 0); pay.each = Math.max(1, Math.round(total / (of * 0.94))); pay.scrap = 0; X.of = String(of); X.each = rivets(pay.each); }
+  if (kind === 'supplies' || kind === 'medic' || kind === 'bag') { const v = localWorth(good, end), of = easy ? 12 : kind === 'bag' ? Math.min(14, Math.max(8, Math.round(90 / v))) : Math.min(40, Math.max(12, 2 * Math.round(worth.scrap / v / 3.2))); load = { good, n: of, soft: ['glass', 'valves', 'water'].includes(good) ? 1.3 : 1 }; const total = worth.scrap + (kind === 'bag' ? v * of : 0); pay.each = Math.max(1, Math.round(total / (of * 0.94))); pay.scrap = 0; X.of = String(of); X.each = tape(pay.each); }
   if (n > 3 && r() < 0.3) { const k = r(), miss = Object.keys(PARTS).filter((p) => !s?.parts?.[p]); if (k < 0.4 && miss.length) pay.part = pick(r, miss); else if (k < 0.7 && !(s && trusts(s, end))) pay.trust = end; else pay.get = pick(r, [{ bandage: 2 }, { filler: 1 }, { cream: 3 }]); }
   if (kind === 'hunt') {
     const F = { cloth: cloth[0] || 'rust', arms: 'pistols', how: 'line', most: 4, lead: [{ name: W.who.name, suit: W.who.suit, lid: W.who.lid, arm: pick(r, ['pistol', 'smg', 'scatter']), stars: Math.min(5, W.who.stars + 1), plate: 2, skin: W.who.skin, rough: she ? 1 : 0 }] };
     stages.cornered = { fight: F, title: say(KIND.hunt.corner, { who: X.WHO }), text: say(KIND.hunt.wall), say: `Give me ${W.who.what}.`, won: { to: 'got', text: say(KIND.hunt.sits) }, left: `You got away. The bike still will not start, so ${W.who.name} is still here.`, lost: { to: 'again', text: say(KIND.hunt.laughs) } };
-    stages.got = { title: `YOU HAVE CAUGHT ${X.WHO}`, text: fill(W.who.why), healer: false, opts: [{ label: `Take ${W.who.what} and let ${X.them} go.`, note: 'JOB DONE. MORE XP', to: 'free' }, { label: `Take ${W.who.what} and bring ${X.them} back as well.`, note: 'JOB DONE. MORE RIVETS, LESS XP', to: 'both' }] };
+    stages.got = { title: `YOU HAVE CAUGHT ${X.WHO}`, text: fill(W.who.why), healer: false, opts: [{ label: `Take ${W.who.what} and let ${X.them} go.`, note: 'JOB DONE. MORE XP', to: 'free' }, { label: `Take ${W.who.what} and bring ${X.them} back as well.`, note: 'JOB DONE. MORE TAPE, LESS XP', to: 'both' }] };
     stages.free = { end: 'free', title: 'BACK HOME', text: say(END.free), pay: { ...pay, xp: Math.round((pay.xp * 1.1) / 10) * 10 } }; stages.both = { end: 'both', title: 'BACK HOME', text: say(END.both), pay: { ...pay, xp: Math.round((pay.xp * 0.8) / 10) * 10, scrap: Math.round((pay.scrap * 1.08) / 5) * 5 } };
   } else if (kind === 'round') {
     const L = stages[`road${n - 1}`], ends = [{ if: 'table<2', to: 'first' }, { if: 'table<3', to: 'second' }, { to: 'rest' }]; L.won = ends.map((e) => ({ ...e, text: L.won.text })); L.lost = ends.map((e) => ({ ...e, text: L.lost.text }));
@@ -133,7 +133,7 @@ function rare(from, q, s) {
   for (const kind of mix(r, RARE)) {
     const T = make(kind, from, seed, { legs, s, least: 3 }); if (!T || (isCabinet() && shape(T).legs[1] > 3)) continue; const { name } = relic(q.key), { part, trust, get, ...P } = T.pay, pay = { ...half(P), relic: q.key }, stages = {}; void [part, trust, get];
     for (const [id, st] of Object.entries(T.stages)) stages[id] = st.end === undefined || st.pay === undefined ? st : { ...st, pay: typeof st.pay === 'number' ? { scrap: Math.round(pay.scrap * st.pay), xp: Math.round(pay.xp * st.pay), relic: null } : { ...half(st.pay), ...(st.good === false && { relic: null }) } }; // whoever isn't first gets no relic
-    return { ...T, iron: q.turn, again: q.again, pay, stages, with: { ...T.with, chances: -1 }, ask: `${T.ask} This job pays half the rivets, but also ${q.again ? 'another ' : ''}${name}, and you have two chances instead of three.` };
+    return { ...T, iron: q.turn, again: q.again, pay, stages, with: { ...T.with, chances: -1 }, ask: `${T.ask} This job pays half the tape, but also ${q.again ? 'another ' : ''}${name}, and you have two chances instead of three.` };
   }
   return null;
 }

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Everything you can put on a table: plain goods, a can of fuel, a heap of rivets,
+// Everything you can put on a table: plain goods, a can of fuel, a bundle of tape,
 // and the parts the builders wait for (thingParts.js; the ones that lie about in
 // the open are in loot.js). Little models, about a metre across, on y = 0.
 //   MADE[id](K, G, B)  K: what is solid, G: what is glass, B: what is a mirror -> where to look from { az, el }, or nothing
@@ -200,13 +200,25 @@ const MADE = {
     { const T = sub(K, 0, 0.785, 0.2); T.add(lathe([[0.075, -0.02], [0.075, 0.04], [0.06, 0.05]], 22), red); T.add(lathe([[0.001, 0.115], [0.062, 0.115], [0.07, 0.105], [0.07, 0.05], [0.06, 0.045]], 22), F.steel); T.add(rbox(0.03, 0.05, 0.19, 0.008, 0, 0.12, -0.02), F.steel); T.add(rbox(0.1, 0.03, 0.03, 0.006, 0, 0.1, -0.11), F.iron); }
     K.add(tube([[0.06, 0.8, 0.26], [0.1, 0.77, 0.28], [0.152, 0.7, 0.26], [0.153, 0.44, 0.25]], (t) => 0.011 * (t > 0.97 ? 0.4 : 0.7 + 0.5 * ss(0.7, 0.95, t)), 26, 7), kept(0x2c1a0c, 0.06)); K.add(sheet((u, v) => { const a = -u * TAU, q = v * 0.12 * (1 + 0.25 * Math.sin(a * 2 + 1) + 0.1 * Math.sin(a * 5)); return [0.26 + Math.cos(a) * q, 0.006, 0.26 + Math.sin(a) * q * 1.3]; }, 30, 3), kept(0x1d120a, 0.04)); return { az: 1.05, el: 0.22 };
   },
-  scrap(K) { // the money: a heap of copper rivets, most of them dull from sixty years of hands and pockets
-    const r = rng(31), worn = kept(blot(0xa65a1c, 0x6a3512, 9, 0.52, 1), 0.34, 0.95, 0.08, 0, 0.35), dull = kept(blot(0x5c3416, 0x38200e, 8, 0.5, 4), 0.5, 0.8, 0.15, 0, 0.5), fresh = kept(0xcc7a30, 0.22, 1, 0.02, 0, 0.15), green = kept(blot(0x4c6450, 0x5c3616, 10, 0.5, 7), 0.7, 0.4, 0.15, 0, 0.5);
-    { const g = ball(0.3, 0, 0, 0, 26, 12).scale(0.96, 0.66, 0.7), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.002) p.setY(i, 0.002); g.computeVertexNormals(); K.add(g, kept(0x160b05, 0.96, 0, 0, 0, 0)); } // what lies under the ones you see
-    const one = (T, f) => T.add(lathe([[0.001, 0.024], [0.03, 0.022], [0.043, 0.015], [0.05, 0.004], [0.05, 0], [0.027, -0.001], [0.026, -0.108], [0.02, -0.117], [0.001, -0.117]], 16), f), of = (i) => (i % 11 === 3 ? green : i % 7 === 2 ? fresh : i % 3 ? worn : dull);
-    for (let i = 0; i < 118; i++) { const q = Math.sqrt((i + 0.5) / 118), a = i * 2.39996, x = Math.cos(a) * q * 0.39, z = Math.sin(a) * q * 0.32, y = 0.21 * Math.sqrt(Math.max(0, 1 - q * q)) + 0.028; one(sub(K, x, y + r() * 0.03, z, Math.PI / 2 * (r() < 0.1 ? 0.2 : 0.8 + r() * 0.4), r() * TAU, (r() - 0.5) * 0.9), of(i)); }
-    for (let i = 0; i < 17; i++) { const a = i * 2.4 + 0.5, q = 0.45 + r() * 0.17; one(sub(K, Math.cos(a) * q, 0.033, Math.sin(a) * q * 0.82, Math.PI / 2 + 0.2, 0, r() * TAU), of(i + 5)); } // the ones that rolled away
-    return { az: 0.3, el: 0.42 };
+  scrap(K) { // the money: a bundle of Bitomer tape, held together by a piece of itself, and a few loose pieces. Each is ten centimetres long
+    const r = rng(31), L = 0.82, W = 0.2, T = 0.005, TONE = [0x4e300a, 0x3c2608, 0x5a3a10, 0x30200a];
+    // grown, not woven: fibres run along it, lighter and darker, and you can almost see through
+    const own = TONE.map((c, k) => kept((x, y, z) => mixC(mixC(c, 0x1e1406, 0.75 * ss(0.46, 0.72, noise3(x * 4 + k * 3, y * 5, z * 75))), 0x80561c, 0.5 * ss(0.6, 0.8, noise3(x * 5, k, z * 110 + 4))), 0.24, 0, 0, 0, 0.2)), edge = kept(0x140d05, 0.4, 0, 0, 0, 0.1), cell = kept(0x0d0f0a, 0.22, 0.2, 0, 0, 0.05), ink = kept(0x0c0805, 0.6, 0, 0, 0, 0);
+    // one piece. way(t): how steeply it climbs there, along its length; marks: the cells in the middle that hold on to what they touch, the name and the dark edges. Without them it is one of those inside the bundle
+    const piece = (S, k, way, marks = false) => {
+      const N = marks ? 30 : 10, P = [[0, 0]]; for (let i = 0; i < N; i++) { const a = way((i + 0.5) / N), q = P[i]; P.push([q[0] + (Math.cos(a) * L) / N, q[1] + (Math.sin(a) * L) / N]); } const mx = P[N >> 1][0], my = Math.min(...P.map((q) => q[1]));
+      const at = (u) => { const f = Math.min(N - 1e-6, Math.max(0, u * N)), i = Math.floor(f), t = f - i; return [P[i][0] + (P[i + 1][0] - P[i][0]) * t - mx, P[i][1] + (P[i + 1][1] - P[i][1]) * t - my]; }, saw = (v) => Math.abs(((v * 5) % 1) - 0.5) * 2;
+      S.add(thick(sheet((u, v) => { const [x, y] = at(0.5 + (u - 0.5) * (1 - 0.045 * saw(v))); return [x, y, (v - 0.5) * W]; }, N, 10), T), own[k % 4]); if (!marks) return;
+      for (const e of [1, -1]) S.add(tube(Array.from({ length: 25 }, (_, i) => { const u = 0.012 + (i / 24) * 0.976, [x, y] = at(u); return [x, y + T * 0.5, e * W * 0.485]; }), 0.0036, 30, 4), edge);
+      const on = (u, z, up) => { const [x, y] = at(u), t = way(u); return sub(S, x - Math.sin(t) * up, y + Math.cos(t) * up, z, 0, 0, t); };
+      for (let i = 0; i < 20; i++) for (const j of [0, 1]) { const u = 0.06 + (i + j * 0.5) * 0.0455; if (u < 0.95) on(u, j ? 0.0162 : -0.0162, T * 0.9).add(hex(0.0178, 0.004).rotateY(Math.PI / 6), cell); }
+      [...'BITOMER'].forEach((c, i) => on(0.6 + i * 0.038, 0.068, T + 0.0035).add(print(c, 0.034, { bold: 0.22, worn: 0.06, seed: k + i }).rotateX(-Math.PI / 2), ink));
+    };
+    const n = 24, up = 0.0088; for (let i = 0; i < n; i++) { const a = r() * 0.2 * (0.3 + i / n), b = r() * 0.2 * (0.3 + i / n), last = i === n - 1; piece(sub(K, (r() - 0.5) * 0.05, 0.006 + i * up, -0.13 + (r() - 0.5) * 0.02, 0, (r() - 0.5) * 0.06), i, (u) => (last ? 0.32 : a) * ss(0.7, 1, u) - (last ? 0.2 : b) * ss(0.3, 0, u), last); }
+    { const h = n * up + 0.012, d = W / 2 + 0.016, q = 0.13, ring2 = 4 * d + 2 * h, path = (t) => { let w = t * ring2; for (const [z, y, dz, dy, l] of [[-d, 0.004, 1, 0, 2 * d], [d, 0.004, 0, 1, h], [d, h + 0.004, -1, 0, 2 * d], [-d, h + 0.004, 0, -1, h]]) { if (w <= l) return [z + dz * w, y + dy * w]; w -= l; } return [-d, 0.004]; };
+      K.add(thick(sheet((u, v) => { const [z, y] = path(u); return [-0.03 + (v - 0.5) * q, y, -0.13 - z]; }, 40, 2), T), own[2]); for (const e of [1, -1]) K.add(tube(Array.from({ length: 49 }, (_, i) => { const [z, y] = path(i / 48); return [-0.03 + e * q * 0.485, y + (y > h ? T : 0), -0.13 - z * 1.02]; }), 0.0036, 48, 4), edge); }
+    piece(sub(K, 0.16, 0.008, 0.17, 0, 0.42), 2, (u) => 2.9 * ss(0.56, 1.02, u) ** 1.25 - 0.14 * ss(0.3, 0, u), true); piece(sub(K, -0.25, 0.008, 0.26, 0, -0.62), 0, (u) => 0.5 * ss(0.66, 1, u) - 1.15 * ss(0.34, 0, u), true); piece(sub(K, 0.12, 0.034, 0.37, 0, 0.1), 1, (u) => 0.22 * Math.cos(u * Math.PI) + 0.5 * ss(0.8, 1, u), true);
+    return { az: 0.35, el: 0.52 };
   },
 };
 const clampy = (v) => Math.min(1, Math.max(0, v)), sub3 = (K, s) => ({ add: (g, f) => K.add(g.scale(s, s, s), f) });
