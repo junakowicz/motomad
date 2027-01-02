@@ -18,10 +18,10 @@ import { relic } from '../game/iron.js';
 import { wares, wanted } from '../game/wares.js';
 import { PARTS, lyingIn } from '../game/parts.js';
 import { roadJob } from '../game/keepers.js';
-import { SIGN } from './signs.js';
 import { RECRUITS, canFound, canPlant, crewSlots, foundFaction, flagState, fastTowns, fastTravel, allOurs, fuelPrice, ready, recruitIn, FACTION } from '../game/faction.js';
 import { goalOf, gunsOn, the, both, wayTo, lostRoad } from '../game/missions.js';
-import { PartIcon, cap } from './Parts.jsx';
+import { cap } from './Parts.jsx';
+import JobStrip from './JobStrip.jsx';
 import Ledger from './Ledger.jsx';
 import { Letter, Ending, Envelope } from './Letter.jsx';
 import { Plot } from './Plot.jsx';
@@ -48,7 +48,8 @@ import { QUARRY, quarryOf, canHunt, paysHunt, trusts } from '../game/quarry.js';
 import { COPIER } from '../game/copy.js';
 import { PointsTag } from './Points.jsx';
 import { useHauls } from './HaulDoor.jsx';
-import { Bill, SIGNED } from './Waybill.jsx';
+import { usePaper } from './mapWindow.js';
+import { Bill } from './Waybill.jsx';
 import { rareIn, rareNow } from './Relics.jsx';
 import './menu.css';
 import './wasteland.css';
@@ -60,35 +61,20 @@ const Key = ({ k, children }) => <span className="mm-key"><b>{k}</b>{children}</
 
 // what kind of job it is, 24 x 24
 
-// a small screen shows a piece of the sheet, big enough to read. It follows you
-// and the road you look at, a finger pushes it about, and Z shows all of it.
-function usePaper(here, dest, on, wide = false) { // wide: a long haul, which goes over all of it, so all of it is what you see first
-  const win = useRef(null), [box, setBox] = useState([720, 480]), [turned, setAll] = useState(false), all = turned !== wide, [pan, setPan] = useState([0, 0]), drag = useRef(null), moved = useRef(false);
-  useEffect(() => { const el = win.current; if (!el) return undefined; const f = () => { if (el.clientWidth) setBox([el.clientWidth, el.clientHeight]); }, o = new ResizeObserver(f); f(); o.observe(el); return () => o.disconnect(); }, [on]);
-  useEffect(() => { setPan([0, 0]); }, [here, dest, all]); useEffect(() => { setAll(false); }, [wide]);
-  const [w, h] = box, fit = Math.min(w / MW, h / MH), small = fit < 3.6, k = small && !all ? Math.max(3.4, w / MW, h / MH) : fit, [a, b] = [at(here), at(dest)];
-  const put = (size, full, mid, off) => (full <= size ? (size - full) / 2 : Math.max(size - full, Math.min(0, size / 2 - mid + off))), x = put(w, MW * k, ((a[0] + b[0]) / 2) * k, pan[0]), y = put(h, MH * k, ((a[1] + b[1]) / 2 - 1) * k, pan[1]);
-  const hand = small && !all ? {
-    onPointerDown: (e) => { drag.current = [e.clientX, e.clientY, x, y]; moved.current = false; },
-    onPointerMove: (e) => { const d = drag.current; if (!d) return; const mx = e.clientX - d[0], my = e.clientY - d[1]; if (!moved.current && Math.hypot(mx, my) < 7) return; moved.current = true; setPan([d[2] + mx - (w / 2 - ((a[0] + b[0]) / 2) * k), d[3] + my - (h / 2 - ((a[1] + b[1]) / 2 - 1) * k)]); },
-    onPointerUp: () => { drag.current = null; }, onPointerLeave: () => { drag.current = null; }, onPointerCancel: () => { drag.current = null; },
-    onClickCapture: (e) => { if (moved.current) { e.stopPropagation(); moved.current = false; } },
-  } : {};
-  return { win, small, all, toggle: () => { if (small) { play('move'); setAll(!turned); } }, hand, style: { width: MW * k, height: MH * k, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`, transition: drag.current ? 'none' : undefined } };
-}
-
-// eased pointer position as --mx / --my, the way the main menu tilts
+// eased pointer position as --mx / --my, the way the main menu tilts. Only the few things that lean get it: set on the page, it would make the browser work out every road and name on the map again
 function useTilt() {
   const root = useRef(null);
   useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
     let raf = 0, x = 0, y = 0, tx = 0, ty = 0;
-    const tick = () => { x += (tx - x) * 0.09; y += (ty - y) * 0.09; root.current?.style.setProperty('--mx', x.toFixed(3)); root.current?.style.setProperty('--my', y.toFixed(3)); raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.003 ? requestAnimationFrame(tick) : 0; };
+    const tick = () => { x += (tx - x) * 0.09; y += (ty - y) * 0.09; for (const el of root.current?.querySelectorAll('.wl-back, .wl-photo, .wl-cards') ?? []) { el.style.setProperty('--mx', x.toFixed(3)); el.style.setProperty('--my', y.toFixed(3)); } raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.003 ? requestAnimationFrame(tick) : 0; };
     const move = (e) => { if (e.pointerType === 'touch') return; tx = (e.clientX / innerWidth) * 2 - 1; ty = (e.clientY / innerHeight) * 2 - 1; if (!raf) raf = requestAnimationFrame(tick); };
     window.addEventListener('pointermove', move); return () => { window.removeEventListener('pointermove', move); cancelAnimationFrame(raf); };
   }, []);
   return root;
 }
+// the same value, but only after it has stayed the same for a moment: no picture is loaded for a road you only slide past
+function useLater(v, ms = 200) { const [late, set] = useState(v); useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t); }, [v]); return late; }
 function useKeys(handler) { // one listener, always the latest state. One press does one thing: a page that closes on it is gone before the map hears of it
   const f = useRef(null); f.current = handler;
   useEffect(() => { const on = (e) => { if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey) f.current(e); }; window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on); }, []);
@@ -124,15 +110,13 @@ function PerkPick({ rpg, onPick }) {
 // a ring somebody drew round a town with a red pen, once and a bit
 const scrawl = (l, high) => { const t = high ? -12.4 : -8.6, b = 3.3, m = (t + b) / 2, k = (b - t) / 2; return `M${-l * 0.9} ${m + k * 0.55}C${-l * 1.25} ${m - k * 0.6} ${-l * 0.5} ${t} ${l * 0.2} ${t}S${l * 1.12} ${m - k * 0.7} ${l * 1.05} ${m + k * 0.1}S${l * 0.3} ${b} ${-l * 0.25} ${b - 0.2}S${-l * 1.15} ${m + k * 0.5} ${-l * 0.98} ${m - k * 0.35}S${-l * 0.5} ${t + 0.9} ${-l * 0.1} ${t + 0.5}`; };
 
-// what hangs on the board: long hauls (H, as soon as their rules are here), jobs, the roads out of here, and towns of ours further off that need no race
+// what is on the list (JobStrip.jsx): long hauls (H, as soon as their rules are here), jobs, the roads out of here, and towns of ours further off that need no race
 const boardOf = (s, H) => {
   const contracts = contractsAt(s.location, s), roads = roadsFrom(s.location), fast = fastTowns(s);
   const far = fast.filter((t) => !roads.some((r) => r.dest === t)).map((to) => ({ road: null, c: null, to, way: wayTo(s.location, to, s.flags).roads })).sort((a, b) => a.way.length - b.way.length);
   const hauls = !H ? [] : H.offers(s).map((haul) => { const f = H.facts(haul.story, s), way = f.way.filter((w) => w.k === 'ride').map((w) => ({ trackId: w.track, reversed: w.reversed, km: w.km, a: w.from, b: w.to, dest: w.to })); return { haul, f, road: null, c: null, to: way.at(-1).dest, way }; });
   return { contracts, roads, fast, hauls, jobs: [...hauls, ...contracts.map((c) => ({ road: c.road, c, to: c.road.dest })), ...roads.map((road) => ({ road, c: null, to: road.dest })), ...far] };
 };
-const nextClaim = (goal, j) => !!j.c?.claim && !!goal?.here && goal.step.ride?.trackId === j.road.trackId && goal.step.ride.dest === j.to && !goal.step.ride.raid; // the contract the pinned flag, or the suggested one, is waiting for
-const headOf = (j) => (j.haul ? 'LONG HAULS' : j.c ? 'CONTRACTS' : j.road ? 'ROADS WITHOUT A CONTRACT' : 'ROADS BETWEEN YOUR TOWNS'), countFights = (f) => { const n = f.way.filter((w) => w.k === 'fight').length; return n ? `${n} ${n > 1 ? 'fights' : 'fight'} on foot` : 'no fights'; };
 const affords = (s, road) => !road || s.fuel >= fuelCost(road, s);
 function firstRow(s, { jobs }, goal) { // what is pinned already points the way
   let i = goal?.pinned && goal.mission.haul && goal.here ? jobs.findIndex((j) => j.haul?.key === goal.mission.haul) : -1; if (i >= 0) return i; if (goal?.pinned && goal.fast) i = jobs.findIndex((j) => !j.c && !j.haul && j.to === goal.fast); else if (goal?.pinned) { const on = (j) => j.road && j.road.trackId === goal.way?.trackId && affords(s, j.road); i = jobs.findIndex((j) => on(j) && (goal.mission.power ? j.c?.power?.id === goal.mission.power : goal.step.ride?.raid ? j.c?.raid === goal.step.ride.raid : goal.mission.kind === 'flag' && goal.here ? !!j.c?.claim : j.c?.partId === goal.step.key)); if (i < 0) i = jobs.findIndex(on); } // the very job, if it is up here
@@ -143,7 +127,7 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
 const lateOn = (id, town, hard, track, up) => behindThem(applyUpgrades(getBike(id), upgradesOn(getBike(id).id, loadCareer())), town, hard, track, up);
 function Rivals({ id, town, c, track, s }) {
   const { gun, mark, hits } = gunsOn(town, s), frail = hits < FRAIL;
-  const hard = isHard(c), { bike, lvl } = fieldAt(town, hard), up = outgrown(town, hard, track), late = lateOn(id, town, hard, track, up), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
+  const hard = isHard(c), { bike, lvl } = fieldAt(town, hard, track), up = outgrown(town, hard, track), late = lateOn(id, town, hard, track, up), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
   const ride = late > CLOSE ? `You would be about ${by} seconds behind.` : late < -CLOSE ? 'Your bike is faster.' : 'Your bike is fast enough.', stand = frail ? `You are out after ${Math.max(1, Math.round(hits))} hits.` : hits < SAFE ? 'You will often be knocked out.' : 'Your armour is good enough.';
   const one = c?.type === 'duel', all = allLead(c?.type, c?.foes?.length), theirs = `as fast as a ${bike.name}${lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''}`, yours = up && `as fast as your ${up.best.name}`, shoot = mark > 1 || gun !== 'SERVICE PISTOL' ? `guns up to ${gun} MK${mark}` : 'plain pistols';
   return <p className={`wl-goods ${late > CLOSE || frail ? 'slow' : ''}`} data-testid="rivals">{one ? `Your rival is ${yours || theirs} and has` : up && !all ? `Half of the rivals are ${yours}, the others ${theirs}. They have` : `The rivals are ${yours || theirs} and have`} {shoot}. {ride} {stand}</p>;
@@ -157,11 +141,10 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const [sel, setSel] = useState(() => firstRow(rpg, board, goal)), came = useRef(rpg.location), [trip, setTrip] = useState(null); // trip: on the way without a race
   const had = useRef(H), chose = useRef(false); useLayoutEffect(() => { if (H && !had.current) { had.current = H; setSel((i) => (chose.current ? i + hauls.length : firstRow(rpg, board, goal))); } }, [H]); // the long hauls go on top of the list, and what you have chosen stays chosen
   const [sheet, setSheet] = useState(null), [out, setOut] = useState(false), [ledger, setLedger] = useState(null), [paper, setPaper] = useState(null), [page, setPage] = useState(null); // ledger: the open tab; paper: 'letter' | 'ending' | 'plot', and then the page is which one
-  const root = useTilt(), list = useRef(null), kit = useMemo(grunge, []);
+  const root = useTilt(), kit = useMemo(grunge, []);
   useEffect(() => { const t = setTimeout(() => setSheet(mapSheet()), 40); return () => clearTimeout(t); }, []); // let the frame land before painting
-  useEffect(() => { const L = list.current, r = L?.querySelector('.on'); if (r) L.scrollTop = Math.min(r.offsetTop - 30, Math.max(L.scrollTop, r.offsetTop + r.offsetHeight - L.clientHeight + 8)); }, [sel]);
 
-  const loc = SETTLEMENTS[rpg.location], job = jobs[sel] || jobs[0], { road, c, to } = job, dest = SETTLEMENTS[to], last = road || job.way[job.way.length - 1], track = trackOf(last.trackId), mine = bestOn(rpg, road); // no road: over our own ones, however many
+  const loc = SETTLEMENTS[rpg.location], job = jobs[sel] || jobs[0], { road, c, to } = job, dest = SETTLEMENTS[to], last = road || job.way[job.way.length - 1], track = trackOf(last.trackId), seen = useLater(track.id), mine = bestOn(rpg, road); // no road: over our own ones, however many
   const level = levelFromXp(rpg.xp), floor = xpForLevel(level), xp = (rpg.xp - floor) / (xpForLevel(level + 1) - floor), ok = canRide(road), cost = road ? fuelCost(road, rpg) : 0;
   const save = (patch) => { const s = { ...rpg, ...patch }; saveRpg(s); setRpg(s); };
   const each = fuelPrice(rpg), canFuel = rpg.scrap >= each && rpg.fuel < rpg.fuelMax; // our own towns fill the tank for nothing
@@ -182,7 +165,8 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const [picked, setPicked] = useState(0), points = useMemo(() => toSpend(rpg.xp), [rpg.xp]); // points: for the healer in the town
   const pending = rpg.legsRidden > 0 && picked < 3 && perksDue(rpg) > 0;
 
-  const mail = canFound(rpg), done = allOurs(rpg), map = usePaper(rpg.location, to, !pending, !!job.haul);
+  const sight = useMemo(() => Object.assign([at(rpg.location), ...(road ? [road] : job.way).flatMap((r) => ROUTES[r.trackId].pts), at(to)], { long: !road }), [job]); // what the map has to show of the chosen road
+  const mail = canFound(rpg), done = allOurs(rpg), map = usePaper(sight, `${rpg.location} ${sel} ${jobs.length} ${to}`, !pending, play);
   useEffect(() => { if (pending) return; if (mail && !rpg.letter) setPaper('letter'); else if (done && !rpg.ended) setPaper('ending'); else { const p = nextPage(rpg); if (p) { setPage(p); setPaper('plot'); } } }, [pending, mail, done]); // the main story, every few rides: plotBeats.js
   const turned = (town) => { if (!town) play('pick'); const s = read(rpg, page); setPaper(null); save({ plot: s.plot, ...(town ? { goal: `flag:${town}` } : null) }); };
   const answer = (yes) => { setPaper(null); if (yes) { play('launch'); save({ ...rested(foundFaction(rpg)), letter: 1 }); setLedger('crew'); } else { play('back'); save({ letter: 1, plot: rested(rpg).plot }); } };
@@ -241,15 +225,29 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
   const here = at(rpg.location), rise = (at(to)[0] - here[0]) * (at(to)[1] - here[1]) < 0, path = road ? routePath(road.trackId, road.reversed) : wayPath(job.way);
   return (
     <div className={`mm wl ${sheet ? 'ready' : ''} ${out ? 'out' : ''}`} ref={root} style={kit.vars}>
-      <div className="wl-back" key={track.id} style={{ backgroundImage: `url(${plateThumb(track.id)})` }} /><div className="wl-shade" /><div className="mm-grain" />
+      <div className="wl-back" key={seen} style={{ backgroundImage: `url(${plateThumb(seen)})` }} /><div className="wl-shade" /><div className="mm-grain" />
+
+      <div className="wl-dock">
+        <button className="mm-back" onClick={press(exit)} data-testid="world-exit"><i>‹</i> MENU</button>
+        <div className="wl-gauge level"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i><PointsTag n={points} onClick={press(town)} title="A healer in a town can teach you" /></div>
+        <div className="wl-gauge"><span>TAPE</span><b data-testid="scrap">{rpg.scrap}</b></div>
+        <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
+        <LifeGauge s={rpg} onOpen={press(patch)} />
+        <div className="wl-serv">
+          <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${tape(each)}` : 'free in your own town'}</span></button>
+          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'they return after your next ride' : trusts(rpg) ? `pays ${tape(prey.pay)} each` : paysHunt(rpg) ? `pays ${tape(prey.pay)} each, and trust` : 'to earn the town’s trust'}</span></button>
+          <button className="list" onClick={press(() => { play('pick'); setLedger('missions'); })} data-testid="ledger-open"><b>LEDGER</b><span>{hunt.length ? `${hunt.length} ${hunt.length > 1 ? 'parts' : 'part'} to find` : shop.some((w) => built(w) && !w.own) ? 'ready to build' : 'bag, crew, faction'}</span></button>
+          <button onClick={press(garage)} data-testid="map-garage"><b>GARAGE</b><span>bike, guns, clothes</span></button>
+        </div>
+      </div>
 
       <header className="wl-head">
-        <div className="wl-town"><button className="mm-back" onClick={press(exit)} data-testid="world-exit"><i>‹</i> MENU</button><h1 className="mm-title" key={rpg.location}>{loc.name}</h1><p><b>THE ASH BELT, POPULATION {loc.pop}</b>{loc.blurb}</p><Ways f={flagState(rpg, rpg.location)} onAsk={() => { if (!out) setHow(true); }} /></div>
+        <div className="wl-town"><h1 className="mm-title" key={rpg.location}>{loc.name}</h1><p><b>THE ASH BELT, POPULATION {loc.pop}</b>{loc.blurb}</p><Ways f={flagState(rpg, rpg.location)} onAsk={() => { if (!out) setHow(true); }} /></div>
       </header>
 
       <div className="wl-table">
-        <div className={`wl-sheet ${map.small ? 'small' : ''} ${map.all ? 'all' : ''}`} ref={map.win} {...map.hand}>
-          <div className="wl-paper" style={map.style}>
+        <div className={`wl-sheet ${map.all ? 'all' : ''}`} ref={map.win} {...map.hand}>
+          <div className="wl-paper" ref={map.paper}>
           {sheet && <img src={sheet} alt="" draggable={false} />}
           <svg viewBox={`0 0 ${MW} ${MH}`} role="group" aria-label="Map of the Ash Belt">
             <g className="wl-cable" aria-hidden="true"><path d={`M${CABLE[0]} ${CABLE[1] - 9.4}V-60`} className="rope" /><g transform={`translate(${CABLE[0]} 0)`}><g className="lift"><path d="M-.8-1.1H.8V1.1H-.8z" /></g></g></g>
@@ -282,9 +280,9 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
             <path key={trip ? 'trip' : 'look'} d="M0-1.5 1.15 1.2 0 .55-1.15 1.2z" transform="rotate(90)" className={trip ? 'wl-rider-shape trip' : 'wl-rider-shape'} style={{ offsetPath: `path("${trip ? trip.d : path}")` }} data-testid={trip ? 'trip' : undefined} />
           </svg>
           </div>
-          <p className="wl-legend" data-testid="legend"><b>1</b> to <b>{AREAS}</b>: how hard the roads are. <b className="hard">Red</b>: too hard for your bike or armour.</p>
+          {['up', 'down', 'left', 'right'].map((d) => <i key={d} className={`wl-more ${d}`} aria-hidden="true" />)}
+          <div className="wl-foot"><button className="wl-zoom" onClick={press(map.toggle)} data-testid="map-zoom">{map.all ? 'ZOOM IN' : 'WHOLE MAP'}</button><p className="wl-legend" data-testid="legend"><b>1</b> to <b>{AREAS}</b>: how hard the roads are. <b className="hard">Red</b>: too hard for your bike or armour.</p></div>
           {mail && !paper && <Envelope side={rise ? (lastLeg && came.current === rpg.location ? 'right up' : 'right') : ''} onClick={press(() => { play('pick'); setPaper('letter'); })} />}
-          {map.small && <button className={`wl-zoom ${rise ? 'left' : ''}`} onClick={press(map.toggle)} data-testid="map-zoom">{map.all ? 'ZOOM IN' : 'WHOLE MAP'}</button>}
           {lastLeg && came.current === rpg.location && (
             <div className={`wl-last ${lastLeg.contractOk === false || lastLeg.back ? 'bad' : ''}`} data-testid="last-leg">
               <b>{lastLeg.back ? `WRECKED ON THE ROAD TO ${lastLeg.dest}` : `PLACE ${lastLeg.pos} ON THE ROAD TO ${lastLeg.dest}`}</b>
@@ -295,36 +293,12 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
       </div>
       {goal && <div className="wl-nextrow"><button className={`wl-next ${goal.pinned ? 'pinned' : ''}`} onClick={press(next)} data-testid="next-step"><b>{goal.pinned ? 'PINNED' : 'NEXT'}</b><span><strong>{goal.mission.name}</strong>{goal.step.text} <em>{goal.step.note}</em></span></button>{goal.fast && <button className="wl-quick" onClick={press(() => go(goal.fast))} data-testid="goal-fast">{goal.fast === goal.town ? 'FAST TRAVEL' : `FAST TRAVEL TO ${SETTLEMENTS[goal.fast].name}`}</button>}</div>}
 
-      <div className="wl-dock">
-        <div className="wl-gauge level"><span>LEVEL</span><b>{level}</b><i className="wl-bar"><i style={{ width: `${Math.round(xp * 100)}%` }} /></i><PointsTag n={points} onClick={press(town)} title="A healer in a town can teach you" /></div>
-        <div className="wl-gauge"><span>TAPE</span><b data-testid="scrap">{rpg.scrap}</b></div>
-        <div className={`wl-gauge fuel ${ok ? '' : 'low'}`}><span>FUEL</span><b>{rpg.fuel}<small>/{rpg.fuelMax}</small></b><i className="wl-bar"><i style={{ width: `${(100 * rpg.fuel) / rpg.fuelMax}%` }} /><em style={{ left: `${(100 * Math.max(0, rpg.fuel - cost)) / rpg.fuelMax}%`, width: `${(100 * Math.min(cost, rpg.fuel)) / rpg.fuelMax}%` }} /></i></div>
-        <LifeGauge s={rpg} onOpen={press(patch)} />
-        <div className="wl-serv">
-          <button onClick={press(refuel)} disabled={!canFuel} data-testid="refuel"><b>REFUEL</b><span>{each ? `+10 fuel, ${tape(each)}` : 'free in your own town'}</span></button>
-          <button onClick={press(shoot)} disabled={!game} data-testid="hunt"><b>HUNT {prey.many.replace('MUTANT ', '')}</b><span>{!game ? 'they return after your next ride' : trusts(rpg) ? `pays ${tape(prey.pay)} each` : paysHunt(rpg) ? `pays ${tape(prey.pay)} each, and trust` : 'to earn the town’s trust'}</span></button>
-          <button className="list" onClick={press(() => { play('pick'); setLedger('missions'); })} data-testid="ledger-open"><b>LEDGER</b><span>{hunt.length ? `${hunt.length} ${hunt.length > 1 ? 'parts' : 'part'} to find` : shop.some((w) => built(w) && !w.own) ? 'ready to build' : 'bag, crew, faction'}</span></button>
-          <button onClick={press(garage)} data-testid="map-garage"><b>GARAGE</b><span>bike, guns, clothes</span></button>
-        </div>
-      </div>
+      <JobStrip jobs={jobs} sel={sel} onSel={choose} rpg={rpg} goal={goal} towards={towards} partsIn={partsIn} canRide={canRide} />
 
       <aside className="wl-board">
-        <div className="wl-rows" ref={list}>
-          {jobs.map((j, i) => (
-            <React.Fragment key={i}>
-              {(i === 0 || headOf(j) !== headOf(jobs[i - 1])) && <h3>{headOf(j)}</h3>}
-              {j.haul ? <button className={`wl-row haul ${i === sel ? 'on' : ''} ${j.haul.kind ? '' : 'once'} ${j.haul.ready ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={`haul-${i}`} data-haul={j.haul.key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={SIGNED} /></svg><b>{j.haul.story.name}<small>{j.f.legs[1]} roads without a stop, {countFights(j.f)}</small>{j.f.relic && !j.f.swap && <small className="rare">pays with {j.f.again ? 'another ' : ''}{relic(j.f.relic)?.name}</small>}</b><span>{j.f.relic && !j.f.swap ? 'A RELIC' : j.f.each ? tape(Math.round(j.f.each * j.f.load.n), true) : tape(j.f.scrap, true)}</span></button> :
-              <button className={`wl-row ${i === sel ? 'on' : ''} ${j.c?.relicId ? 'relic' : ''} ${j.c?.partId || j.c?.trust ? 'part' : ''} ${j.c?.defend ? 'defend' : ''} ${j.c?.claim ? 'claim' : ''} ${j.c?.power || j.c?.banner ? 'power' : ''} ${canRide(j.road) ? '' : 'dry'}`} onClick={press(() => choose(i))} data-testid={j.c ? `contract-${i}` : `road-${j.to}`}>
-                {j.c && (j.c.partId ? <PartIcon id={j.c.partId} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={j.c.defend ? SIGN.escort : j.c.team ? SIGN.team : SIGN[j.c.type]} /></svg>)}
-                <b>{j.c ? j.c.title : SETTLEMENTS[j.to].name}{j.c?.relicId && <small>pays with {j.c.again ? 'another ' : ''}{j.c.relicName}</small>}{j.c?.partId && <small>pays with {the(j.c.partName)}</small>}{j.c?.trust && <small>{cap(SETTLEMENTS[j.c.trust].name)} will trust you</small>}{j.c?.defend && <small>{ridesLeft(rpg.siege.left)}</small>}{j.c?.power && <small>for {cap(j.c.by)}</small>}{j.c?.claim && <small>{nextClaim(goal, j) ? 'leads to your pinned goal' : `wins the road for ${cap(j.to)}`}</small>}{j.c?.raid && <small>the banner race</small>}{j.c?.stake > 0 && <small className="stake">if you lose, you pay {tape(j.c.stake)}</small>}{!j.c && !jobs.some((q) => q.to === j.to && nextClaim(goal, q)) && (goal?.fast ? j.to === goal.fast : j.road && j.road.trackId === towards) && <i title="leads to your pinned goal">{goal.town === j.to ? 'YOUR GOAL' : 'TOWARDS YOUR GOAL'}</i>}{!j.c && partsIn(j.to).length > 0 && <small>{partsIn(j.to).length > 1 ? `${partsIn(j.to).length} parts to find` : `for ${the(partsIn(j.to)[0].name)}`}</small>}</b>
-                <span>{!j.road ? 'FAST TRAVEL' : !canRide(j.road) ? `COSTS ${fuelCost(j.road, rpg)} FUEL` : j.c ? (j.c.partId ? 'A PART' : j.c.trust ? 'TRUST' : j.c.relicId ? 'A RELIC' : tape(j.c.reward, true)) : `${fuelCost(j.road, rpg)} FUEL`}</span>
-              </button>}
-            </React.Fragment>
-          ))}
-        </div>
         {job.haul ? <section className="wl-brief haul" key={sel}><Bill H={H} q={job.haul} s={rpg} f={job.f} bike={bikeId} /></section> :
         <section className="wl-brief" key={sel}>
-          <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}><img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><div><small>{!road ? 'YOUR TOWN AT BOTH ENDS' : <>{road.reversed ? 'IN THE OPPOSITE DIRECTION' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div>{road && <div className="wl-best" data-testid="leg-best">{mine ? <><small>YOUR BEST<i>{getBike(mine.bike).name}</i></small><b>{formatTime(mine.t)}</b></> : <small>NO TIME YET</small>}</div>}</div>
+          <div className="wl-photo" style={{ background: `url(${plateThumb(track.id)}) center/cover, url(${sheet}) ${spot(...middle, 3.4)}` }}>{seen === track.id && <img key={track.id} src={plateFull(track.id)} alt="" draggable={false} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}<div><small>{!road ? 'YOUR TOWN AT BOTH ENDS' : <>{road.reversed ? 'IN THE OPPOSITE DIRECTION' : track.surface === 'dirt' ? 'DIRT' : 'ASPHALT'}{track.night ? ', NIGHT' : ''}{isQuiet(track.id) ? ', QUIET' : ''}</>}</small><b>{road ? track.name : dest.name}</b></div>{road && <div className="wl-best" data-testid="leg-best">{mine ? <><small>YOUR BEST<i>{getBike(mine.bike).name}</i></small><b>{formatTime(mine.t)}</b></> : <small>NO TIME YET</small>}</div>}</div>
           <Ways f={flagState(rpg, to)} />{heldBy(rpg, to) && !c && <p className="wl-held"><img src={bannerArt(heldBy(rpg, to))} alt="" />{POWERS[heldBy(rpg, to)].name} hold this town. {owedAt(rpg, to) ? 'You have won the race for their banner. Go there and fight for it on foot.' : 'They make fuel and the healer more expensive.'}</p>}{rpg.flags[to] && !c && hurt && <p className="wl-held" data-testid="free-heal"><img src={flagArt()} alt="" />This is your town, so the healer there is free.</p>}{rpg.siege?.town === to && !c && <p className="wl-alarm" data-testid="alarm">{gangOf(rpg).name} are going to attack this town: {ridesLeft(rpg.siege.left)}. {road ? 'If you come first on this road, they give up.' : 'Fast travel does not stop them. Go to a town next to it, ride in from there, and come first.'}</p>}
           <div className="wl-text">
             {mine && <p className="wl-goal wl-mine">Your best: {formatTime(mine.t)}</p>}
@@ -355,7 +329,7 @@ export default function WorldMap({ bikeId, rpg, setRpg, lastLeg, onRide, onHaul,
         </div>
       </aside>
 
-      <footer className="mm-keys wl-keys"><Key k="↑↓">Select</Key><Key k="ENTER">{job.haul ? 'Accept' : 'Start the ride'}</Key><Key k="F">Refuel</Key><Key k="R">Heal</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{up && <Key k="N">Banner</Key>}{((fast.includes(to) && !job.haul) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
+      <footer className="mm-keys wl-keys"><Key k="←→">Select</Key><Key k="ENTER">{job.haul ? 'Accept' : 'Start the ride'}</Key><Key k="F">Refuel</Key><Key k="R">Heal</Key><Key k="T">Enter town</Key><Key k="H">Hunt</Key>{inside && <Key k="B">Arena</Key>}{up && <Key k="N">Banner</Key>}{((fast.includes(to) && !job.haul) || goal?.fast) && <Key k="G">Fast travel</Key>}<Key k="L">Ledger</Key><Key k="C">Garage</Key>{mail && <Key k="E">Letter</Key>}<Key k="ESC">Menu</Key></footer>
       {ledger && <Ledger rpg={rpg} save={save} tab={ledger} back="MAP" onTab={setLedger} onClose={() => { play('back'); setLedger(null); }} onEnding={() => { setLedger(null); setPaper('ending'); }} />}
       {care && <Patch s={rpg} save={(s) => { saveRpg(s); setRpg(s); }} onClose={() => setCare(false)} />}
       {how && <HowOurs rpg={rpg} town={rpg.location} onClose={() => setHow(false)} />}

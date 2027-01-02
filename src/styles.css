@@ -29,7 +29,6 @@ button { font-family: inherit; cursor: pointer; }
 @media (min-aspect-ratio: 9/10) and (min-height: 521px) {
   .mm .mm-notches button { font-size: calc(var(--u) * 1.9); } .mm .mm-notches.views button { padding-inline: calc(var(--u) * .75); font-size: calc(var(--u) * 1.7); } .mm .mm-notches.wide button { font-size: calc(var(--u) * 1.75); } .mm-dial small, .mm-options .mm-note { font-size: calc(var(--u) * 1.8); }
   .mm .mm-options .mm-controls b { font-size: calc(var(--u) * 1.85); letter-spacing: 0; } .mm .mm-options .mm-controls span { font-size: calc(var(--u) * 1.7); line-height: 1.1; }
-  .wl .wl-gauge > span { font-size: calc(var(--u) * 1.65); } .wl .wl-gauge > b { font-size: calc(var(--u) * 2.9); } .wl .wl-serv b { font-size: calc(var(--u) * 2); } .wl .wl-serv span { font-size: calc(var(--u) * 1.6); }
   .mm .gx-secs b { font-size: calc(var(--u) * 2.3); white-space: nowrap; } .gx-secs span { font-size: calc(var(--u) * 1.8); }
 }
 .gx-row.gx-row span { font-size: .68em; letter-spacing: 0; } .gx-row.gx-row b { letter-spacing: 0; font-size: .96em; } .bars.bars small { font-size: calc(var(--u, 7px) * 1.55); } .bars.bars.big small { font-size: calc(var(--u) * 2); letter-spacing: 0; }

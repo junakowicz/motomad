@@ -183,6 +183,12 @@ whole scene draws in a few hundred calls.
   friends. For the trust you can go out as often as you like. Whoever
   asks for the hunt also has a contract on the road to offer for the same trust
   (`WORDS` in `keepers.js`).
+- **The map page** — what you have is on a slim bar at the top, and what you can do is a row of
+  cards at the bottom (`JobStrip.jsx`): long hauls, contracts, roads and fast travel. Slide it
+  with a finger, the mouse, the wheel, the arrows or the keys. The card it rests on is the chosen
+  one, and the board on the right says what it is about. The map (`mapWindow.js`) fills the space
+  between them. It glides to the road of the chosen card, a mouse that stays near its border
+  scrolls it, and Z or WHOLE MAP shows all of it.
 - **Your best times** — every leg of the map keeps your own best time
   (`best.js`), there and back separately. It is on the map card and on the
   loading card, and in the race it stands under the clock with the live gap:

@@ -175,7 +175,7 @@ a.mm-maker:hover, a.mm-maker:focus-visible { opacity: 1; } a.mm-maker:hover i, a
 @media (max-aspect-ratio: 9/10) { .mm-maker { bottom: calc(var(--u) * 1.6); } .mm-maker i { height: calc(var(--u) * 10); } }
 
 /* a slow machine: no moving grain over everything, no shadow drawn anew round a sheet that moves */
-[data-lite] .mm-grain { display: none; } [data-lite] .mm-sheet, [data-lite] .wl-sheet { filter: none; }
+[data-lite] .mm-grain { display: none; } [data-lite] .mm-sheet { filter: none; }
 /* which version this is: beside the maker's mark, top right on an upright phone */
 .mm-version { position: absolute; left: calc(var(--u) * 41); bottom: calc(var(--u) * 3.3); display: flex; flex-direction: column; gap: .15em; font-size: max(10px, calc(var(--u) * 1.6)); line-height: 1.15; letter-spacing: .04em; white-space: nowrap; color: #b9a98c; text-shadow: 0 1px 4px #000, 0 0 2px #000; opacity: .85; pointer-events: none; }
 .mm-version b { font-weight: 400; color: var(--amber); }
