@@ -232,6 +232,7 @@ export class Track {
       wallD: a.wallD,
       wallL: a.wallL,
       wallR: a.wallR,
+      ...(a.lk !== undefined && { lo: a.lo + (b.lo - a.lo) * t, ld: a.ld + (b.ld - a.ld) * t, lk: a.lk + (b.lk - a.lk) * t }), // the best line: bestLine.js
     };
   }
 

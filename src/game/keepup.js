@@ -12,8 +12,8 @@ import { HIT, LIKE, armOf } from './skills.js';
 // against you have a part of it: a better engine, heavier plate, guns that hit
 // harder, and on the two best of them a gun on the bike, once you have one.
 //
-//   - The machine is the same for all of them, and it is never more than yours,
-//     unless RIVAL SKILL is at 9 or 10 (dial in bikes.js). Out in the wasteland it is
+//   - The machine is the same for all of them. RIVAL SKILL says how much of yours it is:
+//     less up to 7, the same at 8, more at 9 and 10 (dial in bikes.js). Out in the wasteland it is
 //     what is ridden around there, or your best one if that is better (regions.js), and of what
 //     follows here only your perks and parts count for it. Guns, plate and life
 //     go by the area and by what you own (roadguns.js).

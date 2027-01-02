@@ -259,13 +259,16 @@ whole scene draws in a few hundred calls.
 - **Six areas** (`src/game/regions.js`) — a road is as hard as the town you ride
   towards, from 1 around Ember Flat and in the west over the north-west and the
   middle to the east and, hardest of all, the far south. The rivals there ride
-  what is sold in that area, as fast as such a bike really is, and no slower
-  because you are: stock bikes on ordinary contracts, bikes with two to five engine
-  upgrades in a race for a road, for a banner or for a town under attack. Once you
+  what is sold in that area or the one before, and no slower because you are slow.
+  The bike you see under a rival is the one they have (`ridesAt`): its own engine,
+  tyres and brakes, with none to five of the upgrades you can buy for it. They have
+  more of them in a race for a road, for a banner or for a town under attack. Once you
   own something better than that, the better half of them (all of them in a small
-  field) come with bikes at least as good as your best one for that road, on all the
-  bikes of its area (and of the one before if only one is sold there), and the others
-  stay on what belongs there (`outgrown`). So you
+  field) come on the bikes of its area (and of the one before if only one is sold
+  there), with the upgrades it takes to be as quick as yours, and the others stay on
+  what belongs there (`outgrown`). A bike that cannot be that quick even with every
+  upgrade does not go to the best riders, and one that leaves yours behind straight
+  from the shop comes when yours has had more work. So you
   meet new bikes area by area, and from then on they turn up everywhere. Every
   rider keeps their own bike where it fits, and is on another one in their own
   colours where it does not. Nothing is locked. The map has the number beside
@@ -594,21 +597,31 @@ whole scene draws in a few hundred calls.
   narrows through them.
 - Outside the wasteland the field keeps up with what you own (`src/game/keepup.js`;
   in the wasteland with your perks, bikes, guns and armour, see *Six areas*): over the few rides
-  after a purchase the others get half of your engine, tyre and brake upgrades,
+  after a purchase the others get most of your engine, tyre and brake upgrades,
   heavier plate and harder guns, and the two best a gun on the bike once you have
-  one. Same machine for all of them. RIVAL SKILL decides how close it comes to
-  yours and how well they ride (`RUNGS` and `dial` in `bikes.js`): up to 3 a little
-  behind, at 5 a clean ride is only a second or two ahead of the best of them, at 8
-  they have the same with every upgrade at once, at 9 and 10 3 and 6 % more engine,
-  speed, tyre and brake.
+  one. Same machine for all of them, and RIVAL SKILL decides how good it is
+  (`dial` in `bikes.js`): 92 % of your speed, engine, tyre and brake at 1, 2 % more
+  with every level up to 98 % at 4, a little over 99 % from 5 to 7, your bike with
+  every upgrade at once at 8, and 103 and 106 % at 9 and 10. That goes for single
+  races, the championship and races with friends. In the wasteland only 9 and 10
+  do anything to their bikes. How well they ride is the next point.
   They learn with your perks for the road as well (`WISE`): the more of them you have chosen,
   the closer they come, up to all of it with 24. Perks for the fights on foot do not count. They also get over a hit up to a fifth
   sooner and shoot up to a fifth more often, but never so much that your armour and
   life do not make up for it
+- **Rivals ride the best line** (`src/game/bestLine.js`) — in from the outside, along
+  the inner edge, wide on the way out. It is worked out once per road, and a rival is
+  only as fast as the bend they really ride: pushed off the line, or sent round a
+  truck, they lose it. Each of them has a way of their own through a bend (`late`,
+  `lane`, `line` in `rivals.js`) and never takes two alike, so they do not follow
+  each other in a row. Their tyres hold as much as yours, and nothing helps them to
+  catch up. RIVAL SKILL sets how far the best of them is behind a perfect run on that
+  road (`coach` in `rivals.js`, `paceOn` in `pace.js`): 32 % at 1, 9 % at 3, 5 % at 5,
+  1 % at 8. Who is good and who is not stays the same at every level.
 - 12 AI opponents with corner-speed lookahead, paced off a simulated ideal
   run: at race start the game runs the AI model at full commitment to find
-  the theoretical best stage time, then assigns each grid slot a target
-  from ~2% off ideal (the leader) to ~21% off (backmarkers). You start last —
+  the theoretical best stage time, then gives every rider the boldness that
+  brings them home as far behind it as RIVAL SKILL and their own style say. You start last —
   the first passes come easy, the podium doesn't. Stage clock, minimap,
   synthesized engine audio.
 

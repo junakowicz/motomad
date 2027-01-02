@@ -11,8 +11,6 @@
 // rider         the one regular who already has one, so you meet it on the road
 //               first. `stock`: they never repainted it.
 // clue          all the machine page says until you have met the seller
-// below         the step below it, where that is not the one before it in the list:
-//               two that are as quick as each other (packSpec)
 // electric      one gear, no petrol engine to hear. `fluid`: it has that too, but a
 //               turbine turns the wheel, so the gear on the screen is a 1 and no E
 // style         body, seat, sound and wheels (bikeMesh.js, customs.js)
@@ -36,7 +34,7 @@ export const BIKES = [
   B('fat', 'BIG DEACON', 'A very heavy cruiser on solid steel wheels. It is the slowest bike to lean into a corner.', 'fat', 0.15, [67, 12.9, 26.5, 1.14, 0.85, 2.3], { price: 640, town: 'gullport', rider: 'G. CHICANE', clue: 'A retired smuggler on the pier of a harbour town sells a deacon’s heavy bike.' }, 0x4a1420, 0xc9b892, 0x4a1420),
   B('board', 'SPLINTER', 'An old board racer with a wooden tank. Bikes of this kind had no brakes, but this one does. It copes fairly well with dirt.', 'board', 0.5, [71, 13.6, 28, 1.18, 0.9, 2.9], { price: 900, town: 'pinehollow', stock: true, rider: 'L. DUSTER', clue: 'A saw doctor in the deep woods is building a racing bike with a wooden tank.' }, 0x5a1c14, 0xc8a860, 0xc8a860),
   B('saint', 'NICKEL SAINT', 'A light, nickel-plated bike with one enormous cylinder. It is fast and grips well on the road, but not on dirt.', 'saint', 0.2, [74, 14, 29, 1.21, 0.93, 3], { price: 1080, town: 'highcliff', stock: true, rider: 'J. APEX', clue: 'A winch hand in a town high in the mountains is building a bike plated with nickel.' }, 0x8a2a1a, 0xb08a48, 0xc9c6bc),
-  B('motard', 'SCALPEL SM', 'A black V-twin from which all unnecessary weight was cut. It is not very fast, but no other road bike leans into corners so quickly, and it copes with dirt.', 'motard', 0.6, [71, 14.2, 29.3, 1.24, 0.95, 3.5], { price: 1260, below: 'board', town: 'verde', rider: 'P. HAIRPIN', clue: 'A doctor on a jungle island has rebuilt a black bike to make it lighter.' }, 0x1b1c1f, 0xb9bcc0, 0xe4e0d6),
+  B('motard', 'SCALPEL SM', 'A black V-twin from which all unnecessary weight was cut. It is not very fast, but no other road bike leans into corners so quickly, and it copes with dirt.', 'motard', 0.6, [71, 14.2, 29.3, 1.24, 0.95, 3.5], { price: 1260, town: 'verde', rider: 'P. HAIRPIN', clue: 'A doctor on a jungle island has rebuilt a black bike to make it lighter.' }, 0x1b1c1f, 0xb9bcc0, 0xe4e0d6),
   B('gp500', 'FALCON GP500', 'An old dark red bike with two big cylinders at the sides and a shaft instead of a chain. It is fast on asphalt and bad on dirt.', 'sport', 0.13, [78, 14.2, 30, 1.24, 0.96, 2.8], { price: 1280, town: 'gorge', rider: 'S. COBRA', clue: 'A clerk at a mine in the red rocks is repairing the red bike of the company director.' }, 0xd41f2c, 0xffffff, 0xd41f2c, 0x22222a),
   B('regent', 'SILVER REGENT', 'A long, heavy streamliner with a riveted metal hull. It is slow to turn, but on a straight it beats every cheaper bike.', 'regent', 0.13, [83, 14.6, 30.5, 1.25, 0.95, 2.5], { price: 1540, town: 'lastlight', stock: true, rider: 'T. VULTURE', clue: 'A boat builder near the last lighthouse on the coast is building a bike with a metal hull.' }, 0xb9b6a8, 0x8a5a2e, 0xd8d4c6),
   B('akira', 'CYCLONE 2019', 'A blue petrol bike from Neo-City. Both wheels are driven, so it slides less.', 'akira', 0.17, [85, 15.4, 31.5, 1.27, 0.96, 2.5], { price: 1840, town: 'kampong', rider: 'D. NITRO', clue: 'Fishermen in a town on stilts have pulled a blue bike out of the river and are repairing it.' }, 0x16a4cc, 0xb9a883, 0xd8101e, 0x9a1622),
@@ -68,33 +66,26 @@ export function surfaceMods(def, b) {
   return { grip: L('grip'), topSpeed: L('topSpeed'), accel: L('accel') };
 }
 
-// RIVAL SKILL, 1 to 10, and what it stands for. RUNGS is the ladder everything is worked out on, here and in
-// rivals.js (coach). At its 5 the riders are as written there, on a machine a little behind yours. From there
-// they close in, and at 8 there is no handicap left (even: 1): your machine, with everything on it. 9 and 10 go
-// past that: more engine, tyre and brake than you have.
-// The levels of the menu do not lie evenly on it. On rung 5 a clean ride had eight to twelve seconds on the best
-// of them and no reason to fight for anything, so that is level 3 now. At level 5 a clean ride has a second or
-// two, and whoever makes a mistake has lost them. At 8 it is level.
-export const EDGE = 0.03; // for each step above 8
-export const RUNGS = [1, 1, 3, 5, 6.5, 7.5, 7.7, 7.85, 8, 9, 10];
-export const dial = (level = 5) => { const rung = RUNGS[level] ?? RUNGS[5]; return { rung, even: Math.min(1, Math.max(0, (rung - 5) / 3)), edge: 1 + EDGE * Math.max(0, rung - 8) }; };
+// RIVAL SKILL, 1 to 10. How well they ride at each level is in rivals.js (coach). Here it is what they ride, as a
+// part of the bike you are on. Up to 4 theirs is clearly slower, from 5 to 7 nearly as good, at 8 the same, and 9 and
+// 10 have more engine, tyre and brake than you. even: how much of what you have bolted on they have at once, the rest
+// they buy later (keepup.js). Out in the wasteland the bike goes by the area instead (regions.js): only 9 and 10 count there (edge).
+const PART = [0, 0.92, 0.94, 0.96, 0.98, 0.994, 0.996, 0.998, 1, 1.03, 1.06];
+const EVEN = [0, 0, 0, 0, 0.5, 0.83, 0.9, 0.95, 1, 1, 1];
+export const dial = (level = 5) => { const l = level in EVEN ? level : 5; return { level: l, even: EVEN[l], part: PART[l], edge: Math.max(1, PART[l]) }; };
 export const sharpen = (b, edge) => { const o = { ...b }; for (const k of ['topSpeed', 'accel', 'brake', 'grip']) o[k] = b[k] * edge; return o; };
 
-// What the whole field rides against you, whatever their machines look like:
-// halfway between your own (without your upgrades) and the one a step below it.
-// Moving up is felt at once, and nobody else on the grid gets more than you (but for a race for a road).
-// What you bolt on afterwards they follow later, and never quite all the way: keepup.js.
-export function packSpec(b, def, even = 0) {
-  const lo = b.below ? getBike(b.below) : BIKES[Math.max(0, BIKES.findIndex((x) => x.id === b.id) - 1)], o = { ...b };
-  for (const k of ['topSpeed', 'accel', 'brake', 'grip', 'maxLean', 'leanSpeed']) o[k] = b[k] + (Math.min(b[k], lo[k]) - b[k]) * 0.5 * (1 - even);
-  if (def.surface === 'dirt') o.soil = b.soil + (1 - b.soil) / 10; // they brought something for the dirt; so could you
+// What the whole field rides against you outside the wasteland, whatever their machines look like: your own, without your
+// upgrades. What you bolt on they follow later (keepup.js), and RIVAL SKILL decides how much of it all is theirs (part).
+export function packSpec(b, def) {
+  const o = { ...b }; if (def.surface === 'dirt') o.soil = b.soil + (1 - b.soil) / 10; // they brought something for the dirt; so could you
   return o;
 }
 
 // and whatever comes of all that, on this road and in this weather nobody has
-// more engine, speed, tyre or brake under them than you have (times the edge of RIVAL SKILL 9 and 10)
-export function noBetter(b, you, def, edge = 1) {
+// more engine, speed, tyre or brake under them than RIVAL SKILL gives them of yours
+export function noBetter(b, you, def, part = 1) {
   const m = surfaceMods(def, b), y = surfaceMods(def, you), o = { ...b };
-  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.min(b[k], (edge * you[k] * y[k]) / m[k]);
-  o.brake = Math.min(b.brake, edge * you.brake); return o;
+  for (const k of ['topSpeed', 'accel', 'grip']) o[k] = Math.min(b[k], (part * you[k] * y[k]) / m[k]);
+  o.brake = Math.min(b.brake, part * you.brake); return o;
 }

@@ -75,7 +75,7 @@ export class NetRace {
   }
   // and their machine: measured against each person's own as it always is, and then the middle of that
   pack(def, wet) {
-    const dirt = def.surface === 'dirt', { even, edge } = dial(this.setup.riding), all = this.people.map(({ card: c }) => { let b = sharpen(this._field.bike(packSpec(c.bike, def, even), dirt), edge); if (wet) b = { ...b, grip: b.grip * 0.84 * this._field.drive.wet }; const m = machineOfCard(c, { rain: wet, dirt }); return noBetter(b, { ...m, accel: m.accel / Math.min(1, c.mods.accel ?? 1) }, def, edge); });
+    const dirt = def.surface === 'dirt', { part } = dial(this.setup.riding), all = this.people.map(({ card: c }) => { let b = sharpen(this._field.bike(packSpec(c.bike, def), dirt), part); if (wet) b = { ...b, grip: b.grip * 0.84 * this._field.drive.wet }; const m = machineOfCard(c, { rain: wet, dirt }); return noBetter(b, { ...m, accel: m.accel / Math.min(1, c.mods.accel ?? 1) }, def, part); });
     const o = { ...all[0] }; for (const k in o) if (typeof o[k] === 'number') o[k] = all.reduce((a, b) => a + b[k], 0) / all.length; return o;
   }
   rider(i, who, bike, at, style) {

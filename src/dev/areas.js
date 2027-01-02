@@ -26,7 +26,7 @@ export function area(a) {
   const towns = townsOf(a), roads = towns.flatMap(road), wins = roads.map((r) => r.win).filter(Boolean), by = [...new Set(wins.map((w) => w.b))].sort((x, y) => BIKES.indexOf(x) - BIKES.indexOf(y)), fresh = ITEMS.filter((q) => q.towns.length && firstIn(q) === a);
   const sold = ITEMS.filter((q) => q.towns.length && firstIn(q) <= a), best = (slot) => Math.max(0, ...sold.filter((q) => q.slot === slot).map(plateOf));
   return {
-    a, towns: towns.map((t) => SETTLEMENTS[t].name), ids: towns, rides: [...new Set(towns.flatMap((t) => ridesAt(t, true)))].sort((x, y) => BIKES.indexOf(x) - BIKES.indexOf(y)), late: span(roads.map((r) => Math.round(r.late))), win: [...new Set([by[0], by.at(-1)])], work: span(wins.map((w) => w.l)),
+    a, towns: towns.map((t) => SETTLEMENTS[t].name), ids: towns, rides: [...new Set(towns.flatMap((t) => ridesAt(t, true).map((r) => r.bike)))].sort((x, y) => BIKES.indexOf(x) - BIKES.indexOf(y)), late: span(roads.map((r) => Math.round(r.late))), win: [...new Set([by[0], by.at(-1)])], work: span(wins.map((w) => w.l)),
     guns: armsOf(a).map((g) => WEAPONS[g].name), mark: MARK[a], blow: Math.round(meanBlow(a)), wait: waitIn(a), pay: payIn(towns[0]),
     plate: best('suit') + best('helmet'), // the strongest suit and helmet for sale up to here
     fresh: { bikes: BIKES.filter((b) => b.town && areaOf(b.town) === a), guns: Object.keys(WEAPONS).filter((g) => WEAPONS[g].price && soldFrom(g) === a).map((g) => WEAPONS[g]), mounts: Object.values(BIKE_GUNS).filter((g) => g.town && areaOf(g.town) === a), wear: fresh.filter((q) => q.slot === 'suit' || q.slot === 'helmet'), more: fresh.length - fresh.filter((q) => q.slot === 'suit' || q.slot === 'helmet').length, plateOf },

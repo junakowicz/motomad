@@ -27,7 +27,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // rides: out in the wasteland, (the bike they own, a number of theirs) -> { bike, engine }, what they come on around here (regions.js)
 export function castOf(e, rides = null) {
   if (typeof rides !== 'function') rides = null; // .map(castOf) hands it a number
-  if (e.wild) { const w = wildCast(e.wild); return rides && typeof e.wild === 'string' ? { ...w, ...rides(w.bike, w.number) } : w; } // the four who only ride in LAST ONE STANDING
+  if (e.wild) { const w = wildCast(e.wild); return rides ? { ...w, ...rides(w.bike, w.number) } : w; } // the four who only ride in LAST ONE STANDING
   if (e.side === 'foe') { // one of the twelve: everything hangs on their number, whoever else turned up
     const { i } = e, R = RIVALS[i], look = LOOKS[i], own = bikeOf(R.name), { bike, engine } = rides ? rides(own, i) : { bike: own }, hue = (i * 0.31) % 1;
     const body = new THREE.Color().setHSL(hue, 0.46, 0.4), accent = new THREE.Color().setHSL((hue + 0.5) % 1, 0.35, i % 2 ? 0.82 : 0.22);
