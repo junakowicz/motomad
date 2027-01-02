@@ -97,7 +97,7 @@ export class RoadBlows {
   land() { // yours
     const G = this.G, sw = this.sw, b = sw.b, me = this.me(), hit = [];
     for (const a of G.ais) { if (a.friend || !this.there(a) || Math.abs(a.s - G.player.info.s) > 9) continue; const t = this.him(a), g = this.gap(me, t), w = g.up < 1.4 && Math.sign(g.across) === sw.side && meets(b, g.across, g.along, this.stretch); if (w) hit.push({ a, t, w, d: Math.abs(g.across) + Math.abs(g.along) + (w === 'rider' ? 0 : 5) }); }
-    hit.sort((p, q) => p.d - q.d); if (!hit.length) return; if (sw.luck * 100 >= this.odds(hit[0].a)) { if (sw.n < 2) { if (b.air !== 'swish') this.play('swish'); this.missAt = G.raceT; } sw.past = true; return; } sw.past = false; sw.met = 0.07; this.to = hit[0].a; this.hitAt = G.raceT;
+    hit.sort((p, q) => p.d - q.d); if (!hit.length) return; if (sw.luck * 100 >= this.odds(hit[0].a)) { if (sw.n < 2) { if (b.air !== 'swish') this.play('swish'); this.missAt = G.raceT; } sw.past = true; return; } sw.past = false; sw.met = 0.07; sw.touch = true; this.to = hit[0].a; this.hitAt = G.raceT;
     hit.slice(0, b.wide ? 3 : 1).forEach((h, n) => (!n || Math.random() * 100 < this.odds(h.a)) && this.on(h.a, h.t, h.w, b, sw.side, me, n ? b.wide : 1));
     const P = G.player, back = b.kick * 0.22; P.hitV = clamp(P.hitV - sw.side * back, -3.6, 3.6); G.playerRide.impact(-sw.side, 0.1 + 0.15 * b.heavy); G.shake = Math.max(G.shake, 0.12 + 0.18 * b.heavy + 0.05 * b.kick);
   }
@@ -113,7 +113,7 @@ export class RoadBlows {
     if (near) this.play(b.snd); if (r === 'armor' || a.cast?.robot) G.audio.hitBike(end); else G.audio.hitRider(end, true); if (!by) { G.hud.hitT = r === 'armor' ? 0.25 : 0.4; if (r === 'armor') G.statBikeHits++; else G.statHits++; }
   }
   struck(a, i, T) { // one of theirs
-    const G = this.G, sw = T.sw, b = sw.b, t = this.reach(a, b, 0, sw.side); if (!t) return; if (sw.luck * 100 >= this.theirs(a, b, t.to)) { if (sw.n < 2 && b.air !== 'swish' && this.far(a) < 11) this.play('swish'); sw.past = true; return; } sw.past = false; sw.met = 0.07; G.aiRides[i].impact(-sw.side, 0.1 + 0.15 * b.heavy); a.hitV = clamp(a.hitV - sw.side * b.kick * 0.22, -5.5, 5.5); T.to = t.to;
+    const G = this.G, sw = T.sw, b = sw.b, t = this.reach(a, b, 0, sw.side); if (!t) return; if (sw.luck * 100 >= this.theirs(a, b, t.to)) { if (sw.n < 2 && b.air !== 'swish' && this.far(a) < 11) this.play('swish'); sw.past = true; return; } sw.past = false; sw.met = 0.07; sw.touch = true; G.aiRides[i].impact(-sw.side, 0.1 + 0.15 * b.heavy); a.hitV = clamp(a.hitV - sw.side * b.kick * 0.22, -5.5, 5.5); T.to = t.to;
     if (t.to !== G.player) return this.on(t.to, this.him(t.to), t.w, b, sw.side, this.him(a), 1, a); this.you(a, b, t.w, sw.side);
   }
   // and this time it is you

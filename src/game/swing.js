@@ -26,7 +26,7 @@ const TIP = { iron: 0.43, knuckles: 0.07, knife: 0.27, chain: 0.62, machete: 0.5
 const POKE = ['knife', 'spear', 'prod'], PUNCH = ['knuckles', 'piston'], CUTS = ['knife', 'machete', 'spear', 'saw'];
 const SOUND = { iron: ['swish', null], knuckles: ['swish', null], knife: ['swish', 'cut'], chain: ['chain', 'links', 0.3], machete: ['swish', 'cut'], spear: ['swish', 'cut'], sledge: ['heavy', 'pound', 0.2], prod: ['swish', 'zap'], saw: ['saw', 'grind', 0.4], piston: ['heavy', 'ram', 0.16] }; // the air, the blow, and how long before it lands you hear it coming
 export const TAKE = 0.16, PUT = 0.34; // off the bike, and back onto it
-const CYCLE = 0.28, UP = 0.41, HIT = 0.55, GAP = 0.13;
+const CYCLE = 0.28, UP = 0.34, HIT = 0.47, SEEN = 0.3, GAP = 0.13; // SEEN: nothing lands sooner than that, or nobody could get out of the way
 const NEAR = [1.25, 1.02]; // from the middle of one bike to the middle of the other with nothing in the hand: on the right, on the left
 const LEVEL = 0.8, METAL = 1.35; // how far ahead or behind: the rider, and after that the bike
 const PLAIN = 1.8, YOURS = 1.15; // seconds of stun of a pistol round in them, and in you
@@ -37,7 +37,7 @@ export function roadBlow(id, lvl = 1, level = 1) {
     kick: (0.7 + b.kg / 110 + (b.push || 0) * 0.6) / Math.sqrt(n), // metres a second they are thrown aside with
     jolt: b.push ? 0.25 + 0.2 * b.push : 0, // takes the bars out of their hands for a moment, armour or not, like being rammed
     near: NEAR.map((v) => v + TIP[b.id]), level: LEVEL + (b.reach > 1 || b.wide ? 0.15 : 0), how: PUNCH.includes(b.id) ? 'punch' : POKE.includes(b.id) ? 'poke' : b.id === 'saw' ? 'push' : 'arc',
-    heavy: Math.min(1, Math.max(0, (b.ap - 2) / 3)), cycle: C, up: UP * C, hit: HIT * C, gap: GAP, air: s[0], snd: s[1], ahead: s[2] || 0.11 };
+    heavy: Math.min(1, Math.max(0, (b.ap - 2) / 3)), cycle: C, up: Math.max(UP * C, SEEN - 0.09), hit: Math.max(HIT * C, SEEN), gap: GAP, air: s[0], snd: s[1], ahead: s[2] || 0.11 };
 }
 
 // where somebody is, seen from the one who swings: across (+ left) and along (+ ahead), metres -> 'rider', 'bike' or null
@@ -64,14 +64,15 @@ export const restFor = (push = 0, rnd = Math.random) => (5 + 3 * rnd()) * (1 - 0
 // ---------------------------------------------------------------------------
 export class Swing {
   constructor() { this.stop(); }
-  stop() { this.b = null; this.side = this.was = 1; this.t = 0; this.took = TAKE; this.n = 0; this.next = null; this.met = 0; this.cutAt = null; this.air = false; this.again = false; this.luck = 0; this.past = false; }
+  stop() { this.b = null; this.side = this.was = 1; this.t = 0; this.took = TAKE; this.n = 0; this.next = null; this.met = 0; this.cutAt = null; this.air = false; this.again = false; this.luck = 0; this.past = this.touch = false; }
   get on() { return this.b !== null; }
   // the hand is not on the bar
   get free() { return this.b !== null && this.t < this.end + PUT * 0.8; }
   get last() { return this.took + this.b.hit + (this.b.shots - 1) * this.b.gap; }
   get end() { return this.cutAt ?? this.took + this.b.cycle + (this.b.shots - 1) * this.b.gap; }
   // luck: 0 to 1, this blow finds them when it is under the chance. past: it is going to miss, and the arm goes over them (swingArm.js)
-  begin(b, side, again = false) { this.luck = Math.random(); this.past = false; this.was = again ? this.side : side; this.b = b; this.side = side; this.t = 0; this.took = again ? 0 : TAKE; this.n = 0; this.next = null; this.met = 0; this.cutAt = null; this.air = false; this.again = again; }
+  // touch: it has met something, and the arm comes straight back instead of being carried on
+  begin(b, side, again = false) { this.luck = Math.random(); this.past = this.touch = false; this.was = again ? this.side : side; this.b = b; this.side = side; this.t = 0; this.took = again ? 0 : TAKE; this.n = 0; this.next = null; this.met = 0; this.cutAt = null; this.air = false; this.again = again; }
   // -> true when that counts as a blow: at once, or as soon as this one is over
   press(b, side) {
     if (!this.on) { this.begin(b, side); return true; }
