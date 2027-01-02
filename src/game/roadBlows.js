@@ -14,7 +14,8 @@ import { play } from '../ui/uiSound.js';
 // swing.js, the arm in swingArm.js. What a blow does goes the same way as a shot: aiHit,
 // damagePlayer, the crew's own rules, the wounds.
 //
-//   press()       the player swings (left button with the gun away, E at any time)
+//   press()       the player swings (left button with the gun away, E at any time). While the left button
+//                 stays down, whoever comes level within reach is hit, again and again
 //   update(dt)    everybody's arms, and the rivals who want to
 //   away()        the hand is off the bar
 // None of this in a race with other people on their own computers, and none against a boss.
@@ -66,7 +67,8 @@ export class RoadBlows {
     if (P.crashed || G.playerDowned) this.sw.stop(); else if (P.stunTimer > 0.3) this.sw.cut();
     const k = this.sw.step(dt), ride = G.playerRide; if (this.sw.blows) this.play(this.sw.b.air); for (let i = 0; i < k; i++) this.land();
     if (this.sw.on && !ride.arm) ride.arm = new SwingArm(G.playerPM); ride.sw = this.sw.on ? this.sw : null; ride.swAt = this.to && this.sw.on ? this.gap(this.me(), this.him(this.to)) : null; if (was && !this.sw.free && G.gunOut) G.drawT = 0.35; // the gun comes back up
-    const t = racing && !G.over && !P.crashed && !this.quiet ? this.near() : null; if (this.sw.on && !this.sw.n) this.sw.past = !!t && Math.sign(t.g.across) === this.sw.side && this.sw.luck * 100 >= this.odds(t.a); H.swings = !this.quiet; H.blow = t ? { name: t.a.name, arm: this.b.name, side: t.g.across > 0 ? 'l' : 'r', full: t.w === 'rider', chance: this.odds(t.a), missed: G.raceT - (this.missAt ?? -9) < 0.7, armor: clamp(t.a.armor / t.a.armorMax, 0, 1), hp: clamp(t.a.hp / t.a.hpMax, 0, 1), hit: G.raceT - (this.hitAt ?? -9) < 0.35 } : null;
+    const t = racing && !G.over && !P.crashed && !this.quiet ? this.near() : null; if (t?.w === 'rider' && G.input.hitHeld && !G.gunOut) this.press();
+    if (this.sw.on && !this.sw.n) this.sw.past = !!t && Math.sign(t.g.across) === this.sw.side && this.sw.luck * 100 >= this.odds(t.a); H.swings = !this.quiet; H.blow = t ? { name: t.a.name, arm: this.b.name, side: t.g.across > 0 ? 'l' : 'r', full: t.w === 'rider', chance: this.odds(t.a), missed: G.raceT - (this.missAt ?? -9) < 0.7, armor: clamp(t.a.armor / t.a.armorMax, 0, 1), hp: clamp(t.a.hp / t.a.hpMax, 0, 1), hit: G.raceT - (this.hitAt ?? -9) < 0.35 } : null;
     G.ais.forEach((a, i) => this.rival(a, i, dt, racing));
   }
   rival(a, i, dt, racing) {

@@ -12,6 +12,7 @@ export class Input {
     this.onRightClick = null; // draw / holster
     this.onMiddleClick = null; // wheel pressed
     this.fireHeld = false;    // true while the left button is down (auto weapons)
+    this.hitHeld = false;     // the same for the mouse alone: hit whoever comes into reach (roadBlows.js)
     this.midHeld = false;     // wheel pressed: bullet time, look back (same as SHIFT)
     this._down = (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -28,12 +29,12 @@ export class Input {
       if (e.button === 1) { e.preventDefault(); this.midHeld = true; this.onMiddleClick && this.onMiddleClick(); } // no browser autoscroll
       else if (e.button === 2) this.onRightClick && this.onRightClick();
       else if (e.button === 0) {
-        this.fireHeld = true;
+        this.fireHeld = this.hitHeld = true;
         this.onLeftClick && this.onLeftClick();
       }
     };
     this._mu = (e) => {
-      if (e.button === 0) this.fireHeld = false;
+      if (e.button === 0) this.fireHeld = this.hitHeld = false;
       if (e.button === 1) this.midHeld = false;
     };
     this.onWheel = null; // next / previous gun; returns false when the page may scroll instead
@@ -62,7 +63,7 @@ export class Input {
     window.addEventListener('contextmenu', this._ctx);
     window.addEventListener('blur', this._blur = () => {
       this.keys.clear();
-      this.fireHeld = this.midHeld = false;
+      this.fireHeld = this.hitHeld = this.midHeld = false;
     });
   }
 

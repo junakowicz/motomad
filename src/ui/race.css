@@ -61,6 +61,10 @@
 .h-sight .load, .h-sight .dry, .h-sight .ready { stroke: var(--amber); stroke-width: 2.2; } .h-sight .dry { stroke-width: 2.6; } .h-sight .ready { stroke: var(--s); }
 .h-sight path { stroke: var(--s); stroke-width: 2.2; transition: transform .1s; } .h-sight .dot { fill: var(--s); }
 .h-sight.on path { transform: translateY(2.5px); } .h-sight.hit { transform: scale(1.1); --s: #ffd9a0; }
+/* something to hit with, and somebody in reach: amber when only the bike would be hit, red when it is the rider */
+.h-hand { position: absolute; left: calc(var(--sight) * -.6); top: calc(var(--sight) * -.6); width: calc(var(--sight) * 1.2); height: calc(var(--sight) * 1.2); fill: none; overflow: visible; filter: drop-shadow(0 0 1px rgba(0,0,0,.9)); animation: h-draw .12s ease-out; --s: #e8b552; }
+.h-hand path { stroke: var(--s); stroke-width: 3; stroke-linecap: round; } .h-hand .rim { stroke: rgba(8,5,3,.5); stroke-width: 5.5; } .h-hand .way { fill: var(--s); stroke: none; } .h-hand circle { fill: var(--s); } .h-hand.on { --s: #ff4a28; } .h-hand.hit { --s: #ffd9a0; transform: scale(.86); }
+.h-hand + em { position: absolute; left: calc(var(--sight) * .72); top: calc(var(--sight) * .22); font: normal 14px/1 var(--cond); font-variant-numeric: tabular-nums; color: #f6ecd2; text-shadow: 0 0 2px #000, 0 1px 3px #000; }
 @keyframes h-draw { from { transform: scale(1.25); opacity: 0; } }
 .h-chip { width: 58px; margin: calc(var(--sight) * .33) 0 0 calc(var(--sight) * .56); opacity: .85; text-shadow: 0 0 2px #000, 0 1px 3px #000; }
 .h-chip b { display: block; font-family: var(--cond); font-size: 13px; line-height: 1.1; letter-spacing: .03em; white-space: nowrap; } .h-chip.mark b { color: #ff7a56; }

@@ -45,6 +45,7 @@ export const Ready = ({ hud, keys }) => {
   );
 };
 const REVS = 22;
+const HAND = 'M-10.9 13A17 17 0 0 1 -10.9 -13M10.9 -13A17 17 0 0 1 10.9 13'; // two brackets round a dot: nothing like the cross of the guns
 const PAID = /SCORE\s\+\d/; // something went down, and it counts
 const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER THE EDGE|CONTRACT FAILED|HARD LANDING)/;
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIVALS', kills: 'TAKE OUT RIVALS' };
@@ -62,7 +63,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
       const g = gameRef.current;
       if (g) {
         const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.mendT > 0}|${h.btNo}|${h.blow ? h.blow.side + h.blow.full + h.blow.hit + h.blow.missed : ''}`;
-        if (h.gunOut && root.current) for (const o of root.current.querySelectorAll('.h-aim, .h-chip')) { o.style.left = `${h.mouseX}px`; o.style.top = `${h.mouseY}px`; }
+        if ((h.gunOut || h.blow) && root.current) for (const o of root.current.querySelectorAll('.h-aim, .h-chip')) { o.style.left = `${h.mouseX}px`; o.style.top = `${h.mouseY}px`; }
         if (sign !== was || now - last > (lvl.rank < 2 ? 48 : 31)) {
           was = sign; last = now;
           setHud({ ...h, lapTimes: [...h.lapTimes] });
@@ -174,10 +175,17 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
 
       {hud.blow && !home && !run && ( // somebody close enough to hit, on that side of you
         <div className={`h-blow ${hud.blow.side} ${hud.blow.full ? '' : 'far'} ${hud.blow.hit ? 'hit' : ''}`} data-testid="blow">
-          <b>{hud.blow.name}<small>{hud.blow.missed ? 'MISSED' : `${hud.blow.chance}%`}</small></b>
+          <b>{hud.blow.name}{(hud.blow.missed || touch || hud.gunOut) && <small>{hud.blow.missed ? 'MISSED' : `${hud.blow.chance}%`}</small>}</b>
           <i className="arm"><u style={{ transform: `scaleX(${hud.blow.armor})` }} /></i>
           <i className="life"><u style={{ transform: `scaleX(${hud.blow.hp})` }} /></i>
           <span>{touch ? 'HIT' : hud.gunOut ? 'E' : 'LEFT CLICK'}: {hud.blow.arm}</span>
+        </div>
+      )}
+
+      {hud.blow && !hud.gunOut && !touch && !home && !run && ( // the gun is away and somebody is in reach: the crosshair says so, and which way the blow goes
+        <div className="h-aim" style={at} data-testid="hand-sight">
+          <svg className={`h-hand ${hud.blow.full ? 'on' : ''} ${hud.blow.hit ? 'hit' : ''}`} viewBox="-26 -26 52 52"><path className="rim" d={HAND} /><path d={HAND} /><path className="way" d="M-21.5 -5L-28 0L-21.5 5Z" transform={hud.blow.side === 'l' ? undefined : 'scale(-1 1)'} /><circle r="2.4" /></svg>
+          <em>{hud.blow.chance}%</em>
         </div>
       )}
 
