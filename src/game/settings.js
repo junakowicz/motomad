@@ -48,9 +48,9 @@ const level = (v) => {
 };
 
 // How hard it is belongs to the game that is played, so it has a record of its own (games.js). All the
-// rest belongs to the computer. In saves from before that, these three stand among the settings
-export const DIFFICULTY = ['riding', 'missiles', 'aggression'];
-export const difficulty = (d) => ({ riding: level(d?.riding) || NORMAL, missiles: level(d?.missiles), aggression: level(d?.aggression) });
+// rest belongs to the computer. In saves from before that, they stand among the settings
+export const DIFFICULTY = ['riding', 'fights', 'missiles', 'aggression'];
+export const difficulty = (d) => ({ riding: level(d?.riding) || NORMAL, fights: level(d?.fights) || NORMAL, missiles: level(d?.missiles), aggression: level(d?.aggression) }); // fights: what it does is in brawl/hard.js
 
 export function loadSettings() {
   let s = {};
@@ -64,7 +64,7 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  const { riding, missiles, aggression, ...rest } = s;
+  const { riding, fights, missiles, aggression, ...rest } = s;
   localStorage.setItem(HARD, JSON.stringify(difficulty(s))); localStorage.setItem(KEY, JSON.stringify(rest));
   globalThis.dispatchEvent?.(new Event('motomad-settings')); // the FPS meter is on every screen and hears it at once
 }

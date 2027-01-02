@@ -47,7 +47,7 @@ export class GameAudio {
       const c = this.ctx; if (c.state === 'running' || c.state === 'closed') return;
       if (c.currentTime > 0 || performance.now() - this.born < 1000) { c.resume().catch(() => {}); return; }
       this.dispose(); // it never ran, and everything meant to be heard since would come out of it at once: a new one instead
-      this.crashes = this.tyres = this.whine = this.autos = this.aiEngines = null; // what was only made when it was needed
+      this.crashes = this.tyres = this.whine = this.autos = this.aiEngines = this.hitPanner = this.rocketVoices = this.wind = null; // what was only made when it was needed
     }
     if (typeof AudioContext === 'undefined') return;
     try {

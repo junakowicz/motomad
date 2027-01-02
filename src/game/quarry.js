@@ -1,3 +1,4 @@
+import { payMore } from './perks.js';
 import { ROADS, fuelCost, roadsFrom, saveRpg } from './rpg.js';
 
 // ---------------------------------------------------------------------------
@@ -33,7 +34,7 @@ export const toHit = (town) => { const k = quarryOf(town); return `hit ${needOf(
 // (brawl/ladder.js), WINS fights won in it will do. The hunt counts everywhere all the same. howTrust: said in half a sentence, for notes
 export const STANDS = ['gorge', 'pinehollow', 'highcliff', 'gullport', 'noon', 'kampong', 'marrow'], WINS = 2, RINGS = ['ember', 'neon', 'lowwater'];
 export const howTrust = (town, at = 'there') => `${STANDS.includes(town) ? 'stand up for the town in a fight, or ' : RINGS.includes(town) ? `win ${WINS === 2 ? 'two' : WINS} fights in the pit, or ` : ''}go hunting ${at} and ${toHit(town)}`;
-export const huntPay = (s, kind, hits) => Math.round(hits * QUARRY[kind].pay * (s.perks.includes('scraprat') ? 1.3 : 1));
+export const huntPay = (s, kind, hits) => Math.round(hits * QUARRY[kind].pay * payMore(s));
 export function payHunt(s, kind, hits, town = s.location) {
   const n = { ...s, scrap: s.scrap + (paysHunt(s) ? huntPay(s, kind, hits) : 0), hunted: s.legsRidden };
   if (hits >= needOf(kind)) n.vouch = { ...s.vouch, [town]: 1 };

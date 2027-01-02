@@ -26,9 +26,9 @@ const SOLID = [1, 1, 1.1, 1.2, 1.3, 1.4, 1.5]; // plate and life against those o
 const MOUNTS = [0, 0, 0, 0, 1, 2, 3];          // the gun on the bikes of the two best
 const WAIT = [0, 0, 2, 3, 3, 4, 4];            // how many wait for you
 const BACK = [0, 18, 26, 34, 40, 46, 52];      // metres behind them that they still look for you
-const AIM = [1, 1, 1.15, 1.3, 1.35, 1.4, 1.45]; // how well they shoot
+const AIM = [1, 1, 1.15, 1.3, 1.35, 1.4, 1.45]; // how well they shoot. How often they hit you goes by the square of it (aiFire in Game.js)
 const KEEN = [1, 1, 0.85, 0.75, 0.7, 0.65, 0.6]; // how long they wait between two shots
-const HURTS = [14, 14, 18, 21, 22, 18.5, 21];   // what a pistol would take there. In your hand it takes 25 from them, so nobody is better off than you
+export const HURTS = [14, 14, 18, 21, 22, 18.5, 21];   // what a pistol would take there. In your hand it takes 25 from them, so nobody is better off than you
 const GETS = 1.3, BASE = 14;
 
 export const armsOf = (area) => { const l = KINDS.filter((g) => (FROM[g] || 1) <= area); return l.slice(area > 5 ? -2 : -3); };

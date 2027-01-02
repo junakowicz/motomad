@@ -20,6 +20,7 @@ import { getEquippedWeapon, handGun, WEAPONS, UNIQUES, weaponBase, gunModel, loa
 import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
 import { RoadGuns } from './roadguns.js';
+import { RoadBlows } from './roadBlows.js';
 import { isHard, rideFor, rivalBike, workOf } from './regions.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
@@ -54,10 +55,12 @@ import { Watch } from './watch.js';
 import { Flesh } from './life.js';
 import { lentTo, withYou } from './faction.js';
 import { gainXp, loadRpg } from './rpg.js';
-import { SCORE_XP } from './skills.js';
+import { SCORE_XP, armOf, nameOf } from './skills.js';
+import { METAL, calmOf, inFives, shotOdds, theirOdds } from './chance.js';
 import { CrewRide, castOf, dressFriend, gunOf, regulars, startGrid } from './crewRide.js';
 
 const PHYS_DT = 1 / 120;
+const OWN_WAY = new Set(['seek', 'shove', 'turn', 'well', 'grow']), NOBODY = { best: null, bestT: 0, bestZone: null }; // guns without a chance to hit (lostGuns.js, bitoActs.js)
 export const AI_NAMES = RIVALS.map((r) => r.name);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const _tail = new THREE.Vector3();
@@ -116,6 +119,7 @@ export class Game {
     this.armourScale = (1 - 0.18 * up.armour) * pmod.armour;
     this.immunTime = 5 + up.armour;
     this.focusMul = (1 + 0.3 * up.focus) * pmod.focus;
+    this.arms = this.career.skills; this.calm = calmOf(this.arms.focus, pmod.focus); // what counts for the chance to hit (chance.js)
     this.draftMul = pmod.draft;
     this.selfStunMul = pmod.selfStun;
     this.trackDef = arena ? arena.def : reverse ? reverseTrack(getTrack(trackId)) : getTrack(trackId);
@@ -123,7 +127,7 @@ export class Game {
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
     this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e, wild ? (own, n) => { const bike = rideFor(own, n, town, hard); return { bike, engine: workOf(bike, town, hard) }; } : null)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field(wild ? { ...up, engine: 0, tires: 0, brakes: 0 } : up, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even, (this.local = wild ? new RoadGuns(town, contract?.type) : null)); // what they have bought since you started (keepup.js)
+    this.field = arena ? null : this.net ? this.net.field() : new Field({ ...up, ...(wild && { engine: 0, tires: 0, brakes: 0 }), skills: this.career.skills }, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even, (this.local = wild ? new RoadGuns(town, contract?.type) : null)); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -397,6 +401,7 @@ export class Game {
       cd: 6 + i * 0.8 + Math.random() * 3, aimT: 0, hideT: 0, target: null,
     }));
     this.playerImmunT = 0;
+    this.blows = new RoadBlows(this, pmod); // what they hit each other with from the saddle
 
     this.input = new Input();
     this.input.attach();
@@ -415,7 +420,7 @@ export class Game {
       this.audio.ensure();
       this.audio.beep(this.gunOut ? 700 : 500, 0.06);
     };
-    this.input.onLeftClick = () => this.tryShoot();
+    this.input.onLeftClick = () => (this.gunOut ? this.tryShoot() : this.blows.press()); // the gun is put away: whatever else you have
     // bullet time needs the gun: draw it for the ride, and put it away after
     this.input.onMiddleClick = () => {
       if (this.gunOut || this.paused || this.raceT < 0 || this.over || this.player.crashed) return;
@@ -431,6 +436,7 @@ export class Game {
     this._keydown = (e) => {
       if (e.key === 'm' || e.key === 'M') this.audio.muted = !this.audio.muted;
       if ((e.key === 'c' || e.key === 'C') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) this.nextView();
+      if ((e.key === 'e' || e.key === 'E') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) this.blows.press();
       // 1-5 swap between the guns you have with you mid-ride (Tyrian style). Each key cycles
       // its frame: relics first (some frames carry two), factory gun last.
       const wi = parseInt(e.key, 10);
@@ -532,7 +538,7 @@ export class Game {
     this._lastGear = 1;
     this.revs = 0; this._revCut = 0;
     this.gunOut = false;
-    this.playerRide?.reset(); this.autoGun?.reset(); this.rivalGuns?.reset(); this.lost.reset();
+    this.playerRide?.reset(); this.autoGun?.reset(); this.rivalGuns?.reset(); this.lost.reset(); this.blows?.reset();
     this.shootCd = 0;
     this.hud.hitT = this.hud.mendT = 0;
     this.shake = 0;
@@ -730,7 +736,7 @@ export class Game {
     }
 
     const rawInput = this.input.update(dt);
-    rawInput.oneHanded = this.gunOut; // pistol drawn = one hand on the bars
+    rawInput.oneHanded = this.gunOut || this.blows.away(); // pistol drawn, or something to hit with = one hand on the bars
     this.shootCd = Math.max(0, this.shootCd - dt);
     this.drawT = Math.max(0, this.drawT - dt);
     const racing = this.raceT >= 0 && !this.hud.finished;
@@ -961,12 +967,12 @@ export class Game {
         const closest = Math.sqrt(Math.max(0, tv.lengthSq() - t * t));
         if (closest < 1.8) { bt = t; tgt = ai; }
       }
-      if (aim.best?.friend) tgt = aim.best; // the sight and the name must not disagree about this one
+      if (aim.best?.friend || aim.bestZone === 'rider') tgt = aim.best; // the sight and the name must not disagree about this one
       if (tgt) {
         this.hud.targetInfo = {
           name: tgt.name || 'RIDER',
           armor: tgt.armor, armorMax: tgt.armorMax,
-          hp: tgt.hp, hpMax: tgt.hpMax, rides: tgt.bikeName || null, side: tgt.side,
+          hp: tgt.hp, hpMax: tgt.hpMax, rides: tgt.bikeName || null, side: tgt.side, chance: tgt.friend ? null : this.oddsOn(aim, this.weapon),
         };
       }
     }
@@ -977,6 +983,7 @@ export class Game {
     this.pushApart(simDt);
     this.updateVisuals(simDt);
     if (racing && this.raceT > 2) this.updateCombat(simDt);
+    this.blows.update(simDt, racing);
     this.net?.speak(); if (this.net && document.hidden && !this.settling) return; // nobody is looking, but the race goes on
     const seenS = (this.net || this.watch)?.at ?? this.player.info.s, wsm = this.track.sampleAt(seenS);
     this.world.headlight(this.player.x, this.player.y, this.player.z, this.player.heading);
@@ -1582,7 +1589,7 @@ export class Game {
 
   tryShoot() {
     if (this.net && !this.net.own) return this.mine(() => this.tryShoot());
-    if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused ||
+    if (!this.gunOut || this.drawT > 0 || this.shootCd > 0 || this.paused || this.blows?.away() ||
         this.over || this.raceT < 0 || this.player.crashed) return;
     if (this.haul?.o.quiet) { this.haul.say('NO GUNS IN THIS RACE'); return; }
     const w = this.weapon;
@@ -1609,23 +1616,46 @@ export class Game {
     this.shake = Math.max(this.shake, { pistol: 0.16, smg: 0.1, scatter: 0.42, rail: 0.4, thumper: 0.45 }[w.base || w.id] ?? 0.2);
     this.camKick = (this.camKick || 0) + 0.02 * (this.playerRider.gun?.kick.body || 0.3);
 
-    // each pellet is its own ray inside the weapon's cone
-    const ends = this.net ? (this._ends = []) : null;
+    // each pellet is its own ray inside the weapon's cone. With a rider in the sight the chance takes the place of the cone: each pellet has its own, and those that hit do it within a hand of where you point
+    const ends = this.net ? (this._ends = []) : null, seen = this.pickTarget(origin, dir, w.range || 160), odds = (seen.odds = this.oddsOn(seen, w)), wide = odds === null ? w.spread : Math.min(w.spread, 0.18 / seen.bestT);
     for (let pk = 0; pk < w.pellets; pk++) {
       const d2 = dir.clone();
-      if (w.spread) {
-        d2.x += (Math.random() - 0.5) * 2 * w.spread;
-        d2.y += (Math.random() - 0.5) * 2 * w.spread;
-        d2.z += (Math.random() - 0.5) * 2 * w.spread;
+      if (wide) {
+        d2.x += (Math.random() - 0.5) * 2 * wide;
+        d2.y += (Math.random() - 0.5) * 2 * wide;
+        d2.z += (Math.random() - 0.5) * 2 * wide;
         d2.normalize();
       }
-      this.firePellet(origin, d2, muzzle, w);
+      this.firePellet(origin, d2, muzzle, w, odds === null ? undefined : this.comes(origin, d2, w, seen));
     }
     if (ends) { this._ends = null; this.net.shot(w, ends); }
   }
 
-  // what a round down this line would hit: the gun and the sight both ask here
-  pickTarget(origin, dir, RANGE) {
+  // the chance that a round of this gun hits the rider in the sight, per cent. The sight shows it and the shot rolls it.
+  // null: nobody on a bike, or a gun that goes its own way: what it throws looks for somebody itself, sticks, or works all round where it lands
+  oddsOn({ best, bestZone }, w) {
+    if (bestZone !== 'rider' || OWN_WAY.has(w.act)) return null; const P = this.player, p = best.pose(), dx = p.x - P.x, dz = p.z - P.z, k = armOf(w);
+    return inFives(shotOdds({ arm: this.arms[k], skill: nameOf(k), calm: this.calm, base: w.base || w.id, spread: w.spread, dist: Math.hypot(dx, p.y - P.y, dz),
+      lean: P.visLean, back: dx * Math.sin(P.heading) + dz * Math.cos(P.heading) < 0, slow: this.btActive && !this.net, down: best.stunTimer > 0 }).chance); // with others on the road nothing slows down
+  }
+
+  // What a round down this line comes to: pickTarget, and then the chance. Whoever it misses it strikes on the bike under them, or it goes past
+  // and may find what is behind them. Never one of yours, no sight could have warned you, and never the same one after all.
+  // seen: what pickTarget has said already, with the chance that stood at the sight when the trigger was pulled: all pellets of a shot have the same
+  comes(origin, dir, w, seen = null) {
+    const range = w.range || 160; let T = seen && !seen.best?.eliminated ? seen : this.pickTarget(origin, dir, range), d = dir, past = null, at = null;
+    for (let odds; (odds = T.odds ?? this.oddsOn(T, w)) !== null && Math.random() * 100 >= odds;) {
+      const ai = T.best, p = ai.pose(), x = p.x - origin.x, z = p.z - origin.z, far = Math.hypot(x, z) || 1;
+      if (!w.boom && Math.random() < METAL) return { best: ai, bestZone: 'bike', end: new THREE.Vector3(p.x - (x / far) * 0.45, p.y + 0.35 + Math.random() * 0.4, p.z - (z / far) * 0.45) }; // on the side it came from
+      const gap = w.boom ? w.blast + 3 + Math.random() * 4 : 5 + Math.random() ** 2 * 30 + far * 0.15, side = (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 0.8), k = (far + gap) / far; // onto the road beside and behind them. What bursts does it where it can't reach them
+      at = new THREE.Vector3(origin.x + (x - (z / far) * side) * k, 0, origin.z + (z + (x / far) * side) * k); at.y = this.roadY(at.x, at.z, { hint: this.player.info.hint });
+      (past ||= new Set(this.ais.filter((a) => a.friend))).add(ai); d = at.clone().sub(origin); const long = d.length(); d.divideScalar(long); T = w.boom ? NOBODY : this.pickTarget(origin, d, long, past);
+    }
+    return { best: T.best, bestZone: T.bestZone, end: T.best ? origin.clone().addScaledVector(d, T.bestT) : at || origin.clone().addScaledVector(d, range) };
+  }
+
+  // what a round down this line would hit: the gun and the sight both ask here. past: who it has gone past already
+  pickTarget(origin, dir, RANGE, past = null) {
     const LAUNCHER_RANGE = 320; // towers are engageable before they can fire
     // hit zones: opponent RIDER (stun), opponent MACHINE (sparks), a
     // TANKER/GUNSHIP/LAUNCHER (chip its hit points), or a BARREL (boom)
@@ -1638,7 +1668,7 @@ export class Game {
       return closest < r * (this.fat || 1) ? t : null;
     };
     for (let i = 0; i < this.ais.length; i++) {
-      const ai = this.ais[i]; if (ai.eliminated) continue; // no shooting parked riders
+      const ai = this.ais[i]; if (ai.eliminated || past?.has(ai)) continue; // no shooting parked riders
       // a ball round the pair of them says who is worth a closer look, and the
       // outline of the two (aimshape.js) says whether that is flesh or metal
       const p = ai.pose();
@@ -1746,12 +1776,11 @@ export class Game {
     return true;
   }
 
-  firePellet(origin, dir, muzzle, w) {
-    const RANGE = w.range || 160;
-    const { best, bestT, bestZone } = this.pickTarget(origin, dir, RANGE);
-    const end = new THREE.Vector3().copy(origin).addScaledVector(dir, best ? bestT : RANGE);
+  // T: what comes of it, when that has been settled already. Gives it back
+  firePellet(origin, dir, muzzle, w, T = this.comes(origin, dir, w)) {
+    const { best, bestZone, end } = T;
     if (!w.act) this.spawnTracer(muzzle, end); this._ends?.push(end.clone());
-    if (w.special && this.lost.own.lie(best, bestZone, end, w)) return; // it says bang, and means it later
+    if (w.special && this.lost.own.lie(best, bestZone, end, w)) return T; // it says bang, and means it later
 
     const stun = this.gunStun * w.stun; if (bestZone === 'rider') this.harm.mark(origin, end);
     if (best?.friend) this.crew.shot(best, bestZone, end, w, stun);
@@ -1821,6 +1850,7 @@ export class Game {
     }
 
     if (w.boom) this.detonate(end, w, stun);
+    return T;
   }
 
   // the Thumper's slug detonates wherever it lands
@@ -2367,6 +2397,7 @@ export class Game {
         c.cd = Math.max(c.cd, 1.5);
         continue;
       }
+      if (ai.swinging) c.cd = Math.max(c.cd, 0.8); // the hand is busy (roadBlows.js)
       if (!c.target && c.cd <= 0) {
         let best = null, bestDp = 60;
         // package mode: the carrier is the priority target for everyone —
@@ -2421,9 +2452,10 @@ export class Game {
     const muzzle = new THREE.Vector3();
     mesh.rider.muzzle.getWorldPosition(muzzle);
     this.gunBlast(this.aiRides[i], muzzle, _dir.set(tp.x, tp.y, tp.z).sub(muzzle).normalize(), this.ais[i].speed);
-    const aim = c.target.isPlayer && !this.ais[i].friend && this.local ? this.local.aim : 1, hit = Math.random() < 0.6 * aim * clamp(1.25 - dist / 75, 0.25, 1); // in the hard parts of the wasteland they shoot better
-    // where did it land? ~40% rider (stun), else the machine (sparks only)
-    const riderHit = hit && Math.random() < 0.42 * aim;
+    // the same kind of chance as yours (chance.js). In the hard parts of the wasteland they shoot better, elsewhere they learn from you (keepup.js)
+    const me = this.ais[i], at = c.target.isPlayer && !me.friend, riderHit = Math.random() * 100 < theirOdds({ good: at ? (this.local?.aim ?? 1) ** 2 * (this.field?.aim ?? 1) : 1, guns: me.friend ? undefined : this.local?.arms,
+      base: weaponBase(me.cast.gun || 'pistol'), dist, lean: me.lean, down: (c.target.isPlayer ? this.player : c.target.ref).stunTimer > 0 });
+    const hit = riderHit || Math.random() < METAL; // some of the others land on the machine: sparks only
     const end = new THREE.Vector3(tp.x, tp.y, tp.z);
     if (riderHit) end.y += 0.3; // chest high
     else if (hit) { end.y -= 0.1 + Math.random() * 0.4; end.addScaledVector(_dir.subVectors(end, muzzle).normalize(), -0.45); } // on the metal, on the side it came from
@@ -2624,10 +2656,10 @@ export class Game {
       const mesh = this.aiMeshes[i], D = mesh.double, _d = _tail.copy(g.position).sub(this.camera.position), cd = _d.length(), behind = _d.dot(this._look) < -6;
       const l = D.pick(cd, lvl.px); D.show(l); D.mesh.frustumCulled = !ai.fall; D.casts = cd < lvl.packSun; D.dark = lvl.rank > 2 ? 1 : 2; if (!l) setRiderLod(mesh.rider, cd > 26 ? 1 : 0);
       ride.skip = (ride.skip || 0) + dt; const every = behind ? 4 : l < 3 ? 1 : l < 4 ? 2 : 3;
-      if (every === 1 || (this._tick + i) % every === 0 || ai.aiming) {
+      if (every === 1 || (this._tick + i) % every === 0 || ai.aiming || ride.sw) {
         ride.update(Math.min(ride.skip, 0.1), {
           speed: ai.speed, lean: p.lean + ride.rock.x, yaw: ai.yawRate || 0, slip: 0, top: ai.vmax, pitch: g.rotation.x,
-          throttle: ai.throttleRamp, airborne: ai.airborne, heave: ai.springs && !ai.airborne ? ai.springs.y - ai.y : 0, onRoad: true, oneHand: ai.aiming, stun: ai.stunTimer > 0,
+          throttle: ai.throttleRamp, airborne: ai.airborne, heave: ai.springs && !ai.airborne ? ai.springs.y - ai.y : 0, onRoad: true, oneHand: ai.aiming || ai.swinging, stun: ai.stunTimer > 0,
           want: this.leanAhead(ai.s, ai.speed), look: this.lookAhead(ai.s, ai.speed) });
         ride.skip = 0; D.awake = true;
       }
@@ -2747,7 +2779,7 @@ export class Game {
     m.rotation.x = this.roadPitch(P.info.s, P.airborne ? P.pitch : null, ride, dt) + (P.airborne ? 0 : -P.wheelie);
     m.rotation.z = -lean - ride.staticTilt;
     m.updateMatrixWorld();
-    const show = this.gunOut; ride.wantGun = show;
+    const hits = this.blows.away(), show = this.gunOut && !hits; ride.wantGun = show;
     if (show) { const { origin, dir } = this.aimRay(); ride.aimPt.copy(origin).addScaledVector(dir, 50); }
     if (P.info.landed > 1.2 && P.info.landed !== this._landed) ride.land(P.info.landed); this._landed = P.info.landed;
     if (P.stunTimer > (this._stun || 0) + 0.15) ride.struck(clamp(P.stunTimer, 0.35, 1)); this._stun = P.stunTimer;
@@ -2755,7 +2787,7 @@ export class Game {
     ride.update(dt, {
       speed: P.speed, lean, yaw: P.yawRate, slip, top: P.spec.topSpeed, pitch: m.rotation.x, wheelie: P.wheelie,
       throttle: inp.throttle, brake: Math.max(inp.brake, inp.rear ? 0.4 : 0), steer: inp.steer, airborne: P.airborne, heave: P.springs && !P.airborne ? P.springs.y - P.y : 0, onRoad: P.info.onRoad,
-      oneHand: this.gunOut, stun: P.stunTimer > 0, want: this.leanAhead(P.info.s, P.speed), look: lean * 0.25 + this.lookAhead(P.info.s, P.speed) * 0.7 });
+      oneHand: this.gunOut || hits, stun: P.stunTimer > 0, want: this.leanAhead(P.info.s, P.speed), look: lean * 0.25 + this.lookAhead(P.info.s, P.speed) * 0.7 });
   }
 
   // --- the crash. The rider becomes fifteen linked masses thrown at the speed
@@ -2769,7 +2801,7 @@ export class Game {
     if (F) F.bike = new Tumble(m.position, F.v, m.rotation, -F.v.side);
     m.updateWorldMatrix(true, true); // don't detach off a stale matrix
     this.wreck.rest = restOn(m, r.group, this.wreck.side * -1.36);
-    this.playerRide.wantGun = false; r.gunUp = 0; r.gunMount.visible = false;
+    this.playerRide.wantGun = false; r.gunUp = 0; r.gunMount.visible = false; this.blows.sw.stop(); this.playerRide.arm?.hide();
     this.scene.attach(r.group); // keep world transform, leave the bike
     r.group.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     const vel = new THREE.Vector3(Math.sin(go) * v0 * 0.86, 2.2 + Math.min(2.6, v0 * 0.07) + (P.toss || 0), Math.cos(go) * v0 * 0.86); P.toss = 0; // some things throw you
@@ -3033,7 +3065,7 @@ export class Game {
   }
   // a perk goes up in the middle of a race, and counts from there
   gain(was, is) {
-    if (is.plate) this.armorMax += is.plate - was.plate; if (is.breach) this.breachMul *= is.breach / was.breach; if (is.focus) this.focusMul *= is.focus / was.focus;
+    if (is.plate) this.armorMax += is.plate - was.plate; if (is.breach) this.breachMul *= is.breach / was.breach; if (is.focus) { this.focusMul *= is.focus / was.focus; this.calm = calmOf(this.arms.focus, this.focusMul / (1 + 0.3 * this.fitted.focus)); }
     if (is.skyfire && !this.net) this.missileMul *= is.skyfire / was.skyfire; if (is.recharge) this.ammoRegen *= is.recharge / was.recharge; if (is.gunStun) this.gunStun *= is.gunStun / was.gunStun;
   }
 

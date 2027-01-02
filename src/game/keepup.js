@@ -2,7 +2,9 @@ import { UPGRADES, applyUpgrades, topOf } from './career.js';
 import { tuneBike } from './gear.js';
 import { BIKE_GUNS, handGun, loadArsenal, lvlOf } from './weapons.js';
 import { mountedGun } from './crewRide.js';
-import { PERKS_MOST } from './perks.js';
+import { PERKS_ROAD } from './perks.js';
+import { AIM, TOP, calmOf } from './chance.js';
+import { HIT, LIKE, armOf } from './skills.js';
 
 // ---------------------------------------------------------------------------
 // The others go shopping too. Whatever you own beyond the basics, the riders
@@ -22,10 +24,13 @@ import { PERKS_MOST } from './perks.js';
 //     the garage, parts out of the towns, and the perks. Tread for the rain and
 //     forks for the dirt help them where they help you, and whoever has learned
 //     to sit in a slipstream has shown them how.
-//   - They learn while you do. The more perks you have chosen, whichever they are, the
-//     closer they get to everything your machine can do (and with all of them, all the
-//     way), the sooner they are themselves again after a hit of yours, and the less they
+//   - They learn while you do. The more perks you have chosen, except those for the fights on foot, the
+//     closer they get to everything your machine can do (all the way if every choice you have
+//     was for the road. A second level counts like a new perk), the sooner they are themselves again after a hit of yours, and the less they
 //     wait between two shots (WISE).
+//   - What you have learned about aiming reaches them by half (EYE): the best of your weapon
+//     skills that goes with a gun you own, and FOCUS with all that adds to it. Against
+//     you they hit that much more often, and always less than you have gained by it.
 //   - Whoever has to be brought through safely (escort) owns nothing, so the ones
 //     after them wear what they always wore.
 //
@@ -38,9 +43,9 @@ import { PERKS_MOST } from './perks.js';
 const KEY = 'motomad-field';
 const PACE = 0.45; // of what is missing, after every race you finish
 const RIDE = 0.85, HIDE = 0.4, PUNCH = 0.7; // how much of your lead they make up in the end: on the road nearly all of it, or a bike with everything on it wins on its own
-const WISE = { stun: 0.2, rest: 0.2 }; // with all your perks: a fifth less of both. LEAD WRIST makes up for the first, no more
+const WISE = { stun: 0.13, rest: 0.13 }; // with all your perks: an eighth less of both, and never more than you can have yourself. Both levels of LEAD WRIST (16%) make up for all of the first, and its first level until you have chosen thirteen times for the road. DEADEYE (14%) is the same as the second
 const TOUGH = 1.5; // and never more plate and life than this many times the plain rider
-const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], KNACK = ['tow', 'dirt', 'wet'], ALL = [...DRIVE, ...KNACK, 'fire', 'body', 'mount', 'craft'];
+const DRIVE = ['topSpeed', 'accel', 'brake', 'grip', 'leanSpeed'], KNACK = ['tow', 'dirt', 'wet'], ALL = [...DRIVE, ...KNACK, 'fire', 'body', 'mount', 'craft', 'aim'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // what one full charge does to a rider, against the pistol you began with (1).
@@ -49,16 +54,19 @@ const bite = (w) => (6 * w.dmg * (w.pellets > 1 ? w.pellets * 0.7 : 1) * (w.boom
 // a relic at MK2 gets better at what only it does, and that is more than its damage says. 1 at MK1
 const more = (w) => (w.refund ? 1 + (w.refund - 8) * 0.06 : 1) * (w.nth ? 14 / w.nth : 1) * (w.both ? (1 + w.both) / 2.35 : 1) * (w.through ? 0.35 + w.through : 1) * (w.burn ? 1 + (w.burn - 3) * 0.04 : 1);
 const stats = (id, lvl) => handGun(id)?.levels[lvlOf(lvl) - 1];
+const EYE = 0.5; // and how much of what you have learned about aiming
 
 export function yours(up, mods = {}, a = loadArsenal()) {
   const one = Object.fromEntries(DRIVE.map((k) => [k, 1])), bike = tuneBike(applyUpgrades(one, up), mods, { rain: false, dirt: false });
   // the best you own, not the one in your hand: you can change it at any moment
   const gun = Math.max(1, ...Object.entries(a.owned).filter(([, l]) => l).map(([id, l]) => { const w = stats(id, l); return w ? bite(w) : 0; }));
+  // up.skills: the levels a healer taught (skills.js). Not known in a race with others, there only FOCUS counts
+  const arm = Math.max(0, ...Object.entries(a.owned).filter(([id, l]) => l && handGun(id)).map(([id]) => up.skills?.[armOf({ id, ...handGun(id) })] || 0)), calm = calmOf(Math.max(0, LIKE.indexOf(up.focus)), mods.focus ?? 1);
   const mount = Math.max(0, ...Object.entries(a.mounts || {}).filter(([id]) => BIKE_GUNS[id]).map(([, l]) => Math.min(3, l)));
   return {
     ...Object.fromEntries(DRIVE.map((k) => [k, bike[k]])), tow: mods.draft ?? 1, dirt: mods.dirt ?? 1, wet: mods.rain ?? 1,
     fire: gun * (((mods.charge ?? 1) + (mods.recharge ?? 1)) / 2) * (1 + 0.4 * (1 / (mods.gunCd ?? 1) - 1)) * (1 + 0.08 * up.gun) + (mount && 0.1 + 0.08 * mount),
-    body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount, craft: 1 + Math.min(1, (mods.perks || 0) / PERKS_MOST),
+    body: (190 + 30 * up.armour + (mods.plate || 0) + (mods.life || 0)) / 190, mount: 1 + mount, craft: 1 + Math.min(1, (mods.perks || 0) / PERKS_ROAD), aim: Math.min(TOP, AIM + HIT * arm + Math.max(0, calm)) / AIM, // how much more often you hit than somebody who has learned nothing
   };
 }
 
@@ -80,6 +88,7 @@ export class Field {
     this.drive = Object.fromEntries([...DRIVE, ...KNACK].map((k) => [k, 1 + ride * (now(k) - 1)]));
     this.tough = kind === 'escort' ? 1 : Math.min(TOUGH, 1 + HIDE * (at('fire') - 1));
     this.punch = 1 + PUNCH * (at('body') - 1);
+    this.aim = kind === 'escort' || local ? 1 : 1 + EYE * (at('aim') - 1); // how much more often they hit you. Out there it goes by the area (roadguns.js)
     this.rest = kind === 'escort' ? 1 : Math.max(1 - WISE.rest * wise, this.punch / at('body')); // never more lead in all than your plate and life make up for
     this.mount = kind === 'escort' ? 0 : Math.round(at('mount')) - 1;
     if (local) { this.tough = local.solid; this.punch = 1; this.rest = kind === 'escort' ? 1 : 1 - WISE.rest * wise; this.mount = local.mount; } // what you carry has nothing to do with it. What you have learned has

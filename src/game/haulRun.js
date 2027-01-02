@@ -24,6 +24,7 @@ import { opLine, opOf } from './ops.js';
 import { goOn, leftBy, pileFrom, takeAll, tell } from './brawl/spoils.js';
 import { bagCount, bagSize } from './barter.js';
 import { roadOf } from './brawl/road.js';
+import { payMore, richer, wiser } from './perks.js';
 import { tape } from './money.js';
 
 // ---------------------------------------------------------------------------
@@ -60,7 +61,6 @@ export const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'S
 export const storyOf = (on) => on?.script || TALES.find((t) => t.id === on?.id) || null;
 export const stageOf = (s) => { const on = s.haul?.on; return (on && storyOf(on)?.stages[on.at]) || null; };
 const on = (s) => s.haul.on, put = (s, o) => ({ ...s, haul: { ...s.haul, on: { ...s.haul.on, ...o } } });
-const WAGE = (s) => (s.perks?.includes('scraprat') ? 1.3 : 1);
 
 // ---- what a story may ask about. Several words, and all of them have to hold; a ! in front turns one round
 const NUMBERS = {
@@ -161,7 +161,7 @@ function fail(s, said, why = '', how = 'failed') {
 export const quit = (s) => fail(s, { how: 'quit', title: '', text: '', lines: [] }, '', 'quit');
 
 // what it brings in the end, for the board as well: { scrap, xp, each, relic, part, trust, get }. st: the end it came to
-export function payOf(story, s, st = null) { const P = { ...story.pay, ...(st && typeof st.pay === 'object' ? st.pay : {}) }, f = st && typeof st.pay === 'number' ? st.pay : 1, m = WAGE(s); return { ...P, scrap: Math.round((P.scrap || 0) * f * m), xp: Math.round((P.xp || 0) * f), each: P.each ? P.each * f * m : 0 }; }
+export function payOf(story, s, st = null) { const P = { ...story.pay, ...(st && typeof st.pay === 'object' ? st.pay : {}) }, f = st && typeof st.pay === 'number' ? st.pay : 1, m = payMore(s); return { ...P, scrap: Math.round((P.scrap || 0) * f * m), xp: wiser(s, (P.xp || 0) * f), each: P.each ? P.each * f * m : 0 }; }
 function close(s, said, real) {
   const st = stageOf(s), T = storyOf(on(s)), h = haulOf(s), P = payOf(T, s, st), got = [], L = on(s).load; let q = s;
   const scrap = P.scrap + Math.round(P.each * (L?.n || 0)); if (scrap) got.push(['good', `+${tape(scrap)}${P.each && L ? ` for ${L.n} ${things(L.good, L.n)}` : ''}.`]); q = both({ ...q, deeds: { ...q.deeds, contracts: (q.deeds?.contracts || 0) + 1 } }, scrap, P.xp);
@@ -230,7 +230,7 @@ export function rode(s, leg, results, earned, real = true) {
 const back = (s, o) => put({ ...s, location: o.here }, { here: o.here });
 
 // ---- a fight -------------------------------------------------------------------------
-export function fight(s, side) { const o = on(s), st = stageOf(s); let h = 0; for (const c of o.at) h = (h * 31 + c.charCodeAt(0)) >>> 0; return fightOf(st.fight, { town: o.here, k: o.m, side, seed: 1 + ((o.seed * 7 + (h % 9973) * 13) % 999983), met: o.faces || [] }); }
+export function fight(s, side) { const o = on(s), st = stageOf(s); let h = 0; for (const c of o.at) h = (h * 31 + c.charCodeAt(0)) >>> 0; return fightOf(st.fight, { town: o.here, k: o.m, side, seed: 1 + ((o.seed * 7 + (h % 9973) * 13) % 999983), met: o.faces || [], more: richer(s) }); }
 // you got away: it costs a chance, but nobody takes anything from you. It goes on where a lost fight does, unless the stage says otherwise (left)
 function gotAway(st, s) {
   const own = typeof st.left === 'string' ? { text: st.left } : st.left || {}, { text: _, load, loadBy, clockBy, ...v } = outcome(st.lost || st.won, s);
@@ -239,7 +239,7 @@ function gotAway(st, s) {
 // how: 'won', 'lost' or 'left'. out: Flesh.out(), used: what came out of the bag, down: the ones who are still lying there, mates: matesAfter()
 // look: the things stay where they are, and you go through them yourself (searched())
 export function fought(s, F, { how, out: left = null, used = {}, down = [], mates = null }, real = true, look = false) {
-  const o = on(s), st = stageOf(s), won = how === 'won', r = bodies(s, { how, out: left, used, mates }), lines = [], xp = won ? XP + 2 * down.length : 0; let q = { ...r.state, haul: s.haul };
+  const o = on(s), st = stageOf(s), won = how === 'won', r = bodies(s, { how, out: left, used, mates }), lines = [], xp = won ? wiser(s, XP + 2 * down.length) : 0; let q = { ...r.state, haul: s.haul };
   if (won) {
     q = learn(both(q, 0, xp), xp, lines); lines.unshift(['good', `+${xp} XP.`]); const L = leftBy(down); q = { ...q, road: { ...roadOf(q), on: null, pile: pileFrom('haul', L.things, look ? L.who : null) } }; const had = q.scrap, all = look ? { state: q, took: [] } : takeAll(q, real ? () => {} : null), took = all.took; q = look ? q : goOn(all.state);
     const n = q.scrap - had; q = both({ ...q, scrap: had }, n, 0); const better = took.filter((t) => !['scrap', 'junk', 'hide'].includes(t.k.split(':')[0])).map((t) => { const w = tell({ k: t.k, n: t.n }, q); const name = w.kind === 'good' ? things(w.id, t.n) : Cap(w.name); return t.n > 1 ? `${t.n} ${name}` : w.kind === 'good' ? `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}` : name; });

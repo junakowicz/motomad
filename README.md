@@ -89,13 +89,20 @@ HOME, once. The season is kept in `.lan/season.json`.
 | Esc | Pause. The camera goes slowly round your rider until you ride on (`orbit.js`) |
 | Right click | Draw / holster the pistol |
 | Mouse | Aim (reticle) |
-| Left click | Shoot |
+| Left click | Shoot. With the gun away: hit the rider next to you |
+| E | Hit the rider next to you, at any time |
 
 **The pistol — and everyone has one.** Right-click pulls a sidearm: the
 rider's arm sweeps up from the holster (~0.35 s before you can fire) and
 then tracks the mouse reticle. Two hit zones: tag the RIDER and their
 steering scrambles behind a red haze; hit the MACHINE and it's just sparks
-and a ping. The AI wants the win just as badly, clean or dirty — every rider
+and a ping. With the sight on a rider, a small number next to their name is your
+chance to hit (`src/game/chance.js`). It begins with 66 for everybody. Your skill in that
+kind of weapon, FOCUS, bullet time, being close and a stunned target raise it; distance,
+leaning and shooting behind you lower it. Every round has its own chance, and one in three
+misses strikes the bike, which does no damage. The others shoot by the same rule. Trucks,
+aircraft, rockets and bosses need no luck, only aim.
+The AI wants the win just as badly, clean or dirty — every rider
 periodically draws on whoever is directly ahead (you included), visibly
 raises the arm, and fires with distance-based accuracy, paying the same
 one-handed cornering penalty you do. Hold SHIFT with the gun out for
@@ -189,18 +196,22 @@ whole scene draws in a few hundred calls.
   and one logo for the whole team (`decals.js`, `livery.js`). Your riders carry
   it on a banner over the tail, so you know whom not to shoot.
 - **Skills and bike work** — things cost tape, skills cost points, and you get both
-  from people in towns. Every race gives experience, every level a skill point
-  (`skills.js`). The healer in any town teaches TOUGH, QUICK HANDS and FOCUS in
-  seven levels, each dearer than the one before. The mechanic works on engine, tyres
+  from people in towns. Every race gives experience, every level one to three skill points
+  (`skills.js`). The healer in any town teaches seven skills in seven levels each, and the
+  first levels cost the fewest points: TOUGH, QUICK HANDS and FOCUS, and the weapon skills
+  SHORT GUNS, LONG GUNS, ENERGY GUNS and MELEE. A level of a weapon skill lets you hit 4% more
+  often with that kind of weapon, a level of FOCUS 2% more often with all of them, on the
+  road and on foot. The mechanic works on engine, tyres
   and brakes in five levels, which belong to one bike and cost in proportion to its
   price (`costsOn` in `career.js`), and the dealer sells the
   factory guns (`career.js`, `weapons.js`). The speeds listed in `bikes.js` are
   with the engine at level 4: a bike is sold slower than that. The garage sells nothing: it shows what
   you have and takes you to whoever does the next step.
-- **Perks** — at sixteen levels, from 3 to 40, you choose one of three perks on
-  the map (`perks.js`). Somebody who wins four races in ten gets one about every
-  twelve rides, and the last when some 70% of the game are behind them. There are
-  24, and the strongest turn up last. Older saves keep the perks they have, and the
+- **Perks** — at 24 levels, from 3 to 68, you choose one of three perks on the map
+  (`perks.js`). There are 48, some for the road and some for the fights on foot, and each has
+  two levels. From the eleventh choice on, one of the three is the second level of a perk you
+  have; the strongest perks get theirs from the fifteenth on. All the numbers are in
+  `perks.js`, and the texts are made from them. Older saves keep the perks they have, and the
   rest is spread over the levels still to come. `/devsandbox` lists them all.
 - **Round numbers** — trucks, armour, aircraft, launchers, drones and door
   gunners you destroy are counted for good (`tally.js`). Every tenth (fifth of
@@ -403,6 +414,16 @@ whole scene draws in a few hundred calls.
   the right one to turn it, and use the wheel to zoom. On a touch screen two fingers move and zoom
   and one turns. The view stays where you put it, and goes along only as far as it must when
   somebody acts outside the picture. C, or the button with four corners, shows everybody again.
+- **The chance to hit on foot** (`odds()` in `brawl/rules.js`) — it begins with the same 66,
+  and your skill with that kind of weapon and FOCUS are added. Distance, cover, somebody
+  in the way, an enemy next to you, a hurt arm and action points the other one has kept are
+  taken off, and so is a part of the body you aim at. It is never below 5 or above 95%. The
+  line above the buttons shows the sum.
+- **How hard the fights on foot are** (`brawl/hard.js`) — FIGHTS ON FOOT in the settings, from
+  1 to 10. It changes how well the others aim, how hard they hit and how much life and armour
+  they have, and never who stands there or anything of yours. The page before a fight already
+  counts it when it says who is stronger. A program that plays them wins about 89% at 3, 61% at 5,
+  40% at 7 and 13% at 10.
 - **Weapons in a fight on foot** — WEAPONS (G) lists every gun and melee weapon you own, with
   what each does. Changing costs 1 action point and all guns share one charge. Guns lent to the
   crew are not on the list, and the gun you carry on the road stays the same.
@@ -412,6 +433,11 @@ whole scene draws in a few hundred calls.
   upgrades it twice, and enemies carry them and leave them behind. The garage page MELEE says
   which one you start a fight with. In `/devsandbox` they are under **Ordinary hits** → BY HAND
   and in the pit page.
+- **Melee on the road** (`swing.js`, `swingArm.js`, `roadBlows.js`) — the weapon you start a fight
+  on foot with is on the bike too. Ride up beside somebody and hit: the number next to their
+  name is your chance. A hit does the same damage to armour and life as on foot and throws the
+  bikes apart; somebody who is not level with you only has their bike hit. Rivals do the same
+  with what people in that area carry. There is none of it online, in arenas and in quiet races.
 - **What the fallen leave** (`spoils.js`, `search.js`, `src/ui/Search.jsx`) — after a won fight on
   foot, on the road, in a pit or on a long haul, the picture stays and everybody who is still
   lying there has their name over them. Click one of them and their things are on a counter like
@@ -490,9 +516,9 @@ whole scene draws in a few hundred calls.
   the line wins. Riders who are out and your own crew don't count as somebody
   behind you (`package.js`). The HUD tracks the carrier and the minimap marks
   the crate.
-- **Settings** — difficulty dials (main menu): rival skill from 1 to 10,
+- **Settings** — difficulty dials (main menu): rival skill and fights on foot from 1 to 10,
   missile fire rate and rival gunfire from OFF to 10, and 5 is normal. Every
-  saved game keeps its own three numbers. All other settings are shared.
+  saved game keeps its own four numbers. All other settings are shared.
 - **Detail** — AUTO, HIGH, MEDIUM, LOW, LOWEST and POTATO (`detail.js`). AUTO
   finds out what the machine can take and remembers it. POTATO is for weak
   laptops: rivals exist only as their simplified copies (`Double.only()` in
@@ -563,8 +589,8 @@ whole scene draws in a few hundred calls.
   behind, at 5 a clean ride is only a second or two ahead of the best of them, at 8
   they have the same with every upgrade at once, at 9 and 10 3 and 6 % more engine,
   speed, tyre and brake.
-  They learn with your perks as well (`WISE`): the more you have chosen, the closer
-  they come, up to all of it with sixteen. They also get over a hit up to a fifth
+  They learn with your perks for the road as well (`WISE`): the more of them you have chosen,
+  the closer they come, up to all of it with 24. Perks for the fights on foot do not count. They also get over a hit up to a fifth
   sooner and shoot up to a fifth more often, but never so much that your armour and
   life do not make up for it
 - 12 AI opponents with corner-speed lookahead, paced off a simulated ideal

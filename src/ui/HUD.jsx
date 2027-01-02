@@ -40,7 +40,7 @@ export const Ready = ({ hud, keys }) => {
         <div className={`h-bt h-shot ${gun >= 1 ? 'full' : 'wait'}`} data-testid="gun-ready"><span className={name.length > 15 ? 'long' : ''}>{name}</span><em>{gun >= 1 ? 'READY' : 'WAIT'}</em><i><u style={{ transform: `scaleX(${gun})` }} /></i></div>
         {!hud.net && <div className={`h-bt ${hud.bt ? 'run' : full ? 'full' : 'wait'} ${hud.btNo ? 'no' : ''}`} data-testid="bt-ready"><span>BULLET TIME</span><em>{hud.bt ? 'ON' : full ? 'READY' : <Num>{`${hud.btWait} s`}</Num>}</em><i><u style={{ transform: `scaleX(${bt})` }} /></i></div>}
       </div>
-      {keys && hud.gunOut && <span className="keys">{hud.net ? 'SHIFT or wheel press looks back, ' : 'SHIFT or wheel press slows time, '}wheel or 1 to 5 swaps gun</span>}
+      {keys && hud.gunOut && <span className="keys">{hud.net ? 'SHIFT or wheel press looks back, ' : 'SHIFT or wheel press slows time, '}wheel or 1 to 5 swaps gun{hud.swings ? ', E hits the rider next to you' : ''}</span>}
     </div>
   );
 };
@@ -50,7 +50,7 @@ const HURT = /^(ROCKET! TURN|GRENADE|BLAST|SHOT|CRASHED|ARMOR|RIDER DOWN|OVER TH
 const JOB = { launchers: 'DESTROY ROCKET TOWERS', gunships: 'SHOOT DOWN AIRCRAFT', vertibirds: 'SHOOT DOWN VERTIBIRDS', hunters: 'SHOOT DOWN HUNTER DRONES', drones: 'SHOOT DOWN BOMB DRONES', hits: 'HIT RIVALS', kills: 'TAKE OUT RIVALS' };
 const plain = (m) => m.replace(/\s*—\s*/g, ', ').replace(/ARMOR/g, 'ARMOUR').replace(/!$/, '');
 
-export default function HUD({ gameRef, onRestart, onExit, season, place, leg, net = null }) {
+export default function HUD({ gameRef, onRestart, onExit, season, place, leg, net = null, touch = false }) {
   const [hud, setHud] = useState(null);
   const [mini, setMini] = useState(null), root = useRef(null);
 
@@ -61,7 +61,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
     const tick = (now) => {
       const g = gameRef.current;
       if (g) {
-        const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.mendT > 0}|${h.btNo}`;
+        const h = g.hud, sign = `${h.mode}|${h.message}|${h.small}|${h.countdown}|${h.gunOut}|${h.finished}|${h.note?.text}|${h.hitT > 0}|${h.mendT > 0}|${h.btNo}|${h.blow ? h.blow.side + h.blow.full + h.blow.hit + h.blow.missed : ''}`;
         if (h.gunOut && root.current) for (const o of root.current.querySelectorAll('.h-aim, .h-chip')) { o.style.left = `${h.mouseX}px`; o.style.top = `${h.mouseY}px`; }
         if (sign !== was || now - last > (lvl.rank < 2 ? 48 : 31)) {
           was = sign; last = now;
@@ -172,6 +172,15 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
 
       {jobs.length > 0 && !home && !run && <div className="h-jobs">{jobs.map(([a, b, hot, bar], i) => <div key={i} className={`h-job ${hot ? 'hot' : ''}`}><b>{a}</b>{b && <span><Num>{b}</Num></span>}{bar != null && <i><u style={{ transform: `scaleX(${bar})` }} /></i>}</div>)}</div>}
 
+      {hud.blow && !home && !run && ( // somebody close enough to hit, on that side of you
+        <div className={`h-blow ${hud.blow.side} ${hud.blow.full ? '' : 'far'} ${hud.blow.hit ? 'hit' : ''}`} data-testid="blow">
+          <b>{hud.blow.name}<small>{hud.blow.missed ? 'MISSED' : `${hud.blow.chance}%`}</small></b>
+          <i className="arm"><u style={{ transform: `scaleX(${hud.blow.armor})` }} /></i>
+          <i className="life"><u style={{ transform: `scaleX(${hud.blow.hp})` }} /></i>
+          <span>{touch ? 'HIT' : hud.gunOut ? 'E' : 'LEFT CLICK'}: {hud.blow.arm}</span>
+        </div>
+      )}
+
       {hud.gunOut && (
         <>
           <div className="h-aim" style={at}>
@@ -188,6 +197,7 @@ export default function HUD({ gameRef, onRestart, onExit, season, place, leg, ne
               {hud.targetInfo.rides && <small>{hud.targetInfo.rides}</small>}
               <i className="arm"><u style={{ transform: `scaleX(${hud.targetInfo.armor / hud.targetInfo.armorMax})` }} /></i>
               <i className="life"><u style={{ transform: `scaleX(${hud.targetInfo.hp / hud.targetInfo.hpMax})` }} /></i>
+              {hud.targetInfo.chance != null && <em data-testid="hit-chance">{hud.targetInfo.chance}%</em>}
             </div>
           )}
           {prey && <div className="h-chip" style={at}><b>{prey[0]}</b><i className="chg"><u style={{ transform: `scaleX(${prey[1].hp / prey[1].max})` }} /></i></div>}

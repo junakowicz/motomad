@@ -24,7 +24,7 @@ import { payFor, relic, spent, won } from './iron.js';
 import { comeOut } from './life.js';
 import { rollRoad } from './brawl/road.js';
 import { counted } from './plot.js';
-import { PERKS, perkMods, spread } from './perks.js';
+import { PERKS, fuelLess, payMore, perkMods, spread, wiser } from './perks.js';
 import { levelFromXp, sound, xpForLevel } from './skills.js';
 
 const KEY = 'motomad-rpg';
@@ -153,8 +153,7 @@ export function roadsFrom(loc) {
 }
 
 export function fuelCost(road, state) {
-  const mul = state.perks.includes('wastelander') ? 0.75 : 1;
-  return Math.round(road.km * 2 * mul);
+  return Math.round(road.km * 2 * fuelLess(state));
 }
 
 // -------------------------------------------------------------- perks: perks.js
@@ -200,8 +199,11 @@ function ironJob(loc, state) {
 // ---- small fields: a handful of riders instead of twelve, and what you have to
 // do about them. foes are indices in rivals.js; your crew rides along (not in a
 // duel) and never counts as one of them.
+// How many of them there are at most: a beginner hits two times in three at best (chance.js), and five were more than one charge after the other could do
+const gangFor = (xp) => { const l = levelFromXp(xp); return l < 6 ? 3 : l < 10 ? 4 : 5; };
 const COUNT = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'], low = (t) => t.toLowerCase(), named = (t) => low(t).replace(/(^| |-)\w/g, (q) => q.toUpperCase());
-function fieldJob(type, road, rnd, n = 3 + Math.floor(rnd() * 3)) {
+function fieldJob(type, road, rnd, n = 3 + Math.floor(rnd() * 3), most = 5) {
+  n = Math.min(n, most);
   const to = SETTLEMENTS[road.dest].name, all = AI_NAMES.map((_, i) => i), foes = [];
   const draw = (k, pool) => { for (let i = 0; i < k; i++) foes.push(...pool.splice(Math.floor(rnd() * pool.length), 1)); };
   if (type === 'duel') {
@@ -290,7 +292,7 @@ function plainJob(type, road, rnd, state) {
     };
   }
   if (type === 'kills') {
-    const n = 1 + Math.floor(rnd() * 3); // anybody will do, unlike the assassin's mark
+    const n = Math.min(1 + Math.floor(rnd() * 3), gangFor(state.xp) - 1); // anybody will do, unlike the assassin's mark
     return {
       type, road, n, reward: [80, 140, 210][n - 1], xp: [110, 170, 250][n - 1],
       title: `${['ONE RIDER', 'TWO RIDERS', 'THREE RIDERS'][n - 1]} TO STOP ON ${destName} ROAD`,
@@ -349,14 +351,14 @@ export function contractsAt(loc, state) {
   // one job with a small field, always; what it is and where it goes changes with every ride
   let s2 = (seed ^ (loc.charCodeAt(loc.length - 1) * 7919 + state.legsRidden * 104729)) >>> 0;
   const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; }; r2();
-  const kinds = ['purge', 'duel', 'purge', 'escort'], jobs = [...slots.values(), fieldJob(kinds[(state.legsRidden + loc.length) % 4], roads[Math.floor(r2() * roads.length)], r2)];
+  const kinds = ['purge', 'duel', 'purge', 'escort'], jobs = [...slots.values(), fieldJob(kinds[(state.legsRidden + loc.length) % 4], roads[Math.floor(r2() * roads.length)], r2, undefined, gangFor(state.xp))];
   if (state.gear?.includes('guildpapers')) jobs[jobs.length - 1].reward = Math.round(jobs[jobs.length - 1].reward * 1.25);
   if (iron) jobs.unshift(iron);
   jobs.unshift(...roads.map((r) => roadClaim(r, state)).filter(Boolean)); // the roads still to win from here
   // and the jobs that pay with a part somebody has asked you for: they stay up until you have it
   const list = wares(state), known = (item) => list.some((w) => w.id === item && w.known && !w.own);
   for (const id of partJobs(loc, state, known)) {
-    const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2);
+    const c = fieldJob(PARTS[id].job, roads[Math.floor(r2() * roads.length)], r2, undefined, gangFor(state.xp));
     jobs.unshift({ ...c, partId: id, partName: PARTS[id].name, reward: Math.round(c.reward * 0.4), desc: `${c.desc} The pay is ${/^(A|AN|THE) /.test(PARTS[id].name) ? '' : 'the '}${low(PARTS[id].name)}.` });
   }
   for (const key of Object.keys(state.asked || {})) { const c = errandDone(key, state) ? null : errand(key, state, loc); if (c) jobs.unshift(c); }
@@ -379,7 +381,7 @@ export function settlePower(state, id, how) {
 // a machine lies on its side in the arena of the town you are in -> { state, summary }
 // out: what the fight left of you (Flesh.out() in life.js). Losing one costs no life: the attempt is the price
 export function applyBoss(state, out = null) {
-  const { scrap, xp } = bossPay(state, state.location), first = !state.bosses?.[state.location], after = comeOut(state, out), s = { ...after.state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
+  const pay = bossPay(state, state.location), { scrap } = pay, xp = wiser(state, pay.xp), first = !state.bosses?.[state.location], after = comeOut(state, out), s = { ...after.state, scrap: state.scrap + scrap, xp: state.xp + xp, bosses: { ...state.bosses, [state.location]: 1 }, tries: { ...state.tries, [state.location]: 0 }, fails: { ...state.fails, [state.location]: 0 } };
   const up = levelFromXp(s.xp) - levelFromXp(state.xp); saveRpg(s); return { state: s, summary: { scrap, xp, first, life: after.news, levelUp: up > 0 ? levelFromXp(s.xp) : null } };
 }
 
@@ -422,7 +424,7 @@ export function contractDone(contract, results, earned) {
 // ------------------------------------------------------------------ save file
 const DEFAULTS = {
   scrap: 20, fuel: 34, fuelMax: 44,
-  xp: 0, perks: [], saw: [], // what you have chosen, and the three you chose from the last time: perks.js
+  xp: 0, perks: [], saw: [], // what you have chosen, a second level as the same one again, and the three you chose from the last time: perks.js
   location: 'ember', legsRidden: 0,
   gear: [], met: {}, vouch: {}, deeds: {}, parts: {}, favours: {}, asked: {}, wear: [], // the settlements' side of things
   bag: { cans: 3, coffee: 1 }, stalls: {}, // what you carry to trade with, and what you did to other people's shelves: barter.js
@@ -466,7 +468,7 @@ export function applyLegResult(state, { road, contract }, results, earned, { hau
   if (!haul) s.fuel = Math.max(0, s.fuel - fuelCost(road, s));
   for (const id of s.gear) s.fuel = Math.min(s.fuelMax, s.fuel + (GEAR[id]?.siphon || 0));
 
-  const scrapMul = s.perks.includes('scraprat') ? 1.3 : 1;
+  const scrapMul = payMore(s);
   // a little for turning up, more for every place, and most for the first three; no place without a finish. Hits are for the score
   let scrap = Math.round((10 + (wrecked ? 0 : (Math.max(0, 14 - pos) * 2 + ([0, 20, 10, 5][pos] || 0)) * payIn(road.dest))
     + (earned?.gunships || 0) * 8 + (earned?.launchers || 0) * 2) * scrapMul);
@@ -491,7 +493,7 @@ export function applyLegResult(state, { road, contract }, results, earned, { hau
       xp += contract.xp;
     }
   }
-  const sweep = swept(contract, results) ? { scrap: Math.round(contract.reward * SWEEP * scrapMul), xp: Math.round(contract.xp * SWEEP) } : null; if (sweep) { scrap += sweep.scrap; xp += sweep.xp; }
+  const sweep = swept(contract, results) ? { scrap: Math.round(contract.reward * SWEEP * scrapMul), xp: Math.round(contract.xp * SWEEP) } : null; if (sweep) { scrap += sweep.scrap; xp += sweep.xp; } xp = wiser(s, xp);
   if (!wrecked) scrap += 3 * flagCount(s); // what our towns put aside for every ride you finish
   s.scrap += scrap;
   const d = (s.deeds = { ...s.deeds }), did = (k, n) => { if (n) d[k] = (d[k] || 0) + n; };

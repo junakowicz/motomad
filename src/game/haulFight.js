@@ -5,6 +5,7 @@ import { dice } from './brawl/hex.js';
 import { guest } from './brawl/mates.js';
 import { goalOf, odds, wordFor } from './brawl/match.js';
 import { areaOf } from './regions.js';
+import { harden } from './brawl/hard.js';
 import { CAP, RICH, homeSide } from './brawl/home.js';
 import { LAND } from './brawl/road.js';
 import { packOf } from './brawl/spoils.js';
@@ -23,10 +24,10 @@ export const STEP = [0.12, 0.05, -0.01, -0.06, -0.09], HARDER = { easy: 0.1, eve
 const lead = (q) => (q.who ? { ...known(q.who), ...(q.plate != null && { plate: q.plate }) } : q.beast ? { up: 0.6, most: 2.2, ...q } : { rough: 0, cloth: 'dust', suit: 'jacket', lid: 'open', plate: 0, stars: 2, arm: 'pistol', mark: 1, skin: 0x96694c, stays: 1, ...q });
 
 // k: which fight of the haul this is, from 0. met: bodies there have been already
-export function fightOf(spec, { town, k = 0, side, seed, met = [] }) {
+export function fightOf(spec, { town, k = 0, side, seed, met = [], more = 1 }) { // more: how much more they have on them for you (richer() in perks.js)
   const land = LAND[town] || 'sand', word = spec.ground || 'strewn', helper = spec.friend ? guest(spec.friend) : null, area = areaOf(town), home = homeSide(area), goal = goalOf('even', home.you, home.mates) + (STEP[Math.min(k, STEP.length - 1)]) + (HARDER[spec.hard] || 0);
   const G = gather({ lead: (spec.lead || []).map(lead), kin: spec.kin || null, dogs: spec.dogs ? 1 : 0, cloth: spec.cloth || PLAIN_CLOTH[seed % PLAIN_CLOTH.length], arms: spec.arms || 'pistols', how: spec.how || 'line', ground: word, least: spec.least || 1, most: spec.most || (spec.kin ? 7 : 6), goal, met, cap: CAP[area], room: seats(side.mates.length) - 1 - side.mates.length, guests: helper ? [helper] : [] }, home, seed);
-  const foes = G.foes, men = foes.filter((f) => !f.beast).length, ground = groundOf(word, land, { with: spec.own || [], beasts: !men, fuel: ['sand', 'city', 'yard', 'ditch'].includes(land) ? 1 : 0, mid: middle(G.how) });
-  place(foes, lay(seed, ground), G.how, dice(seed + 9)); foes.forEach((f, i) => { f.pack = packOf(f, seed * 131 + i * 17 + 3, { rich: RICH[area] }); }); const p = Math.min(0.97, Math.max(0.02, odds(side.you, [...side.mates, ...G.guests.map((g) => g.a)], foes, G.tilt)));
+  const foes = harden(G.foes), men = foes.filter((f) => !f.beast).length, ground = groundOf(word, land, { with: spec.own || [], beasts: !men, fuel: ['sand', 'city', 'yard', 'ditch'].includes(land) ? 1 : 0, mid: middle(G.how) });
+  place(foes, lay(seed, ground), G.how, dice(seed + 9)); foes.forEach((f, i) => { f.pack = packOf(f, seed * 131 + i * 17 + 3, { rich: RICH[area] * more }); }); const p = Math.min(0.97, Math.max(0.02, odds(side.you, [...side.mates, ...G.guests.map((g) => g.a)], foes, G.tilt)));
   return { seed, foes, guests: G.guests, ground, odds: p, goal, stands: wordFor(p), facts: factLines(sight(foes)), men, beasts: foes.length - men, story: spec.scene || null, bodies: [...new Set(foes.map((f) => f.rough).filter((r) => r != null))] };
 }

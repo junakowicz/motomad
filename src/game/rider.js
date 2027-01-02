@@ -123,12 +123,26 @@ const HYPHAE = (lean) => /* glsl */ `
     felt=smoothstep(0.32,0.85,here)*k; wNear=k; wH=web; wG=vec2(dFdx(web),dFdy(web))*1.6;
     vec3 mat=mix(col,uShirt*vec3(0.4,0.37,0.33)*(0.75+0.75*c),smoothstep(0.16,0.8,here)); return mix(col,mix(mat,uShirt*(0.8+0.75*max(a,b*0.85))+vec3(0.012,0.01,0.004),max(a,max(b*0.92,c*(0.72-0.3*felt)))),k); }`;
 const LEATHERS = { stuff: [0.46, 0, 1], mask: [1, 1, 1], patch: 0 };
+// The hands are modelled round the thick rubber of a handlebar. Round something thin (swingArm.js) the right one closes: seen along the handle
+// (x out of the palm, z to the knuckles) the fingers are bent round it the one way and the thumb the other
+const FIST = `
+#ifdef USE_SKINNING
+uniform float uGrip,uHand; uniform vec3 uGripP; uniform vec4 uGripQ;
+vec3 turnQ(vec4 q,vec3 v){ return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
+void fist(inout vec3 p,inout vec3 n){
+  if(uGrip<0.001||dot(skinWeight,vec4(equal(skinIndex,vec4(uHand))))<0.6) return; vec4 back=vec4(-uGripQ.xyz,uGripQ.w); vec3 q=turnQ(back,p-uGripP),m=turnQ(back,n); if(q.x<=0.0) return;
+  float a=0.0; if(q.z>0.003) a=min(q.x/0.022,2.5); else if(q.y>0.03) a=-min(q.x/0.03,2.0); if(a==0.0) return;
+  float c=cos(a),s=sin(a); vec3 w=vec3(q.z*s,q.y,q.z*c),k=vec3(m.x*c+m.z*s,m.y,m.z*c-m.x*s); p=uGripP+turnQ(uGripQ,mix(q,w,uGrip)); n=turnQ(uGripQ,normalize(mix(m,k,uGrip)));
+}
+#endif
+`;
 function suitMat(base, acc, dark, L = LEATHERS, who = null) { // who: a rider's, 'm' or 'f'
   const m = grunge(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, normalMap: who ? D.nrm[who] : T.nrm }), { amt: 0.7, rust: 0, dust: 0.3, scale: 1.3, bump: 0.0008, local: 'bind', art: true, calm: who ? CHEST : null });
-  const prev = m.onBeforeCompile, U = { tMask: { value: who ? D.mask[who] : T.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 }, uUp: { value: 0 }, uWeave: { value: new THREE.Vector2(...(L.weave || [0, 0])) }, uGrown: { value: L.grown || 0 }, tWeb: { value: L.grown ? webbing() : T.mask } };
+  const prev = m.onBeforeCompile, U = { tMask: { value: who ? D.mask[who] : T.mask }, uBase: { value: new THREE.Color(base) }, uAcc: { value: new THREE.Color(acc) }, uDark: { value: new THREE.Color(dark) }, uSkin: { value: new THREE.Color(L.skin ?? 0x7a5138) }, uLegs: { value: new THREE.Color(L.legs ?? base) }, uShirt: { value: new THREE.Color(L.shirt ?? base) }, uStuff: { value: V(...L.stuff) }, uMk: { value: V(...L.mask) }, uPatch: { value: L.patch || 0 }, uUp: { value: 0 }, uGrip: { value: 0 }, uHand: { value: D.bi.hand_r }, uGripP: { value: V() }, uGripQ: { value: new THREE.Quaternion() }, uWeave: { value: new THREE.Vector2(...(L.weave || [0, 0])) }, uGrown: { value: L.grown || 0 }, tWeb: { value: L.grown ? webbing() : T.mask } };
   m.onBeforeCompile = (sh) => {
     prev(sh); Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec4 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint; varying vec4 vTint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint=aTint;\n#ifdef USE_SKINNING\n{ vec3 nn=normal; fist(transformed,nn); }\n#endif')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_SKINNING\n{ vec3 pp=position; fist(pp,objectNormal); }\n#endif').replace('void main() {', `${FIST}\nvoid main() {`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D tMask; uniform vec3 uBase,uAcc,uDark,uSkin,uLegs,uShirt,uStuff,uMk; uniform float uPatch,uUp; varying vec4 vTint;
@@ -594,6 +608,11 @@ export function poseRider(r, S) {
       off.copy(a).applyAxisAngle(_x, -(kick.p || 0) * 0.45).multiplyScalar(A.L1 + A.L2 - 0.005 - Math.max(0, kick.z || 0) * 1.5).add(sh);
       off.lerp(foot.set(-0.3, 0.86, -0.12), (1 - ease) * 0.9);
       wr.lerp(off, ease); qh.slerp(_q2, Math.min(1, ease * 1.6)); pole.lerp(foot.set(-0.7, -0.75, -0.15), ease);
+    }
+    const blow = s < 0 && r.blow?.w > 0.001 ? r.blow : null;
+    if (blow) { // something to hit with in the same hand (swingArm.js): hand and elbow where the blow has them
+      wr.lerp(off.copy(blow.o).multiplyScalar(A.L1 + A.L2 - 0.005).add(sh), blow.w); pole.lerp(blow.e, blow.w); limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A, sh, wr, pole, _k, _e);
+      _t.subVectors(_k, _e).normalize(); _t.y += 0.3; frameQ(blow.d, _t, _q2); _q2.multiply(E3(blow.tilt, 0, 0, _q)).multiply(_q.copy(r.gunMount.quaternion).invert()); qh.slerp(_q2, Math.min(1, blow.w * 1.4)); // the knuckles go on from the forearm as far as the handle lets them
     }
     limb(r, `upperarm_${sd}`, `lowerarm_${sd}`, A, sh, wr, pole, _k, _e);
     const H = B[`hand_${sd}`]; H.position.copy(_e); H.quaternion.copy(qh); shareTwist(B[`lowerarm_${sd}`].quaternion, qh, tmp.subVectors(_e, _k).normalize(), 0.55);

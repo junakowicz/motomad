@@ -19,7 +19,7 @@ import { dist, round } from './hex.js';
 const nearest = (f, a) => f.against(a).sort((x, y) => dist(x.at, a.at) - dist(y.at, a.at) || x.i - y.i)[0];
 const go = (f, h, map) => (h != null && f.walk1(h, map) ? true : false);
 const near = (h, t) => dist(h, t.at) === 1;
-const strikes = (f, a, t) => a.ap >= a.fist.ap && f.odds(a, t, { fist: true }).ok; // close enough for what they hit with
+const strikes = (f, a, t) => a.ap >= f.price(a, true) && f.odds(a, t, { fist: true }).ok; // close enough for what they hit with
 
 function flee(f, a) { // for the nearest way out
   if (f.g.gates.has(a.at)) return !!f.leave1(); const map = f.reach(a), out = [...f.g.gates].map((g) => [g, f.field(g, a)]); let best = null, m = 1e9;
@@ -30,7 +30,7 @@ const scared = (f, a) => a.runs && a.hp < a.hpMax * a.runs && !a.turned;
 const MINDS = {
   pack(f, a) {
     if (a.bait != null) { if (dist(a.at, a.bait) <= 1) { a.bait = null; a.fed = 1; f.say('eat', { i: a.i }); a.ap = 0; return false; } const map = f.reach(a), h = [...map.keys()].filter((x) => map.get(x).cost).sort((x, y) => dist(x, a.bait) - dist(y, a.bait) || map.get(x).cost - map.get(y).cost)[0]; if (h == null || dist(h, a.bait) >= dist(a.at, a.bait)) { a.bait = null; return true; } return go(f, h, map); }
-    if (scared(f, a)) return flee(f, a); const t = nearest(f, a); if (!t) return false; const mates = f.all.filter((x) => x !== a && !x.out && x.foe === a.foe && x.pack), at = (n) => mates.filter((x) => dist(x.at, t.at) <= n).length, map = f.reach(a), bite = a.fist.ap;
+    if (scared(f, a)) return flee(f, a); const t = nearest(f, a); if (!t) return false; const mates = f.all.filter((x) => x !== a && !x.out && x.foe === a.foe && x.pack), at = (n) => mates.filter((x) => dist(x.at, t.at) <= n).length, map = f.reach(a), bite = f.price(a, true);
     if (near(a.at, t)) {
       if (a.ap >= bite) return !!f.hit1(t, { fist: true, part: 'body' }); if (at(1) < 1 && !a.lead && a.ap >= f.pace(a)) { const back = [...map].filter(([h, r]) => r.cost && dist(h, t.at) > dist(a.at, t.at)).sort((x, y) => dist(y[0], t.at) - dist(x[0], t.at) || x[0] - y[0])[0]; if (back) return go(f, back[0], map); } return false;
     }
@@ -41,7 +41,7 @@ const MINDS = {
     for (const [h, r] of map) { const d = now ? fd.get(h) ?? 99 : dist(h, t.at), apart = Math.min(4, ...mates.map((x) => dist(h, x.at))), v = Math.abs(d - want) * 10 - (now ? 0 : apart * 4) + r.cost * 0.1 - (now ? 0 : f.between(t.at, h).see ? 0 : 6); if (v < m) { m = v; best = h; } } return best !== a.at && go(f, best, map);
   },
   sting(f, a) {
-    const t = nearest(f, a); if (!t) return false; const map = f.reach(a); if (near(a.at, t)) { const s = !a.bad.arm && !t.venom && a.ap >= a.sting.ap; if (s) { const c = a.fist; a.fist = a.sting; const o = f.hit1(t, { fist: true }); a.fist = c; return !!o; } return a.ap >= a.fist.ap ? !!f.hit1(t, { fist: true }) : false; }
+    const t = nearest(f, a); if (!t) return false; const map = f.reach(a); if (near(a.at, t)) { const s = !a.bad.arm && !t.venom && a.ap >= a.sting.ap; if (s) { const c = a.fist; a.fist = a.sting; const o = f.hit1(t, { fist: true }); a.fist = c; return !!o; } return a.ap >= f.price(a, true) ? !!f.hit1(t, { fist: true }) : false; }
     const fd = f.field(t.at, a), spot = [...map].filter(([, r]) => r.cost).sort((x, y) => (fd.get(x[0]) ?? 99) - (fd.get(y[0]) ?? 99) || x[1].cost - y[1].cost)[0]; return spot && (fd.get(spot[0]) ?? 99) < (fd.get(a.at) ?? 99) ? go(f, spot[0], map) : false;
   },
   gang(f, a) {
@@ -49,7 +49,7 @@ const MINDS = {
     if (!a.armed) { if (a.ap >= 2 && f.grab1()) return true; const mine = [...f.guns].find(([, i]) => i === a.i)?.[0]; if (strikes(f, a, t)) return !!f.hit1(t, { fist: true }); const map = f.reach(a), to = mine != null && dist(a.at, mine) < 6 ? mine : t.at, h = [...map].filter(([, r]) => r.cost).sort((x, y) => dist(x[0], to) - dist(y[0], to) || x[1].cost - y[1].cost)[0]; return h && dist(h[0], to) < dist(a.at, to) ? go(f, h[0], map) : false; }
     const g = a.gun, map = f.reach(a), shoot = g.left >= g.cost, wait = Math.max(0, a.seen - 1 - (a.shotAt ?? 0)), ideal = Math.max(2, a.ideal - wait * 2), rush = a.ideal < 4, dare = Math.max(0.15, 1 - wait * 0.35); // wait: turns without a shot. They do not sit behind a tyre for ever
     const fd = f.field(t.at, a); // where to stand: what I would hit from there, less what I would get there
-    const value = (h, cost) => { const o = f.odds(a, t, { from: h }), d = dist(h, t.at), b = f.between(t.at, h), safe = !b.see ? 26 : b.cover, hit = o.ok && shoot && a.ap - cost >= g.ap ? o.chance : 0; return hit * (rush ? 1.1 : 0.9) + safe * (rush ? 0.25 : 0.85) * dare - Math.abs(d - ideal) * (hit ? 2 : 4) - (wait && !hit ? (fd.get(h) ?? 40) * 3 : 0) - cost * 0.6 - ([...f.fuel].some((x) => dist(x, h) === 1) ? 12 : 0) - (f.all.some((x) => x !== a && !x.out && x.foe === a.foe && dist(x.at, h) === 1) ? 5 : 0); };
+    const value = (h, cost) => { const o = f.odds(a, t, { from: h }), d = dist(h, t.at), b = f.between(t.at, h), safe = !b.see ? 26 : b.cover, hit = o.ok && shoot && a.ap - cost >= o.ap ? o.chance : 0; return hit * (rush ? 1.1 : 0.9) + safe * (rush ? 0.25 : 0.85) * dare - Math.abs(d - ideal) * (hit ? 2 : 4) - (wait && !hit ? (fd.get(h) ?? 40) * 3 : 0) - cost * 0.6 - ([...f.fuel].some((x) => dist(x, h) === 1) ? 12 : 0) - (f.all.some((x) => x !== a && !x.out && x.foe === a.foe && dist(x.at, h) === 1) ? 5 : 0); };
     if (a.moved !== a.seen) { a.moved = a.seen; let best = a.at, m = value(a.at, 0) + 3; for (const [h, r] of map) if (r.cost) { const v = value(h, r.cost) - (rush && fd.get(h) > 4 ? fd.get(h) * 2 : 0); if (v > m) { m = v; best = h; } } if (best !== a.at) return go(f, best, map); }
     const o = f.odds(a, t); if (o.ok && !o.why && o.chance >= (wait > 2 ? 5 : 14)) { let part = 'body'; a.shotAt = a.seen; if (a.aims) for (const p of ['head', 'leg', 'arm']) { const q = f.odds(a, t, { part: p }); if (!q.why && q.chance >= (p === 'head' ? 52 : 66) && f.rnd() < 0.45) { part = p; break; } } return !!f.hit1(t, { part }); }
     if (!shoot && strikes(f, a, t)) return !!f.hit1(t, { fist: true }); if (g.left < g.pool - 12 && a.ap >= 2 && f.charge1()) return true;
@@ -58,7 +58,7 @@ const MINDS = {
   },
   heavy(f, a) {
     const t = nearest(f, a); if (!t) return false; const d = dist(a.at, t.at), sees = f.between(a.at, t.at).see; if (!a.armed && [...f.guns.values()].includes(a.i) && a.ap >= 2 && f.grab1()) return true;
-    if (d === 1 && a.ap >= a.fist.ap) return !!f.hit1(t, { fist: true });
+    if (d === 1 && a.ap >= f.price(a, true)) return !!f.hit1(t, { fist: true });
     if (a.armed && a.marked == null && sees && d > a.lob.blast && d <= 12 && a.ap >= a.lob.ap && a.fired !== a.seen) { a.fired = a.seen; return f.mark(t.at); }
     if (a.armed && sees && d > 1) { const o = f.odds(a, t); if (!o.why && o.chance >= 32) return !!f.hit1(t); } if (a.armed && a.gun.left < a.gun.cost && a.ap >= 2 && f.charge1()) return true;
     if (a.moved === a.seen) return false; a.moved = a.seen; const map = f.reach(a), fd = f.field(t.at, a), keep = a.marked != null ? a.lob.blast + 1 : 0, spot = [...map].filter(([h, r]) => r.cost && (!keep || dist(h, a.marked) >= keep)).sort((x, y) => (fd.get(x[0]) ?? 99) - (fd.get(y[0]) ?? 99) || x[1].cost - y[1].cost)[0];

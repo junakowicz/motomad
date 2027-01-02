@@ -1,9 +1,12 @@
 import { blowOf } from '../melee.js';
+import { ARMS, HIT as PER, SORE, armOf } from '../skills.js';
+import { AIM, calmOf } from '../chance.js';
 
 // ---------------------------------------------------------------------------
 // Who fights in the pit and with what. All numbers of the fights on foot that
 // are not a rule are in here and in ladder.js.
 //   ap  points a turn     quick  who goes first      skill  their aim, in per cent, before anything else
+//   arms  what they have learned, a level for each kind of weapon (skills.js): it goes on top of skill
 //   dodge  how much harder they are to hit     step  points for one hex
 //   limb  how much a leg or an arm takes before it is no good
 //   mind  how they fight: minds.js             shape  what there is to aim at: PARTS
@@ -32,12 +35,13 @@ const HIT = 25; // a point of damage on a gun is 25 on armour and life, here as 
 // both: the second barrel on whoever the first one hit, floor: off their feet, scare: how far everybody ducks and loses a point. A drill is worst at arm’s length
 const WAYS = { drill: (w, g) => ({ bore: w.through, dmg: g.dmg.map((v) => v * 1.25) }), pair: (w) => ({ both: w.both }), notice: (w) => ({ nth: Math.round((w.nth * 6) / 14), final: w.final * 0.55 }), lift: () => ({ floor: true }), twice: () => ({ scare: 3 }) };
 export function footGun(w, m = {}) { // w: weapons.js getEquippedWeapon(), or the same for somebody else
-  const F = FRAME[w.base] || FRAME.pistol, both = w.special === 'pair' ? 2 : 1, k = (w.cd / F.cd) * (m.gunCd || 1), mid = w.dmg * HIT * (m.might || 1), wide = w.base === 'rail' ? 0.12 : 0.2;
-  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, relic: !!w.unique, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6)), near: F.near, drop: F.drop, min: F.min || 0, long: F.long || 0, shots: (F.shots || 1) * both, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1) * (both > 1 ? 1.6 : 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? w.refund : 0 };
+  const F = FRAME[w.base] || FRAME.pistol, both = w.special === 'pair' ? 2 : 1, k = (w.cd / F.cd) * (m.gunCd || 1), mid = w.dmg * HIT * (m.might || 1) * ((w.damageType || 'kinetic') !== 'kinetic' ? m.hot || 1 : 1) * (F.blast ? m.blast || 1 : 1), wide = w.base === 'rail' ? 0.12 : 0.2;
+  const g = { id: w.id, lvl: w.lvl || 1, base: w.base, name: w.name, relic: !!w.unique, type: w.damageType || 'kinetic', act: w.act || null, ap: Math.max(2, F.ap - (k <= 0.81) - (k <= 0.6) - (m.trigger || 0)), near: F.near, drop: F.drop * (m.sight ?? 1), min: F.min || 0, long: Math.round((F.long || 0) * (m.close ?? 1)), shots: (F.shots || 1) * both, dmg: [mid * (1 - wide), mid * (1 + wide)], stun: w.stun * (m.gunStun || 1), cost: w.cost * (F.shots || 1) * (both > 1 ? 1.6 : 1), pool: 35 * (m.charge || 1), kill: w.special === 'killRefund' ? w.refund : 0 };
   if (w.pellets > 1) { g.pellets = w.pellets; g.fall = F.fall; g.stun *= 1.6; } if (F.blast) g.blast = F.blast + (w.boom >= 0.85 || w.act === 'well' ? 1 : 0);
   if (w.act === 'learn') { g.learn = w.learn; g.most = w.most; } if (w.act === 'link') g.share = w.share; if (w.act === 'echo') g.dmg = g.dmg.map((v) => v * 0.8);
   if (WAYS[w.special]) Object.assign(g, WAYS[w.special](w, g), { way: w.special }); return g;
 }
+export const footBlow = (b, m = {}) => ({ ...b, ap: Math.min(b.ap, Math.max(2, b.ap - (m.combo || 0))), dmg: b.dmg.map((v) => v * (m.brawn || 1)) }); // and the same for what you hit with
 export const IRON = blowOf('iron'); // everybody who rides has one. The others: melee.js
 
 // ---- them
@@ -61,8 +65,22 @@ export const KINDS = {
 // k: a kind; o: what is different this time. Every fighter gets a gun of their own to empty
 export function foe(k, o = {}) { const K = KINDS[k], up = o.up || 1, f = { kind: k, ...K, ...o }; f.hpMax = f.hp = Math.round((o.hp ?? K.hp) * up); f.armorMax = f.armor = Math.round((o.armor ?? K.armor) * up); f.limb = K.limb * up; const hits = o.hits || 1; for (const k of ['fist', 'sting', 'lob']) if (f[k]) f[k] = { ...f[k], dmg: f[k].dmg.map((v) => v * hits) }; f.apMax = f.ap; f.gun = f.gun && { ...f.gun, dmg: f.gun.dmg.map((v) => v * hits), left: undefined }; return f; }
 
-// ---- you. m: the same mods the road uses (perks, town gear and clothes), level: rpg.js, plate: levels of the armour upgrade
-export function rider(w, m = {}, { level = 1, plate = 0, bag = {} } = {}) {
+// ---- how well somebody hits with this weapon, and how many of 100 hits do extra damage
+export const kindOf = (g, fist) => (fist ? 'melee' : armOf(g)), lineOf = (g, fist) => ARMS[kindOf(g, fist)].name;
+const learned = (a, g, fist) => a.arms?.[kindOf(g, fist)] || 0;
+export const knows = (a, g, fist) => PER * learned(a, g, fist), aimOf = (a, g, fist) => a.skill + (a.calm || 0) + knows(a, g, fist); // calm: what FOCUS adds, with every weapon
+export const luckOf = (a, g, fist, aimed = false) => 6 + (a.luck || 0) + SORE * learned(a, g, fist) + (fist ? 4 + (a.slay || 0) : aimed ? a.snipe || 0 : 0) + (g.crit || 0);
+export const EXTRA = 1.6; // and how much more that is
+
+// ---- you. m: the same mods the road uses (perks, town gear and clothes), level: rpg.js, plate: levels of the armour upgrade, arms: your weapon skills, focus: the level of that skill
+export function rider(w, m = {}, { level = 1, plate = 0, bag = {}, arms = {}, focus = arms.focus || 0 } = {}) {
   const armor = Math.max(0, 90 + 30 * plate + (m.plate || 0)), hp = 100 + (m.life || 0), lean = Math.round(((m.lean || 1) - 1) * 100);
-  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8 + (m.ap || 0), apMax: 8 + (m.ap || 0), quick: 7, skill: 66 + Math.min(12, (level - 1) * 1.5) + ((m.focus || 1) - 1) * 24, dodge: Math.max(-6, Math.min(8, lean)), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: blowOf('iron', 1, level), bag: { ...bag } };
+  return { kind: 'you', name: 'YOU', shape: 'man', ap: 8 + (m.ap || 0), apMax: 8 + (m.ap || 0), quick: 7, skill: AIM, calm: calmOf(focus, m.focus || 1), arms: { ...arms }, dodge: Math.max(-6, Math.min(8, lean)) + (m.duck || 0), hp, hpMax: hp, armor, armorMax: armor, limb: 70, steady: (m.selfStun || 1) * (m.armour || 1), shake: 1, recharge: m.recharge || 1, refill: !!m.gear?.includes?.('icebox'), mend: 6 * (m.mend || 1), gun: footGun(w, m), fist: footBlow(blowOf('iron', 1, level), m), bag: { ...bag }, ...perked(m) };
 }
+// what the perks for the fights on foot do (perks.js), as rules.js reads it. Nothing of it is there for somebody who has none
+//   luck, snipe, slay  more hits that do extra damage: all, aimed shots, blows     deep      how much more those do
+//   eye      how much aiming at a part costs        guard  what kept points are worth     thick, tame  what gets through: everything, animals
+//   pockets  points off for the bag                 salve  what a bandage gives back      blast        powder    cornered  per cent more when badly hurt
+//   ap1      points more in their first turn        trigger1, combo1  points off for the first shot and the first blow of every turn. What is always cheaper is in the gun and the blow themselves
+const PERKED = { luck: 0, snipe: 0, slay: 0, cornered: 0, pockets: 0, deep: 1, eye: 1, guard: 1, thick: 1, tame: 1, salve: 1, blast: 1, ap1: 0, trigger1: 0, combo1: 0 };
+function perked(m) { const o = {}; for (const [k, v] of Object.entries(PERKED)) if (m[k] != null && m[k] !== v) o[k] = m[k]; return o; }

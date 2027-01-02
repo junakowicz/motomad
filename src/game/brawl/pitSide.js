@@ -1,6 +1,7 @@
 import { dice } from './hex.js';
 import { made } from './gen.js';
 import { KINDS, foe } from './kinds.js';
+import { harden } from './hard.js';
 import { foesOf } from './ladder.js';
 import { stands } from './match.js';
 import { callsOf } from './roughs.js';
@@ -51,7 +52,7 @@ const COUNT = ['NOBODY', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 
 export const titleOf = (R, n) => (R.more?.many && n !== R.them.length ? `${COUNT[n] || n} ${R.more.many}` : R.name);
 export function pitWith(s, town, ctx, { alone = false, trial = null } = {}) { // trial: as you.js has it, and { seed, crew }
   const { R } = pitOf(s, town), mates = alone ? [] : trial ? trial.crew || [] : matesOf(s, ctx), { you } = youOf(s, ctx.bikeId, trial); you.hp = you.hpMax * goIn(s).share;
-  const foes = pitSide(R, { you, mates: mates.map((m) => m.a) }, trial?.seed ?? seedOf(s, town), trial ? mates.map((m) => m.id) : (s.crew || []).map((c) => c.id)); return { R, mates, foes, title: titleOf(R, foes.length) };
+  const foes = harden(pitSide(R, { you, mates: mates.map((m) => m.a) }, trial?.seed ?? seedOf(s, town), trial ? mates.map((m) => m.id) : (s.crew || []).map((c) => c.id))); return { R, mates, foes, title: titleOf(R, foes.length) };
 }
 export function pitSide(R, { you, mates = [] }, seed = 1, ours = []) {
   const them = R.them.map(([k, o]) => ({ k, u: 1, o: o?.who && ours.includes(o.who) ? instead(o, R) : o })), M = R.more; if (!mates.length || !M) return them.map(body);

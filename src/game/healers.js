@@ -15,7 +15,7 @@ import { POWERS, heldBy } from './powers.js'; // these two only used inside func
 import { SETTLEMENTS } from './rpg.js';
 import { loadCareer } from './career.js';
 import { operating, waitingFor } from './surgery.js';
-import { IDS, SKILLS, allLearned, canLearn, freePoints, inPoints, levelFromXp, nextPrice } from './skills.js';
+import { ARMS, ARM_IDS, EVERY, IDS, allLearned, canLearn, freePoints, inPoints, levelFromXp, nameOf, nextPrice } from './skills.js';
 import { tape } from './money.js';
 
 const WHOLE = 60;                // scrap for all of it, from nothing to full
@@ -50,17 +50,19 @@ const patching = {
   },
   pages: { healed: ({ c }) => ({ text: c.done, heals: true, options: [{ label: 'Thank you.', end: true }] }) },
 };
-const DONE = { armour: 'That’s it. Your armour takes more now, and a hit won’t hold you up for as long.', gun: 'Good. Your gun fires faster now, and it hits harder.', focus: 'Well done. Bullet time lasts longer now, and it comes back sooner.' };
-const teaching = {
-  asks({ s, career }) { const n = freePoints(career, s.xp); return [{ label: canLearn(career, s.xp) ? `Teach me a skill. I have ${inPoints(n)}.` : 'What can you teach me?', to: 'teach' }]; },
+const DONE = { ...Object.fromEntries(ARM_IDS.map((k) => [k, `Good. You hit more often with ${ARMS[k].covers} now.`])), armour: 'That’s it. Your armour takes more now, and a hit won’t hold you up for as long.', gun: 'Good. Your gun fires faster now, and it hits harder.', focus: 'Well done. Bullet time lasts longer now, and it comes back sooner.' };
+const teaching = { // two pages: what works on the road, and the weapon skills for the fights on foot
+  asks({ s, career }) { const n = freePoints(career, s.xp); return [{ label: canLearn(career, s.xp) ? `Teach me a skill. I have ${inPoints(n)}.` : 'What can you teach me?', to: canLearn(career, s.xp, IDS) || !canLearn(career, s.xp, ARM_IDS) ? 'teach' : 'arms' }]; },
   pages: {
-    teach({ s, career, c, talk, back, leave }) { // talk.learned: what it was just now
-      const n = freePoints(career, s.xp), all = allLearned(career), said = talk.learned ? DONE[talk.learned] : c.teach;
-      return { text: all ? `${talk.learned ? said : 'You’ve learned everything I know.'} All three of your skills are at the highest level.` : said, skills: { n, level: levelFromXp(s.xp), all },
-        options: [...IDS.map((id) => { const cost = nextPrice(career, id), lvl = career.skills[id]; return { label: SKILLS[id].name, learn: id, skill: { id, lvl, cost, dear: cost > n }, locked: cost === null || cost > n }; }), back, leave] };
-    },
+    teach: (x) => lesson(x, IDS, { to: 'arms', label: 'Teach me to use a weapon.', said: x.c.teach, all: 'You know everything I can teach you about these three.' }),
+    arms: (x) => lesson(x, ARM_IDS, { to: 'teach', label: 'What can you teach me besides weapons?', said: x.c.arms, all: 'You know everything I can teach you about weapons.' }),
   },
 };
+function lesson({ s, career, talk, back, leave }, ids, { to, label, said, all }) { // talk.learned: what it was just now
+  const n = freePoints(career, s.xp), done = allLearned(career, ids), now = ids.includes(talk.learned) && DONE[talk.learned];
+  return { text: done ? [now, all].filter(Boolean).join(' ') : now || said, skills: { n, level: levelFromXp(s.xp), all: allLearned(career, EVERY) },
+    options: [...ids.map((id) => { const cost = nextPrice(career, id), lvl = career.skills[id]; return { label: nameOf(id), learn: id, skill: { id, lvl, cost, dear: cost > n }, locked: cost === null || cost > n }; }), { label, to }, back, leave] };
+}
 const SERVICES = () => [patching, operating, teaching]; // a function, because surgery.js and this one import each other
 
 // what they say next. talk: { at, asked, line, learned }. more: what you can ask them that has nothing to do with healing (HubScreen.jsx)

@@ -4,7 +4,7 @@ import { grunge } from './grunge.js';
 // Twin-stick touch layer. Left stick rides (x steer, up throttle, down
 // brake). The right stick IS the mouse: touching it draws the gun, its
 // deflection aims, pushing past 40% throw fires, releasing holsters.
-// FOCUS holds bullet time (REAR in a race with others: only the look back), GUN cycles frames, VIEW the cameras, II pauses.
+// HIT swings at the rider next to you. FOCUS holds bullet time (REAR in a race with others: only the look back), GUN cycles frames, VIEW the cameras, II pauses.
 
 export const isTouchDevice = () =>
   ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ||
@@ -111,6 +111,7 @@ export default function TouchControls({ gameRef }) {
   };
   // the next thing you own, relics and lost guns included: the same walk as the mouse wheel
   const swap = (e) => { e.preventDefault(); gameRef.current?.wheelGun(1); };
+  const hit = (e) => { e.preventDefault(); gameRef.current?.blows.press(); };
   const view = (e) => { e.preventDefault(); gameRef.current?.nextView(); };
   const pause = (e) => {
     e.preventDefault();
@@ -123,6 +124,7 @@ export default function TouchControls({ gameRef }) {
       <button className="tbtn tview" onPointerDown={view}>VIEW</button>
       <button className="tbtn tfocus" onPointerDown={focusDown}
         onPointerUp={focusUp} onPointerLeave={focusUp}>{gameRef.current?.net ? 'REAR' : 'BULLET TIME'}</button>
+      {gameRef.current && !gameRef.current.blows.off && <button className="tbtn thit" data-testid="touch-hit" onPointerDown={hit}>HIT</button>}
       <button className="tbtn tpause" onPointerDown={pause}>II</button>
       <div className="tpad tleft" ref={leftPad}><div className="tknob" ref={leftKnob} /></div>
       <div className="tpad tright" ref={rightPad}><div className="tknob" ref={rightKnob} /></div>

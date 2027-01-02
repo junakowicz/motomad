@@ -13,7 +13,7 @@
 //     town   where you have to be for it; ride: { trackId, dest } a leg to win
 //     effort what it costs you, roughly in scrap: the cheapest one is suggested
 // ---------------------------------------------------------------------------
-import { pointsOf } from './skills.js';
+import { hasLearned, pointsOf } from './skills.js';
 import { nextPerk, perkMods } from './perks.js';
 import { SETTLEMENTS, ROADS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { getBike } from './bikes.js';
@@ -59,7 +59,7 @@ export const DO = { // deeds as something you go and do
 const PAINS = { contracts: 35, hits: 2, gunships: 45, launchers: 20, legs: 18, top3: 25, kills: 25, wins: 40 };
 const JOB = { escort: 'You escort one rider, who has to arrive alive.', duel: 'You ride against one rider, alone.', purge: 'You take out a few riders on the road.' };
 export const tester = (town) => Object.values(TOWNSFOLK[town] || {}).find((p) => p?.test) || null;
-export const owns = () => { const a = loadArsenal(), c = loadCareer(); return { bikes: c.bikes, mounts: a.mounts, owned: a.owned, single: !Object.keys(c.extra || {}).length && !Object.keys(a.extra || {}).length, skills: c.skills, credit: c.credit }; }; // single: one of each thing, nothing copied yet
+export const owns = () => { const a = loadArsenal(), c = loadCareer(); return { bikes: c.bikes, mounts: a.mounts, owned: a.owned, single: !Object.keys(c.extra || {}).length && !Object.keys(a.extra || {}).length, skills: c.skills, credit: c.credit, had: c.had }; }; // single: one of each thing, nothing copied yet
 
 // shortest way over the roads -> { hops, km, first: the road to take now, roads: all of them }
 // Give the flags as well and a road between two towns of ours counts for nothing:
@@ -126,7 +126,7 @@ function talkMission(s, shop) { // nobody has told you anything yet
 
 // the first skill point there ever was, and nobody has said yet what it is for. Whoever has learned something knows
 function learnMission(s, own) {
-  if (!own.skills || Object.values(own.skills).some(Boolean)) return null; const c = { skills: own.skills, credit: own.credit || 0 }, T = cap(s.location); if (!canLearn(c, s.xp)) return null;
+  if (!own.skills || hasLearned(own)) return null; const c = { skills: own.skills, credit: own.credit || 0 }, T = cap(s.location); if (!canLearn(c, s.xp)) return null;
   return mission({ id: 'learn', kind: 'learn', name: 'LEARN A SKILL', what: 'Free', does: 'Every level brings skill points. The healer in each town teaches you a skill for them.' },
     [step(s, { key: 'learn', town: s.location, effort: 5, text: `Walk into ${T} and talk to ${cap(HEALERS[s.location].name)}, under the green cross.`, note: `You have ${inPoints(freePoints(c, s.xp))}.` })]);
 }
@@ -292,6 +292,6 @@ export function rumours(s, own = owns()) {
 // what a level brings, for the bar on the faction page
 export function levelBrings(level, s) {
   const slot = SLOTS.indexOf(level), at = nextPerk(s), perk = at !== null && at <= level;
-  return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : `${pointsOf(level) > 1 ? 'Two skill points' : 'A skill point'}${perk ? ' and a perk' : ''}`;
+  return level === FOUND_AT ? 'A letter, and room for your first rider' : slot > 0 ? `Room for a ${slot === 1 ? 'second' : 'third'} rider` : `${['', 'A skill point', 'Two skill points', 'Three skill points'][pointsOf(level)]}${perk ? ' and a perk' : ''}`;
 }
 export const levelOf = (s) => levelFromXp(s.xp), roadsTotal = ROADS.length * 2;

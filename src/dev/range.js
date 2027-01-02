@@ -105,7 +105,8 @@ export class Range extends Game {
   cash(what) { this.flash(what); }
   aiHit(ai, ...a) { if (this.o.tough) ai.hp = 1e6; const r = super.aiHit(ai, ...a); if (this.o.tough) ai.hp = ai.hpMax; ai.armorRegenDelay = 1e9; return r; } // the plate does not knit together here either
 
-  // ---- looking and aiming
+  // ---- looking and aiming. Every round hits here: this is where you look at what a gun does, not at your luck
+  oddsOn(T, w) { return super.oddsOn(T, w) === null ? null : 100; }
   updateCamera(dt) {
     if (!this.o?.close) { super.updateCamera(dt); return; }
     const g = this.aiMeshes[0].group, T = this.turn, c = this.camera, a = g.rotation.y + T.a, y = g.position.y + 0.95, h = Math.cos(T.up) * T.d; this.playerRider.bones.head.scale.setScalar(this._headK ?? 1); // the bolted views take it off

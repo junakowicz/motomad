@@ -3,7 +3,9 @@
 // who feel exactly what they feel in a race, without a picture or a sound. Nothing
 // here says again what a hit does: Game.tryShoot, Game.aiHit, LostGuns, AutoGun and
 // AIRider say it. What is left out is only what can be seen or heard, and the aim:
-// here it is always dead on, pellets still fly apart as they do.
+// here it is always dead on. Of the chance to hit (chance.js) only that is left which
+// belongs to the gun: what is too far off for it, or for rounds that fly apart.
+// With `arms` (weapon skills) and `calm` in the settings it is somebody's own chance.
 //   until     seconds and shots to take a rider out      empty   what one full charge does
 //   flood     damage a second                             single  one shot, and how long it stuns
 //   minute    riders it takes out in a minute             bullets how many of theirs you can take
@@ -18,6 +20,9 @@ import { LostGuns } from '../game/lostGuns.js';
 import { buildBikeGun } from '../game/bikeGuns.js';
 import { BIKES } from '../game/bikes.js';
 import { Flesh } from '../game/life.js';
+import { shotOdds } from '../game/chance.js';
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const DT = 1 / 60;
 const PACE = 40, HAND = 1.35, CHEST = 1.0; // metres a second everybody rides at
@@ -36,10 +41,10 @@ const road = {
 };
 export { sameDice };
 
-function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, recharge = 1, gunStun = 1, ammoRegen = HOUSE.back, mount = null }) {
+function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, recharge = 1, gunStun = 1, ammoRegen = HOUSE.back, mount = null, arms = null, calm = 0 }) {
   const G = Object.create(Game.prototype), at = { d: dist };
   const own = {
-    net: null, crew: null, fight: null, field: null, paused: false, raceT: 5, gunOut: true, drawT: 0, dryT: 0, shootCd: 0, hud: { finished: false, hitT: 0 }, fat: 1, breachMul: 1, camKick: 0, shake: 0, dry: 0, outs: [], fired: 0,
+    net: null, crew: null, fight: null, field: null, paused: false, raceT: 5, gunOut: true, drawT: 0, dryT: 0, shootCd: 0, hud: { finished: false, hitT: 0 }, fat: 1, arms: arms || {}, calm, btActive: false, breachMul: 1, camKick: 0, shake: 0, dry: 0, outs: [], fired: 0,
     ammoMax: HOUSE.charge * charge, ammo: HOUSE.charge * charge, ammoRegen: ammoRegen * recharge, gunCdMul: 1, gunStun: HOUSE.stun * gunStun, statHits: 0, statBikeHits: 0, statIntercepts: 0, combat: [], barrels: [], barrelChain: [],
     tankers: list(), gunships: list(), birds: list(), hunters: list(), launchers: list(), drones: list(), track: road, trackDef: { surface: 'asphalt', night: false },
     player: { x: 0, y: 0, z: 100, heading: 0, speed: PACE, lean: 0, crashed: false, airborne: false, hitV: 0, info: { s: 100, lateral: 0, hint: 0 }, spec: { topSpeed: 60 } }, input: { state: { throttle: 0, brake: 0 } },
@@ -55,7 +60,11 @@ function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, re
   const to = new THREE.Vector3();
   G.aimRay = () => { const a = G.ais.find((x) => !x.eliminated) || G.ais[0], p = a.pose(), origin = new THREE.Vector3(G.player.x, HAND, G.player.z); return { origin, dir: to.set(p.x, p.y + CHEST + 0.15, p.z).sub(origin).normalize().clone() }; };
   // the ball the game itself puts round a rider's body before it looks closer (Game.pickTarget)
-  G.pickTarget = (o, dir, range) => { let best = null, bestT = 1e9; for (const a of G.ais) { if (a.eliminated) continue; const p = a.pose(); to.set(p.x - o.x, p.y + 1.15 - o.y, p.z - o.z); const t = to.dot(dir); if (t < 3 || t > range || t > bestT) continue; if (Math.sqrt(Math.max(0, to.lengthSq() - t * t)) < 0.65) { best = a; bestT = t; } } return { best, bestT, bestZone: best ? 'rider' : null }; };
+  G.pickTarget = (o, dir, range, past = null) => { let best = null, bestT = 1e9; for (const a of G.ais) { if (a.eliminated || past?.has(a)) continue; const p = a.pose(); to.set(p.x - o.x, p.y + 1.15 - o.y, p.z - o.z); const t = to.dot(dir); if (t < 3 || t > range || t > bestT) continue; if (Math.sqrt(Math.max(0, to.lengthSq() - t * t)) < 0.65) { best = a; bestT = t; } } return { best, bestT, bestZone: best ? 'rider' : null }; };
+  if (!arms) { // no luck in the tables: of a gun whose rounds hit one time in three, every third one does
+    let due = 0.5; G.oddsOn = (T, w) => (Game.prototype.oddsOn.call(G, T, w) === null ? null : clamp(shotOdds({ base: w.base || w.id, spread: w.spread, dist: at.d }).list.reduce((n, [what, v]) => n + (what === 'FAR' ? v : 0), 100), 5, 100));
+    G.comes = (o, dir, w, seen = null) => { const T = seen || G.pickTarget(o, dir, w.range || 160), c = G.oddsOn(T, w); if (c !== null) due += c / 100; const hit = c === null || due >= 0.9999; if (c !== null && hit) due -= 1; return { ...(hit ? T : { best: null, bestZone: null }), end: o.clone().addScaledVector(dir, T.best ? (hit ? T.bestT : T.bestT + (w.blast || 0) + 5) : w.range || 160) }; };
+  }
   G.put = () => { for (const a of G.ais) if (!a.eliminated) { a.s = a.progress = G.player.info.s + at.d + a.d; a.lateral = a.lat; a.speed = PACE; a.latVel = a.hitV = 0; } };
   // everybody a step further, still where they were to each other
   G.tick = () => { G.raceT += DT; const P = G.player; P.info.s += PACE * DT; P.z = P.info.s; G.playerMesh.position.set(P.x, 0, P.z); G.playerMesh.updateMatrixWorld(true); G.camera.position.z = P.z - 6; G.eye.ear.z = P.z - 6; for (const a of G.ais) if (!a.eliminated) a.step(DT, G.raceT); G.put(); };
@@ -63,7 +72,7 @@ function world({ armour = 100, life = 100, dist = 12, riders = 1, charge = 1, re
 }
 
 // ---- the gun in your hand ------------------------------------------------------------
-function hand(w, o) {
+export function hand(w, o) {
   const G = world(o); G.weapon = w; G.gunCd = w.cd * G.gunCdMul; G.lost = new LostGuns(G); const L = G.lost;
   L.ready = () => { L.kit = nothing; L.kits = { [w.act]: nothing }; L.warm = 0; return nothing; }; L.beam = L.streak = L.toss = () => {}; L.bits = null; if (w.act === 'grow') { L.bito.foam = nothing; L.bito.put = () => {}; L.bito.chunks = () => {}; } if (w.act === 'link') L.bito.strands = Array.from({ length: 4 }, () => ({ busy: false, draw() {}, free() { this.busy = false; } }));
   if (w.act === 'seek') { L.held = G.ais[0]; L.heldT = 1e9; L.kit = { rib: Array.from({ length: 5 }, () => ({ busy: false, draw() {}, free() { this.busy = false; } })), orb: [] }; L.kits = { seek: nothing }; L.ready = () => L.kit; }

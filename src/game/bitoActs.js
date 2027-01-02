@@ -113,8 +113,8 @@ export class Acts {
 
   // --- SHARED NERVE ---------------------------------------------------------------------------
   link(w, origin, dir, M) {
-    const G = this.G, T = G.pickTarget(origin, dir, w.range || 160), end = origin.clone().addScaledVector(dir, T.best ? T.bestT : 60), a = T.best && T.bestZone === 'rider' ? T.best : null; /* there is no nerve in a mudguard */ this.shot.a.copy(M); this.shot.b.copy(end); this.shot.t = SHOT; this.shot.o = null; if (!this.shot.s) this.shot.s = this.strands[3]; if (T.best?.friend) return;
-    if (!a) { G.firePellet(origin, dir, M, w); return; } if (!foe(a)) return; this.L.chest(a, _q); this.shot.o = a; const old = this.links.find((l) => !l.cut && (l.a === a || l.b === a)); if (old) this.look(old); this.L.hit(a, w, end, 1, w.stun * REEL); if (a.eliminated) return;
+    const G = this.G, T = G.comes(origin, dir, w), end = T.end.clone(), a = T.best && T.bestZone === 'rider' ? T.best : null; /* there is no nerve in a mudguard */ if (!T.best && end.distanceTo(M) > 60) end.sub(M).setLength(60).add(M); this.shot.a.copy(M); this.shot.b.copy(end); this.shot.t = SHOT; this.shot.o = null; if (!this.shot.s) this.shot.s = this.strands[3]; if (T.best?.friend) return;
+    if (!a) { G.firePellet(origin, dir, M, w, T); return; } if (!foe(a)) return; this.L.chest(a, _q); this.shot.o = a; const old = this.links.find((l) => !l.cut && (l.a === a || l.b === a)); if (old) this.look(old); this.L.hit(a, w, end, 1, w.stun * REEL); if (a.eliminated) return;
     if (old) { old.t = 0; old.w = w; old.e = 1; this._feel(old); return; }
     let b = null, bd = w.reach * 0.92; this.L.chest(a, _p); for (const x of G.ais) { if (x === a || !foe(x) || !this.L.chest(x, _q) || this.links.some((l) => !l.cut && (l.a === x || l.b === x))) continue; const d = _q.distanceTo(_p); if (d < bd) { bd = d; b = x; } } if (!b) return; // nobody to share it with
     let s = this.strands.find((x, i) => i < 3 && !x.busy); if (!s) { const o = this.links.shift(); s = o.s; } s.busy = true; const l = { w, a, b, s, t: 0, e: 1, out: 0, pain: 0, back: -1, cut: 0, la: 0, lb: 0, hum: 0.5 }; this.look(l); this.links.push(l); b.hitReactT = Math.max(b.hitReactT || 0, 0.4); this.L.snd?.play('nerve~', this.L.near(_p), 0.06);
@@ -146,9 +146,9 @@ export class Acts {
 
   // --- FAST LEARNER ---------------------------------------------------------------------------
   learn(w, origin, dir, M) {
-    const G = this.G, K = this.know; if (w.spread) { dir.x += rnd(w.spread); dir.y += rnd(w.spread); dir.z += rnd(w.spread); dir.normalize(); } const T = G.pickTarget(origin, dir, w.range || 160), o = T.best; _q.copy(origin).addScaledVector(dir, o ? T.bestT : 120); G.spawnTracer(M, _q.clone());
+    const G = this.G, K = this.know, seen = G.pickTarget(origin, dir, w.range || 160), sure = G.oddsOn(seen, w) !== null, wide = sure ? Math.min(w.spread, 0.18 / seen.bestT) : w.spread; if (wide) { dir.x += rnd(wide); dir.y += rnd(wide); dir.z += rnd(wide); dir.normalize(); } const T = G.comes(origin, dir, w, sure ? seen : null), o = T.best; _q.copy(T.end); G.spawnTracer(M, _q.clone());
     if (o?.friend || (o && (T.bestZone === 'rider' || T.bestZone === 'bike') && !foe(o))) return; if (o && o === K.o && K.t > 0) K.n++; else if (o) { K.n = 0; K.o = o; } const k = Math.min(w.most, 1 + w.learn * K.n), was = this.knows; if (o) K.t = w.keep;
-    G.firePellet(origin, dir, M, { ...w, dmg: w.dmg * k }); G.impactFlash.scale.setScalar(0.2 + 0.4 * (k - 1) / (w.most - 1)); this.knows = o ? (k - 1) / (w.most - 1) : was || 0; if (this.knows >= 0.999 && !(was >= 0.999)) this.L.snd?.play('learner!', 1); if (o && K.n > 2) { G.sparks.burst(_q, Math.round(3 + 9 * this.knows), 5 + 4 * this.knows); }
+    G.firePellet(origin, dir, M, { ...w, dmg: w.dmg * k }, T); G.impactFlash.scale.setScalar(0.2 + 0.4 * (k - 1) / (w.most - 1)); this.knows = o ? (k - 1) / (w.most - 1) : was || 0; if (this.knows >= 0.999 && !(was >= 0.999)) this.L.snd?.play('learner!', 1); if (o && K.n > 2) { G.sparks.burst(_q, Math.round(3 + 9 * this.knows), 5 + 4 * this.knows); }
   }
   _learn(dt) { const K = this.know; if (K.t > 0) { K.t -= dt; const o = K.o; if (o && (o.eliminated || o.dead)) K.t = 0; } if (K.t <= 0 && this.knows > 0) { this.knows = Math.max(0, this.knows - dt * 3); K.o = null; K.n = 0; } const g = this.G.playerRider.gun; if (g?.id === 'learner') g.know = this.knows || 0; } // it goes out square by square
 

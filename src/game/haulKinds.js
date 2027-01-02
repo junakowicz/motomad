@@ -4,6 +4,7 @@ import { TOWNSFOLK } from './townTalk.js';
 import { GOODS, MARKET, localWorth } from './goods.js';
 import { RIVALS } from './rivals.js';
 import { PARTS } from './parts.js';
+import { payMore } from './perks.js';
 import { dice } from './brawl/hex.js';
 import { isGone } from './powers.js';
 import { trusts } from './quarry.js';
@@ -159,6 +160,6 @@ export function can(s, T) {
 export const own = (s, T) => Object.entries(T.with?.give || {}).map(([g, n]) => ({ good: g, name: GOODS[g].name, need: n, have: Math.min(n, s.bag?.[g] || 0) }))[0] || null; // what you have to bring
 // for the board, the map and the missions
 export function facts(T, s) {
-  const g = shape(T), P = T.pay || {}, had = P.relic && !canRepeat(P.relic) && hasThing(s, P.relic), m = s.perks?.includes('scraprat') ? 1.3 : 1, L = T.with?.load, way = course(begin({ ...s, bag: { ...s.bag, ...T.with?.give } }, T, { real: false, seed: 1 })), km = way.filter((w) => w.k === 'ride');
+  const g = shape(T), P = T.pay || {}, had = P.relic && !canRepeat(P.relic) && hasThing(s, P.relic), m = payMore(s), L = T.with?.load, way = course(begin({ ...s, bag: { ...s.bag, ...T.with?.give } }, T, { real: false, seed: 1 })), km = way.filter((w) => w.k === 'ride');
   return { ...g, way, km: km.reduce((a, w) => a + w.km, 0), towns: [T.town, ...km.map((w) => w.to)], minutes: Math.round(minutesOf(km.map((w) => w.track), way.filter((w) => w.k === 'fight').length)), scrap: Math.round((P.scrap || 0) * m), xp: P.xp || 0, each: P.each ? P.each * m : 0, load: L || null, chances: CHANCES + (T.with?.chances || 0), relic: P.relic || null, again: !!P.relic && hasThing(s, P.relic), swap: had ? swap(P.relic) : 0 }; // swap: they give you one that you have
 }

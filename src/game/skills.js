@@ -1,9 +1,10 @@
 // ---------------------------------------------------------------------------
-// Experience, levels, skill points, and the three things a healer teaches.
+// Experience, levels, skill points, and the seven things a healer teaches: three
+// about you (IDS), and one for each of four kinds of weapon (ARMS).
 //
 // Things cost scrap, skills cost points. There is one experience for everything
 // you ride: the wasteland pays it with every leg, and in all other races the
-// score is what you get. Every level gives a skill point, later two. The points
+// score is what you get. Every level gives a skill point, later two and then three. The points
 // go to the healers in the towns (healers.js), a level of a skill at a time.
 //
 // All the numbers of it are here and nowhere else. How long it takes, for three
@@ -20,12 +21,13 @@ export const sound = (xp) => (Number.isFinite(xp) && xp > 0 ? Math.min(xp, 1e8) 
 export const SCORE_XP = 1;
 
 // ---- points ----------------------------------------------------------------------
-export const TWO_FROM = 51; // the first level that gives two
-export const pointsOf = (level) => (level < 2 ? 0 : level < TWO_FROM ? 1 : 2); // for reaching this one
-export const pointsAt = (level) => Math.max(0, level - 1) + Math.max(0, level - TWO_FROM + 1); // for all of them so far
-export const PRICE = [1, 2, 4, 5, 6, 8, 10]; // of each level of a skill, the same for all three
+export const TWO_FROM = 3, THREE_FROM = 47; // the first level that gives two, and three
+export const pointsOf = (level) => (level < 2 ? 0 : 1 + (level >= TWO_FROM) + (level >= THREE_FROM)); // for reaching this one
+export const pointsAt = (level) => Math.max(0, level - 1) + Math.max(0, level - TWO_FROM + 1) + Math.max(0, level - THREE_FROM + 1); // for all of them so far
+export const PRICE = [1, 2, 4, 5, 6, 8, 10]; // of each level of a skill, the same for these three
+export const ARM_PRICE = [1, 2, 2, 3, 3, 4, 5]; // and of a weapon skill
 export const TOP = PRICE.length;
-export const costTo = (lvl) => PRICE.slice(0, lvl).reduce((a, b) => a + b, 0); // from nothing
+export const costTo = (lvl, of = PRICE) => of.slice(0, lvl).reduce((a, b) => a + b, 0); // from nothing
 
 // ---- skills ----------------------------------------------------------------------
 // There used to be three levels of each, and everything that reads them (Game.js,
@@ -36,31 +38,46 @@ const WAS = [0, 2, 3, 5]; // a level from back then, in today's: never weaker th
 export const SKILLS = {
   armour: { name: 'TOUGH', short: 'how much damage you can take', learn: 'Your armour takes more damage, and hits stun you for less time.' },
   gun: { name: 'QUICK HANDS', short: 'how fast you shoot', learn: 'The gun in your hand fires faster, and its hits stun riders for longer.' },
-  focus: { name: 'FOCUS', short: 'how long bullet time lasts', learn: 'Bullet time lasts longer, and it comes back sooner.' },
+  focus: { name: 'FOCUS', short: 'how well you aim', learn: 'You hit more often with every weapon. Bullet time lasts longer, and it comes back sooner.' },
 };
 export const IDS = Object.keys(SKILLS);
+// ---- weapon skills. They count in fights on foot (brawl/rules.js) and on the road (chance.js). A gun that does not simply
+// hit hard (it burns, freezes, shocks or corrodes) is an energy gun, whatever it looks like; the others go by how long they are
+export const ARMS = {
+  short: { name: 'SHORT GUNS', covers: 'pistols and SMGs' },
+  long: { name: 'LONG GUNS', covers: 'scatterguns, rail guns and launchers' },
+  energy: { name: 'ENERGY GUNS', covers: 'guns that burn, freeze, shock or corrode' },
+  melee: { name: 'MELEE', covers: 'tyre irons and all other melee weapons' },
+};
+export const ARM_IDS = Object.keys(ARMS), EVERY = [...IDS, ...ARM_IDS], HIT = 4, SORE = 1, EASE = 2; // one level: so many per cent more to hit, and for a hit that does extra damage. EASE: what a level of FOCUS adds to the chance to hit, with every weapon
+export const armOf = (g) => ((g.type || g.damageType || 'kinetic') !== 'kinetic' ? 'energy' : ['pistol', 'smg'].includes(g.base || g.id) ? 'short' : 'long'); // which one a gun belongs to
+export const nameOf = (k) => (SKILLS[k] || ARMS[k]).name;
+const pricesOf = (k) => (ARMS[k] ? ARM_PRICE : PRICE);
 const lvlOf = (v) => (Number.isFinite(v) ? Math.min(TOP, Math.max(0, Math.floor(v))) : 0);
-export const cleanSkills = (raw) => Object.fromEntries(IDS.map((k) => [k, lvlOf(raw?.[k])]));
+export const cleanSkills = (raw) => Object.fromEntries(EVERY.map((k) => [k, lvlOf(raw?.[k])]));
 export const worth = (skills) => Object.fromEntries(IDS.map((k) => [k, LIKE[lvlOf(skills?.[k])]])); // for everybody who counts in old levels
 // what a level does, in numbers that can be checked on the road (Game.js, keepup.js)
 const pct = (x) => Math.round((x - 1) * 100);
 export const facts = (k, lvl) => ({ armour: (v) => [Math.round(90 + 30 * v), Math.round(18 * v)], gun: (v) => [pct(1 / 0.8 ** v), pct((1.8 + 0.25 * v) / 1.8)], focus: (v) => [pct(1 + 0.3 * v)] })[k](LIKE[lvl]);
 export function does(k, lvl) {
+  if (ARMS[k]) return lvl ? `You hit ${HIT * lvl}% more often with ${ARMS[k].covers}, on the road and on foot. In fights on foot ${SORE * lvl}% more of your hits do extra damage.` : `For ${ARMS[k].covers}, on the road and on foot.`;
   const [a, b] = facts(k, lvl); if (!lvl) return { armour: 'Armour 90. Hits stun you for the full time.', gun: 'The gun fires at its normal speed.', focus: 'Bullet time lasts for its normal length.' }[k];
-  return { armour: `Armour ${a}. Hits stun you ${b}% less.`, gun: `Your gun fires ${a}% faster. Hits stun riders ${b}% longer.`, focus: `Bullet time lasts ${a}% longer.` }[k];
+  return { armour: `Armour ${a}. Hits stun you ${b}% less.`, gun: `Your gun fires ${a}% faster. Hits stun riders ${b}% longer.`, focus: `You hit ${EASE * lvl}% more often with every weapon. Bullet time lasts ${a}% longer.` }[k];
 }
 // and what one more would change
 export function gain(k, lvl) {
+  if (ARMS[k]) return `For ${ARMS[k].covers}. Chance to hit ${lvl ? `+${HIT * lvl}% → ` : ''}+${HIT * (lvl + 1)}%.`;
   const [a, b] = facts(k, lvl), [c, d] = facts(k, lvl + 1), to = (x, y) => (x ? `${x} → ${y}` : y);
-  return { armour: `Armour ${a} → ${c}. Hits stun you ${to(b, d)}% less.`, gun: `Your gun fires ${to(a, c)}% faster. Hits stun riders ${to(b, d)}% longer.`, focus: `Bullet time lasts ${to(a, c)}% longer.` }[k];
+  return { armour: `Armour ${a} → ${c}. Hits stun you ${to(b, d)}% less.`, gun: `Your gun fires ${to(a, c)}% faster. Hits stun riders ${to(b, d)}% longer.`, focus: `Chance to hit with every weapon ${lvl ? `+${EASE * lvl}% → ` : ''}+${EASE * (lvl + 1)}%. Bullet time lasts ${to(a, c)}% longer.` }[k];
 }
-export const spent = (skills) => IDS.reduce((a, k) => a + costTo(lvlOf(skills?.[k])), 0);
+export const spent = (skills) => EVERY.reduce((a, k) => a + costTo(lvlOf(skills?.[k]), pricesOf(k)), 0);
 // what is left to spend. credit: from the time before there were points (career.js)
 export const freePoints = (c, xp) => Math.max(0, pointsAt(levelFromXp(sound(xp))) + (c.credit || 0) - spent(c.skills));
-export const nextPrice = (c, k) => PRICE[c.skills[k]] ?? null; // null: there is nothing more to learn
-export const canLearn = (c, xp) => { const n = freePoints(c, xp); return IDS.some((k) => nextPrice(c, k) !== null && nextPrice(c, k) <= n); };
+export const nextPrice = (c, k) => pricesOf(k)[c.skills[k] || 0] ?? null; // null: there is nothing more to learn
+export const canLearn = (c, xp, of = EVERY) => { const n = freePoints(c, xp); return of.some((k) => nextPrice(c, k) !== null && nextPrice(c, k) <= n); };
 export const inPoints = (n) => `${n} skill ${n === 1 ? 'point' : 'points'}`;
-export const allLearned = (c) => IDS.every((k) => c.skills[k] >= TOP);
+export const hasLearned = (c) => IDS.some((k) => c.skills[k]) || ARM_IDS.some((k) => c.skills[k] > (c.had || 0)); // from a healer
+export const allLearned = (c, of = EVERY) => of.every((k) => c.skills[k] >= TOP);
 
 // ---- a save from before ---------------------------------------------------------------
 // Races paid PTS then, and the garage sold these skills in three levels. Nobody loses
@@ -70,11 +87,16 @@ export const allLearned = (c) => IDS.every((k) => c.skills[k] >= TOP);
 // 100 bring 1 point, 1,500 bring 4, 17,400 bring 8, and there is no more than that.
 const pile = (pts) => (Number.isFinite(pts) && pts > 0 ? pts : 0);
 export const thanks = (pts) => (pile(pts) ? Math.max(1, Math.floor((9 * pts) / (pts + 1500))) : 0);
-export const MOST_CREDIT = thanks(1e9) + 3 * costTo(WAS[3]); // more than that never came out of it
+// ---- a save from before there were weapon skills. Every level as a rider made you hit a little better then, up to level 9.
+// That is now what a weapon skill does, so each of the four begins with what you had, for nothing (had: how many levels that were)
+export const hadAim = (xp) => Math.round(Math.min(12, (levelFromXp(sound(xp)) - 1) * 1.5) / HIT);
+export function arm(c, xp) { const k = hadAim(xp); return { ...c, had: k, skills: { ...c.skills, ...Object.fromEntries(ARM_IDS.map((id) => [id, k])) }, credit: (c.credit || 0) + ARM_IDS.length * costTo(k, ARM_PRICE) }; }
+
+export const MOST_CREDIT = thanks(1e9) + 3 * costTo(WAS[3]) + ARM_IDS.length * costTo(3, ARM_PRICE); // more than that never came out of it
 export function convert(upgrades, pts, xp) {
   const old = Object.fromEntries(IDS.map((k) => { const v = upgrades?.[k]; return [k, Number.isFinite(v) ? Math.min(3, Math.max(0, Math.floor(v))) : 0]; })), skills = Object.fromEntries(IDS.map((k) => [k, WAS[old[k]]]));
   const points = thanks(pts), credit = points + Math.max(0, spent(skills) - pointsAt(levelFromXp(sound(xp))));
-  return { skills, credit, told: IDS.some((k) => old[k]) || points ? { pts: Math.round(pile(pts)), points, was: IDS.map((k) => old[k]), is: IDS.map((k) => skills[k]) } : null };
+  return { ...arm({ skills, credit }, xp), told: IDS.some((k) => old[k]) || points ? { pts: Math.round(pile(pts)), points, was: IDS.map((k) => old[k]), is: IDS.map((k) => skills[k]) } : null };
 }
 // and what they are told about it, once, on the first page they see (MainMenu.jsx)
 export function toldText(t) {

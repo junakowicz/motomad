@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
-// WHAT YOU HIT WITH. For the fights on foot only: none of it does anything on
-// the road, so it is kept apart from the guns and never gets into the wheel you
-// change guns with on a ride. Everybody who rides has a tyre iron. The others
+// WHAT YOU HIT WITH, in the fights on foot and, the one you begin a fight with,
+// on the rider next to you on the road (swing.js makes the road's numbers out of
+// these). It is kept apart from the guns and never gets into the wheel you change
+// guns with on a ride. Everybody who rides has a tyre iron. The others
 // are sold by the dealers, each of them in a few towns, are made better by any
 // dealer like a gun is, and lie where somebody who carried one has fallen.
 //

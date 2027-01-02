@@ -1,3 +1,5 @@
+import { EXTRA, aimOf, luckOf } from './kinds.js';
+
 // ---------------------------------------------------------------------------
 // WHO IS STRONGER. Before a fight on the road is made up, somebody has to know
 // what you and your riders are worth as you stand there now: the guns in your
@@ -52,16 +54,16 @@ export function swing(a, t, T = TUNE) {
   if (bare(a)) return with1(a, null, a.fist, t, T); let m = 0; for (const g of a.guns || [a.gun]) m = Math.max(m, with1(a, g, a.fist, t, T)); if (a.blows) for (const f of a.blows) m = Math.max(m, T.arm * with1(a, null, f, t, T)); return m;
 }
 function with1(a, g, f, t, T) {
-  const turn = a.apMax - 1; let dmg, c, n, past = 0, type = 'kinetic';
+  const turn = a.apMax - 1, eye = aimOf(a, g || f, !g); let dmg, c, n, past = 0, type = 'kinetic'; // trigger1, combo1: the first one of every turn costs so much less (price in rules.js)
   if (a.lob && g) { const l = a.lob; dmg = ((l.dmg[0] + l.dmg[1]) / 2) * 0.35 + (g.dmg[0] + g.dmg[1]) / 2; c = 100; n = 1; } // the one that is marked on the ground can be walked away from
-  else if (!g) { dmg = ((f.dmg[0] + f.dmg[1]) / 2) * (f.shots || 1) * (f.wide ? 1 + f.wide * T.wide : 1) * (f.push || f.floor ? T.off : 1) * (f.reach > 1 ? T.reach : 1) + (a.sting ? 5 : 0); type = f.type; past = f.bore || 0; c = a.skill + (f.aim || 0) - (t.dodge || 0) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor(turn / f.ap)); }
+  else if (!g) { dmg = ((f.dmg[0] + f.dmg[1]) / 2) * (f.shots || 1) * (f.wide ? 1 + f.wide * T.wide : 1) * (f.push || f.floor ? T.off : 1) * (f.reach > 1 ? T.reach : 1) + (a.sting ? 5 : 0); type = f.type; past = f.bore || 0; c = eye + (f.aim || 0) - (t.dodge || 0) + (a.beast && a.beast !== 'scorpion' ? 5 : 0); n = Math.max(1, Math.floor((turn + (f.ap > 2 ? a.combo1 || 0 : 0)) / f.ap)); }
   else {
-    const d = T.far[g.base] || 5, per = Math.max(1, Math.floor(turn / g.ap)), back = a.recharge || 1, spare = a.apMax - per * g.ap >= 2 ? 18 : 6;
-    c = a.skill - Math.max(0, d - g.near) * g.drop - (g.act === 'seek' ? 0 : T.covered) - (t.dodge || 0); type = g.type; n = Math.min(per, (g.pool / 6 + (6 + spare) * back) / g.cost);
+    const d = T.far[g.base] || 5, per = Math.max(1, Math.floor((turn + (g.ap > 2 ? a.trigger1 || 0 : 0)) / g.ap)), back = a.recharge || 1, spare = a.apMax - per * g.ap >= 2 ? 18 : 6;
+    c = eye - Math.max(0, d - g.near) * g.drop - (g.act === 'seek' ? 0 : T.covered) - (t.dodge || 0); type = g.type; n = Math.min(per, (g.pool / 6 + (6 + spare) * back) / g.cost);
     dmg = ((g.dmg[0] + g.dmg[1]) / 2) * (g.shots || 1) * (g.pellets || 1) * (g.pellets ? clamp(1.12 - (d - 1) * g.fall, 0.12, 1) : 1) * (g.blast ? 1.25 : 1) * (g.act === 'learn' ? 1.15 : g.act === 'echo' ? 1.8 : g.act === 'link' ? 1.3 : g.act === 'shove' || g.act === 'turn' || g.act === 'well' ? 1.6 : 1) * (WAY[g.way] || 1);
   }
-  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn) * (1 - past); if (ours && g) c += T.aim * (a.skill - 74); const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
-  return ((clamp(c, 5, 95) / 100) * n * (ours ? (T.hand[g?.base] || 1) * (a.kind === 'mate' ? T.lent[g?.base] || 1 : 1) * (T.type[type] || 1) * (g && bare(t) ? T.rushed[g.base] || 1 : 1) : (T.fear[g || a.beast || a.mind === 'heavy' ? sort(a) : 'iron'] || 1) * (g || a.beast ? 1 : T.blow[f.id] || 1))) / Math.max(1, need / (dmg * 1.04) + T.waste);
+  const ours = a.foe === false || a.kind === 'you' || a.kind === 'mate', plate = t.armor * T.plate * (ours ? 1 : T.worn) * (1 - past); if (ours && g) c += T.aim * (eye - 74); if (a.cornered) c += a.cornered * 0.3; const own = luckOf(a, g || f, !g) - 6 - (g ? 0 : 4) - ((g || f).crit || 0), more = 1 + (own / 100) * (EXTRA * (a.deep || 1) - 1) + (a.deep ? 0.06 * EXTRA * (a.deep - 1) : 0), less = (t.thick || 1) * (a.beast && a.beast !== 'heavy' ? t.tame || 1 : 1); /* what was learned on top of what everybody has */ const need = type === 'corrosive' ? plate / 2 + t.hp / 0.55 : (plate + t.hp) / (type === 'shock' ? 0.75 : type === 'cryo' ? 0.9 : 1) - (type === 'incendiary' ? 14 : 0);
+  return ((clamp(c, 5, 95) / 100) * n * (ours ? (T.hand[g?.base] || 1) * (a.kind === 'mate' ? T.lent[g?.base] || 1 : 1) * (T.type[type] || 1) * (g && bare(t) ? T.rushed[g.base] || 1 : 1) : (T.fear[g || a.beast || a.mind === 'heavy' ? sort(a) : 'iron'] || 1) * (g || a.beast ? 1 : T.blow[f.id] || 1))) / Math.max(1, need / (dmg * 1.04 * more * less) + T.waste);
 }
 // both sides on paper -> how it stands: above nothing when they are gone before you are. The later, the closer
 export function stands(you, mates, foes, T = TUNE) {
@@ -71,7 +73,7 @@ export function stands(you, mates, foes, T = TUNE) {
     t += 0.5; for (const u of us) if (u.me || u.left > 0) { let w = clamp(t - u.late, 0, 0.5) * u.k; while (them.length && w > 0) { const v = of(u.a, them[0].a), can = v * w; if (can >= them[0].left) { w -= them[0].left / v; them.shift(); } else { them[0].left -= can; w = 0; } } }
     const pals = us.filter((u) => !u.me && u.left > 0), mine = 1 / (1 + pals.length * T.faced); for (const o of them) { const w = clamp(t - o.late, 0, 0.5) * crowd; if (!w) continue; took += of(o.a, you) * w * mine; for (const p of pals) p.left -= (of(o.a, p.a) * w * (1 - mine)) / pals.length / T.tough; }
   }
-  const all = you.hp + you.armor, heal = T.heal * Math.min(0.6, ((you.bag?.bandage || 0) * 0.3 + (you.bag?.filler || 0) * 0.7) * 0.8 * (you.hpMax / all)) + (0.4 * t * (you.mend || 0)) / all / 3; return -Math.log(Math.max(0.02, took / (1 + heal))) - T.frail * (1 - you.hp / you.hpMax) + (T.count[Math.min(6, foes.length)] || 0) + (T.with[Math.min(3, mates.length)] || 0);
+  const all = you.hp + you.armor, heal = T.heal * Math.min(0.6, ((you.bag?.bandage || 0) * 0.3 * (you.salve || 1) + (you.bag?.filler || 0) * 0.7) * 0.8 * (you.hpMax / all)) + (0.4 * t * (you.mend || 0)) / all / 3; return -Math.log(Math.max(0.02, took / (1 + heal))) - T.frail * (1 - you.hp / you.hpMax) + (T.count[Math.min(6, foes.length)] || 0) + (T.with[Math.min(3, mates.length)] || 0);
 }
 const REACH = { irons: 'short', close: 'short', teeth: 'short', long: 'long' };
 export const tiltOf = (p, T = TUNE) => (p ? (T.how[p.how] || 0) + (T.ground[p.ground] || 0) + (T[REACH[p.arms]]?.[p.how] || 0) : 0);

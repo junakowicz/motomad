@@ -32,7 +32,7 @@ import { POWERS, waiting, atFork, atMast, bannerIn, canEnd, heldBy, owedAt, stat
 import { toMast } from '../game/brawl/road.js';
 import { countLine, openIn } from '../game/brawl/jobs.js';
 import { GLYPH } from './glyphs.js';
-import { PERKS, PERKS_MOST, choosePerk, nextPerk, perkOffer, perksDue, perksOf } from '../game/perks.js';
+import { PERKS, PERKS_MOST, choices, choosePerk, levelIn, nextPerk, perkOffer, perksDue, textOf, titleOf } from '../game/perks.js';
 import { Arena, CHALLENGE, GATE, HowOurs, Ways } from './Arena.jsx';
 import { arenaState } from '../game/bosses.js';
 import { plateThumb, plateFull } from './menuScene.js';
@@ -95,7 +95,7 @@ function useKeys(handler) { // one listener, always the latest state. One press 
 }
 
 function PerkPick({ rpg, onPick }) {
-  const root = useTilt(), kit = useMemo(grunge, []), offer = perkOffer(rpg), n = perksOf(rpg).length + 1, more = perksDue(rpg) > 1, at = nextPerk(rpg), [sel, setSel] = useState(0);
+  const root = useTilt(), kit = useMemo(grunge, []), offer = perkOffer(rpg), n = choices(rpg).length + 1, more = perksDue(rpg) > 1, at = nextPerk(rpg), [sel, setSel] = useState(0);
   const pick = (id) => { play('launch'); setSel(0); onPick(id); };
   useKeys((e) => {
     const d = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 }[e.key];
@@ -108,12 +108,11 @@ function PerkPick({ rpg, onPick }) {
         <div className="mm-tag">LEVEL {levelFromXp(rpg.xp)}</div>
         <h2 className="mm-title">YOU MAY CHOOSE A PERK</h2>
         <div className="wl-cards">
-          {offer.map((id, i) => (
-            <button key={id} className={`wl-card ${sel === i ? 'on' : ''}`} style={{ '--i': i }} onPointerEnter={() => { if (sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={press(() => pick(id))} data-testid={`perk-${id}`}>
+          {offer.map((id, i) => { const two = levelIn(rpg, id) > 0; return (
+            <button key={id} className={`wl-card ${sel === i ? 'on' : ''} ${two ? 'two' : ''}`} style={{ '--i': i }} onPointerEnter={() => { if (sel !== i) { setSel(i); play('move'); } }} onFocus={() => setSel(i)} onClick={press(() => pick(id))} data-testid={`perk-${id}`}>
               <svg viewBox="0 0 64 64" aria-hidden="true"><path d={GLYPH[id]} /></svg>
-              <b>{PERKS[id].name}</b><span>{PERKS[id].desc}</span>
-            </button>
-          ))}
+              {two && <em>SECOND LEVEL</em>}<b>{two ? titleOf(id, 2) : PERKS[id].name}</b><span>{textOf(id, two ? 2 : 1, two)}</span>
+            </button>); })}
         </div>
         <p className="wl-perk-n" data-testid="perk-n">Perk {n} of {PERKS_MOST}. {more ? 'You can choose another one after this.' : at ? `The next one comes at level ${at}.` : 'This is the last one.'}</p>
       </div>

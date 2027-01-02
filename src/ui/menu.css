@@ -181,3 +181,9 @@ a.mm-maker:hover, a.mm-maker:focus-visible { opacity: 1; } a.mm-maker:hover i, a
 .mm-version b { font-weight: 400; color: var(--amber); }
 @media (max-aspect-ratio: 9/10) { .mm-version { left: auto; bottom: auto; top: calc(var(--u) * 3); right: calc(var(--u) * 3); text-align: right; } }
 @media (min-height: 521px) and (min-aspect-ratio: 9/10) { .mm .mm-options .mm-controls { grid-template-columns: repeat(3, auto) 1.5fr auto; } } /* one line fewer: the switches above took it */
+/* where there is room beside it: wider, so that the texts need fewer lines and the list of keys fits below */
+@media (min-height: 521px) and (min-aspect-ratio: 3/2) { .mm .mm-options { width: calc(var(--u) * 122); } .mm .mm-options .mm-sheet { width: calc(var(--u) * 118); } .mm-options .mm-dial { padding-block: 0; } .mm .mm-options .mm-controls { grid-template-columns: repeat(5, auto); } }
+@media (max-aspect-ratio: 9/10) { /* eight cameras are wider than a phone, and the whole page is longer than some */
+  .mm-options .mm-dial > :last-child { flex-wrap: wrap; row-gap: calc(var(--u) * .6); } .view-options .mm-logo { opacity: 0; }
+  .mm .mm-options { top: calc(var(--u) * 3); bottom: calc(var(--u) * 2); overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
+}

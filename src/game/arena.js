@@ -45,7 +45,7 @@ export class ArenaGame extends Game {
   tryShoot() { if (this.fight.phase !== 'fight') return; const cd = this.shootCd; super.tryShoot(); if (this.shootCd > cd) this.fight.fired(0.55); }
   pickTarget(origin, dir, range) { return this.fight.pick(origin, dir, range); }
   hitMachine(zone, o, dmg, end, mine = true) { return this.fight.hit(zone, o, dmg, end, mine); }
-  firePellet(origin, dir, muzzle, w) { const r = w.boom ? this.pickTarget(origin, dir, w.range || 160) : null; super.firePellet(origin, dir, muzzle, w); if (r) this.fight.splash(origin.clone().addScaledVector(dir, r.best ? r.bestT : w.range || 160), w.blast * 0.6, w.dmg * 0.4, r.best); }
+  firePellet(origin, dir, muzzle, w, T) { const r = w.boom ? this.pickTarget(origin, dir, w.range || 160) : null, was = super.firePellet(origin, dir, muzzle, w, T); if (r) this.fight.splash(origin.clone().addScaledVector(dir, r.best ? r.bestT : w.range || 160), w.blast * 0.6, w.dmg * 0.4, r.best); return was; }
 
   // ---- thrown off: the body glances off what is there, not off a road
   startRagdoll() {

@@ -178,7 +178,7 @@ export class LostGuns {
 
   // YESTERDAY
   echo(w, origin, dir, M) {
-    const G = this.G, T = G.pickTarget(origin, dir, w.range || 160), end = origin.clone().addScaledVector(dir, T.best ? T.bestT : 120), kind = T.bestZone === 'bike' ? 'rider' : T.bestZone; G.firePellet(origin, dir, M, w); this.beam(M, end, 0.42, 1);
+    const G = this.G, T = G.comes(origin, dir, w), end = T.end, kind = T.bestZone === 'bike' ? 'rider' : T.bestZone; G.firePellet(origin, dir, M, w, T); this.beam(M, end, 0.42, 1);
     if (T.best && ['rider', 'tanker', 'gunship', 'launcher', 'drone'].includes(kind)) this.echoes.push({ w, o: T.best, kind, zone: T.bestZone, t: 0, end: end.clone() });
   }
   beam(a, b, T, k, ghost = null) { const R = this.kits.echo.rib, i = ghost ? 2 : 0; this.beams ||= []; this.beams = this.beams.filter((x) => x.i !== i); this.beams.push({ i, a: a.clone(), b: b.clone(), t: T, T, k, ghost, seed: Math.random() * 40 }); R[i].dress(LOOK.echo, 0.1, 6, 1.1, this.k * (ghost ? 0.62 : 1)); R[i + 1].dress(LOOK.echo, 0.75, 9, 0, this.k * (ghost ? 0.7 : 0.55)); }

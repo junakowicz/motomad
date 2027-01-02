@@ -41,10 +41,11 @@ export class RideBody {
     this.outL = S(7, 0.85); this.outR = S(7, 0.85); this.down = S(7, 0.9, 1);
     this.kz = S(24, 0.5); this.kp = S(24, 0.5); this.kr = S(24, 0.5);
     this.ax = 0; this.v = null; this.lr = 0; this.lean = 0; this.dist = 0; this.S = { kick: { z: 0, p: 0, r: 0 }, steerQ: pm.rig.steerQ, pivot: pm.rig.pivot };
+    this.arm = null; this.sw = this.swAt = null; // something to hit with, from the saddle (roadBlows.js)
     this.wantGun = false; this.aimPt = new THREE.Vector3(0, 1, 60); this.aimed = false; this.staticTilt = 0; this.slap = 0;
   }
 
-  reset() { for (const k in this) if (this[k] instanceof Spring) { this[k].x = k === 'down' ? 1 : 0; this[k].v = 0; } this.v = null; this.ax = 0; this.lean = 0; this.lr = 0; this.wantGun = false; this.pm.rider.gunUp = 0; this.slap = 0; }
+  reset() { for (const k in this) if (this[k] instanceof Spring) { this[k].x = k === 'down' ? 1 : 0; this[k].v = 0; } this.v = null; this.ax = 0; this.lean = 0; this.lr = 0; this.wantGun = false; this.pm.rider.gunUp = 0; this.slap = 0; this.arm?.hide(); }
 
   // the shot goes hand -> wrist -> shoulder -> spine -> neck, and nudges the bike
   fire() {
@@ -156,6 +157,7 @@ export class RideBody {
     if (dn > 0.01) { S.x += 0.035 * dn; S.y -= 0.03 * dn; S.cr += -0.03 * dn; S.cp -= 0.1 * dn; }
     S.outL = clamp(this.outL.x, 0, 1); S.outR = clamp(this.outR.x, 0, 1); S.down = dn; S.roll = i.lean; S.floor = -pm.chassis.position.y; S.shrug = 0.03 * this.tuck.x; S.hunch = -0.05 * this.tuck.x;
     S.twist = (i.throttle || 0) * 0.32; S.kick.z = this.kz.x; S.kick.p = this.kp.x; S.kick.r = this.kr.x;
+    if (this.arm) { const to = this.arm.move(this.sw, dt, S, this.swAt); if (to) S.hy += (clamp(to * 0.75, -0.75, 0.75) - S.hy * 0.7) * Math.abs(to); } // and the eyes are on them
     r.fly?.step(r, dt, V, i.lean, this.lr); poseRider(r, S); if (g) cycleGun(g, dt);
     this.staticTilt = 0.05 * dn;
   }

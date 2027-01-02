@@ -36,7 +36,8 @@
 /* what a relic is and how to come by one */
 .gx-how { margin: calc(var(--u) * 1.8) 0 0; padding: calc(var(--u) * .2) calc(var(--u) * 1.8); border-left: calc(var(--u) * .5) solid var(--amber); font-size: calc(var(--u) * 2.4); line-height: 1.2; color: #e4d6b9; }
  .gx-how b { font-family: var(--heavy); font-weight: 400; color: var(--amber); }
-.mm .at-relics .gx-row { height: calc(var(--u) * 4.9); } .at-relics .gx-list { margin: calc(var(--u) * 1.2) 0; }
+.mm :is(.at-relics, .at-perks) .gx-row { height: calc(var(--u) * 4.9); } :is(.at-relics, .at-perks) .gx-list { margin: calc(var(--u) * 1.2) 0; }
+.mm .at-skills .gx-row { height: calc(var(--u) * 5); }
 
 /* the bike guns are ten by now: tighter rows, so that the button stays on the board */
 .mm .long .gx-row { height: calc(var(--u) * 4.7); } .long .gx-list { margin: calc(var(--u) * 1.2) 0; } .mm .long .gx-tiers button { height: calc(var(--u) * 10.5); } .long .gx-item p { line-height: 1.12; } .gx .long .mm-sheet dl { margin-top: calc(var(--u) * 1); } .long .gx-acts { margin-top: calc(var(--u) * .9); }
@@ -44,7 +45,7 @@
 
 /* twenty by now: the list turns inside its own window, always the same height, and what the picked one does stays on the board */
 @media (min-height: 521px) and (min-aspect-ratio: 9/10) {
-  .at-relics > * { flex: none; } .at-relics .gx-list { flex: 1 1 0; min-height: 0; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #7a5a32 transparent; margin: calc(var(--u) * 1) 0; padding-right: calc(var(--u) * 3); } .mm .at-relics .gx-row { height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.5); }
+  :is(.at-relics, .at-perks) > * { flex: none; } :is(.at-relics, .at-perks) .gx-list { flex: 1 1 0; min-height: 0; align-content: start; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #7a5a32 transparent; margin: calc(var(--u) * 1) 0; padding-right: calc(var(--u) * 3); } .mm :is(.at-relics, .at-perks) .gx-row { height: calc(var(--u) * 4.4); font-size: calc(var(--u) * 2.5); }
   .at-relics .gx-how { margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 2.2); line-height: 1.15; }
   .at-relics .gx-item { min-height: calc(var(--u) * 23.5); } .at-relics .gx-item p { font-size: calc(var(--u) * 2.4); line-height: 1.15; } .mm .at-relics .gx-tiers button { height: calc(var(--u) * 9.5); }
   .at-relics .gx-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--u) * .4) calc(var(--u) * 1.6); margin-top: calc(var(--u) * .9); } .gx .at-relics .mm-sheet dl { margin-top: 0; gap: calc(var(--u) * 2.4); } .at-relics .gx-acts { margin: 0 calc(var(--u) * -.6) 0 auto; } .at-relics .gx-foot :is(dt, dd, button) { white-space: nowrap; }
@@ -60,6 +61,8 @@
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .mm .at-skills .gx-row, .mm .at-perks .gx-row { height: calc(var(--u) * 4.4); }
+  .gx-board.at-perks > .gx-list { flex: 1 1 0; min-height: calc(var(--u) * 26); align-content: start; overflow-y: auto; scrollbar-width: none; } /* up to twenty-four of them: the list turns, and what the picked one does stays in sight */
   .mm .gx-paint button { height: calc(var(--u) * 8.6); min-width: calc(var(--u) * 8); } .mm .gx-paint .stock { font-size: calc(var(--u) * 3); }
   .mm .long .gx-row { height: calc(var(--u) * 7.4); } .mm .at-machine .gx-row { height: calc(var(--u) * 6); } .mm .gx-tabs .mm-pick { flex: 1 1 0; min-width: 0; padding: calc(var(--u) * 2.2) calc(var(--u) * 1) calc(var(--u) * 1.9) calc(var(--u) * 2); } .mm .gx-tabs .mm-pick.saved { flex-grow: 1.35; }
   .gx-top { display: flex; align-items: center; gap: calc(var(--u) * 3); top: calc(var(--u) * 2); } .gx .mm-title { font-size: calc(var(--u) * 6.5); } .gx-board { top: calc(var(--u) * 12); bottom: 0; overflow-y: auto; scrollbar-width: none; width: calc(var(--u) * 92); padding-left: calc(var(--u) * 2); left: calc(var(--u) * 3); padding-bottom: calc(var(--u) * 4); } .gx-board > * { flex: none; } .mm .gx-row { height: calc(var(--u) * 7.4); font-size: calc(var(--u) * 3); }

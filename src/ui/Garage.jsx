@@ -10,7 +10,7 @@ import { KEYS, mine, relic } from '../game/iron.js';
 import { card } from '../game/gunWords.js';
 import { BLOWS, MELEE, blowCard, blowLvl, blowsIn, chosen, meleePrice } from '../game/melee.js';
 import { heldBy, leftWith } from '../game/barter.js';
-import { IDS, SKILLS, TOP, does, freePoints, gain, inPoints, nextPrice } from '../game/skills.js';
+import { ARMS, EVERY, TOP, does, freePoints, gain, inPoints, nameOf, nextPrice } from '../game/skills.js';
 import { WEAPONS, UNIQUES, betterPrice, gunAt, gunModel, loadArsenal, factoryPrice, equipWeapon, firstSold, gunCount, sells, soldFrom, sparesOf, lvlOf, BIKE_GUNS, LOST, fitBikeGun, fittedBikeGun, useBlow } from '../game/weapons.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SurfaceBakery } from '../game/surfaces.js';
@@ -21,7 +21,7 @@ import { BIKES, getBike } from '../game/bikes.js';
 import BikeBars from './BikeBars.jsx';
 import { SWATCHES, loadStyle, saveStyle, styledColors, playerLook } from '../game/style.js';
 import { BODY, plainly } from '../game/physique.js';
-import { PERKS_ALL, PERKS_MOST, nextPerk, perksDue } from '../game/perks.js';
+import { PERKS_ALL, PERKS_MOST, choices, levelIn, nextPerk, perksDue, perksOf, textOf, titleOf } from '../game/perks.js';
 import { PERKS, SETTLEMENTS, loadRpg, saveRpg, levelFromXp } from '../game/rpg.js';
 import { wares } from '../game/wares.js';
 import { lentTo, takeBack } from '../game/faction.js';
@@ -142,7 +142,7 @@ const TABS = [['bike', 'BIKE'], ['rider', 'RIDER'], ['paint', 'PAINT'], ['saved'
 // the pages behind each of them, in the order the arrow keys walk through
 const PAGES = {
   bike: [['machine', 'BIKES', 'the one you ride'], ['work', 'UPGRADES', 'engine, tyres, brakes'], ['mounts', 'BIKE GUNS', 'they fire by themselves']],
-  rider: [['skills', 'SKILLS'], ['guns', 'GUNS'], ['melee', 'MELEE'], ['relics', 'RELICS'], ['clothes', 'CLOTHES'], ['body', 'BODY']],
+  rider: [['skills', 'SKILLS'], ['perks', 'PERKS'], ['guns', 'GUNS'], ['melee', 'MELEE'], ['relics', 'RELICS'], ['clothes', 'CLOTHES'], ['body', 'BODY']],
   paint: [['colours', 'COLOURS', 'body, trim, helmet and leathers'], ['draw', 'DECALS', 'pictures on your bike and back']],
   saved: [['games', 'YOUR GAMES', 'each has its own rider and progress']],
 };
@@ -198,7 +198,7 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
   const change = (done) => { if (done) { play('launch'); window.location.reload(); } else { play('back'); setStuck(true); } };
   const rows = useMemo(() => {
     if (at === 'games') {
-      const me = saved[0], NO = 'This browser has no room for another copy, so nothing was changed. Delete a game that you do not need, or remove large drawings under DECALS.', fresh = blank(), hard = ({ hard: h }) => `Rival skill ${h.riding}, missile fire rate ${h.missiles || 'off'}, rival gunfire ${h.aggression || 'off'}.`;
+      const me = saved[0], NO = 'This browser has no room for another copy, so nothing was changed. Delete a game that you do not need, or remove large drawings under DECALS.', fresh = blank(), hard = ({ hard: h }) => `Rival skill ${h.riding}, fights on foot ${h.fights}, missile fire rate ${h.missiles || 'off'}, rival gunfire ${h.aggression || 'off'}.`;
       const nums = (g) => () => [['LEVEL', g.level], ['TAPE', g.scrap.toLocaleString('en-US')], ['RIDES', g.rides], ['BIKES', g.bikes], ['YOUR TOWNS', `${g.flags} OF ${Object.keys(SETTLEMENTS).length}`], ['CREW', g.crew]];
       return [...saved.map((g, i) => ({ id: g.id || 'now', name: g.name || 'NO NAME', tint: hexed(styledColors(getBike(g.bike).colors, g.style).body), note: i ? `LEVEL ${g.level}` : 'YOU PLAY IT', stats: nums(g), ...(i ? { game: g } : {}),
         text: !i ? `This is the game you are playing. It is saved by itself after everything you do. ${hard(g)}` : doomed === g.id ? <>Do you want to delete the game of <b>{g.name || 'NO NAME'}</b>, level {g.level}? Everything in it is lost, and <b>you cannot get it back</b>.</> : <>{stuck && <b>{NO} </b>}{cap(g.name || 'NO NAME')} rides the {getBike(g.bike).name}{g.town && SETTLEMENTS[g.town] ? ` and is in ${cap(g.town)}` : ''}. {lately(g.at)} {hard(g)} Your present game is kept when you change.</>,
@@ -218,11 +218,11 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
       return { id, name: UPGRADES[id].name, lvl, max, note: cost === null ? 'COMPLETE' : `${lvl} OF ${max}`, bike: applyUpgrades(b, up), then: cost === null ? null : applyUpgrades(b, { ...up, [id]: lvl + 1 }),
         text: cost === null ? `Every step is done. ${workDoes(id, bikeId, up)}` : <><b>The next step:</b> {workDoes(id, bikeId, up)} {does4you('maker', `does it for ${tape(cost)}`)}</>, acts: cost === null ? [] : seeThem('maker', { page: 'work' }) };
     }); }
-    if (at === 'skills') { const got = rpg.perks.filter((id) => PERKS[id]), ahead = PERKS_MOST - got.length, due = perksDue(rpg), at = nextPerk(rpg); return [...IDS.map((id) => {
+    if (at === 'skills') return EVERY.map((id) => {
       const lvl = career.skills[id], cost = nextPrice(career, id);
-      return { id, name: SKILLS[id].name, lvl, max: TOP, note: `${lvl} OF ${TOP}`, text: cost === null ? `${does(id, lvl)} You have learned all of it.` : <><b>The next level:</b> {gain(id, lvl)} {does4you('healer', `teaches it for ${inPoints(cost)}`)}</>, acts: cost === null ? [] : seeThem('healer', { page: 'teach' }) };
-    }), ...got.map((id) => ({ id, sec: 'perk', name: PERKS[id].name, note: 'PERK', text: `${PERKS[id].desc} It works only in the wasteland.`, acts: [] })),
-    ...(ahead ? [{ id: 'perks', sec: 'perk', dim: true, name: got.length ? `${ahead} MORE ${ahead > 1 ? 'PERKS' : 'PERK'}` : 'NO PERK YET', note: '', text: `A perk costs nothing and works only in the wasteland. You choose it on the map there. ${due ? 'You can choose one now.' : `The next one comes at level ${at}.`} There are ${PERKS_ALL} perks, and you can have ${PERKS_MOST} of them.`, acts: [] }] : [])]; }
+      return { id, name: nameOf(id), lvl, max: TOP, note: `${lvl} OF ${TOP}`, text: cost === null ? `${does(id, lvl)} You have learned all of it.` : <><b>The next level:</b> {gain(id, lvl)} {does4you('healer', `teaches it for ${inPoints(cost)}`)}</>, acts: cost === null ? [] : seeThem('healer', { page: ARMS[id] ? 'arms' : 'teach' }) };
+    });
+    if (at === 'perks') { const got = perksOf(rpg); return got.length ? got.map((id) => { const l = levelIn(rpg, id); return { id, name: titleOf(id, l), note: PERKS[id].foot ? 'ON FOOT' : '', text: l > 1 ? textOf(id, l) : <>{textOf(id, l)} <b>The second level:</b> {textOf(id, 2, true)}</>, acts: [] }; }) : [{ id: 'perks', dim: true, name: 'NO PERK YET', note: '', text: 'Every few levels you can choose one of three perks on the map of the wasteland.', acts: [] }]; }
     if (at === 'guns') return [...Object.entries(WEAPONS).map(([id, d]) => {
       const lvl = arsenal.owned[id] || 0, n = lvl ? pieces('gun', id) : 1, cost = factoryPrice(id, lvl, n), on = lvl > 0 && arsenal.equipped === id, h = held('gun', id, on);
       return { id, name: d.name, dim: !lvl, text: `${d.blurb}${many('gun', id)}${spares(id)}${h.say}${cost === null ? '' : lvl ? ` Any dealer can improve ${n > 1 ? `all ${n}` : 'it'} for ${tape(cost)}.` : ` ${shops(id, cost)}`}`, kind: `w:${id}`, lvl, max: d.levels.length, tiers: true, on, note: on ? 'CARRIED' : h.note || (lvl ? 'YOURS' : tape(cost, true)),
@@ -321,8 +321,9 @@ export default function Garage({ onBack, onBike, onWorld, onTown = null, page = 
           <>
             {at === 'work' && <div className="gx-how" data-testid="work-how"><p>These upgrades are on the <b>{getBike(bikeId).name}</b> and stay with it{n > 1 ? ', and copies of the bike do not have them' : ''}. To see another bike, choose it under YOUR BIKES.{bolted.length > 0 && ` This gear is fitted too, and works in the wasteland only: ${bolted.slice(0, 4).join(', ')}${bolted.length > 4 ? ` and ${bolted.length - 4} more` : ''}.`}</p></div>}
             {at === 'skills' && <Purse n={freePoints(career, rpg.xp)} level={levelFromXp(rpg.xp)} xp={rpg.xp} />}
+            {at === 'perks' && <div className="gx-how" data-testid="perks-how"><p>You have chosen <b>{choices(rpg).length} of {PERKS_MOST}</b> times. There are {PERKS_ALL} perks, and each has two levels. They cost nothing and work only in the wasteland. {perksDue(rpg) ? 'You can choose one on the map now.' : nextPerk(rpg) ? `You can choose the next one on the map at level ${nextPerk(rpg)}.` : ''}</p></div>}
             {at === 'games' && <div className="gx-how" data-testid="games-how"><p>Every game keeps its own rider, bikes, guns, tape, crew, towns, skills, looks, best times, championship and difficulty. All other settings are the same for all of them. Your games are only in this browser on this device.</p></div>}
-            {at === 'melee' && <div className="gx-how" data-testid="melee-how"><p>These are only for fights on foot. You have all your weapons with you in a fight and can change between them there.</p></div>}
+            {at === 'melee' && <div className="gx-how" data-testid="melee-how"><p>In a fight on foot you have all of these with you and can change between them. On the road you have only the one that is in your hand first. {touch ? 'The HIT button hits the rider next to you with it.' : 'The left mouse button hits the rider next to you with it while the gun is away, and E does the same at any time.'}</p></div>}
             {at === 'relics' && (
               <div className="gx-how" data-testid="relics-how">
                 <p>No shop sells relics. People give them as pay for hard work, and what they offer changes every few rides. You have <b>{rows.filter((r) => r.mine).length} of {KEYS.length}</b>.{levelFromXp(rpg.xp) < RELIC_LEVEL && ` They are offered from level ${RELIC_LEVEL} on, and you are at level ${levelFromXp(rpg.xp)}.`}</p>

@@ -167,7 +167,7 @@ function Ride({ bikeId, trackId, mode = 'race', season = null, rpgMods, life = n
   return (
     <div className={`race-screen${isTouchDevice() ? ' touch' : ''}`}>
       <div className="canvas-mount" ref={mountRef} style={dark ? { visibility: 'hidden' } : undefined} />
-      {ready && !dark && <HUD gameRef={gameRef} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} />}
+      {ready && !dark && <HUD gameRef={gameRef} touch={isTouchDevice()} onRestart={restart} onExit={onExit} season={season} leg={leg} net={net} place={place} />}
       {ready && !net && !dark && mode === 'race' && <div className="hud" style={{ ...grunge().vars, zIndex: 12 }}><LessonCard gameRef={gameRef} touch={isTouchDevice()} /></div>}
       {ready && !held && going && !dark && isTouchDevice() && <TouchControls gameRef={gameRef} />}
       {net && <Chatter link={net.link} gameRef={gameRef} />}

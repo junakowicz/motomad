@@ -49,6 +49,7 @@ export class AIRider {
     this.stunTimer = 0;
     this.stunPhase = 0;
     this.aiming = false; // pistol out: one hand on the bars, less cornering
+    this.swinging = false; // and the same while they hit somebody (roadBlows.js)
     this.latVel = 0; // sideways speed — drives the visual heading
     this.shoveWant = 0; // elbowed aside (+ = left): steered into, see below
     this.hitV = 0; // sideways speed a collision has knocked into them
@@ -176,7 +177,7 @@ export class AIRider {
     const st = this.style;
     const bold = this.skill + this.form - st.fade * (clamp(this.progress / track.finishS, 0, 1) - 0.5) - (this.slipT > 0 ? 0.16 : 0);
     let allowed = this.vmax;
-    const latCap = this.aiming ? this.maxLat * 0.6 : this.maxLat;
+    const latCap = this.aiming || this.swinging ? this.maxLat * 0.6 : this.maxLat;
     for (let d = 0; d < 160; d += 8) {
       const sm = track.sampleAt(this.s + d + this.speed * 0.15);
       const k = Math.abs(sm.curv);
