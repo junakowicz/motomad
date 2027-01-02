@@ -18,7 +18,7 @@ import { nextPerk, perkMods } from './perks.js';
 import { SETTLEMENTS, ROADS, roadsFrom, levelFromXp, xpForLevel, errand, errandEnds } from './rpg.js';
 import { getBike } from './bikes.js';
 import { CLOSE, PLAIN, areaOf, behindField, fieldAt, slower } from './regions.js';
-import { FRAIL, MARK, armsOf, lasts } from './roadguns.js';
+import { FRAIL, MARK, armsOf, lasts, standsIn } from './roadguns.js';
 import { BIKE_GUNS, LOST, WEAPONS, loadArsenal } from './weapons.js';
 import { STATS, inSlot, owns as hangs, wearMods, worn } from './rack.js';
 import { loadStyle } from './style.js';
@@ -180,7 +180,8 @@ const fastest = (c = loadCareer()) => { let b = null; for (const id of c.bikes) 
 export const lateAt = (town, b = fastest()) => behindField(b, town, true, PLAIN);
 // What you have on for the guns on that road (roadguns.js): the same sum as in a race (Game.js)
 export function armourNow(s, c = loadCareer(), st = loadStyle()) { const m = addMods(perkMods(s.perks || [], s.gear || []), wearMods(st)); return { armour: Math.round(90 + 30 * upgradesOn(c.bikes[0], c).armour + (m.plate || 0)), life: Math.round(100 + (m.life || 0)) }; }
-export function gunsOn(town, s) { const a = areaOf(town), arms = armsOf(a), on = armourNow(s); return { gun: WEAPONS[arms.at(-1)].name, mark: MARK[a], hits: lasts(a, on.armour, on.life * lifeOf(s).at) }; }
+// what they shoot with on the way to this town: the guns of the area, or better ones if your armour stands them (roadguns.js)
+export function gunsOn(town, s, on = armourNow(s)) { const a = Math.max(areaOf(town), standsIn(on.armour, on.life)), arms = armsOf(a); return { gun: WEAPONS[arms.at(-1)].name, mark: MARK[a], hits: lasts(a, on.armour, on.life * lifeOf(s).at) }; }
 // the next better suit for somebody who wears this one, and the nearest town that sells it. One you have and do not wear comes first
 export function betterSuit(s, st = loadStyle()) {
   const plate = (id) => STATS[id]?.plate || 0, has = plate(worn(st).find((id) => id.startsWith('suit:'))), l = inSlot('suit').filter((q) => plate(q.id) >= has + 6), near = (q) => Math.min(...q.towns.map(areaOf));

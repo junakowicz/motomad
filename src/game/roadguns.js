@@ -3,10 +3,15 @@ import { FROM, WEAPONS, lvlOf } from './weapons.js';
 
 // ---------------------------------------------------------------------------
 // Who shoots at you on a road of the wasteland, and with what. Like the bikes
-// (regions.js) it depends on the town you ride towards and not on you: in area 1
-// they have old pistols, in area 6 the best there is, and it takes armour from
-// around there to live through it.
+// (regions.js) it depends on the town you ride towards: in area 1 they have old
+// pistols, in area 6 the best there is, and it takes armour from around there to
+// live through it. It is never less because you have less.
 //
+//   - It is more when you have more. Once your armour is good enough for a harder
+//     area, they have the guns of that area on every road (standsIn). Once you have a
+//     better gun, they wear armour for it (against). It goes crosswise on purpose: if a new gun
+//     of yours brought theirs, it would kill you on every road there is for as long as you
+//     had no armour for it.
 //   - What a hit does is what that gun does: the same numbers as in your hand
 //     (weapons.js), on the scale on which a plain pistol takes 14.
 //   - Armour does two things. There is more to shoot through, and every hit gets
@@ -47,9 +52,14 @@ export const lasts = (area, armour, life = 100) => (armour + life) / past(meanBl
 // fewer than FRAIL: hardly anybody gets to the end. Fewer than SAFE: often knocked out. The armour of an area stands at least SAFE there, that of two areas before it less than FRAIL
 export const FRAIL = 8, SAFE = 11.1;
 
+// the hardest area whose guns this armour stands, and what they wear against a gun that does `fire` times what a plain pistol does (keepup.js)
+export const standsIn = (armour, life = 100) => { let a = 1; for (let k = 2; k < SOLID.length; k++) if (lasts(k, armour, life) >= SAFE) a = k; return a; };
+export const against = (fire) => Math.min(SOLID.at(-1), 1 + (fire - 1) / 3);
+
 export class RoadGuns {
-  constructor(town, kind = null) {
-    this.area = areaOf(town); this.kind = kind; this.arms = armsOf(this.area); this.mark = MARK[this.area]; this.solid = kind === 'escort' ? 1 : SOLID[this.area]; this.mount = kind === 'escort' ? 0 : MOUNTS[this.area];
+  // you: { armour, life }, all you have when nothing has happened to you yet
+  constructor(town, kind = null, you = null) {
+    const home = areaOf(town); this.area = you ? Math.max(home, standsIn(you.armour, you.life)) : home; this.kind = kind; this.arms = armsOf(this.area); this.mark = MARK[this.area]; this.solid = kind === 'escort' ? 1 : SOLID[home]; this.mount = kind === 'escort' ? 0 : MOUNTS[this.area];
     this.back = BACK[this.area]; this.list = []; this.pv = 0; this.told = false;
   }
 

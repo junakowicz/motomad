@@ -10,7 +10,7 @@ import { formatTime } from '../game/Game.js';
 import { bestOn } from '../game/best.js';
 import { applyUpgrades, loadCareer, toSpend, upgradesOn } from '../game/career.js';
 import { getBike } from '../game/bikes.js';
-import { AREAS, CLOSE, PLAIN, areaOf, behindField, fieldAt, isHard } from '../game/regions.js';
+import { AREAS, CLOSE, PLAIN, allLead, areaOf, behindThem, fieldAt, isHard, outgrown } from '../game/regions.js';
 import { FRAIL, SAFE } from '../game/roadguns.js';
 import { GEAR, gearIn } from '../game/gear.js';
 import { BIKE_GUNS, LOST, betterPrice, bikeGunIn, gunCount, lostGunIn, loadArsenal } from '../game/weapons.js';
@@ -140,12 +140,13 @@ function firstRow(s, { jobs }, goal) { // what is pinned already points the way
 }
 
 // what they ride there, and how you would do on what you have (regions.js). late: seconds behind the best of them, even if nothing goes wrong
-const lateOn = (id, town, hard, track) => behindField(applyUpgrades(getBike(id), upgradesOn(getBike(id).id, loadCareer())), town, hard, track);
+const lateOn = (id, town, hard, track, up) => behindThem(applyUpgrades(getBike(id), upgradesOn(getBike(id).id, loadCareer())), town, hard, track, up);
 function Rivals({ id, town, c, track, s }) {
   const { gun, mark, hits } = gunsOn(town, s), frail = hits < FRAIL;
-  const hard = isHard(c), { bike, lvl } = fieldAt(town, hard), late = lateOn(id, town, hard, track), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
+  const hard = isHard(c), { bike, lvl } = fieldAt(town, hard), up = outgrown(town, hard, track), late = lateOn(id, town, hard, track, up), by = late > 20 ? Math.round(late / 5) * 5 : Math.round(late);
   const ride = late > CLOSE ? `You would be about ${by} seconds behind.` : late < -CLOSE ? 'Your bike is faster.' : 'Your bike is fast enough.', stand = frail ? `You are out after ${Math.max(1, Math.round(hits))} hits.` : hits < SAFE ? 'You will often be knocked out.' : 'Your armour is good enough.';
-  return <p className={`wl-goods ${late > CLOSE || frail ? 'slow' : ''}`} data-testid="rivals">{c?.type === 'duel' ? 'Your rival is' : 'The rivals are'} as fast as a {bike.name}{lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''} and {c?.type === 'duel' ? 'has' : 'have'} {mark > 1 || gun !== 'SERVICE PISTOL' ? `guns up to ${gun} MK${mark}` : 'plain pistols'}. {ride} {stand}</p>;
+  const one = c?.type === 'duel', all = allLead(c?.type, c?.foes?.length), theirs = `as fast as a ${bike.name}${lvl ? ` with ${lvl} engine upgrade${lvl > 1 ? 's' : ''}` : ''}`, yours = up && `as fast as your ${up.best.name}`, shoot = mark > 1 || gun !== 'SERVICE PISTOL' ? `guns up to ${gun} MK${mark}` : 'plain pistols';
+  return <p className={`wl-goods ${late > CLOSE || frail ? 'slow' : ''}`} data-testid="rivals">{one ? `Your rival is ${yours || theirs} and has` : up && !all ? `Half of the rivals are ${yours}, the others ${theirs}. They have` : `The rivals are ${yours || theirs} and have`} {shoot}. {ride} {stand}</p>;
 }
 
 // The overworld: towns on a painted map, the stages as the roads between

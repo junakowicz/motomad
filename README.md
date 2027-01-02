@@ -89,7 +89,7 @@ HOME, once. The season is kept in `.lan/season.json`.
 | Esc | Pause. The camera goes slowly round your rider until you ride on (`orbit.js`) |
 | Right click | Draw / holster the pistol |
 | Mouse | Aim (reticle) |
-| Left click | Shoot. With the gun away: hit the rider next to you |
+| Left click | Shoot. With the gun away: hit the rider next to you. Hold it to hit whoever comes into reach |
 | E | Hit the rider next to you, at any time |
 
 **The pistol — and everyone has one.** Right-click pulls a sidearm: the
@@ -259,9 +259,14 @@ whole scene draws in a few hundred calls.
 - **Six areas** (`src/game/regions.js`) — a road is as hard as the town you ride
   towards, from 1 around Ember Flat and in the west over the north-west and the
   middle to the east and, hardest of all, the far south. The rivals there ride
-  what is sold in that area, as fast as such a bike really is, whatever you have
-  yourself: stock bikes on ordinary contracts, bikes with two to five engine
-  upgrades in a race for a road, for a banner or for a town under attack. Every
+  what is sold in that area, as fast as such a bike really is, and no slower
+  because you are: stock bikes on ordinary contracts, bikes with two to five engine
+  upgrades in a race for a road, for a banner or for a town under attack. Once you
+  own something better than that, the better half of them (all of them in a small
+  field) come with bikes at least as good as your best one for that road, on all the
+  bikes of its area (and of the one before if only one is sold there), and the others
+  stay on what belongs there (`outgrown`). So you
+  meet new bikes area by area, and from then on they turn up everywhere. Every
   rider keeps their own bike where it fits, and is on another one in their own
   colours where it does not. Nothing is locked. The map has the number beside
   every town, red where your bike is too slow, and says for every contract what
@@ -281,6 +286,9 @@ whole scene draws in a few hundred calls.
   the plan for a flag names the next better suit and the town that sells it. Dealers
   sell stronger armour the harder the area is, and whatever it takes for an area is
   for sale one area before it. Jobs only pay with armour that fits the area.
+  All of that is the least you meet. Once your armour stands the guns of a harder
+  area, they have those on every road (`standsIn`), and the better your best gun, the
+  more armour they wear (`against`). A new gun alone never brings you stronger guns.
   The fights on foot use the same guns by area (`brawl/home.js`). All of it is on
   one page in the sandbox, under Areas (`src/dev/areas.js`), worked out from the
   game itself. Online races, the championship and single races know none of this
@@ -357,6 +365,9 @@ whole scene draws in a few hundred calls.
   of the game can be fired at riders on a real road, close up, in slow motion, by
   day or night (`src/dev/range.js`), and one with all twelve pit fights, with any gun,
   clothes, level and bag you like (`src/dev/Pit.jsx`). Neither touches your save.
+- **Rides** — a tab of `/devsandbox` starts a race on any road of the map, in either
+  direction, on any bike with any level of engine, tyres and brakes, against the rivals of that area
+  or nobody (`src/dev/Ride.jsx`). It saves nothing (`src/dev/untouched.js`).
 - **The numbers** — a tab of `/devsandbox` lists every bike, gun, bike gun,
   piece of clothing and piece of bike gear with its price and what its numbers mean in play, side by side if
   you like, and says what stands out (`src/dev/Numbers.jsx`). Type over a number to see
@@ -434,8 +445,9 @@ whole scene draws in a few hundred calls.
   which one you start a fight with. In `/devsandbox` they are under **Ordinary hits** → BY HAND
   and in the pit page.
 - **Melee on the road** (`swing.js`, `swingArm.js`, `roadBlows.js`) — the weapon you start a fight
-  on foot with is on the bike too. Ride up beside somebody and hit: the number next to their
-  name is your chance. A hit does the same damage to armour and life as on foot and throws the
+  on foot with is on the bike too. Ride up beside somebody and click, with the gun put away. The
+  crosshair changes as soon as somebody is in reach: a red ring with your chance to hit, or an
+  amber one while you would only hit the bike. Hold the button to keep hitting. A hit does the same damage to armour and life as on foot and throws the
   bikes apart; somebody who is not level with you only has their bike hit. Rivals do the same
   with what people in that area carry. There is none of it online, in arenas and in quiet races.
 - **What the fallen leave** (`spoils.js`, `search.js`, `src/ui/Search.jsx`) — after a won fight on
@@ -581,7 +593,7 @@ whole scene draws in a few hundred calls.
   parapets, girders, piers and water, and the barrier corridor physically
   narrows through them.
 - Outside the wasteland the field keeps up with what you own (`src/game/keepup.js`;
-  in the wasteland only with your perks, see *Six areas*): over the few rides
+  in the wasteland with your perks, bikes, guns and armour, see *Six areas*): over the few rides
   after a purchase the others get half of your engine, tyre and brake upgrades,
   heavier plate and harder guns, and the two best a gun on the bike once you have
   one. Same machine for all of them. RIVAL SKILL decides how close it comes to

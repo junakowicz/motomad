@@ -3,7 +3,7 @@ import { BIKES, getBike } from '../game/bikes.js';
 import { ON_BIKE, UPGRADES, applyUpgrades, loadCareer, ownsBike, topOf } from '../game/career.js';
 import { loadArsenal } from '../game/weapons.js';
 import { lineup } from '../game/faction.js';
-import { AREA, areaOf, behindField, ridesAt } from '../game/regions.js';
+import { AREA, areaOf, behindThem, outgrown, ridesAt } from '../game/regions.js';
 import { ROADS, SETTLEMENTS, loadRpg, perkMods } from '../game/rpg.js';
 import { loadSettings } from '../game/settings.js';
 import { TRACKS } from '../game/tracks.js';
@@ -23,11 +23,11 @@ const KINDS = [['hard', 'Race for the road'], ['job', 'Ordinary ride'], ['none',
 const BY_AREA = [...new Set(BIKES.map((b) => (b.town ? areaOf(b.town) : 0)))].sort((a, b) => a - b).map((a) => [a ? `Sold in area ${a}` : 'You start with it', BIKES.filter((b) => (b.town ? areaOf(b.town) : 0) === a)]);
 const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`, work = (up) => (ON_BIKE.every((k) => up[k] === up.engine) ? (up.engine ? `all upgrades at ${up.engine}` : 'no upgrades') : ON_BIKE.map((k) => `${WORK[k].toLowerCase()} ${up[k]}`).join(', '));
 
-// what is chosen -> the road with its two ends, and the rider as the race wants to have him
+// what is chosen -> the road with its two ends, and the rider as the race wants to have them. The bike is the only one they own, so it is also what the rivals go by
 const wayOf = (ride) => { const R = ROADS.find((r) => r.trackId === ride.road) || ROADS[0]; return { R, def: TRACKS.find((t) => t.id === R.trackId), from: ride.back ? R.b : R.a, to: ride.back ? R.a : R.b }; };
 function riderOf(ride, bike) {
   const c = loadCareer(), s = loadRpg();
-  return { career: { ...c, tuned: { ...c.tuned, [bike]: { ...ride.up } }, ...(ride.plain && { skills: Object.fromEntries(Object.keys(c.skills).map((k) => [k, 0])) }) }, mods: ride.plain ? null : perkMods(s.perks, s.gear), s };
+  return { career: { ...c, bikes: [bike], tuned: { ...c.tuned, [bike]: { ...ride.up } }, ...(ride.plain && { skills: Object.fromEntries(Object.keys(c.skills).map((k) => [k, 0])) }) }, mods: ride.plain ? null : perkMods(s.perks, s.gear), s };
 }
 
 export function RideList({ ride, set, go, past, verdict, mood }) {
@@ -42,7 +42,7 @@ export function RideList({ ride, set, go, past, verdict, mood }) {
 export function RideStage({ ride, set, go, past, pick, bike, setBike }) {
   const { R, def, from, to } = wayOf(ride), b = getBike(bike), hard = ride.rivals === 'hard', line = (label, what, kids) => <div className="sb-line"><b>{label}</b><span>{kids}</span>{what && <small>{what}</small>}</div>;
   const same = ON_BIKE.every((k) => ride.up[k] === ride.up.engine) ? ride.up.engine : null, own = useMemo(() => { const c = loadCareer(); return ownsBike(bike, c) ? { ...all(0), ...c.tuned?.[bike] } : null; }, [bike]), skill = useMemo(() => loadSettings().riding, []);
-  const made = applyUpgrades(b, ride.up), { t, top, late } = useMemo(() => { const { career, mods } = riderOf(ride, bike); return { ...rideHere(bike, def, mods, career, ride.plain ? {} : undefined), late: behindField(made, to, hard, def) }; }, [JSON.stringify(ride), bike]), by = Math.round(Math.abs(late));
+  const made = applyUpgrades(b, ride.up), { t, top, late, up } = useMemo(() => { const { career, mods } = riderOf(ride, bike); const up = outgrown(to, hard, def, career); return { ...rideHere(bike, def, mods, career, ride.plain ? {} : undefined), up, late: behindThem(made, to, hard, def, up) }; }, [JSON.stringify(ride), bike]), by = Math.round(Math.abs(late));
   const stand = by < 1 ? 'The bikes are equally fast' : `With equally good riders you come in about ${by} ${by > 1 ? 'seconds' : 'second'} ${late > 0 ? 'after' : 'before'} them`;
   return <section className="sb-stage sb-pit" data-testid="ride-stage">
     <div className="sb-ride"><button className="big" data-testid="ride-go" onClick={() => go({})}>RIDE</button><h2>{townName(from)} to {townName(to)}</h2><RoadBadge track={def} /></div>
@@ -53,7 +53,7 @@ export function RideStage({ ride, set, go, past, pick, bike, setBike }) {
     {ON_BIKE.map((k) => <React.Fragment key={k}>{line(WORK[k], '', pick(WORK[k], LEVELS, ride.up[k], (n) => set({ up: { ...ride.up, [k]: n } })))}</React.Fragment>)}
     <BikeBars bike={made} />
     {line('On this road', 'For a careful rider with nobody in the way, in dry weather.', <span data-testid="ride-facts">Up to {Math.round(top)} km/h, {formatTime(t)} to the other end</span>)}
-    {line('Rivals', ride.rivals === 'none' ? 'You have the road to yourself.' : <span data-testid="ride-rivals">{hard ? 'The strongest ones of the area' : 'The weaker ones of the area'}, on {ridesAt(to, hard).map((q) => q.name).join(', ')}. {stand}. RIVAL SKILL is {skill}, as in your settings.</span>, pick('Rivals', KINDS, ride.rivals, (rivals) => set({ rivals })))}
+    {line('Rivals', ride.rivals === 'none' ? 'You have the road to yourself.' : <span data-testid="ride-rivals">{up ? `Your bike is better than what belongs here, so half of them are as fast as you, on ${up.rides.map((q) => q.bike.name).join(', ')}. The others are` : hard ? 'The strongest ones of the area' : 'The weaker ones of the area'}{up ? ' ' : ', '}on {ridesAt(to, hard).map((q) => q.name).join(', ')}. {up ? '' : `${stand}. `}RIVAL SKILL is {skill}, as in your settings.</span>, pick('Rivals', KINDS, ride.rivals, (rivals) => set({ rivals })))}
     {line('Rider', ride.plain ? 'No skills, perks or bike parts, and the clothes do nothing. The gun is the one you carry.' : 'Your own, with your gun, clothes, skills, perks and bike parts.', pick('Rider', [[false, 'Mine'], [true, 'A new rider']], ride.plain, (plain) => set({ plain })))}
     {line('Weather', '', pick('Weather', [[false, 'Dry'], [true, 'Rain']], ride.rain, (rain) => set({ rain })))}
     {past.length > 0 && <><h2>Your last rides</h2><ul data-testid="ride-past">{past.map((q) => <li key={q.n} className="sb-row"><span className="sb-name"><b>{q.how}</b><small>{q.what}</small></span></li>)}</ul></>}

@@ -1,5 +1,5 @@
-import { BIKES, DONE, getBike, surfaceMods } from './bikes.js';
-import { ON_BIKE, UPGRADES, applyUpgrades, topOf } from './career.js';
+import { BIKES, DONE, EDGE, getBike, sharpen, surfaceMods } from './bikes.js';
+import { ON_BIKE, UPGRADES, applyUpgrades, loadCareer, ownedBikes, topOf, upgradesOn } from './career.js';
 
 // ---------------------------------------------------------------------------
 // How hard each part of the wasteland is, 1 to 6. It grows from Ember Flat and
@@ -7,18 +7,22 @@ import { ON_BIKE, UPGRADES, applyUpgrades, topOf } from './career.js';
 // in the far south. A road is as hard as the town you ride towards.
 // Nothing keeps you out of anywhere: you can go too early, and you will lose.
 //
-//   - Out here the rivals do not follow you. They ride what is sold around the town
-//     they live in, as fast as such a bike really is, and it does not matter what
-//     you ride. In the other kinds of race they still have about what you have
-//     (packSpec in bikes.js), because there is no map to be early or late on.
-//   - One strength for the whole field, so nobody is faster by their machine. What
-//     you see under them is a bike that gets there with some work on its engine.
+//   - Out here the rivals ride what is sold around the town they live in, as fast as
+//     such a bike really is. It is never less because you have less: who comes too early
+//     loses. In the other kinds of race they have about what you have (packSpec in
+//     bikes.js), because there is no map to be early or late on.
+//   - That is how it stays until you own something better. Then the better half of them
+//     come with a bike as good as your best one (outgrown, below), and the bikes you see
+//     under them are all of those that are sold in the same area as yours. So you meet
+//     the new ones area by area, and from then on they are everywhere. The other half
+//     still have what belongs on this road. Guns and armour: roadguns.js.
+//   - What you see under them is a bike that gets there with some work on its engine.
 //   - ride: an ordinary job, or none. Bikes as they are sold, so somebody who has won
 //     the roads of the area before can earn something here.
 //     road: whoever wins it gets something for good (isHard). Everybody has been to
 //     the mechanic for it.
-//   - Your perks and the parts you have bolted on still find their way to them
-//     (keepup.js). The bike, and the work on it, is yours alone.
+//   - Your perks and the parts you have bolted on find their way to them as well
+//     (keepup.js).
 // ---------------------------------------------------------------------------
 export const AREA = {
   ember: 1, brine: 1, gullport: 1,
@@ -60,10 +64,36 @@ export function ridesAt(town, hard = false) {
 }
 // whoever owns one of those rides it. The others take one of the rest, always the same one on the way to the same town
 export function rideFor(own, n, town, hard = false) {
-  const l = ridesAt(town, hard); if (l.includes(own)) return own;
-  let h = n * 7 + 3; for (const c of town) h = (h * 31 + c.charCodeAt(0)) >>> 0; return l[h % l.length];
+  const l = ridesAt(town, hard); return l.includes(own) ? own : l[dice(n, town) % l.length];
 }
-export const workOf = (b, town, hard = false) => Math.min(topOf('engine'), Math.max(0, Math.round((rivalBike(town, hard).topSpeed / b.topSpeed - 1) / UPGRADES.engine.gives.topSpeed))); // the engine it takes to keep up on that one
+const dice = (n, town) => { let h = n * 7 + 3; for (const c of town) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const work = (v, b) => Math.min(topOf('engine'), Math.max(0, Math.round((v / b.topSpeed - 1) / UPGRADES.engine.gives.topSpeed))); // the engine it takes to go that fast on this one
+export const workOf = (b, town, hard = false) => work(rivalBike(town, hard).topSpeed, b);
+
+// ---- when you have outgrown a road -----------------------------------------------------
+// It goes by the best machine you own for this road, with all the work on it, and not by the one you ride:
+// nobody makes them slower by coming on a worse one.
+const soldAt = (b) => (b.town ? areaOf(b.town) : 1);
+// all the bikes that are sold in the same area as this one. Where that is the only one, those of the area before as well, or half the field would be on the same bike
+export const groupOf = (b) => { const a = soldAt(b), l = BIKES.filter((q) => soldAt(q) === a); return l.length > 1 ? l : BIKES.filter((q) => soldAt(q) === a || soldAt(q) === a - 1); };
+export const bestOf = (def = PLAIN, c = loadCareer()) => ownedBikes(c).map((b) => applyUpgrades(b, upgradesOn(b.id, c))).reduce((a, b) => (!a || slower(b, a, def) < 0 ? b : a), null);
+// null for as long as what belongs on this road is as fast as that. Otherwise { best, rides }: what the better half of them have.
+// Two bikes of the same area can be 18 seconds apart. So a better one than yours is a little faster under them, as much as
+// a good rider makes up (CLOSE), and a worse one has had enough work to keep up with you
+export function outgrown(town, hard = false, def = PLAIN, c = loadCareer()) {
+  const best = bestOf(def, c); if (!best || slower(best, rivalBike(town, hard, def), def) >= 0) return null;
+  const ahead = (b) => Math.min(EDGE, Math.max(0, (1 + slower(b, best, def)) ** (-1 / 0.64) - 1)); // the 0.64 are the two powers in slower()
+  return { best, rides: groupOf(best).map((b) => { const spec = sharpen(best, 1 + (hard ? EDGE : ahead(b))); return { bike: b, spec, engine: work(spec.topSpeed, b) }; }) };
+}
+// which of them those are, as places in the list: the better half, and everybody if there are only a few or if the job is about them. mark: the one you are after
+export function leaders(cast, kind = null, mark = -1, dirt = false) {
+  const foes = cast.map((c, k) => [c, k]).filter(([c]) => c?.side === 'foe'), pace = ([c]) => c.style.pace + (dirt ? c.style.dirt || 0 : 0);
+  if (allLead(kind, foes.length)) return new Set(foes.map(([, k]) => k));
+  return new Set([...foes.sort((a, b) => pace(a) - pace(b)).slice(0, Math.ceil(foes.length / 2)).map(([, k]) => k), ...(mark >= 0 ? [mark] : [])]);
+}
+export const allLead = (kind, n = 12) => n <= 5 || ['purge', 'duel', 'escort'].includes(kind);
+// one of those: the bike they own if it is among them, or always the same one of the others
+export const frontRide = (up, own, n, town) => up.rides.find((r) => r.bike.id === own?.id) || up.rides[dice(n, town) % up.rides.length];
 
 // ---- what it is worth ----------------------------------------------------------------
 const PAYS = [0, 1, 1.3, 1.7, 2.1, 2.6, 3];
@@ -77,6 +107,8 @@ export function slower(b, f, def) { const m = surfaceMods(def, b), y = surfaceMo
 // seconds a clean ride takes on the bike everybody starts with. Ridden and timed, both ways are about the same
 const TAKES = { isla: 188, cliffs: 155, canyon: 162, saltpan: 145, dunecoast: 157, riviera: 170, valley: 179, neo: 225, corniche: 181, mojave: 150, kampong: 136, firebreak: 144, mangrove: 188, quarry: 171, seacliffs: 158, ascent: 170, mirrors: 187, launch: 185, canal: 164, sporewood: 165, model: 175, drip: 159, spine: 186, pulse: 181, skin: 179, draft: 182, pipe: 162 };
 // how many seconds sooner (less than 0) or later than the field b is home on this road, if nobody makes a mistake
-export function behindField(b, town, hard, def) { const s = BIKES[0], t = (TAKES[def.id] || 165) / (1 + slower(s, s, def)), f = rivalBike(town, hard, def); return t * (1 + slower(b, s, def)) - t * (1 + slower(f, s, def)); }
+export function behindField(b, town, hard, def, f = rivalBike(town, hard, def)) { const s = BIKES[0], t = (TAKES[def.id] || 165) / (1 + slower(s, s, def)); return t * (1 + slower(b, s, def)) - t * (1 + slower(f, s, def)); }
+// the same, against the fastest who will really be there. up: outgrown()
+export const behindThem = (b, town, hard, def, up = outgrown(town, hard, def)) => behindField(b, town, hard, def, up ? up.best : undefined);
 export const PLAIN = { id: '', bikeMods: { sport: { grip: 1, topSpeed: 1, accel: 1 }, cross: { grip: 1, topSpeed: 1, accel: 1 } } }; // no road in particular
 export const CLOSE = 3; // seconds that a good rider makes up. Further behind than that, a bike is too slow

@@ -21,7 +21,7 @@ import { AutoGun } from './autogun.js';
 import { Field, RivalGuns } from './keepup.js';
 import { RoadGuns } from './roadguns.js';
 import { RoadBlows } from './roadBlows.js';
-import { isHard, rideFor, rivalBike, workOf } from './regions.js';
+import { frontRide, isHard, leaders, outgrown, rideFor, rivalBike, workOf } from './regions.js';
 import { LostGuns, shelf } from './lostGuns.js';
 import { styledColors, playerLook, loadStyle } from './style.js';
 import { addMods, wearMods } from './rack.js';
@@ -72,7 +72,7 @@ export class Game {
     this.mode = mode; // 'race' | 'knockout' | 'package'
     this.arena = arena; // a boss fight (arena.js): its own floor in place of a road, and nobody else on it
     this.net = net ? new NetRace(this, net.link, net.setup) : null; // several people, each on their own computer
-    const wild = town && !net && !arena, hard = wild && isHard(contract); // town: where this road goes, out in the wasteland. What they ride there has nothing to do with you (regions.js)
+    const wild = town && !net && !arena, hard = wild && isHard(contract); // town: where this road goes, out in the wasteland. What they ride there goes by the town, and by the best you own once that is better (regions.js)
     // what a mechanic did to the machine, and what a healer taught the rider
     this.career = trial?.career || loadCareer(); // trial: a ride from the sandbox, with upgrades nobody has bought (src/dev/Ride.jsx)
     const diff = net ? { ...loadSettings(), missiles: net.setup.missiles, aggression: net.setup.aggression, riding: net.setup.riding } : loadSettings(); // the host's rules for everybody
@@ -126,8 +126,11 @@ export class Game {
     if (this.rain) this.trackDef = { ...this.trackDef, wet: true };
     // who is riding (lineup in faction.js): the twelve regulars unless a wasteland
     // leg says otherwise. A slot is a place in this list, never a rider's number.
-    this.grid = this.net?.grid || grid || (arena ? [] : regulars()); this.cast = this.grid.map((e) => (e.human ? this.net.castOf(e) : castOf(e, wild ? (own, n) => { const bike = rideFor(own, n, town, hard); return { bike, engine: workOf(bike, town, hard) }; } : null)));
-    this.field = arena ? null : this.net ? this.net.field() : new Field({ ...up, ...(wild && { engine: 0, tires: 0, brakes: 0 }), skills: this.career.skills }, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even, (this.local = wild ? new RoadGuns(town, contract?.type) : null)); // what they have bought since you started (keepup.js)
+    this.grid = this.net?.grid || grid || (arena ? [] : regulars());
+    // you own something better than what belongs on this road: then the better half of them do too. fast: place in the list -> what they ride
+    const grown = wild ? outgrown(town, hard, this.trackDef, this.career) : null, plain = grown && this.grid.map((e) => castOf(e)), lead = grown && leaders(plain, contract?.type, hunt ? plain.findIndex((c) => c.side === 'foe' && (c.i === hunt.idx || c.name === hunt.name)) : -1, this.trackDef.surface === 'dirt'), fast = new Map();
+    this.cast = this.grid.map((e, k) => { if (e.human) return this.net.castOf(e); if (lead?.has(k)) { const r = frontRide(grown, plain[k].bike, plain[k].number, town); fast.set(k, r.spec); return castOf(e, () => ({ bike: r.bike, engine: r.engine })); } return castOf(e, wild ? (own, n) => { const bike = rideFor(own, n, town, hard); return { bike, engine: workOf(bike, town, hard) }; } : null); });
+    this.field = arena ? null : this.net ? this.net.field() : new Field({ ...up, ...(wild && { engine: 0, tires: 0, brakes: 0 }), skills: this.career.skills }, bought, contract?.type, null, wild ? 'wild' : this.bikeDef.id, this.dial.even, (this.local = wild ? new RoadGuns(town, contract?.type, { armour: this.armorMax, life: this.hpMax }) : null)); // what they have bought since you started (keepup.js)
     { let n = 0; if (this.field) this.cast = this.cast.map((c) => (c.human ? c : this.field.dress(c, c.friend ? 0 : n++))); }
     this.starts = this.net?.starts || startGrid(this.grid, contract?.type); this.leg = !!grid;
     // assassination contract: { idx, name } or null; from here on idx is the slot the mark sits in
@@ -218,9 +221,11 @@ export class Game {
     this.aiColors = [];
     const dirt = this.trackDef.surface === 'dirt';
     let packBike = wild ? sharpen(rivalBike(town, hard, this.trackDef), hard ? 1 + EDGE : 1) : packSpec(getBike(bikeId), this.trackDef, this.dial.even); if (this.net) packBike = this.net.pack(this.trackDef, false); else if (this.field) packBike = sharpen(this.field.bike(packBike, dirt), this.dial.edge);
-    const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(packBike);
+    const wet = (b) => ({ ...b, grip: b.grip * 0.84 * (this.field?.drive.wet ?? 1) }), tuned = (b) => sharpen(this.field.bike(b, dirt), this.dial.edge), slowFor = fast.size && fast.size < this.cast.length ? this.calibrateSkills(packBike) : null; // everybody is as good on what they have as they were
+    const skillFor = arena || (this.net && !this.net.boss) ? () => 0.9 : this.calibrateSkills(fast.size ? tuned(grown.best) : packBike);
+    for (const [k, b] of fast) fast.set(k, this.rain ? wet(tuned(b)) : tuned(b));
     if (this.net) packBike = this.net.pack(this.trackDef, this.rain);
-    else if (this.rain) packBike = { ...packBike, grip: packBike.grip * 0.84 * (this.field?.drive.wet ?? 1) };
+    else if (this.rain) packBike = wet(packBike);
     const mine = { ...this.bikeDef, accel: this.bikeDef.accel / Math.min(1, pmod.accel ?? 1) }; // heavy clothes slow you down, not them
     if (this.field && !this.net && !wild) packBike = noBetter(packBike, mine, this.trackDef, this.dial.edge);
     const crewBike = wild ? mine : packBike; // whoever rides with you keeps up with you
@@ -229,9 +234,9 @@ export class Game {
     for (let i = 0; i < this.cast.length; i++) {
       const who = this.cast[i];
       const style = coach(who.style, this.rivalLevel);
-      const skill = clamp(skillFor(style.pace + (dirt ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
+      const skill = clamp((fast.size && !fast.has(i) && slowFor || skillFor)(style.pace + (dirt ? style.dirt : 0) + (this.rain ? style.wet : 0)), this.rivalLevel < 5 ? 0.6 : 0.64, this.rivalLevel > 5 ? 0.97 : 0.95);
       const slot = this.gridSlot(i);
-      const ai = this.net && (who.human || !this.net.boss) ? this.net.rider(i, who, packBike, slot, style) : new AIRider(this.track, who.friend ? crewBike : packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
+      const ai = this.net && (who.human || !this.net.boss) ? this.net.rider(i, who, packBike, slot, style) : new AIRider(this.track, who.friend ? crewBike : fast.get(i) || packBike, { skill, style, startS: slot.s, startLat: slot.lat * 0.4 });
       if (this.net) ai.nid = this.net.order[i];
       Object.assign(ai, { cast: who, slot: i, side: who.side, id: who.id, i: who.i, friend: who.friend, name: who.name, bikeName: who.bike.name, machine: who.bike.style });
       ai.voice = { id: i, ...(who.look?.voice || voiceOf(who.look?.build)), ...(who.robot && { sex: 'none' }), out: () => ai.eliminated, at: () => { const g = this.aiMeshes[i].group.position; return { x: g.x, y: g.y + 1.2, z: g.z }; } }; // a machine has nothing to scream with

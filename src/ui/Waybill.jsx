@@ -3,7 +3,7 @@ import { CHANCES } from '../game/haul.js';
 import { SETTLEMENTS } from '../game/rpg.js';
 import { getBike } from '../game/bikes.js';
 import { applyUpgrades, upgradesOn } from '../game/career.js';
-import { CLOSE, PLAIN, areaOf, behindField, fieldAt } from '../game/regions.js';
+import { CLOSE, PLAIN, areaOf, behindThem, fieldAt, outgrown } from '../game/regions.js';
 import { gunsOn } from '../game/missions.js';
 import { FRAIL } from '../game/roadguns.js';
 import './haul.css';
@@ -39,8 +39,8 @@ export function brings(H, T, f) {
 }
 // how strong the rivals on the way are, and if what you ride is a match for the strongest of them (regions.js)
 function onTheWay(f, bike, s) {
-  const to = f.way.filter((w) => w.k === 'ride').map((w) => w.to).sort((a, b) => areaOf(a) - areaOf(b) || fieldAt(a).bike.topSpeed - fieldAt(b).bike.topSpeed), last = to.at(-1), [a, b] = [areaOf(to[0]), areaOf(last)], mine = bike && getBike(bike), late = mine ? behindField(applyUpgrades(mine, upgradesOn(mine.id)), last, false, PLAIN) : 0, n = mine && s?.legsRidden != null ? gunsOn(last, s).hits : FRAIL, guns = n < FRAIL ? n : 0;
-  return `It goes through ${a === b ? `area ${a}` : `areas ${a} to ${b}`}. The fastest rivals on the way have bikes as fast as a ${fieldAt(last).bike.name}.${late > 4 * CLOSE ? ` Your ${mine.name} is much slower than that.` : late > CLOSE ? ` Your ${mine.name} is a little slower than that.` : ''}${guns ? ` Their guns are too strong for your armour: you are out after ${Math.max(1, Math.round(guns))} hits.` : ''}`;
+  const to = f.way.filter((w) => w.k === 'ride').map((w) => w.to).sort((a, b) => areaOf(a) - areaOf(b) || fieldAt(a).bike.topSpeed - fieldAt(b).bike.topSpeed), last = to.at(-1), [a, b] = [areaOf(to[0]), areaOf(last)], mine = bike && getBike(bike), up = outgrown(last), late = mine ? behindThem(applyUpgrades(mine, upgradesOn(mine.id)), last, false, PLAIN, up) : 0, n = mine && s?.legsRidden != null ? gunsOn(last, s).hits : FRAIL, guns = n < FRAIL ? n : 0;
+  return `It goes through ${a === b ? `area ${a}` : `areas ${a} to ${b}`}. The fastest rivals on the way have bikes as fast as ${up ? `your ${up.best.name}` : `a ${fieldAt(last).bike.name}`}.${late > 4 * CLOSE ? ` Your ${mine.name} is much slower than that.` : late > CLOSE ? ` Your ${mine.name} is a little slower than that.` : ''}${guns ? ` Their guns are too strong for your armour: you are out after ${Math.max(1, Math.round(guns))} hits.` : ''}`;
 }
 export function Bill({ H, q, s, f = H.facts(q.story, s), slim = false, bike = null }) {
   const T = q.story, bag = H.own(s, T), fights = f.way.filter((w) => w.k === 'fight').length, by = H.asker(T), get = brings(H, T, f);
